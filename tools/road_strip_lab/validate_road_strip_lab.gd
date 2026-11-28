@@ -17,6 +17,9 @@ const STATIONS := [0.0, 10.0, 20.0]
 const ZS := [0.0, -10.0, -20.0]
 const RAY_HEIGHT_M := 5.0
 const HIT_TOLERANCE_M := 0.0001
+## Slack for asserting that a collision sliver stays within the documented
+## millimetre overlap after float32 vertex storage.
+const OVERLAP_TOLERANCE_M := 1.0e-5
 const MESH_NORMAL_TOLERANCE := 0.001
 const SUPPORT_NORMAL_MIN_Y := 0.999
 
@@ -112,10 +115,18 @@ func _check_bake(probe: Probe, table: RoadTransportFrame.FrameTable) -> Array:
 	probe.equal(chunks.size(), 2, "chunk count")
 	probe.equal(bake.shared_boundary_count, 1, "shared boundary count")
 	probe.equal(bake.segment_count, 2, "bake segment count")
+	probe.equal(bake.vertex_count(), 8, "bake visual vertex count")
+	probe.equal(bake.triangle_count(), 4, "bake visual triangle count")
+	var diagnostic: Dictionary = result["diagnostic"]
+	probe.equal(
+		diagnostic.get("collision_seam_policy", ""),
+		RoadStripBaker.COLLISION_SEAM_POLICY,
+		"bake diagnostic carries the collision seam policy"
+	)
 
 	for chunk_index in range(chunks.size()):
 		var chunk: RoadStripBaker.Chunk = chunks[chunk_index]
-		_check_chunk(probe, chunk, chunk_index)
+		_check_chunk(probe, chunk, chunk_index, STATIONS.size())
 
 	if chunks.size() == 2:
 		var first: PackedVector3Array = (
@@ -142,7 +153,7 @@ func _check_bake(probe: Probe, table: RoadTransportFrame.FrameTable) -> Array:
 
 
 func _check_chunk(
-	probe: Probe, chunk: RoadStripBaker.Chunk, chunk_index: int
+	probe: Probe, chunk: RoadStripBaker.Chunk, chunk_index: int, frame_count: int
 ) -> void:
 	var label := "chunk %d" % chunk_index
 	probe.check(chunk.mesh is ArrayMesh, label + " mesh is an ArrayMesh")
@@ -192,13 +203,34 @@ func _check_chunk(
 			)
 	probe.check(shape is ConcavePolygonShape3D, label + " shape is concave")
 	probe.check(not shape.backface_collision, label + " backface_collision is false")
+	probe.equal(
+		chunk.summary()["face_count"],
+		chunk.triangle_count(),
+		label + " summary face_count stays the visual count"
+	)
+	probe.equal(
+		chunk.summary()["collision_triangle_count"],
+		chunk.collision_triangle_count(),
+		label + " summary collision_triangle_count"
+	)
+	probe.check(
+		chunk.collision_triangle_count() >= chunk.triangle_count(),
+		label + " collision soup covers every visual triangle"
+	)
 	var faces: PackedVector3Array = shape.get_faces()
-	probe.equal(faces.size(), 6, label + " concave face vertex count")
+	probe.equal(
+		faces.size(),
+		chunk.collision_triangle_count() * 3,
+		label + " concave face vertex count"
+	)
 	for offset in range(mini(faces.size(), indices.size())):
 		probe.check(
 			faces[offset] == vertices[indices[offset]],
-			label + " concave face %d matches mesh index" % offset
+			label + " collision prefix face %d matches mesh index" % offset
 		)
+	_check_collision_slivers(
+		probe, label, vertices, indices, faces, chunk, frame_count
+	)
 
 	var segments: Array = chunk.segments()
 	probe.equal(segments.size(), 1, label + " segment metadata count")
@@ -219,6 +251,81 @@ func _check_chunk(
 		probe.check(
 			String(segment["section_id"]) != "marker" or chunk_index == 1,
 			label + " distinct frame1 section reaches the second chunk"
+		)
+
+
+func _check_collision_slivers(
+	probe: Probe,
+	p_label: String,
+	p_vertices: PackedVector3Array,
+	p_indices: PackedInt32Array,
+	p_faces: PackedVector3Array,
+	p_chunk: RoadStripBaker.Chunk,
+	p_frame_count: int
+) -> void:
+	## Focused invariants for the collision-only seam remedy: the visual
+	## triangles are an exact prefix, each interior boundary adds one bounded
+	## sliver quad, every sliver triangle faces the road top, and each new
+	## vertex is a small outward translation of a real row.
+	var extra_offset := p_indices.size()
+	var extra_count := p_faces.size() - extra_offset
+	probe.check(extra_count >= 0, p_label + " collision soup keeps its visual prefix")
+	probe.equal(extra_count % 3, 0, p_label + " collision-only faces are whole triangles")
+	var expected_slivers := 0
+	if p_chunk.first_frame_index > 0:
+		expected_slivers += 1
+	if p_chunk.last_frame_index < p_frame_count - 1:
+		expected_slivers += 1
+	probe.equal(
+		extra_count / 3,
+		expected_slivers * 2,
+		p_label + " one sliver quad per interior boundary"
+	)
+	for offset in range(extra_offset, p_faces.size(), 3):
+		var normal := (p_faces[offset + 1] - p_faces[offset]).cross(
+			p_faces[offset + 2] - p_faces[offset]
+		)
+		probe.check(
+			normal.is_finite() and normal.dot(Vector3.UP) < 0.0,
+			p_label + " sliver triangle %d is finite, clockwise and non-degenerate"
+			% ((offset - extra_offset) / 3)
+		)
+	var visual := {}
+	for vertex in p_vertices:
+		visual[vertex] = true
+	var fresh: Array[Vector3] = []
+	for offset in range(extra_offset, p_faces.size()):
+		var vertex := p_faces[offset]
+		if not visual.has(vertex) and vertex not in fresh:
+			fresh.append(vertex)
+	probe.equal(
+		fresh.size(),
+		expected_slivers * 2,
+		p_label + " sliver vertices form translated boundary rows"
+	)
+	var forward := Vector3(0.0, 0.0, -1.0)
+	var min_projection := INF
+	var max_projection := -INF
+	for vertex in p_vertices:
+		var projection := vertex.dot(forward)
+		min_projection = minf(min_projection, projection)
+		max_projection = maxf(max_projection, projection)
+	var bound := RoadStripBaker.COLLISION_SEAM_OVERLAP_M + OVERLAP_TOLERANCE_M
+	for vertex in fresh:
+		var nearest := INF
+		for visual_vertex in p_vertices:
+			nearest = minf(nearest, vertex.distance_to(visual_vertex))
+		probe.check(
+			nearest > 0.0 and nearest <= bound,
+			p_label + " sliver vertex stays within the millimetre overlap band"
+		)
+		var projection := vertex.dot(forward)
+		var outward_end := projection - max_projection
+		var outward_start := min_projection - projection
+		probe.check(
+			(outward_end > 0.0 and outward_end <= bound)
+			or (outward_start > 0.0 and outward_start <= bound),
+			p_label + " sliver vertex extends outward past its chunk boundary"
 		)
 
 
@@ -272,7 +379,7 @@ func _check_physics(probe: Probe, chunks: Array) -> void:
 	await physics_frame
 	await physics_frame
 
-	for z in [-5.0, -15.0]:
+	for z in [-5.0, -10.0, -15.0]:
 		var space := stage.get_world_3d().direct_space_state
 		var query := PhysicsRayQueryParameters3D.create(
 			Vector3(0.0, RAY_HEIGHT_M, z),

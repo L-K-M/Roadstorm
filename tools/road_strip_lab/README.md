@@ -8,10 +8,22 @@ preceding frame's section and surface IDs. Adjacent chunks copy the shared row
 bit-exactly. Clockwise front faces and explicit up normals make the road top
 visible to a back-face-culling material and support a vehicle from above.
 
+A bit-exact shared row is still the outer edge of two separate one-sided
+concave shapes, and Jolt can miss a ray that lands exactly on that edge. The
+baker therefore appends a collision-only sliver quad beyond every interior
+chunk boundary: a translated copy of the boundary row, extrapolated along the
+chunk's adjacent validated segment by at most 1 mm and capped at 25% of the
+shorter adjacent segment. The visible mesh, UVs, metadata and bake vertex and
+triangle counts are unchanged; the shape's face soup keeps every visual
+triangle as an exact prefix and adds the sliver faces after it. The lab
+asserts that prefix, the bounded outward translation, the clockwise winding of
+every sliver triangle, and support at the exact shared-row pose.
+
 The validator uses three synthetic OPEN frames and chunk size one. It checks
 two real mesh/shape chunks, 4 vertices and 2 triangles per chunk, vertex and
-UV seams, ordered metadata, structured refusals, and two downward Jolt rays
-with `hit_back_faces=false` against the actual one-sided collision shapes. The
+UV seams, ordered metadata, structured refusals, and downward Jolt rays with
+`hit_back_faces=false` against the actual one-sided collision shapes,
+including a ray on the exact shared boundary row. The
 headless pinned-Godot 4.7.2 frozen candidate passed **3 cases/108 checks**;
 `failure_probe.gd` made one deliberate assertion fail and exited **3**.
 

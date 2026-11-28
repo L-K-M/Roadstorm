@@ -9,7 +9,9 @@ const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 ## This is a bounded provisional M2.1 slice only. It consumes the public
 ## accessors of a frame table the transport slice already accepted, lays out
 ## the driving strip between every adjacent frame pair, and emits one
-## `ArrayMesh` surface plus one matching `ConcavePolygonShape3D` per chunk. It
+## `ArrayMesh` surface plus one `ConcavePolygonShape3D` per chunk whose face
+## soup repeats every visual triangle in order and may add collision-only seam
+## slivers (see COLLISION_SEAM_POLICY). It
 ## does not bake shoulders, barriers, terrain skirts, thickness, end caps,
 ## LODs, materials or scene nodes; does not detect or close a geometrically
 ## closed course (closed-loop closure is a later slice); does not build gates,
@@ -34,6 +36,16 @@ const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 ## `[c*K, min((c+1)*K, segment_count))`, i.e. frames `[c*K, last+1]`. Every
 ## row is laid out exactly once and copied into the chunks that need it, so
 ## the boundary row shared by adjacent chunks is duplicated bit-exactly.
+
+## Collision seam policy. A bit-exact shared row is still the outer edge of
+## two separate one-sided concave shapes, and a Jolt ray landing exactly on
+## that edge can miss both shapes. Each interior chunk boundary therefore
+## appends a collision-only sliver quad, extrapolated along the chunk's
+## adjacent validated segment, that extends up to COLLISION_SEAM_OVERLAP_M
+## beyond the boundary row and is capped relative to the shorter adjacent
+## segment. The sliver changes neither the visible mesh, UVs or metadata nor
+## any bake vertex/triangle count; only the shape face soup gains faces. The
+## visual triangles stay an exact prefix of the collision face soup.
 ##
 ## Segment metadata. Segment i owns the half-open station interval
 ## `[s_i, s_{i+1})` and carries the `section_id`/`surface_id` of its preceding
@@ -84,6 +96,20 @@ const MIN_TRIANGLE_AREA_M2 := 1.0e-6
 ## Same coherence tolerance as the transport frame's own frame check.
 const FRAME_AXIS_TOLERANCE := 0.0001
 
+## Collision-only seam overlap, in metres. At an interior chunk boundary a
+## ray that lands exactly on the shared row sits on the hairline outer edge of
+## two one-sided shapes and can miss both; the sliver makes such a pose lie
+## inside at least one shape. Millimetre scale keeps the collision surface
+## visually indistinguishable from the mesh.
+const COLLISION_SEAM_OVERLAP_M := 1.0e-3
+## Fraction of the shorter segment adjacent to a boundary that the overlap
+## may cover, so a short segment is never swamped by its neighbour's sliver.
+const COLLISION_SEAM_OVERLAP_MAX_FRACTION := 0.25
+## Below this offset the float32 collision soup could collapse a sliver onto
+## its boundary row, producing a degenerate face. Such a boundary gets no
+## sliver; normal station spacings are orders of magnitude above this floor.
+const MIN_COLLISION_SEAM_OVERLAP_M := 1.0e-4
+
 const UV_LEFT := 0.0
 const UV_RIGHT := 1.0
 
@@ -105,6 +131,14 @@ const CHUNK_POLICY := (
 	"at most max_segments_per_chunk segments per chunk; chunk c owns segments "
 	+ "[c*K, min((c+1)*K, segment_count)) and frames [c*K, last+1]; the shared "
 	+ "boundary row is duplicated bit-exactly"
+)
+const COLLISION_SEAM_POLICY := (
+	"collision face soup repeats every visual triangle in the mesh index order "
+	+ "as a prefix, then appends a collision-only sliver quad beyond each "
+	+ "interior chunk boundary; the sliver is extrapolated along the chunk's "
+	+ "adjacent validated segment, is at most 0.001 m, and is capped at 25% "
+	+ "of the shorter adjacent segment; visible mesh, UVs, metadata and bake "
+	+ "counts are unchanged"
 )
 
 ## Stable refusal codes. Every refusal also carries `code_name`, a readable
@@ -203,6 +237,7 @@ class Chunk extends RefCounted:
 	var _mesh: ArrayMesh = null
 	var _shape: ConcavePolygonShape3D = null
 	var _segments: Array = []
+	var _collision_triangle_count := 0
 
 	var chunk_index: int: get = _get_chunk_index
 	var first_frame_index: int: get = _get_first_frame_index
@@ -221,7 +256,8 @@ class Chunk extends RefCounted:
 		p_s_end: float,
 		p_mesh: ArrayMesh,
 		p_shape: ConcavePolygonShape3D,
-		p_segments: Array
+		p_segments: Array,
+		p_collision_triangle_count: int
 	) -> Chunk:
 		var chunk := Chunk.new()
 		chunk._chunk_index = p_chunk_index
@@ -232,6 +268,7 @@ class Chunk extends RefCounted:
 		chunk._mesh = p_mesh
 		chunk._shape = p_shape
 		chunk._segments = p_segments.duplicate(true)
+		chunk._collision_triangle_count = p_collision_triangle_count
 		return chunk
 
 	func _get_chunk_index() -> int:
@@ -268,6 +305,11 @@ class Chunk extends RefCounted:
 	func triangle_count() -> int:
 		return _segments.size() * 2
 
+	## Triangle count of the collision face soup, including collision-only
+	## seam slivers. Always at least `triangle_count()`.
+	func collision_triangle_count() -> int:
+		return _collision_triangle_count
+
 	func summary() -> Dictionary:
 		return {
 			"chunk_index": _chunk_index,
@@ -279,6 +321,7 @@ class Chunk extends RefCounted:
 			"vertex_count": vertex_count(),
 			"triangle_count": triangle_count(),
 			"face_count": triangle_count(),
+			"collision_triangle_count": collision_triangle_count(),
 			"segments": segments(),
 		}
 
@@ -383,6 +426,7 @@ class Bake extends RefCounted:
 			"uv_policy": UV_POLICY,
 			"segment_metadata_policy": SEGMENT_METADATA_POLICY,
 			"chunk_policy": CHUNK_POLICY,
+			"collision_seam_policy": COLLISION_SEAM_POLICY,
 			"chunks": chunk_summaries,
 		}
 
@@ -874,13 +918,68 @@ static func _build_chunks(p_rows: Array, p_segments: Array, p_max_segments: int)
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
-		# The collision faces are the same triangles in the same order as the
+		# Collision prefix: the visual triangles in the same order as the
 		# surface's index array, expanded to a triangle soup.
 		var faces := PackedVector3Array()
 		for offset in range(0, indices.size(), 3):
 			faces.append(vertices[indices[offset]])
 			faces.append(vertices[indices[offset + 1]])
 			faces.append(vertices[indices[offset + 2]])
+		var collision_triangle_count := indices.size() / 3
+
+		# Collision-only slivers at interior chunk boundaries. Each sliver is a
+		# quad between the shared boundary row and a row extrapolated along the
+		# chunk's adjacent validated segment, so a pose exactly on the shared
+		# row lies inside at least one one-sided shape instead of on the
+		# hairline outer edge of both.
+		if first_segment > 0:
+			var start_overlap := _seam_overlap_m(
+				_row_chord_m(p_rows[first_segment], p_rows[first_segment + 1]),
+				_row_chord_m(p_rows[first_segment - 1], p_rows[first_segment])
+			)
+			var start_direction := _seam_direction_m(
+				p_rows[first_segment], p_rows[first_segment + 1]
+			) if start_overlap > 0.0 else Vector3.ZERO
+			if start_direction.length_squared() > 0.0:
+				var first_row: StripRow = p_rows[first_segment]
+				var start_extra_left := first_row._left - start_direction * start_overlap
+				var start_extra_right := first_row._right - start_direction * start_overlap
+				if _finite_vector3(start_extra_left) and _finite_vector3(start_extra_right):
+					var start_normal := (first_row._left - start_extra_left).cross(
+						first_row._right - start_extra_left
+					)
+					if _finite_vector3(start_normal) and start_normal.dot(first_row._up) < 0.0:
+						faces.append(start_extra_left)
+						faces.append(first_row._left)
+						faces.append(start_extra_right)
+						faces.append(start_extra_right)
+						faces.append(first_row._left)
+						faces.append(first_row._right)
+						collision_triangle_count += 2
+		if end_segment < p_rows.size() - 1:
+			var end_overlap := _seam_overlap_m(
+				_row_chord_m(p_rows[end_segment - 1], p_rows[end_segment]),
+				_row_chord_m(p_rows[end_segment], p_rows[end_segment + 1])
+			)
+			var end_direction := _seam_direction_m(
+				p_rows[end_segment - 1], p_rows[end_segment]
+			) if end_overlap > 0.0 else Vector3.ZERO
+			if end_direction.length_squared() > 0.0:
+				var last_row: StripRow = p_rows[end_segment]
+				var end_extra_left := last_row._left + end_direction * end_overlap
+				var end_extra_right := last_row._right + end_direction * end_overlap
+				if _finite_vector3(end_extra_left) and _finite_vector3(end_extra_right):
+					var end_normal := (end_extra_left - last_row._left).cross(
+						end_extra_right - last_row._left
+					)
+					if _finite_vector3(end_normal) and end_normal.dot(last_row._up) < 0.0:
+						faces.append(last_row._left)
+						faces.append(end_extra_left)
+						faces.append(last_row._right)
+						faces.append(last_row._right)
+						faces.append(end_extra_left)
+						faces.append(end_extra_right)
+						collision_triangle_count += 2
 		var shape := ConcavePolygonShape3D.new()
 		shape.set_faces(faces)
 		# One-sided faces, matching the handling-lab precedent. The emitted
@@ -902,7 +1001,8 @@ static func _build_chunks(p_rows: Array, p_segments: Array, p_max_segments: int)
 				(p_rows[end_segment] as StripRow)._station,
 				mesh,
 				shape,
-				segment_records
+				segment_records,
+				collision_triangle_count
 			)
 		)
 	return chunks
@@ -913,6 +1013,51 @@ static func _build_chunks(p_rows: Array, p_segments: Array, p_max_segments: int)
 
 static func _finite_vector3(p_vector: Vector3) -> bool:
 	return is_finite(p_vector.x) and is_finite(p_vector.y) and is_finite(p_vector.z)
+
+
+## Mean left/right displacement between two laid-out rows, in metres.
+static func _row_chord_m(p_a: StripRow, p_b: StripRow) -> float:
+	var left := p_b._left - p_a._left
+	var right := p_b._right - p_a._right
+	if not _finite_vector3(left) or not _finite_vector3(right):
+		return 0.0
+	var chord := 0.5 * (left.length() + right.length())
+	if not is_finite(chord):
+		return 0.0
+	return chord
+
+
+## Bounded collision-only overlap for one interior chunk boundary. The
+## result never exceeds COLLISION_SEAM_OVERLAP_M and never exceeds a quarter
+## of the shorter segment adjacent to the boundary. Boundaries whose cap is
+## below MIN_COLLISION_SEAM_OVERLAP_M get no sliver rather than a degenerate
+## face. Returns 0.0 when no finite sliver is possible.
+static func _seam_overlap_m(p_inside_chord_m: float, p_outside_chord_m: float) -> float:
+	if not is_finite(p_inside_chord_m) or not is_finite(p_outside_chord_m):
+		return 0.0
+	var shortest := minf(p_inside_chord_m, p_outside_chord_m)
+	if shortest <= 0.0:
+		return 0.0
+	var overlap := minf(COLLISION_SEAM_OVERLAP_M, COLLISION_SEAM_OVERLAP_MAX_FRACTION * shortest)
+	if not is_finite(overlap) or overlap < MIN_COLLISION_SEAM_OVERLAP_M:
+		return 0.0
+	return overlap
+
+
+## Unit mean left/right direction from p_from to p_to, or ZERO when the
+## displacement is nonfinite or has no length.
+static func _seam_direction_m(p_from: StripRow, p_to: StripRow) -> Vector3:
+	var left := p_to._left - p_from._left
+	var right := p_to._right - p_from._right
+	if not _finite_vector3(left) or not _finite_vector3(right):
+		return Vector3.ZERO
+	var direction := 0.5 * (left + right)
+	if not _finite_vector3(direction):
+		return Vector3.ZERO
+	var length_sq := direction.length_squared()
+	if not is_finite(length_sq) or length_sq <= 0.0:
+		return Vector3.ZERO
+	return direction / sqrt(length_sq)
 
 
 static func _is_number(p_value: Variant) -> bool:
