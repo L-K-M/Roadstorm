@@ -22,7 +22,12 @@ concurrency:
 
 jobs:
   review:
-    name: Review PR with GLM 5.3
+    # Supplementary automated reviewer. The plan's required two independent
+    # checkpoint reviews are dispatched by the coordinator with permitted
+    # models; this job is an extra, not a required gate. When no key is
+    # configured it must not fail the pull request, but it must not read as a
+    # passed review either: the step below records a prominent warning.
+    name: Review PR with GLM 5.3 (supplementary)
     # A ZAI_REVIEW_RUNNER repository variable (e.g. truenas) moves the review
     # to self-hosted runners with that label; unset, GitHub hosts it.
     runs-on: ${{ vars.ZAI_REVIEW_RUNNER || 'ubuntu-latest' }}
@@ -140,6 +145,10 @@ jobs:
       - name: Skip when Z.ai API key is unavailable
         if: ${{ env.ZAI_API_KEY == '' }}
         run: |
-          echo "::error::Z.ai review did not run because ZAI_API_KEY is not configured."
-          echo "Z.ai review is unavailable for this revision." >> "$GITHUB_STEP_SUMMARY"
-          exit 1
+          echo "::warning title=GLM 5.3 review unavailable::ZAI_API_KEY is not configured, so no automated GLM review ran for this revision. This is a supplementary reviewer, not a required gate; the missing review is not a clean one."
+          {
+            echo "### GLM 5.3 review unavailable"
+            echo
+            echo "This revision has no automated GLM 5.3 review because \`ZAI_API_KEY\` is not configured. The check is supplementary: the required independent checkpoint reviews are dispatched separately. Read the missing review as missing, not as a clean one."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
