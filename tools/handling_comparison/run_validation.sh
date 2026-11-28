@@ -167,12 +167,21 @@ error_re='^(ERROR|SCRIPT ERROR|FATAL|USER ERROR):|^Failed to load script|^Parse 
 
 stop_exact_child() {
 	_child=$(cat "$stage/godot.pid" 2>/dev/null || true)
-	if [ -n "$_child" ] && kill -0 "$_child" 2>/dev/null; then
+	case "$_child" in
+	'' | *[!0-9]*) return 0 ;;
+	esac
+	kill -0 "$_child" 2>/dev/null || return 0
+	# Liveness alone is not ownership: a recycled PID can belong to another
+	# agent's engine. Only signal a live process still running our Godot.
+	_args=$(ps -p "$_child" -o args= 2>/dev/null || true)
+	case "$_args" in
+	*"$GODOT_BIN"*) ;;
+	*) return 0 ;;
+	esac
 		kill -TERM "$_child" 2>/dev/null || true
 		sleep 1
 		kill -KILL "$_child" 2>/dev/null || true
 		echo "[run-handling-comparison] stopped stranded exact Godot child $_child" >&2
-	fi
 }
 
 stage_is_safe_scratch() {

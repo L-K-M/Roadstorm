@@ -60,6 +60,11 @@ Options: `--project DIR`, `--godot BIN`, `--lock FILE`, `--timeout SECONDS`,
 `--outer-timeout SECONDS`, `--log FILE`, `--summary-out FILE`, `--sha SHA`,
 `--runs N`, `--provisional-profile`, `--keep-scratch`.
 
+The runner defaults `GODOT_BIN` to the coordinator's private M0.1 install. From
+a plain source archive outside the live repository, pass `--godot <path>` (or
+set `GODOT_BIN`) to the pinned editor; without it the runner exits 2 with a
+clear message.
+
 The runner freezes a plain `git archive` of the resolved SHA (or copies a
 project directory without Git metadata), overlays only
 `tools/handling_comparison/`, stages private `HOME`/`TMPDIR`/XDG directories,
