@@ -1,0 +1,53 @@
+{
+  "schema": "roadstorm.road_source.v1",
+  "course_id": "lab.seam.tight_arc",
+  "revision": "0.1.0",
+  "closed": false,
+  "knots": [
+    {
+      "anchor": [0.0, 0.0, 0.0],
+      "handle_in": [0.0, 0.0, 10.0],
+      "handle_out": [0.0, 0.0, -10.0],
+      "width_m": 10.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [0.0, 0.0, -20.0],
+      "handle_in": [0.0, 0.0, -10.0],
+      "handle_out": [0.0, 0.0, -28.836555997292697],
+      "width_m": 10.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [16.0, 0.0, -36.0],
+      "handle_in": [7.163444002707303, 0.0, -36.0],
+      "handle_out": [26.0, 0.0, -36.0],
+      "width_m": 10.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [36.0, 0.0, -36.0],
+      "handle_in": [26.0, 0.0, -36.0],
+      "handle_out": [46.0, 0.0, -36.0],
+      "width_m": 10.0,
+      "bank_deg": 0.0
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "lab.seam.tight_arc.approach",
+      "surface_id": "asphalt",
+      "feature_tags": ["tight_arc", "approach"]
+    },
+    {
+      "section_id": "lab.seam.tight_arc.arc",
+      "surface_id": "asphalt",
+      "feature_tags": ["tight_arc", "constant_radius"]
+    },
+    {
+      "section_id": "lab.seam.tight_arc.exit",
+      "surface_id": "asphalt",
+      "feature_tags": ["tight_arc", "exit"]
+    }
+  ]
+}
