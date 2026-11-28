@@ -12,6 +12,13 @@
 # printed. Exit 0 means every check passed and the failure probe failed as
 # expected; 1 means a check or gate failed; 2 means unsafe inputs or an
 # unusable engine.
+#
+# Every engine invocation is serialized on a shared Godot test lock with
+# `/usr/bin/lockf -k`, bounded by the requested watchdog, and runs with a
+# private HOME/TMPDIR/XDG set under the repository's ignored work directory.
+# HUP, INT and TERM reap the runner's own engine children, remove the staging
+# directory and exit 143 instead of falling through into the interrupted
+# control flow.
 
 set -u
 
@@ -20,6 +27,8 @@ project=${ROADSTORM_PROJECT:-$(CDPATH= cd -- "$script_dir/../.." && pwd)}
 default_godot="$project/work/agents/coordinator/toolchain-m01/prefix/editor/Godot.app/Contents/MacOS/Godot"
 godot_bin=${ROADSTORM_GODOT:-$default_godot}
 timeout_s=${ROADSTORM_TEST_TIMEOUT:-240}
+lock_file=${ROADSTORM_GODOT_LOCK:-}
+lockf_bin=${LOCKF_BIN:-/usr/bin/lockf}
 keep_scratch=0
 log_file=""
 
@@ -31,6 +40,11 @@ Usage: run_validation.sh [--project DIR] [--godot BIN]
 Stages a private copy of the project, imports it, and runs the drive-lab
 validator, bad-config atomicity fixture and deliberate failure probe under a
 wall-clock watchdog.
+
+Every Godot call is serialized on a shared lock (default
+<project>/work/agents/coordinator/godot-test.lock, or a private lock inside
+this run's own staging directory for a plain source copy) and bounded by the
+watchdog. HUP/INT/TERM reap the runner's engine children and exit 143.
 EOF
 }
 
@@ -57,6 +71,11 @@ while [ $# -gt 0 ]; do
 		timeout_s=$2; shift 2 ;;
 	--timeout=*)
 		timeout_s=${1#*=}; shift ;;
+	--lock)
+		[ $# -ge 2 ] || die_usage "--lock needs a value"
+		lock_file=$2; shift 2 ;;
+	--lock=*)
+		lock_file=${1#*=}; shift ;;
 	--log)
 		[ $# -ge 2 ] || die_usage "--log needs a value"
 		log_file=$2; shift 2 ;;
@@ -91,6 +110,10 @@ if [ ! -x "$godot_bin" ] && ! command -v "$godot_bin" >/dev/null 2>&1; then
 	echo "run_validation: Godot binary not found: $godot_bin" >&2
 	exit 2
 fi
+[ -x "$lockf_bin" ] || {
+	echo "run_validation: lockf not usable: $lockf_bin" >&2
+	exit 2
+}
 
 pinned="4.7.2.stable.official.ed1daf0bf"
 if [ -r "$project/tools/toolchain/pin/engine.txt" ]; then
@@ -105,7 +128,9 @@ run_bounded() {
 	_limit=$1
 	_out=$2
 	shift 2
-	"$@" >>"$_out" 2>&1 &
+	# The shared lock serializes this call against every other agent's engine
+	# call on this machine; the watchdog bounds the locked call as a whole.
+	"$lockf_bin" -k "$lock_file" "$@" >>"$_out" 2>&1 &
 	_pid=$!
 	(
 		sleep "$_limit" 2>/dev/null
@@ -121,16 +146,61 @@ run_bounded() {
 	return "$_rc"
 }
 
-stage=$(mktemp -d "${TMPDIR:-/tmp}/drive-lab-stage.XXXXXX" 2>/dev/null) || {
-	echo "run_validation: cannot create staging directory" >&2
-	exit 2
-}
 cleanup() {
 	if [ "$keep_scratch" -eq 0 ] && [ -n "$stage" ] && [ -d "$stage" ]; then
 		rm -rf "$stage"
 	fi
 }
-trap cleanup EXIT HUP INT TERM
+# Project scratch lives under the repository's ignored work directory. A plain
+# source copy has no such directory yet, so it is created here rather than
+# falling back to ${TMPDIR:-/tmp}, which on this platform is /var/folders/...
+scratch_parent="$project/work"
+if ! mkdir -p "$scratch_parent" 2>/dev/null; then
+	scratch_parent="${TMPDIR:-/tmp}"
+fi
+stage=$(mktemp -d "$scratch_parent/drive-lab-stage.XXXXXX" 2>/dev/null) || {
+	echo "run_validation: cannot create staging directory" >&2
+	exit 2
+}
+# The shared Godot test lock keeps concurrent agents' engine calls serialized.
+# A plain source copy has no coordinator directory, so it takes a private lock
+# inside its own staging directory rather than writing to a shared path.
+if [ -z "$lock_file" ]; then
+	if [ -d "$project/work/agents/coordinator" ]; then
+		lock_file="$project/work/agents/coordinator/godot-test.lock"
+	else
+		lock_file="$stage/godot-test.lock"
+	fi
+fi
+echo "[run-validation] engine lock $lock_file"
+
+## Signals one process and every descendant it owns. Only processes inside
+## this runner's own tree are ever signalled, and never after they were reaped.
+_signal_tree() {
+	_sig=$1
+	_pid=$2
+	for _kid in $(pgrep -P "$_pid" 2>/dev/null); do
+		_signal_tree "$_sig" "$_kid"
+	done
+	kill -"$_sig" "$_pid" 2>/dev/null
+}
+
+cancel() {
+	trap - HUP INT TERM
+	for _child in $(pgrep -P $$ 2>/dev/null); do
+		_signal_tree TERM "$_child"
+	done
+	sleep 1
+	for _child in $(pgrep -P $$ 2>/dev/null); do
+		_signal_tree KILL "$_child"
+	done
+	wait 2>/dev/null
+	cleanup
+	echo "[run-validation] cancelled after reaping engine children" >&2
+	exit 143
+}
+trap cleanup EXIT
+trap cancel HUP INT TERM
 
 echo "[run-validation] staging isolated copy in $stage"
 cp "$project/project.godot" "$stage/" || exit 2
@@ -139,6 +209,16 @@ cp -R "$project/scenes" "$stage/scenes" || exit 2
 mkdir -p "$stage/tools" || exit 2
 cp -R "$project/tools/drive_lab" "$stage/tools/drive_lab" || exit 2
 find "$stage" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null
+
+# Private engine environment: the ambient home and cache directories are never
+# written, so a shared machine cannot leak state between laboratory runs.
+mkdir -p "$stage/home" "$stage/tmp" "$stage/cache" "$stage/config" "$stage/data" || exit 2
+HOME="$stage/home"
+TMPDIR="$stage/tmp"
+XDG_CACHE_HOME="$stage/cache"
+XDG_CONFIG_HOME="$stage/config"
+XDG_DATA_HOME="$stage/data"
+export HOME TMPDIR XDG_CACHE_HOME XDG_CONFIG_HOME XDG_DATA_HOME
 
 version_log="$stage/version.log"
 : >"$version_log"

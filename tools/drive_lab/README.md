@@ -25,6 +25,21 @@ bounded isolated runner.
 
 ## What the validator proves
 
+## Runner hygiene
+
+Every Godot invocation is serialized on a shared Godot test lock with
+`/usr/bin/lockf -k`, defaulting to
+`<project>/work/agents/coordinator/godot-test.lock` in the live repository and
+to a private lock inside the run's own staging directory for a plain source
+copy; `--lock FILE` or `ROADSTORM_GODOT_LOCK` overrides it. Each invocation is
+bounded by the requested watchdog. The staging copy and the private `HOME`,
+`TMPDIR` and XDG directories live under the repository's ignored `work`
+directory, created when a plain checkout has none, so no project scratch is
+written under `/var` or `/tmp`. The runner owns the engine lock, so it must not
+be wrapped in an outer `lockf` on the same path. `HUP`, `INT` and `TERM` signal
+only this runner's own process tree, reap it, remove the staging directory and
+exit `143` instead of falling through into the interrupted control flow.
+
 Cases, in order: `scene_and_manifest`, `rotated_spawn_heading`,
 `movement_from_rest`, `braking`,
 `displacement_accounting`, `repeatability`, `finite_state`, `hull_road_overlap`,
