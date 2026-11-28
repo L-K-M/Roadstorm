@@ -172,13 +172,18 @@ if [ -n "$WORK_ROOT" ]; then
 		exit 2
 	;;
 	esac
-	RUN_DIR=$(mktemp -d "$WORK_CANON/cosmetic-damage-lab.XXXXXX" 2>/dev/null) || {
-		echo "run_validation: cannot create a fresh run directory under $WORK_CANON" >&2
+else
+	# Default to the repository's own ignored work tree. A plain checkout has no
+	# work directory yet, so create it instead of falling back to ${TMPDIR:-/tmp},
+	# which on this platform is /var/folders/... and is not an allowed project
+	# scratch location.
+	mkdir -p "$PROJECT_CANON/work" 2>/dev/null || {
+		echo "run_validation: cannot create ignored scratch root $PROJECT_CANON/work" >&2
 		exit 2
 	}
-else
-	RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/cosmetic-damage-lab.XXXXXX" 2>/dev/null) || {
-		echo "run_validation: cannot create temporary run directory" >&2
+	WORK_CANON="$PROJECT_CANON/work"
+	RUN_DIR=$(mktemp -d "$WORK_CANON/cosmetic-damage-lab.XXXXXX" 2>/dev/null) || {
+		echo "run_validation: cannot create a fresh run directory under $WORK_CANON" >&2
 		exit 2
 	}
 fi

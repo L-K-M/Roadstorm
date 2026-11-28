@@ -19,6 +19,8 @@
 #
 # Exit codes: 0 = every phase passed; 1 = a phase failed; 2 = unsafe input or
 # an unusable engine.
+# 143 = cancelled by HUP/INT/TERM after the owned engine call was reaped and
+# the scratch removed.
 
 set -u
 
@@ -29,6 +31,7 @@ GODOT_BIN=${ROADSTORM_GODOT:-$DEFAULT_GODOT}
 DEFAULT_LOCK="$SOURCE/work/agents/coordinator/godot-test.lock"
 LOCK_FILE=${ROADSTORM_GODOT_LOCK:-$DEFAULT_LOCK}
 TIMEOUT_S=${ROADSTORM_TIMEOUT:-120}
+GODOT_WRAPPER_PID=""
 LOG_FILE=""
 KEEP_SCRATCH=0
 SHA_ARG=""
@@ -164,21 +167,71 @@ fi
 
 error_re='^(ERROR|SCRIPT ERROR|FATAL|USER ERROR):|^Failed to load script|^Parse Error'
 
-if [ -d "$SOURCE/work/agents" ]; then
-	SCRATCH_PARENT="$SOURCE/work/agents"
-else
-	SCRATCH_PARENT="${TMPDIR:-/tmp}"
-fi
+# Project scratch always lives under the repository's ignored work/agents tree.
+# A plain source archive has no such directory yet, so it is created here
+# rather than falling back to ${TMPDIR:-/tmp}, which on this platform is
+# /var/folders/... and is not an allowed project scratch location.
+SCRATCH_PARENT="$SOURCE/work/agents"
+mkdir -p "$SCRATCH_PARENT" 2>/dev/null || {
+	echo "run_calibration_hairpin_physical_lab: cannot create scratch parent $SCRATCH_PARENT" >&2
+	exit 2
+}
 
 stage=""
-stop_exact_child() {
-	[ -n "$stage" ] || return 0
-	_child=$(cat "$stage/godot.pid" 2>/dev/null || true)
-	if [ -n "$_child" ] && kill -0 "$_child" 2>/dev/null; then
-		kill -TERM "$_child" 2>/dev/null || true
-		sleep 1
-		kill -KILL "$_child" 2>/dev/null || true
-		echo "[run-calibration-hairpin-physical] stopped stranded exact Godot child $_child" >&2
+
+## True only while the recorded PID is still the engine this run launched.
+## A recycled PID can belong to another agent's engine, so liveness alone is
+## never treated as ownership.
+godot_pid_is_ours() {
+	[ -n "${1:-}" ] || return 1
+	[ -n "${stage:-}" ] || return 1
+	case "$1" in
+	'' | *[!0-9]*) return 1 ;;
+	esac
+	kill -0 "$1" 2>/dev/null || return 1
+	_recorded=$(cat "$stage/godot.pid" 2>/dev/null || true)
+	[ "$_recorded" = "$1" ] || return 1
+	_args=$(ps -p "$1" -o args= 2>/dev/null || true)
+	case "$_args" in
+	*"$GODOT_BIN"*) return 0 ;;
+	esac
+	return 1
+}
+
+## Stops and reaps the engine call this run owns. The supervisor is a direct
+## child of this shell, so it is signalled and reaped by PID; the engine is its
+## child and is only signalled directly while it is still verified to be ours
+## and the invocation has not been reaped yet.
+stop_owned_engine() {
+	if [ -n "${GODOT_WRAPPER_PID:-}" ]; then
+		if kill -0 "$GODOT_WRAPPER_PID" 2>/dev/null; then
+			kill -TERM "$GODOT_WRAPPER_PID" 2>/dev/null || true
+			_grace=0
+			while kill -0 "$GODOT_WRAPPER_PID" 2>/dev/null; do
+				if [ "$_grace" -ge 5 ]; then
+					kill -KILL "$GODOT_WRAPPER_PID" 2>/dev/null || true
+					break
+				fi
+				sleep 1
+				_grace=$((_grace + 1))
+			done
+		fi
+		wait "$GODOT_WRAPPER_PID" 2>/dev/null || true
+		GODOT_WRAPPER_PID=""
+	fi
+	if [ -n "${stage:-}" ]; then
+		# The scratch may already be gone when a cancellation path ran first.
+		[ -d "$stage" ] || return 0
+		_child=$(cat "$stage/godot.pid" 2>/dev/null || true)
+		if [ -n "$_child" ] && godot_pid_is_ours "$_child"; then
+			kill -TERM "$_child" 2>/dev/null || true
+			sleep 1
+			if godot_pid_is_ours "$_child"; then
+				kill -KILL "$_child" 2>/dev/null || true
+			fi
+			echo "[run-calibration-hairpin-physical] stopped owned engine child $_child" >&2
+		fi
+		: >"$stage/godot.pid" 2>/dev/null || true
 	fi
 }
 
@@ -219,12 +272,16 @@ run_godot() {
 	_out=$1
 	shift
 	: >"$stage/godot.pid"
+	GODOT_WRAPPER_PID=""
 	timeout -k 5 "$TIMEOUT_S" /usr/bin/lockf -k "$LOCK_FILE" \
 		sh -c 'echo $$ > "$1"; shift; exec "$@"' _ "$stage/godot.pid" "$@" >>"$_out" 2>&1 &
-	_wrapper=$!
-	wait "$_wrapper" 2>/dev/null
+	GODOT_WRAPPER_PID=$!
+	wait "$GODOT_WRAPPER_PID" 2>/dev/null
 	_rc=$?
-	stop_exact_child
+	# The invocation is over, so its engine PID is forgotten: no later cleanup
+	# may signal a process this run no longer owns, even if the PID was reused.
+	GODOT_WRAPPER_PID=""
+	: >"$stage/godot.pid" 2>/dev/null || true
 	return "$_rc"
 }
 
@@ -238,13 +295,27 @@ stage=$(CDPATH= cd -- "$stage" 2>/dev/null && pwd) || {
 }
 cleanup_done=0
 cleanup() {
-	stop_exact_child
+	stop_owned_engine
 	if [ "$cleanup_done" -eq 0 ]; then
 		cleanup_done=1
 		cleanup_scratch || true
 	fi
 }
-trap cleanup EXIT HUP INT TERM
+
+## HUP/INT/TERM must not fall through into the interrupted control flow: stop
+## and reap the owned engine call, remove the scratch, and leave with a
+## cancellation status.
+cancel() {
+	trap - HUP INT TERM
+	stop_owned_engine
+	# The EXIT trap must not repeat this work once the scratch is gone.
+	cleanup_done=1
+	cleanup_scratch || true
+	echo "[run-calibration-hairpin-physical] cancelled after reaping the engine call" >&2
+	exit 143
+}
+trap cleanup EXIT
+trap cancel HUP INT TERM
 
 echo "[run-calibration-hairpin-physical] staging isolated project/cache in $stage"
 PROJECT_STAGE="$stage/project"
@@ -391,7 +462,7 @@ fi
 
 if [ "$cleanup_done" -eq 0 ]; then
 	cleanup_done=1
-	stop_exact_child
+	stop_owned_engine
 	cleanup_scratch || status=1
 fi
 

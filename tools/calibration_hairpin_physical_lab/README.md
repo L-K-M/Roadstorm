@@ -72,12 +72,21 @@ mismatch), `--godot BIN`, `--lock FILE`, `--timeout SECONDS` (per-call outer
 bound, 1-120), `--log FILE`, `--keep-scratch`.
 
 The runner extracts `git archive <sha>` into a private staging directory under
-ignored `work/agents`, overlays only
+ignored `work/agents` (created if a plain checkout has no such directory yet,
+rather than falling back to `${TMPDIR:-/tmp}`), overlays only
 `tools/calibration_hairpin_physical_lab`, and stages private `HOME`, `TMPDIR`,
 `XDG_CACHE_HOME`, `XDG_CONFIG_HOME` and `XDG_DATA_HOME`. It never imports the
 live working tree and never writes the checkout's `.godot/` cache. Every engine
 invocation is serialized on the coordinator lock and bounded by
 `timeout -k 5`. The deliberate whole-run bound is at most 6 minutes.
+
+Cancellation: `HUP`, `INT` and `TERM` stop and reap the engine call this run
+owns, remove the staging directory and exit `143` instead of falling through
+into the interrupted control flow. The supervising `timeout` process is a
+direct child of the runner, so it is signalled and reaped by PID; the engine
+PID recorded for the invocation is only signalled while it is still verified
+to be this run's engine, and the record is cleared once the invocation is
+reaped, so a recycled PID belonging to another process is never signalled.
 
 Exit codes:
 
@@ -87,6 +96,8 @@ Exit codes:
 - `1`: a probe check, output gate, or probe expectation failed;
 - `2`: unsafe arguments, a SHA mismatch, an unusable or mismatched engine, or
   a frozen-source extraction failure.
+- `143`: cancelled by `HUP`, `INT` or `TERM` after the owned engine call was
+  reaped and the staging directory removed.
 
 ## Output contract
 
