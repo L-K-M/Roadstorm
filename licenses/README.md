@@ -7,8 +7,14 @@ which aligned the authority-basis statements with the plan's standing-record
 requirement. Reconciled 2026-11-27 by job
 `42e44973-c074-4141-aac7-9e7f0524a9e1` (StepFun 5 Preview through Pi): the
 external-input scope wording is aligned to the open CC0-boundary policy
-question (OI-07), and the CC0 legal-code evidence gap is noted. This is a
-project rights document, not legal advice. Open and
+question (OI-07), and the CC0 legal-code evidence gap is noted. Reconciled
+2026-11-28 by the OI-02/OI-03 disposition (work item
+`oi-02-03-resolution-stepfun-20261128`): both LLM authoring routes are
+`COMPATIBLE-WITH-CONDITIONS` in the provider-terms register, and the
+AI-labeling duties those terms impose are fulfilled by the notices recorded in
+this file
+([evidence record](../docs/evidence/oi-02-03-resolution-20261128.md)). This is
+a project rights document, not legal advice. Open and
 unverified items are consolidated in
 [`provenance/OPEN_ITEMS.md`](../provenance/OPEN_ITEMS.md).
 
@@ -91,6 +97,69 @@ alone does not establish copyrightability, originality, or dedication
 authority. Where no copyright arises, record that legal-basis assessment
 without inventing ownership.
 
+## AI-generated content labeling
+
+The provider terms for the two observed LLM authoring routes impose
+AI-labeling duties when generated content is distributed. Those duties are
+fulfilled in this project's shipped notices as follows.
+
+Explicit labeling: the root [`README.md`](../README.md) carries the standing
+disclosure at the top of the file:
+
+> LLM disclosure: This codebase was written with substantial help from large
+> language models: AI coding agents working from the [`AGENTS.md`](AGENTS.md)
+> brief in this repo.
+
+Implicit labeling: any explicit or implicit identifiers (metadata identifiers,
+digital watermarks) embedded in generated content by a provider are kept
+intact in project material and notices; they are not altered, removed, erased,
+or covered.
+
+The exact provider clauses, quoted verbatim from the captured snapshots
+([`provenance/provider_terms/pi-longcat/`](../provenance/provider_terms/pi-longcat/)
+and
+[`provenance/provider_terms/pi-stepfun/`](../provenance/provider_terms/pi-stepfun/)),
+are:
+
+- LongCat AI Platform Terms of Use §3.3 (AI Content Labeling Obligations),
+  captured 2026-11-26. The clause requires the developer to comply with
+  AI-generated-content laws "including but not limited to":
+
+  > Implementing appropriate labeling of AI-generated content when distributing
+  > or disseminating it externally;
+  >
+  > Not altering, removing, erasing, or covering any explicit or implicit
+  > identifiers (including metadata identifiers and digital watermarks)
+  > embedded in AI-generated content by the Platform;
+  >
+  > Requiring your end users not to alter or conceal labeling information.
+
+- StepFun开放平台用户协议 (Open Platform User Agreement) §2.2.4, stated
+  effective 2026-04-08, captured 2026-11-26:
+
+  > 我们会根据《人工智能生成合成内容标识办法》及配套标准等监管规定，对AI生成合成的内容添加显式标识，并在生成合成内容的文件元数据中添加隐式标识。标识的具体样式和添加方式，根据产品场景有所不同。其中，显式标识的具体标识方法和样式例如在产品交互场景界面底部等适当位置或展示内容附近显示“AI生成”或类似提示文字。用户通过互联网传播相关内容时，应保持标识的准确性、完整性，任何组织和个人不得恶意删除、篡改、伪造、隐匿相关内容标识。
+
+  The user-facing duty is the final sentence: when disseminating related
+  content via the internet, keep the labels accurate and complete, and do not
+  maliciously delete, alter, forge, or conceal the content labels. That
+  sentence is quoted above verbatim; the gloss is the recorder's paraphrase,
+  not an official translation.
+
+- StepFun《开放平台管理规则及公约》(Open Platform Management Rules and
+  Convention, incorporated by the user agreement), captured 2026-11-27:
+
+  > （二）您在使用本服务过程中，不得采用任何技术手段删除、篡改、隐匿生成内容中的标识。
+
+  Gloss (recorder's paraphrase, not an official translation): when using the
+  service you must not use any technical means to delete, alter, or conceal
+  the labels in generated content.
+
+This note records fulfillment of the labeling duty under the 2026-11-28
+`COMPATIBLE-WITH-CONDITIONS` disposition of OI-02/OI-03
+([evidence record](../docs/evidence/oi-02-03-resolution-20261128.md)). It is
+not a provider waiver and not a legal determination that the provider-term
+restrictions do not apply.
+
 ## Third-party notices
 
 ### Godot Engine and export templates
@@ -159,8 +228,9 @@ nonlegal authoring metadata is incomplete. Provider/account terms and the
 standing owner/contributor authority basis are registered separately in
 [`provenance/PROVIDER_TERMS.md`](../provenance/PROVIDER_TERMS.md) and
 [`provenance/OWNER_AUTHORITY.md`](../provenance/OWNER_AUTHORITY.md); the
-standing authority basis is recorded, while the per-route account/terms
-evidence behind it remains open (OI-01 residue, OI-02, OI-03).
+standing authority basis is recorded, and OI-02/OI-03 are resolved
+`COMPATIBLE-WITH-CONDITIONS` on 2026-11-28 with recorded conditions and an
+accepted-revision residue (OI-01 residue).
 
 ## Release description
 
@@ -181,6 +251,7 @@ source material for it.
 
 Initial M0.3 inventory: original scope documented, Godot notices extracted,
 Unlicense preserved. This is not license acceptance or closing of M0.3. See
-[`provenance/OPEN_ITEMS.md`](../provenance/OPEN_ITEMS.md) for unresolved
-provider-term/account evidence, per-build-notice, tool-notice, and screening
-items.
+[`provenance/OPEN_ITEMS.md`](../provenance/OPEN_ITEMS.md) for the remaining
+open items: OI-02/OI-03 are resolved `COMPATIBLE-WITH-CONDITIONS` (2026-11-28)
+subject to their recorded conditions, while the per-build-notice,
+tool-notice, and screening items remain open.

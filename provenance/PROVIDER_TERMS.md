@@ -1,6 +1,6 @@
 # Provider-terms intake
 
-Status: **OPEN — no provider/service terms entry has been fully verified.** The owner confirmed on 2026-11-27 that both Pi authoring routes use standard public provider agreements, with no enterprise or custom agreement identified. This establishes the account agreement type, but does not identify the exact accepted revision, resolve incorporated documents, or establish output-dedication compatibility. Public candidate documents for the Claude Code and native Codex reviewer routes were captured on 2026-11-27; their account applicability remains unknown. On
+Status: **OPEN overall — no provider/service terms entry is `VERIFIED`. The two authoring routes below are `COMPATIBLE-WITH-CONDITIONS` (disposition dated 2026-11-28) and every other row is UNKNOWN/BLOCKING.** The owner confirmed on 2026-11-27 that both Pi authoring routes use standard public provider agreements, with no enterprise or custom agreement identified. This establishes the account agreement type, but does not identify the exact accepted revision, resolve incorporated documents, or establish output-dedication compatibility. Public candidate documents for the Claude Code and native Codex reviewer routes were captured on 2026-11-27; their account applicability remains unknown. On
 2026-11-26 the two observed routes below had their official primary-source
 terms located and captured as bounded snapshots, but locating a document is not
 verification: account/version applicability and output-dedication compatibility
@@ -24,12 +24,25 @@ statement that no advertised route had produced repository material. The two
 authoring routes and their bounded snapshots are unchanged. Nothing here
 verifies terms or clears rights.
 
+**Disposition 2026-11-28 (OI-02/OI-03):** the `pi-longcat` and `pi-stepfun`
+rows are marked **COMPATIBLE-WITH-CONDITIONS**. The basis is the owner's dated
+2026-11-27 direction, the captured public terms quoted below, and the recorded
+U.S. Copyright Office copyrightability reference. This is the project's
+acceptance of the provider-term risk for its Unlicense/CC0 dedication intent.
+It is **not** a provider waiver, not evidence that either provider permits the
+use, and not a legal determination that the non-commercial-use or
+AI-labeling restrictions do not apply. The conditions and the remaining
+residue (accepted agreement revision and account applicability) are recorded
+in the [OI-02/OI-03 evidence record](../docs/evidence/oi-02-03-resolution-20261128.md);
+OI-02 and OI-03 are resolved there subject to those conditions. All other
+rows remain UNKNOWN/BLOCKING.
+
 ## Observed authoring routes
 
 | Route ID | Service / API route | Model(s) observed | Terms document, version, date | Input-rights basis | Output redistribution / dedication compatibility | Verification |
 | --- | --- | --- | --- | --- | --- | --- |
-| `pi-longcat` | LongCat (Meituan); base URL `https://api.longcat.chat/openai/v1`; accessed through the local Pi harness | `longcat/LongCat-2.5` | LongCat AI Platform Terms of Use (part of LongCat AI User Service Agreement); operator Beijing Kuxun Interactive Technology Co., Ltd.; **no printed version/date**; retrieved 2026-11-26 — [intake](provider_terms/pi-longcat/INTAKE.md). Owner reports standard public agreement, no custom route (2026-11-27). | §3.9/§4.2: user warrants rights to submit; user retains IP in Input and Output (§4.2, subject to law + agreement) | §4.2 user retains output IP, **but** §4.3 grants LongCat a free/worldwide/transferable/sublicensable license to Input+Output by default; §3.3 AI-labeling on distribution. **Conditions unresolved.** | **OPEN / BLOCKING** — public agreement type owner-confirmed; accepted revision, incorporated terms, labeling and dedication compatibility unresolved |
-| `pi-stepfun` | StepFun (Step Plan); base URL `https://api.stepfun.ai/step_plan/v1`; invoked through Pi with `--provider stepfun --model step-5-preview` | `step-5-preview` | StepFun开放平台用户协议 (Open Platform User Agreement); operator 上海阶跃星辰智能科技; stated effective 2026-04-08; retrieved 2026-11-26 — [intake](provider_terms/pi-stepfun/INTAKE.md). Owner reports standard public agreement, no custom route (2026-11-27). | §2.1.3: input rights remain with you/original author; §5.2 output IP belongs to you/rights-holder under law (within law) | §5.2 assigns output IP to user, **but** §5.3 + §6.5 grant StepFun broad default licenses over uploaded content/data (incl. "improve the large-model service"); §2.2.4 AI-labeling on redistribution. **Conditions unresolved.** | **OPEN / BLOCKING** — public agreement type owner-confirmed; endpoint/version, incorporated terms, labeling and dedication compatibility unresolved |
+| `pi-longcat` | LongCat (Meituan); base URL `https://api.longcat.chat/openai/v1`; accessed through the local Pi harness | `longcat/LongCat-2.5` | LongCat AI Platform Terms of Use (part of LongCat AI User Service Agreement); operator Beijing Kuxun Interactive Technology Co., Ltd.; **no printed version/date**; retrieved 2026-11-26 — [intake](provider_terms/pi-longcat/INTAKE.md). Owner reports standard public agreement, no custom route (2026-11-27). | §3.9/§4.2: user warrants rights to submit; user retains IP in Input and Output (§4.2, subject to law + agreement) | §4.2 user retains output IP, **but** §4.3 grants LongCat a free/worldwide/transferable/sublicensable license to Input+Output by default; §3.3 AI-labeling on distribution; general terms §II.4/§VI.2 contain non-commercial-use language. **COMPATIBLE-WITH-CONDITIONS (2026-11-28): project accepts the provider-term risk under the owner's dated direction; dedication compatibility is conditional, not provider-cleared.** | **COMPATIBLE-WITH-CONDITIONS** (2026-11-28), basis: owner's dated 2026-11-27 direction + captured terms + recorded copyrightability reference; project acceptance of provider-term risk, **not** a provider waiver or legal determination; residue: accepted revision and account applicability remain unverified; re-check on terms/route/owner-direction change; see [evidence record](../docs/evidence/oi-02-03-resolution-20261128.md) |
+| `pi-stepfun` | StepFun (Step Plan); base URL `https://api.stepfun.ai/step_plan/v1`; invoked through Pi with `--provider stepfun --model step-5-preview` | `step-5-preview` | StepFun开放平台用户协议 (Open Platform User Agreement); operator 上海阶跃星辰智能科技; stated effective 2026-04-08; retrieved 2026-11-26 — [intake](provider_terms/pi-stepfun/INTAKE.md). Owner reports standard public agreement, no custom route (2026-11-27). | §2.1.3: input rights remain with you/original author; §5.2 output IP belongs to you/rights-holder under law (within law) | §5.2 assigns output IP to user, **but** §5.3 + §6.5 grant StepFun broad default licenses over uploaded content/data (incl. "improve the large-model service"); §2.2.4 AI-labeling on redistribution; §1.1.6 restricts commercial use of outputs. **COMPATIBLE-WITH-CONDITIONS (2026-11-28): project accepts the provider-term risk under the owner's dated direction; dedication compatibility is conditional, not provider-cleared.** | **COMPATIBLE-WITH-CONDITIONS** (2026-11-28), basis: owner's dated 2026-11-27 direction + captured terms + recorded copyrightability reference; project acceptance of provider-term risk, **not** a provider waiver or legal determination; residue: Step Plan endpoint document, accepted revision and account applicability remain unverified; re-check on terms/route/owner-direction change; see [evidence record](../docs/evidence/oi-02-03-resolution-20261128.md) |
 
 Observed task references at preparation time:
 
@@ -58,7 +71,13 @@ says generated outputs should not be used for commercial purposes. Both routes
 also have AI-labeling duties. These clauses create a material unresolved
 question for a project whose Unlicense/CC0 dedication permits unrestricted
 commercial use. Output ownership and a broad license to the provider do not
-by themselves answer it. **Neither route is cleared for release.**
+by themselves answer it. **Disposition 2026-11-28:** the project accepts this
+risk for its public-domain dedication intent on the owner's dated direction;
+both routes are marked COMPATIBLE-WITH-CONDITIONS with the conditions and
+residue recorded in the [evidence record](../docs/evidence/oi-02-03-resolution-20261128.md),
+and affected material is replaced through an eligible route if those
+conditions fail. That acceptance is not a provider waiver and not a legal
+determination that the restrictions do not apply.
 
 ### Owner direction on continued use (2026-11-27)
 
@@ -73,9 +92,35 @@ creative contributions can be protected case by case. That copyrightability
 question does not establish how the [LongCat general
 terms](https://longcat.chat/privacy/en/user-service/) or [StepFun open-platform
 agreement](https://platform.stepfun.com/legal/user-agreement.html) apply to this
-account's service use and output. Keep OI-02/OI-03 and the release-rights gate
-open; do not claim unrestricted rights or provider permission from the owner's
-instruction alone. No provider was contacted.
+account's service use and output. As of 2026-11-28 the recorded project
+disposition is COMPATIBLE-WITH-CONDITIONS for both routes
+([evidence record](../docs/evidence/oi-02-03-resolution-20261128.md)), which
+accepts the provider-term risk subject to the recorded conditions rather than
+denying the restrictions. Do not claim unrestricted rights or provider
+permission from the owner's instruction alone. No provider was contacted.
+
+## Disposition of OI-02/OI-03 (2026-11-28)
+
+Both authoring rows are **COMPATIBLE-WITH-CONDITIONS**. Basis: the owner's
+dated 2026-11-27 direction, the captured public terms quoted in this register
+and its intakes, and the recorded U.S. Copyright Office 2025
+copyrightability reference. The conditions, which must all hold, are:
+
+1. The owner's standing direction covers the configured routes
+   (`pi-longcat`, `pi-stepfun`) for this project.
+2. The AI-labeling duties are fulfilled in the shipped notices
+   ([`licenses/README.md`](../licenses/README.md)).
+3. The provider-term restrictions and the accepted-revision /
+   account-applicability residue remain recorded here and are re-checked if
+   the provider terms or the owner direction change.
+4. Affected material is replaced through an eligible route if the conditions
+   fail.
+
+This is a project acceptance of the provider-term risk. It is not a provider
+waiver, not a custom agreement, not a signature, and not a legal determination
+that the restrictions do not apply. No provider was contacted and no
+identity, entity, or agreement revision is asserted. Full record:
+[`docs/evidence/oi-02-03-resolution-20261128.md`](../docs/evidence/oi-02-03-resolution-20261128.md).
 
 ## Reviewer/checkpoint routes observed in committed repository material
 
@@ -182,5 +227,7 @@ Each route directory also holds a stdlib HTML→text extraction of its snapshot
 - [`provider_terms/pi-stepfun/INTAKE.md`](provider_terms/pi-stepfun/INTAKE.md)
   (text SHA-256 `56c4dd406c3f3b50191b48055473ae15f1fd7728bfb2327e3c2fd9ff69cfdcb7`)
 
-These captures are one point-in-time evidence of the public pages; they do not
-close OI-02/OI-03 and are not legal determinations.
+These captures are one point-in-time evidence of the public pages; they support
+the 2026-11-28 COMPATIBLE-WITH-CONDITIONS disposition of OI-02/OI-03 and are
+not legal determinations. Re-capture and re-read on any route, model, or terms
+change.

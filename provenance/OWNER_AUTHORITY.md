@@ -1,8 +1,10 @@
 # Owner/contributor authority basis
 
 Status: **RECORDED — standing basis supplied by the repository
-owner/operator; per-route account/provider-terms evidence still open
-([`OPEN_ITEMS.md`](OPEN_ITEMS.md) OI-02/OI-03).** This file is the standing
+owner/operator. OI-02/OI-03 are resolved `COMPATIBLE-WITH-CONDITIONS` on
+2026-11-28 with recorded conditions, and the accepted-revision/account
+residue remains ([`OPEN_ITEMS.md`](OPEN_ITEMS.md),
+[evidence record](../docs/evidence/oi-02-03-resolution-20261128.md)).** This file is the standing
 record required by [`PLAN.md`](../PLAN.md) M0.3 and
 [`docs/ASSET_PRODUCTION.md`](../docs/ASSET_PRODUCTION.md). It records
 authorization and dedication intent the user supplied. It creates no rights,
@@ -60,7 +62,8 @@ Covered authoring accounts/routes: the configured LLM agent routes in the
 project environment. Observed to have produced project material: `pi-longcat`
 (LongCat 2.5 through the local Pi harness) and `pi-stepfun` (StepFun
 `step-5-preview` through the local Pi harness), registered in
-[`PROVIDER_TERMS.md`](PROVIDER_TERMS.md). Any other configured route needs its
+[`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) and marked
+`COMPATIBLE-WITH-CONDITIONS` on 2026-11-28 (OI-02/OI-03). Any other configured route needs its
 own register entry there before first use; this standing record covers the
 configured agent routes as a class. Separately, the independent checkpoint and
 plan reviewers' routes (Devin `swe-2-1-max`, OpenCode `zai-coding-plan/glm-5.4`,
@@ -96,7 +99,7 @@ does not assert that any reviewer route's terms are cleared.
 
 | # | Open item | Why it cannot be closed from repository records |
 | --- | --- | --- |
-| 1 | Per-route account/ownership and provider-terms compatibility with dedication (OI-02 LongCat, OI-03 StepFun) | The user's rights in each route's outputs depend on that provider's account terms; the register entries are located and quoted but unverified |
+| 1 | Per-route account/ownership and provider-terms compatibility with dedication (OI-02 LongCat, OI-03 StepFun) | Resolved `COMPATIBLE-WITH-CONDITIONS` on 2026-11-28: the project accepts the provider-term risk on the owner's dated 2026-11-27 direction. Residue: the exact accepted agreement revision and account applicability remain unverified and are re-checked if the terms or the owner direction change |
 | 2 | Legal-basis assessment where no copyright arises in a jurisdiction | Requires a legal determination this record does not make |
 | 3 | External contributors' own authority records | None exist yet; each new external contributor needs their own record before their material ships |
 | 4 | Legal review | None has been performed; this file is not legal advice |
@@ -106,13 +109,19 @@ does not assert that any reviewer route's terms are cleared.
 - The standing basis for the Unlicense/CC0 dedications of agent-authored
   project material is recorded above. Routine asset generation within this
   established policy needs no repeated approval loop (ASSET_PRODUCTION.md).
-- Affected material still must not ship while OI-02/OI-03 are unresolved:
-  provider account/route terms and their compatibility with public-domain
-  dedication are unverified, and unknown or incompatible legal origin blocks
-  inclusion of affected material.
+- Material authored through `pi-longcat` and `pi-stepfun` is treated as
+  `COMPATIBLE-WITH-CONDITIONS` for dedication since 2026-11-28, subject to the
+  recorded conditions: the owner's standing direction covers the configured
+  routes; the AI-labeling duties are fulfilled in the shipped notices
+  ([`licenses/README.md`](../licenses/README.md)); the provider-term
+  restrictions and the accepted-revision/account residue stay recorded and are
+  re-checked on change; and affected material is replaced through an eligible
+  route if the conditions fail. Material from any other route still must not
+  ship while its register entry is UNKNOWN/BLOCKING: unknown or incompatible
+  legal origin blocks inclusion of affected material.
 - Release gate T15, the release statement, and any public-domain claim for
-  agent-produced material remain conditioned on the provider-terms register
-  being resolved, plus the other items in [`OPEN_ITEMS.md`](OPEN_ITEMS.md).
+  agent-produced material remain conditioned on the OI-02/OI-03 conditions
+  continuing to hold, plus the other items in [`OPEN_ITEMS.md`](OPEN_ITEMS.md).
 - Task and commit provenance references this standing record instead of
   repeating it per file.
 
@@ -133,3 +142,9 @@ does not assert that any reviewer route's terms are cleared.
   authored committed review reports (registered in
   [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md), terms open; scope question OI-12).
   No identity, signature, or legal fact was added.
+- 2026-11-28, OI-02/OI-03 provenance disposition (work item
+  `oi-02-03-resolution-stepfun-20261128`; evidence record
+  [`docs/evidence/oi-02-03-resolution-20261128.md`](../docs/evidence/oi-02-03-resolution-20261128.md)):
+  both authoring routes marked `COMPATIBLE-WITH-CONDITIONS` with the recorded
+  conditions and residue; the owner's 2026-11-27 direction remains the basis.
+  No identity, signature, waiver, custom agreement, or legal fact was added.

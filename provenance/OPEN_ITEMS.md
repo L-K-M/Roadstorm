@@ -13,9 +13,7 @@ command.
 
 | ID | Item | Why open | Blocks | Close condition |
 | --- | --- | --- | --- | --- |
-| OI-01 | Owner/contributor dedication authority basis | The standing basis is now recorded from user-supplied plan/instructions in [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md); the plan requires that standing record, not a signed instrument. Residue: per-route account/ownership and provider-terms compatibility (OI-02/OI-03); the legal-basis assessment where no copyright arises; external-contributor records; no legal review performed | Shipping affected material until OI-02/OI-03 resolve; M0 acceptance "no dependency or creative input has unknown terms"; T15 public-domain claims for agent-authored output | [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md) remains the standing record; each route's [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) entry reaches VERIFIED / COMPATIBLE-WITH-CONDITIONS; each new external contributor adds their own record |
-| OI-02 | LongCat provider terms (`pi-longcat`, `longcat/LongCat-2.5`) | The owner confirmed standard public terms and no custom agreement on 2026-11-27. API and [incorporated general terms](provider_terms/pi-longcat/INCORPORATED.md) are captured. General terms §II.4/§VI.2 contain non-commercial-use language; whether the API-specific terms override it for output is unresolved. Accepted revision, AI-labeling fulfillment and dedication compatibility remain unverified. | Shipping affected code/docs/assets until resolved; M0 acceptance “no dependency or creative input has unknown terms” | Establish applicable output-use permission, labeling compliance and unrestricted dedication compatibility, then mark the register `VERIFIED` or `COMPATIBLE-WITH-CONDITIONS` |
-| OI-03 | StepFun provider terms (`pi-stepfun`, `step-5-preview`) | The owner confirmed standard public terms and no custom agreement on 2026-11-27. The [user agreement and incorporated rules](provider_terms/pi-stepfun/INCORPORATED.md) are captured. Agreement §1.1.6 contains commercial-output-use restriction language. Actual Step Plan endpoint document, accepted revision, AI-labeling fulfillment and dedication compatibility remain unverified. | Shipping affected material until resolved | Same as OI-02 |
+| OI-01 | Owner/contributor dedication authority basis | The standing basis is now recorded from user-supplied plan/instructions in [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md); the plan requires that standing record, not a signed instrument. Residue: per-route account/ownership and provider-terms compatibility: OI-02/OI-03 are resolved `COMPATIBLE-WITH-CONDITIONS` on 2026-11-28 with recorded conditions and an accepted-revision/account-applicability residue ([evidence record](../docs/evidence/oi-02-03-resolution-20261128.md)); the legal-basis assessment where no copyright arises; external-contributor records; no legal review performed | Shipping affected material while the OI-02/OI-03 conditions fail; M0 acceptance “no dependency or creative input has unknown terms”; T15 public-domain claims for agent-authored output | [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md) remains the standing record; each route's [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) entry reaches VERIFIED / COMPATIBLE-WITH-CONDITIONS; each new external contributor adds their own record |
 | OI-04 | Per-build engine/export-template notice reconciliation | Extracted `GODOT-COPYRIGHT-INVENTORY.txt` covers the source tree at the pinned commit, not the exact component set of each export template/platform | Final third-party notices, offline Licenses screen completeness, T15 package audit | Reconcile actual export contents/templates against inventory; record inclusions/exclusions per platform |
 | OI-05 | Development-tool notice copies | Python/Git/FFmpeg license texts are located by path/hash but not copied into `licenses/`; no relevant tool is currently redistributed | Distribution only if those code/binaries become package inputs | Pin tools and copy required notices when redistribution becomes relevant |
 | OI-06 | Training-stack versions and licenses | Learned-opponent training framework is not adopted/pinned; planning/review material mentions candidate frameworks without a decision | M4B start; any model provenance | Pin versions, record licenses/notices, pin compute budget and data/model provenance |
@@ -28,9 +26,39 @@ command.
 On 2026-11-27 the owner directed continued use of LongCat and StepFun for the
 public-domain-intended project despite the recorded public-term restrictions,
 on the view that generated output is uncopyrightable. That direction governs
-implementation work. It does not supply a provider waiver, establish the
-accepted agreement revision, or close OI-02/OI-03; see
+implementation work. It does not supply a provider waiver or establish the
+accepted agreement revision; on 2026-11-28 the project recorded the
+disposition below, which accepts the provider-term risk subject to conditions
+rather than finding the restrictions inapplicable; see
 [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md). No provider was contacted.
+
+## Resolved 2026-11-28: OI-02 and OI-03 (`COMPATIBLE-WITH-CONDITIONS`)
+
+OI-02 (`pi-longcat`, `longcat/LongCat-2.5`) and OI-03 (`pi-stepfun`,
+`step-5-preview`) are resolved as **COMPATIBLE-WITH-CONDITIONS** in
+[`PROVIDER_TERMS.md`](PROVIDER_TERMS.md). Basis: the owner's dated 2026-11-27
+direction, the captured public terms (quoted verbatim in the evidence record),
+and the recorded U.S. Copyright Office copyrightability reference. This is a
+project acceptance of the provider-term risk for the Unlicense/CC0 dedication
+intent; it is **not** a provider waiver, not provider permission, and not a
+legal determination that the non-commercial-use or AI-labeling restrictions do
+not apply. Record:
+[`docs/evidence/oi-02-03-resolution-20261128.md`](../docs/evidence/oi-02-03-resolution-20261128.md).
+
+Conditions, all of which must hold:
+
+1. (a) The owner's standing direction covers the configured routes
+   (`pi-longcat`, `pi-stepfun`) for this project.
+2. (b) AI-labeling duties are fulfilled in the shipped notices
+   ([`licenses/README.md`](../licenses/README.md)).
+3. (c) The provider-term restrictions and the accepted-revision /
+   account-applicability residue remain recorded and are re-checked if the
+   provider terms or the owner direction change.
+4. (d) Affected material is replaced through an eligible route if the
+   conditions fail.
+
+The register rows, this file, and the evidence record agree. OI-01, OI-12, and
+the other rows above remain open.
 
 ## Not open
 
@@ -38,8 +66,9 @@ accepted agreement revision, or close OI-02/OI-03; see
   `PLAN.md` M0.1 pin and the coordinator's dated [scoped technical decision](../docs/evidence/m01-pin-decision-20261127.md)
   after publisher-digest/Sigstore checks, verify-before-private-extract evidence
   and independent pin comparison. The older host installations remain a local
-  drift baseline, not publisher-authenticated; whole M0 acceptance and OI-02/
-  OI-03 remain open.
+  drift baseline, not publisher-authenticated; whole M0 acceptance remains open,
+and OI-02/OI-03 are resolved `COMPATIBLE-WITH-CONDITIONS` (2026-11-28) subject
+to their recorded conditions.
 - Root Unlicense preservation: `LICENSE` is unchanged relative to input revision
   `0ea596a4` and its SHA-256 is recorded in
   [`../licenses/README.md`](../licenses/README.md).
@@ -56,4 +85,4 @@ accepted agreement revision, or close OI-02/OI-03; see
 - External creative packs/samples/datasets: none downloaded or selected. Any
   future input starts as OI-07 and must pass intake.
 
-**OI-11 disposition:** corrected by the coordinator to record the actual Pi `--provider stepfun --model step-5-preview` invocation. This resolves the notation only; OI-03 account terms remain open.
+**OI-11 disposition:** corrected by the coordinator to record the actual Pi `--provider stepfun --model step-5-preview` invocation. This resolves the notation only; OI-03 was subsequently resolved `COMPATIBLE-WITH-CONDITIONS` on 2026-11-28, with its accepted-revision residue recorded.

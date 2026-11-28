@@ -13,7 +13,7 @@ verified. See [current status](docs/STATUS.md) for measured gates and limits.
 
 ## Implementation execution
 
-To start or resume the full build, follow [plan/IMPLEMENTATION.md](plan/IMPLEMENTATION.md). The coordinator delegates mainly to Step 5 Preview/Longcat 2.5 through pi, uses other available free/quota workers including SWE 2.1 through the local Devin CLI, and obtains independent Opus 5.5 and GPT-6.2 Sol reviews at regular checkpoints.
+To start or resume the full build, follow [plan/IMPLEMENTATION.md](plan/IMPLEMENTATION.md). The coordinator delegates to permitted helper routes (LongCat 2.5 and Step 5 Preview through pi, plus available free/quota workers such as SWE 2.1 through the local Devin CLI) and obtains two independent checkpoint reviews by different permitted models at regular checkpoints.
 
 ## Implementation documents
 
@@ -39,3 +39,5 @@ they review independently, and the coordinator integrates their reports.
 ## License
 
 The existing [LICENSE](LICENSE) is the Unlicense. The production plan retains it for original code, scripts, game data, and documentation, and specifies CC0 for original art and audio. Engine and dependency licenses retain their own terms and notices. See the [asset and licensing plan](docs/ASSET_PRODUCTION.md#license-scope).
+
+AI labeling: the provider terms for the LLM routes used to author this project require AI-generated content to be labeled when distributed and prohibit removing or altering provider-embedded identifiers. The standing disclosure at the top of this file is that label; provider-embedded identifiers are kept intact. The exact clauses and the fulfillment record are in [`licenses/README.md`](licenses/README.md#ai-generated-content-labeling) and [`docs/evidence/oi-02-03-resolution-20261128.md`](docs/evidence/oi-02-03-resolution-20261128.md).
