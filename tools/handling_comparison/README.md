@@ -42,8 +42,10 @@ and an 18 m/s hairpin entry. The default profile substitutes the fixture entry
 speed as the controller's constant target so the car is not deliberately
 braked below its authored entry. This is a controller profile input, not a car
 coefficient. `--provisional-profile` restores the existing path sources'
-target speeds. In this revision the cars are drag-limited below both targets,
-so the two profiles produce the same steady-state speed.
+target speeds. Before the M1.7 drag reconciliation the cars were drag-limited
+below both targets and the two profiles produced the same steady-state speed;
+after the reconciliation (see Measured results) the cars sustain the default
+fixture-entry target and the profiles differ.
 
 ## Command
 
@@ -105,6 +107,59 @@ The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 | `drift_controller_gap` | records that `ArcadeMotor.MotorTuning` has no drift yaw/damping fields and that no scripted drift controller exists |
 | `mapping_refusal_control` | a corrupted 1.0.0 recipe is refused by the committed mapper with diagnostics |
 
+## Measured results
+
+Two recorded runs of this laboratory exist. Both used the pinned
+`4.7.2.stable.official.ed1daf0bf` editor and the real Jolt backend, ten clean
+runs per car per fixture, the `fixture_entry_speed_as_constant_target`
+profile, and the station-0-to-finish-station section.
+
+### First run (commit `be825d6`, recorded in `3aa24da`)
+
+With the authored provisional `handling.drag.aerodynamic` values
+(0.30/0.35/0.40), interpreted by the real motor's quadratic drag model, the
+cars settled at 4.68/4.48/3.98 m/s (Sparrow/Comet/Slidewinder) instead of
+their declared 212/222/230 km/h. Result: 111 checks passed, stock spread
+**17.99% sweeper** and **18.19% hairpin** against the 5% aim.
+
+### Second run (after the M1.7 drag reconciliation)
+
+`handling.drag.aerodynamic` was derived per car from its declared top speed
+and authored acceleration curve under the real motor model
+(`(a_top - drag_rolling) / v_top^2`); see
+[`docs/evidence/m17-drag-reconciliation-20261128.md`](../../docs/evidence/m17-drag-reconciliation-20261128.md).
+The recipes now validate in both checker modes, bake through the committed
+baker, and settle at 211.91/221.87/229.85 km/h on the real motor.
+
+Validator exit 0, `CHECKS_TOTAL=111 CHECKS_FAILED=0`, 6/6 cases passed, and
+the deliberate failure probe exited 3 with `"pass":false`. Per case:
+`authored_car_mapping` 41 checks, `sweeper_grip_comparison` 20,
+`hairpin_grip_comparison` 20, `stock_spread_report` 9,
+`drift_controller_gap` 3, `mapping_refusal_control` 3. Every run reached
+`finish_reached` with zero contact ticks and zero wall-contact ticks, and the
+worst repeat difference was 0.0 s for every car on both fixtures.
+
+| Fixture | Car | Median elapsed (s) | Ticks | Min speed (m/s) | Max speed (m/s) | Max abs lateral error (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sweeper (30 m/s entry, 288.496 m) | Sparrow | 9.6167 | 577 | 29.746 | 29.993 | 1.7613 |
+| Sweeper | Comet | 9.6333 | 578 | 29.728 | 29.992 | 1.7554 |
+| Sweeper | Slidewinder | 9.6333 | 578 | 29.695 | 29.991 | 1.7428 |
+| Hairpin (18 m/s entry, 154.248 m) | Sparrow | 8.2500 | 495 | 17.748 | 17.997 | 2.9202 |
+| Hairpin | Comet | 8.2500 | 495 | 17.747 | 17.997 | 2.9118 |
+| Hairpin | Slidewinder | 8.2500 | 495 | 17.747 | 17.996 | 2.8886 |
+
+| Stock spread | First run | Second run |
+| --- | --- | --- |
+| Sweeper | 17.99% | 0.1733% |
+| Hairpin | 18.19% | 0.0000% |
+| Combined equal-weight mean of medians | not recorded as within target | 0.0933% |
+
+All three second-run spreads are within the documented 5% aim. Read this with
+the controller-limited caveat in Limits: the `CalibrationDriver` holds a
+constant target speed that all three cars now sustain, so the residual spread
+measures controller and geometry differences rather than the cars'
+performance envelopes.
+
 ## Limits
 
 - One pinned local engine and backend; no cross-host or cross-version claim.
@@ -116,10 +171,13 @@ The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
   motor slice carries unchanged; the lab also probes the authored terrain
   collider at the start and after the finish, but it does not re-evaluate
   ground contact every tick.
-- The authored provisional drag coefficients, interpreted by the real
-  motor's quadratic drag model, limit these cars to roughly 4-5 m/s. The
-  elapsed times are therefore drag-dominated; this is a property of the
-  authored coefficients and the real motor, not a lab slowdown.
+- The first run's authored provisional drag coefficients were inconsistent
+  with the real motor's quadratic drag model and limited the cars to roughly
+  4-5 m/s. The M1.7 drag reconciliation derived per-car coefficients from the
+  declared top speed and acceleration curve
+  ([evidence record](../../docs/evidence/m17-drag-reconciliation-20261128.md));
+  the current recipes settle at 211.91/221.87/229.85 km/h on the real motor.
+  The remaining times are controller-limited, not drag-limited.
 - The measured section is station 0 to the authored finish station. It is not
   a lap, a race, or a mixed-course benchmark.
 - The stock spread here is a two-fixture equal-weight mean of medians, not the

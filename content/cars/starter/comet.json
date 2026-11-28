@@ -51,7 +51,7 @@
     ],
     "braking_acceleration_m_s2": 9.0,
     "drag": {
-      "aerodynamic": 0.35,
+      "aerodynamic": 0.000522513,
       "rolling": 0.013
     },
     "yaw_gain": {
@@ -192,7 +192,7 @@
     "model": "longcat/LongCat-2.5",
     "provider": "longcat",
     "date_utc": "2026-11-28",
-    "note": "Authored preliminary coefficients for the starter-car-recipes job; unmeasured, unfrozen, no empirical pace-spread claim."
+    "note": "Authored preliminary coefficients for the starter-car-recipes job; aerodynamic drag derived from the declared 222 km/h top speed and the authored acceleration curve under the real motor's drag_rolling + drag_aerodynamic*v^2 model (docs/evidence/m17-drag-reconciliation-20261128.md); other coefficients remain unmeasured and unfrozen."
   },
-  "content_hash": "sha256:c7333d11198243464d3539ba6b0a8043ed944e3ee5e01bb73e9adbb329fa0644"
+  "content_hash": "sha256:657584228b9b5e6debd34385e0b21c3ca34897bd881cfc190119f1ed17dd8892"
 }
