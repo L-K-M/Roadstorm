@@ -1192,6 +1192,10 @@ func _publish_wall_event_id(
 	if published.is_coalesced():
 		wall_events_coalesced += 1
 		last_wall_event = published.event.copy()
+		# A coalesced onset still leaves the retained record under this event
+		# ID, so a later same-tick retry must replay that record instead of
+		# reporting an unrecorded refusal.
+		_wall_event_accepted_record = published.event.copy()
 		wall_event_diagnostic = ""
 		return true
 	wall_events_refused += 1

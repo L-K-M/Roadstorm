@@ -3711,6 +3711,7 @@ func _gearbox_mirror_refusal_checks() -> void:
 func _case_wall_impact_integration() -> void:
 	await _wall_hit_publication_and_retry_checks()
 	await _wall_retry_ignores_live_config_checks()
+	await _wall_retry_after_coalesced_onset_checks()
 	await _wall_clear_tick_wall_contact_fabrication_checks()
 	await _wall_refusal_paths_emit_no_event_checks()
 	await _wall_postcommit_gearbox_failure_withholds_witness_checks()
@@ -4333,6 +4334,128 @@ func _wall_retry_ignores_live_config_checks() -> void:
 	)
 	await _teardown_lab(lab)
 
+
+## Regression for a coalesced onset. When the committed tick's publication
+## coalesces instead of publishing, the laboratory must still hold the retained
+## record under that event ID, so an exact same-tick retry coalesces again with
+## a counted coalesce, no refusal and no diagnostic. A second laboratory that
+## publishes the same event ID into the same ledger is the reachable shape of
+## that onset; the precondition is asserted so the retry checks cannot pass
+## vacuously.
+func _wall_retry_after_coalesced_onset_checks() -> void:
+	var first = _make_wall_hit_lab([])
+	if first == null:
+		return
+	first.set_auto_tick(false)
+	await _settle()
+	_place_wall_lab_at_spawn(first)
+	await _settle()
+	var first_witness = null
+	for index in range(WALL_MAX_TICKS):
+		var stepped = first.step_once(d.throttle_command(1.0))
+		if stepped == null:
+			d.check(
+				false,
+				"wall.coalesced_onset.first_tick_%d_returned_null: %s" % [
+					index, first.failure_reason
+				]
+			)
+			break
+		if stepped.has_wall_response_witness and stepped.has_wall_contact_point:
+			first_witness = stepped
+			break
+	if first_witness == null:
+		d.check(false, "wall.coalesced_onset.first_committed_wall_witness_occurred")
+		await _teardown_lab(first)
+		return
+	var first_onset: Dictionary = first.get_wall_event_telemetry()
+	d.check(
+		int(first_onset["published"]) == 1
+			and int(first_onset["coalesced"]) == 0
+			and int(first_onset["refused"]) == 0
+			and first.get_wall_event_count() == 1,
+		"wall.coalesced_onset.first_onset_published_once"
+	)
+	var first_event: ImpactEvent = first.get_last_wall_event()
+	if first_event == null:
+		d.check(false, "wall.coalesced_onset.first_onset_retains_a_record")
+		await _teardown_lab(first)
+		return
+	var shared_ledger = first.wall_event_ledger
+	var shared_digest := first.get_wall_event_content_digest()
+	await _teardown_lab(first)
+
+	var second = _make_wall_hit_lab([])
+	if second == null:
+		return
+	second.set_auto_tick(false)
+	second.wall_event_ledger = shared_ledger
+	await _settle()
+	_place_wall_lab_at_spawn(second)
+	await _settle()
+	var second_witness = null
+	for index in range(WALL_MAX_TICKS):
+		var stepped = second.step_once(d.throttle_command(1.0))
+		if stepped == null:
+			d.check(
+				false,
+				"wall.coalesced_onset.second_tick_%d_returned_null: %s" % [
+					index, second.failure_reason
+				]
+			)
+			break
+		if stepped.has_wall_response_witness and stepped.has_wall_contact_point:
+			second_witness = stepped
+			break
+	if second_witness == null:
+		d.check(false, "wall.coalesced_onset.second_committed_wall_witness_occurred")
+		await _teardown_lab(second)
+		return
+	var onset: Dictionary = second.get_wall_event_telemetry()
+	d.check(
+		int(onset["published"]) == 0
+			and int(onset["coalesced"]) == 1
+			and int(onset["refused"]) == 0
+			and second.get_wall_event_count() == 1
+			and str(onset["last_event_id"]) == first_event.event_id,
+		"wall.coalesced_onset.second_onset_coalesced_the_same_event_id"
+	)
+	var baseline := _wall_retry_baseline(second, first_event, onset)
+	var refused_before: int = int(onset["refused"])
+	var retry: bool = second.publish_wall_event(second_witness)
+	var telemetry: Dictionary = second.get_wall_event_telemetry()
+	d.check(retry, "wall.coalesced_onset.exact_retry_coalesces")
+	d.check(
+		int(telemetry["coalesced"]) == int(onset["coalesced"]) + 1,
+		"wall.coalesced_onset.coalesce_counter_advances_once"
+	)
+	d.check(
+		int(telemetry["published"]) == int(onset["published"]),
+		"wall.coalesced_onset.no_new_publication"
+	)
+	d.check(
+		int(telemetry["refused"]) == refused_before,
+		"wall.coalesced_onset.no_unrecorded_refusal"
+	)
+	d.check(str(telemetry["diagnostic"]) == "", "wall.coalesced_onset.no_diagnostic")
+	d.check(
+		second.get_wall_event_content_digest() == shared_digest
+			and second.get_wall_event_count() == 1,
+		"wall.coalesced_onset.shared_ledger_untouched"
+	)
+	var last: ImpactEvent = second.get_last_wall_event()
+	d.check(
+		last != null and last.same_payload(first_event),
+		"wall.coalesced_onset.last_event_is_the_same_payload"
+	)
+	d.check(
+		int(second.steps_called) == int(baseline["steps"])
+			and int(second.ticks_committed) == int(baseline["ticks"])
+			and d.snapshot_state(second.state) == baseline["state"]
+			and second.body.global_transform == baseline["body"],
+		"wall.coalesced_onset.no_physics_or_pose_change"
+	)
+	await _teardown_lab(second)
 
 ## By-value baseline captured after the onset and before any live-config
 ## mutation: everything an exact retry must leave unchanged, plus the published

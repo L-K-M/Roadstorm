@@ -222,6 +222,11 @@ entry. The producer can still build an exact-zero record independently.
   coalesces a saved copy of the accepted record without reading the mutable
   live adapter configuration or advancing policy counters;
   the retry-ID map is cleared on each new accepted tick;
+* a coalesced onset keeps the retained record under its event ID, so an exact
+  same-tick retry coalesces again with a counted coalesce, no refusal and no
+  diagnostic. A second laboratory publishing the same event ID into the same
+  ledger reproduces that onset, and the retry checks assert the precondition
+  so they cannot pass vacuously;
 * adapter refusal, a stale-pose block and a post-commit gearbox failure emit
   no event; a direct call with an adapter-only or retired witness is also
   refused; the withheld-witness path records a diagnostic and leaves motor
