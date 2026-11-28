@@ -88,6 +88,9 @@ done
 [ -d "$PROJECT_DIR" ] || die 2 "project directory '$PROJECT_DIR' does not exist"
 [ -f "$PROJECT_DIR/project.godot" ] || die 2 "'$PROJECT_DIR' has no project.godot"
 [ -f "$PROJECT_DIR/tools/smoke/boot_smoke.gd" ] || die 2 "'$PROJECT_DIR' has no tools/smoke/boot_smoke.gd"
+# The import step shells out to the wrapper's own ci.sh; a missing entry
+# point is an unusable wrapper (exit 2), not a failed check (exit 1).
+[ -f "$DEFAULT_PROJECT_DIR/tools/ci/ci.sh" ] || die 2 "'$DEFAULT_PROJECT_DIR' has no tools/ci/ci.sh"
 
 # --- 1. exact pinned official build check -----------------------------------
 actual_version="$("$GODOT_BIN" --version 2>/dev/null)" || actual_version=""

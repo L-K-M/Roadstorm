@@ -193,8 +193,9 @@ control, parse error, two runtime errors, detached script, absent physics
 setting, misspelled physics setting) and verifies the expected exit status
 and diagnostic in each case. `tools/ci/scripts/runtime_error_gate.sh` proves the
 log-based gate with missing-key, `push_error()`, `push_warning()` and Jolt
-warning cases. Both run only in private temporary directories and verify the
-live tree is unchanged.
+warning cases. Both run in private scratch directories under the repository's
+ignored `work/` tree and verify the live tree is unchanged, so the checkout
+must be writable.
 
 Other committed checks worth knowing:
 

@@ -65,6 +65,7 @@ elif command -v sha256sum >/dev/null 2>&1; then
 else
 	die 2 "no sha256 tool found (shasum or sha256sum)"
 fi
+command -v python3 >/dev/null 2>&1 || die 2 "python3 not found; fault injection cannot run"
 
 mkdir -p "$PROJECT_DIR/work" || die 2 "could not prepare scratch parent"
 WORK_DIR="$(mktemp -d "$PROJECT_DIR/work/boot-fault-injection.XXXXXX")" || die 2 "could not create a temporary working directory"
@@ -111,7 +112,7 @@ reset_snapshot() {
 # alone, so the failure can only come from the physics-engine assertion.
 inject_setting_change() {
 	# inject_setting_change <absent|misspelled>
-	python3 - "$SNAPSHOT/project.godot" "$1" <<'PYEOF'
+	python3 - "$SNAPSHOT/project.godot" "$1" <<'PYEOF' || die 2 "could not inject the physics-setting change"
 import sys
 
 path = sys.argv[1]
@@ -149,7 +150,7 @@ PYEOF
 # the wrapper's error scan can see the failure.
 inject_runtime_error() {
 	# inject_runtime_error <snapshot-relative-path>
-	python3 - "$SNAPSHOT/$1" <<'PYEOF'
+	python3 - "$SNAPSHOT/$1" <<'PYEOF' || die 2 "could not inject the runtime error"
 import sys
 
 path = sys.argv[1]
@@ -227,6 +228,7 @@ mkdir -p "$SANDBOX_HOME" "$SANDBOX_TMP"
 cp "$PROJECT_DIR/project.godot" "$PRISTINE_PROJECT_GODOT" || die 2 "could not copy project.godot"
 make_snapshot
 [ -f "$SNAPSHOT/tools/smoke/run_boot_smoke.sh" ] || die 2 "snapshot is missing tools/smoke/run_boot_smoke.sh"
+[ -f "$SNAPSHOT/tools/ci/ci.sh" ] || die 2 "snapshot is missing tools/ci/ci.sh"
 
 # --- cases -------------------------------------------------------------------
 

@@ -18,9 +18,10 @@ tools/smoke/run_boot_smoke.sh
 1. checks that the Godot binary is the exact pinned official build
    (`godot --version`, compared against the version string recorded in
    `tools/toolchain/pin/engine.txt`);
-2. runs the check headless and captures stdout and stderr;
-3. fails if the check exits nonzero **or** if the engine reported a script
-   error in its output.
+2. imports a private project copy (so a cold checkout with no `.godot/` cache
+   works) and runs the check headless on that copy;
+3. fails if the engine log reports a script error, if the check exits nonzero,
+   or if the required `[boot-smoke] PASS:` completion marker is absent.
 
 Expected result: `PASS` and exit code `0`. Exit codes: `0` = passed,
 `1` = a check failed, `2` = the wrapper could not run. `GODOT_BIN` selects the
@@ -74,9 +75,10 @@ so neither can leak into another case. The rest of the `[physics]` section
 (60 ticks/second, interpolation) is left intact, so those failures can only
 come from the physics-engine assertion.
 
-Every case runs in a private temporary directory: a snapshot copy of the
-checkout (no `.git`, no `.godot`, no `work/`) with its own `HOME` and
-`TMPDIR`, so the engine cache never touches the live tree. The live sources,
+Every case runs in a private scratch directory under the repository's ignored
+`work/` tree: a snapshot copy of the checkout (no `.git`, no `.godot`, no
+`work/`) with its own `HOME` and `TMPDIR`, so the engine cache never touches
+the live tree. The live sources,
 scenes and scripts are never edited; the harness verifies that with checksums
 of `src/boot/` and `scenes/` before and after, and fails if a `.godot` cache
 directory appears in the checkout. Exit codes: `0` = every case behaved as

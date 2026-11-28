@@ -14,7 +14,8 @@
 # unusable engine.
 #
 # Every engine invocation is serialized on a shared Godot test lock with
-# `/usr/bin/lockf -k`, bounded by the requested watchdog, and runs with a
+# `/usr/bin/lockf` on an inherited descriptor, bounded by the requested
+# watchdog, and runs with a
 # private HOME/TMPDIR/XDG set under the repository's ignored work directory.
 # HUP, INT and TERM reap the runner's own engine children, remove the staging
 # directory and exit 143 instead of falling through into the interrupted
