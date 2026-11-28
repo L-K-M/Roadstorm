@@ -9,6 +9,10 @@ extends RefCounted
 ## pure component only: no DriveLab, no physics bodies, no cosmetic consumer
 ## and no M1.8 acceptance claim. A behavioural mismatch with the documented
 ## contract is reported as a failing check, never repaired here.
+##
+## Coverage includes the provisional sustained-slide rule: a nonzero
+## sub-floor tangential witness publishes bounded, spaced slide heartbeats,
+## while the negative control (an exact-zero stream) never publishes at all.
 
 const Policy := preload("res://src/simulation/wall_contact_policy.gd")
 
@@ -30,9 +34,20 @@ const ZERO_SEVERITY_M_S := 0.0
 const LOW_DELTA_SEVERITY_M_S := 0.4
 ## Length of the low-delta grind run in ticks.
 const LOW_DELTA_RUN_TICKS := 180
-## Published-event ceiling asserted for the grind run. The contract expects a
-## single onset; seven is the loud upper bound used by the lab gate.
+## Published-event ceiling asserted for the grind run. The contract allows the
+## onset plus bounded, spaced slide heartbeats; the worst case is still
+## floor(180 / 30) + 1 = 7, the loud upper bound used by the lab gate.
 const MAX_PUBLISHED_IN_RUN := 7
+## Slide heartbeats expected inside the grind run: one per slide-spacing
+## interval after the first, none inside the first interval.
+const EXPECTED_SLIDES_IN_RUN := 5
+## Length of the short low-delta brush that must publish nothing.
+const SHORT_BRUSH_TICKS := 20
+## Length of the sustained grind that starts suppressed and must publish two
+## slide heartbeats.
+const SUSTAINED_SLIDE_RUN_TICKS := 90
+## Length of the exact-zero stream used as the negative control.
+const ZERO_DELTA_RUN_TICKS := 100
 ## Severity probes after the onset in the repeat-spacing scenario.
 const REPEAT_PROBE_TICKS := 40
 ## Region index of "left" in the policy region vocabulary.
@@ -139,6 +154,8 @@ func run_all() -> Dictionary:
 	for call in [
 		Callable(self, "_case_onset_publishes_and_zero_onset_suppresses"),
 		Callable(self, "_case_low_delta_run_does_not_flood"),
+		Callable(self, "_case_sustained_slide_requires_duration_and_skips_zero_delta"),
+		Callable(self, "_case_slide_heartbeat_shares_the_repeat_cooldown"),
 		Callable(self, "_case_repeat_requires_minimum_spacing"),
 		Callable(self, "_case_same_tick_retry_replays_and_conflict_refuses"),
 		Callable(self, "_case_gap_closes_then_reopens_with_new_episode_id"),
@@ -262,15 +279,18 @@ func _case_onset_publishes_and_zero_onset_suppresses() -> Dictionary:
 
 
 ## Scenario 2: 180 consecutive low-delta wall ticks open one episode and never
-## flood the cosmetic stream. The contract allows a single onset and never more
-## than seven published events; counters and ids are checked, not just ok.
+## flood the cosmetic stream. The contract allows the onset plus bounded,
+## spaced slide heartbeats and never more than seven published events; counters
+## and ids are checked, not just ok.
 func _case_low_delta_run_does_not_flood() -> Dictionary:
 	var c := Case.new()
 	c.name = "low_delta_run_does_not_flood"
 
 	var state: Variant = Policy.new_state(0)
 	var published := 0
+	var slides := 0
 	var event_ids: Array = []
+	var publish_ticks: Array = []
 	var episode_keys: Dictionary = {}
 	for tick in range(LOW_DELTA_RUN_TICKS):
 		var severity := float(ONSET_SEVERITY_M_S) if tick == 0 else float(LOW_DELTA_SEVERITY_M_S)
@@ -283,26 +303,50 @@ func _case_low_delta_run_does_not_flood() -> Dictionary:
 		if bool(result["publish"]):
 			published += 1
 			event_ids.append(str(result["event_id"]))
+			publish_ticks.append(tick)
 		if not str(result["episode_key"]).is_empty():
 			episode_keys[str(result["episode_key"])] = true
 		if tick == 0:
 			c.expects_decision(result, "publish_onset", "low-delta run tick 0")
+		elif tick % Policy.SLIDE_SPACING_TICKS == 0:
+			# One bounded slide heartbeat per slide-spacing interval after the
+			# first; the grind tail below the onset floor is represented, not
+			# flooded.
+			slides += 1
+			c.expects_decision(result, "publish_slide", "low-delta run slide tick %d" % tick)
+			c.equal(result["publish"], true, "low-delta slide tick %d publishes" % tick)
+			c.equal(
+				result["event_id"],
+				"%s.0.0.%d" % [Policy.DEFAULT_EVENT_ID_PREFIX, slides],
+				"low-delta slide tick %d event id" % tick
+			)
+			c.check(
+				float(result["severity_m_s"]) > 0.0
+				and float(result["severity_m_s"]) < Policy.PUBLISH_FLOOR_M_S,
+				"slide tick %d carries the true sub-floor witness severity" % tick
+			)
 		else:
 			c.expects_decision(result, "suppress_repeat", "low-delta run tick %d" % tick)
 			c.equal(result["publish"], false, "low-delta tick %d does not publish" % tick)
 			c.equal(result["event_id"], "", "low-delta tick %d allocates no event id" % tick)
 
 	c.measure("published_events", published)
+	c.measure("slide_events", slides)
 	c.measure("ticks", LOW_DELTA_RUN_TICKS)
-	c.equal(published, 1, "the low-delta run publishes exactly one onset")
+	c.equal(published, 1 + EXPECTED_SLIDES_IN_RUN, "the low-delta run publishes the onset plus its slide heartbeats")
+	c.equal(slides, EXPECTED_SLIDES_IN_RUN, "the low-delta run publishes one slide per spacing interval")
 	c.check(
 		published <= MAX_PUBLISHED_IN_RUN,
 		"the low-delta run must never publish more than %d events (got %d)" % [
 			MAX_PUBLISHED_IN_RUN, published,
 		]
 	)
-	c.equal(event_ids.size(), 1, "one event id allocated across the run")
+	c.equal(event_ids.size(), published, "one event id allocated per published event")
 	c.check(_all_unique(event_ids), "event ids allocated across the run are unique")
+	c.check(
+		_minimum_spacing(publish_ticks) >= Policy.SLIDE_SPACING_TICKS,
+		"published events in the run respect the slide spacing floor"
+	)
 	c.equal(episode_keys.size(), 1, "the whole run stays inside one episode")
 	c.check(episode_keys.has("0:0"), "the single episode key is 0:0")
 
@@ -310,22 +354,30 @@ func _case_low_delta_run_does_not_flood() -> Dictionary:
 		state.counters(),
 		{
 			"contact_ticks": LOW_DELTA_RUN_TICKS,
-			"published_events": 1,
+			"published_events": 1 + EXPECTED_SLIDES_IN_RUN,
+			"slide_events": EXPECTED_SLIDES_IN_RUN,
 			"episodes_opened": 1,
 			"episodes_closed": 0,
 			"suppressed_onset": 0,
-			"suppressed_repeat": LOW_DELTA_RUN_TICKS - 1,
-			"suppressed_low_delta": LOW_DELTA_RUN_TICKS - 1,
+			"suppressed_repeat": 0,
+			"suppressed_slide": LOW_DELTA_RUN_TICKS - 1 - EXPECTED_SLIDES_IN_RUN,
+			"suppressed_low_delta": LOW_DELTA_RUN_TICKS - 1 - EXPECTED_SLIDES_IN_RUN,
 			"observing_ticks": 0,
 			"idle_ticks": 0,
 		},
 		"low-delta run"
 	)
 	var car: Variant = state.cars[CAR_ID]
-	c.equal(car.event_seq, 0, "run ends on the onset event seq")
+	c.equal(car.event_seq, EXPECTED_SLIDES_IN_RUN, "run ends on the last slide event seq")
 	c.equal(car.published_in_episode, true, "run keeps the episode published flag")
 	c.equal(car.last_contact_tick, LOW_DELTA_RUN_TICKS - 1, "run advances the contact tick")
 	c.equal(car.last_tick, LOW_DELTA_RUN_TICKS - 1, "run advances the ordering watermark")
+	c.equal(
+		car.last_publish_tick,
+		EXPECTED_SLIDES_IN_RUN * Policy.SLIDE_SPACING_TICKS,
+		"run ends on the last slide publish tick"
+	)
+	c.equal(car.episode_start_tick, 0, "run records the episode start tick")
 
 	return c.result()
 
@@ -701,3 +753,279 @@ func _all_unique(values: Array) -> bool:
 			return false
 		seen[value] = true
 	return true
+
+
+## Smallest gap between consecutive entries of an ascending tick list. A list
+## with fewer than two entries reports a spacing no run can violate.
+func _minimum_spacing(ticks: Array) -> int:
+	if ticks.size() < 2:
+		return 1 << 30
+	var ordered := ticks.duplicate()
+	ordered.sort()
+	var smallest := 1 << 30
+	for index in range(1, ordered.size()):
+		var gap := int(ordered[index]) - int(ordered[index - 1])
+		if gap < smallest:
+			smallest = gap
+	return smallest
+
+
+## Scenario 3: the provisional sustained-slide rule. A short low-delta brush
+## publishes nothing; a sustained grind whose onset was suppressed publishes
+## its first slide heartbeat only after one full slide-spacing interval and
+## then one per interval; and the negative control, an exact-zero stream, never
+## publishes anything even though the spacing elapses repeatedly.
+func _case_sustained_slide_requires_duration_and_skips_zero_delta() -> Dictionary:
+	var c := Case.new()
+	c.name = "sustained_slide_requires_duration_and_skips_zero_delta"
+
+	# A brush shorter than one slide-spacing interval is not a sustained slide.
+	var state: Variant = Policy.new_state(0)
+	var brush_published := 0
+	for tick in range(SHORT_BRUSH_TICKS):
+		var result: Dictionary = Policy.evaluate(
+			state, Policy.make_input(CAR_ID, tick, true, LOW_DELTA_SEVERITY_M_S, UP)
+		)
+		state = result["state"]
+		if not c.expects_ok(result, "short brush tick %d" % tick):
+			continue
+		if bool(result["publish"]):
+			brush_published += 1
+		if tick == 0:
+			c.expects_decision(result, "suppress_onset", "short brush onset")
+		else:
+			c.expects_decision(result, "suppress_repeat", "short brush tick %d" % tick)
+			c.equal(result["publish"], false, "short brush tick %d does not publish" % tick)
+			c.equal(result["event_id"], "", "short brush tick %d allocates no event id" % tick)
+	c.measure("short_brush_published", brush_published)
+	c.equal(brush_published, 0, "a brush shorter than one spacing interval publishes nothing")
+	c.expects_counters(
+		state.counters(),
+		{
+			"contact_ticks": SHORT_BRUSH_TICKS,
+			"published_events": 0,
+			"slide_events": 0,
+			"episodes_opened": 1,
+			"episodes_closed": 0,
+			"suppressed_onset": 1,
+			"suppressed_repeat": 0,
+			"suppressed_slide": SHORT_BRUSH_TICKS - 1,
+			"suppressed_low_delta": SHORT_BRUSH_TICKS,
+		},
+		"short brush"
+	)
+
+	# A sustained grind that never cleared the onset floor: heartbeats start
+	# one full spacing interval into the episode, then repeat per interval.
+	state = Policy.new_state(0)
+	var first_slide_tick := -1
+	var slide_ticks: Array = []
+	var slide_ids: Array = []
+	var grind_published := 0
+	for tick in range(SUSTAINED_SLIDE_RUN_TICKS):
+		var result: Dictionary = Policy.evaluate(
+			state, Policy.make_input(CAR_ID, tick, true, LOW_DELTA_SEVERITY_M_S, UP)
+		)
+		state = result["state"]
+		if not c.expects_ok(result, "sustained grind tick %d" % tick):
+			continue
+		if bool(result["publish"]):
+			grind_published += 1
+			if first_slide_tick < 0:
+				first_slide_tick = tick
+			slide_ticks.append(tick)
+			slide_ids.append(str(result["event_id"]))
+			c.expects_decision(result, "publish_slide", "sustained grind slide tick %d" % tick)
+			c.equal(
+				result["episode_key"], "0:0", "sustained grind slide tick %d episode key" % tick
+			)
+			c.check(
+				float(result["severity_m_s"]) > 0.0
+				and float(result["severity_m_s"]) < Policy.PUBLISH_FLOOR_M_S,
+				"sustained grind slide tick %d carries a sub-floor severity" % tick
+			)
+		elif tick > 0:
+			c.expects_decision(result, "suppress_repeat", "sustained grind tick %d" % tick)
+			c.equal(result["publish"], false, "sustained grind tick %d does not publish" % tick)
+	c.measure("first_slide_tick", first_slide_tick)
+	c.measure("sustained_grind_published", grind_published)
+	c.equal(
+		first_slide_tick,
+		Policy.SLIDE_SPACING_TICKS,
+		"the first slide heartbeat waits one full spacing interval"
+	)
+	c.equal(slide_ticks.size(), 2, "the sustained run publishes two slide heartbeats")
+	c.equal(
+		slide_ids,
+		[
+			"%s.0.0.0" % Policy.DEFAULT_EVENT_ID_PREFIX,
+			"%s.0.0.1" % Policy.DEFAULT_EVENT_ID_PREFIX,
+		],
+		"sustained grind slide event ids"
+	)
+	c.check(
+		_minimum_spacing(slide_ticks) >= Policy.SLIDE_SPACING_TICKS,
+		"sustained grind slide heartbeats respect the spacing floor"
+	)
+	c.expects_counters(
+		state.counters(),
+		{
+			"contact_ticks": SUSTAINED_SLIDE_RUN_TICKS,
+			"published_events": 2,
+			"slide_events": 2,
+			"episodes_opened": 1,
+			"episodes_closed": 0,
+			"suppressed_onset": 1,
+			"suppressed_repeat": 0,
+			"suppressed_slide": SUSTAINED_SLIDE_RUN_TICKS - 1 - 2,
+			"suppressed_low_delta": SUSTAINED_SLIDE_RUN_TICKS - 2,
+		},
+		"sustained grind"
+	)
+	var grind_car: Variant = state.cars[CAR_ID]
+	c.equal(grind_car.episode_start_tick, 0, "sustained grind records the episode start tick")
+	c.equal(
+		grind_car.last_publish_tick,
+		2 * Policy.SLIDE_SPACING_TICKS,
+		"sustained grind ends on the second heartbeat"
+	)
+
+	# Negative control: a genuine zero-delta stream never publishes, even
+	# though the slide spacing elapses three times over.
+	state = Policy.new_state(0)
+	var zero_published := 0
+	for tick in range(ZERO_DELTA_RUN_TICKS):
+		var result: Dictionary = Policy.evaluate(
+			state, Policy.make_input(CAR_ID, tick, true, ZERO_SEVERITY_M_S, UP)
+		)
+		state = result["state"]
+		if not c.expects_ok(result, "zero-delta tick %d" % tick):
+			continue
+		if bool(result["publish"]):
+			zero_published += 1
+		if tick == 0:
+			c.expects_decision(result, "suppress_onset", "zero-delta onset")
+		else:
+			c.expects_decision(result, "suppress_repeat", "zero-delta tick %d" % tick)
+			c.equal(result["publish"], false, "zero-delta tick %d does not publish" % tick)
+			c.equal(result["event_id"], "", "zero-delta tick %d allocates no event id" % tick)
+			c.equal(result["event_seq"], -1, "zero-delta tick %d allocates no event seq" % tick)
+	c.measure("zero_delta_published", zero_published)
+	c.equal(
+		zero_published,
+		0,
+		"a genuine zero-delta stream never publishes, however long it runs"
+	)
+	c.expects_counters(
+		state.counters(),
+		{
+			"contact_ticks": ZERO_DELTA_RUN_TICKS,
+			"published_events": 0,
+			"slide_events": 0,
+			"episodes_opened": 1,
+			"episodes_closed": 0,
+			"suppressed_onset": 1,
+			"suppressed_repeat": ZERO_DELTA_RUN_TICKS - 1,
+			"suppressed_slide": 0,
+			"suppressed_low_delta": ZERO_DELTA_RUN_TICKS,
+		},
+		"zero-delta run"
+	)
+
+	# The slide rule resumes as soon as a nonzero tangential witness arrives.
+	var resumed: Dictionary = Policy.evaluate(
+		state, Policy.make_input(CAR_ID, ZERO_DELTA_RUN_TICKS, true, LOW_DELTA_SEVERITY_M_S, UP)
+	)
+	if c.expects_ok(resumed, "tangential witness after the zero-delta run"):
+		c.expects_decision(resumed, "publish_slide", "tangential witness after zero-delta ticks")
+		c.equal(resumed["publish"], true, "the resumed slide heartbeat publishes")
+		c.equal(
+			resumed["event_id"],
+			"%s.0.0.0" % Policy.DEFAULT_EVENT_ID_PREFIX,
+			"the resumed slide heartbeat takes event seq 0"
+		)
+		c.equal(
+			resumed["episode_key"], "0:0", "the resumed slide heartbeat keeps the episode"
+		)
+
+	return c.result()
+
+
+## Scenario 4: a slide heartbeat and a severe repeat share one cooldown. After
+## a published event of any kind, the next published event of the episode waits
+## a full spacing interval, whether it is another heartbeat or a severe repeat.
+func _case_slide_heartbeat_shares_the_repeat_cooldown() -> Dictionary:
+	var c := Case.new()
+	c.name = "slide_heartbeat_shares_the_repeat_cooldown"
+
+	var state: Variant = Policy.new_state(0)
+	var publish_ticks: Array = []
+	var publish_names: Array = []
+	var publish_ids: Array = []
+	var severe_suppressed := 0
+	for tick in range(0, 91):
+		var severity := float(LOW_DELTA_SEVERITY_M_S)
+		if tick == 0:
+			severity = float(ONSET_SEVERITY_M_S)
+		elif tick == 60 or tick == 75:
+			severity = float(REPEAT_SEVERITY_M_S)
+		var result: Dictionary = Policy.evaluate(
+			state, Policy.make_input(CAR_ID, tick, true, severity, UP)
+		)
+		state = result["state"]
+		if not c.expects_ok(result, "shared-cooldown tick %d" % tick):
+			continue
+		if bool(result["publish"]):
+			publish_ticks.append(tick)
+			publish_names.append(str(result["decision_name"]))
+			publish_ids.append(str(result["event_id"]))
+		elif tick == 75:
+			severe_suppressed += 1
+			c.expects_decision(result, "suppress_repeat", "severe witness at tick 75")
+			c.equal(result["publish"], false, "the severe witness at tick 75 does not publish")
+
+	c.measure("publish_ticks", publish_ticks.duplicate())
+	c.equal(publish_ticks, [0, 30, 60, 90], "only the onset, two heartbeats and one repeat publish")
+	c.equal(
+		publish_names,
+		["publish_onset", "publish_slide", "publish_repeat", "publish_slide"],
+		"the shared cooldown interleaves heartbeats and severe repeats"
+	)
+	c.equal(
+		publish_ids,
+		[
+			"%s.0.0.0" % Policy.DEFAULT_EVENT_ID_PREFIX,
+			"%s.0.0.1" % Policy.DEFAULT_EVENT_ID_PREFIX,
+			"%s.0.0.2" % Policy.DEFAULT_EVENT_ID_PREFIX,
+			"%s.0.0.3" % Policy.DEFAULT_EVENT_ID_PREFIX,
+		],
+		"event sequences advance across heartbeats and repeats in one episode"
+	)
+	c.equal(severe_suppressed, 1, "the early severe witness is suppressed once")
+	c.check(
+		_minimum_spacing(publish_ticks) >= Policy.MIN_REPEAT_SPACING_TICKS,
+		"every published event respects the shared spacing floor"
+	)
+	c.expects_counters(
+		state.counters(),
+		{
+			"contact_ticks": 91,
+			"published_events": 4,
+			"slide_events": 2,
+			"episodes_opened": 1,
+			"episodes_closed": 0,
+			"suppressed_onset": 0,
+			"suppressed_repeat": 1,
+			"suppressed_slide": 86,
+			"suppressed_low_delta": 87,
+			"observing_ticks": 0,
+			"idle_ticks": 0,
+		},
+		"shared-cooldown run"
+	)
+	var car: Variant = state.cars[CAR_ID]
+	c.equal(car.event_seq, 3, "the run ends on event seq 3")
+	c.equal(car.last_publish_tick, 90, "the run ends on the last publish tick")
+	c.equal(car.episode_start_tick, 0, "the run records the episode start tick")
+
+	return c.result()

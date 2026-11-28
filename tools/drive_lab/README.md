@@ -226,9 +226,10 @@ laboratory path through the committed `WallImpactProducer` and the pure
 `WallContactPolicy`. Every accepted COMMITTED tick advances the policy once,
 after the canonical gearbox/`CarState` pair is published. The policy derives
 severity, road-plane response normal and region from the producer's record;
-its onset and spaced-repeat decisions alone enter the laboratory-owned
-`ImpactEvent.Ledger`. A suppressed contact allocates no event ID or ledger
-entry. The producer can still build an exact-zero record independently.
+its onset, spaced-repeat and (since the provisional sustained-slide rule)
+slide-heartbeat decisions enter the laboratory-owned `ImpactEvent.Ledger`. A
+suppressed contact allocates no event ID or ledger entry. The producer can
+still build an exact-zero record independently.
 
 * laboratory-owned event IDs follow
   `drive_lab.wall.<scope generation>.<episode sequence>.<event sequence>`

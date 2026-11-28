@@ -38,6 +38,45 @@ extends RefCounted
 ##   * `NORMAL_COMPAT_ANGLE_DEG` 35 degrees: uncalibrated continuity tolerance
 ##     for the road-plane response normal. It must be replaced by pinned corner
 ##     measurements before M1.8 closure (report sections 4 and 6).
+##   * `SLIDE_SPACING_TICKS` 30 ticks (0.5 s at 60 Hz): minimum spacing between
+##     published slide heartbeats inside one episode. Deliberately equal to
+##     `MIN_REPEAT_SPACING_TICKS` so every published event of an episode, severe
+##     or not, is bounded by the same per-car effect cooldown.
+##
+## Provisional sustained-slide rule (the M1.8 follow-up this header records):
+##
+## Inside a continuing episode, a witness with `0.0 < severity_m_s <
+## PUBLISH_FLOOR_M_S` is a tangential-slide witness: a nonzero contact-induced
+## velocity change too small to clear the onset floor, which is the measured
+## grind population (94% of measured grind witnesses sit below 0.5 m/s). Such
+## a witness publishes a bounded, spaced slide event (`PUBLISH_SLIDE`) at most
+## once per `SLIDE_SPACING_TICKS`, counted from the episode's last published
+## event or, when the episode has published nothing, from the episode's first
+## contact tick. A slide heartbeat therefore never fires inside the first 0.5 s
+## of an episode: a brief brush publishes nothing, and a sustained grind
+## publishes at most one event per 0.5 s, the same worst case as severe
+## repeats (`floor(duration / 0.5 s) + 1`).
+##
+## Rationale, tied to the design's cosmetic-contact intent
+## (`docs/GAME_DESIGN.md:57`): one physical contact's repeated notifications
+## must be coalesced, at most one part detaches per impact with a 0.5-second
+## per-car effect cooldown, and repeated wall grinding cannot spawn an
+## unlimited stream of copies. The slide heartbeat is the bounded
+## representation of an ongoing grind, so a cosmetic consumer can see the
+## contact continue without the pre-policy flood (144 events over a 180-tick
+## pressed wall, 94% of them below 0.5 m/s). It is a contact-continuation
+## signal, not damage: a slide event carries the true witness severity, which
+## is below the onset floor and therefore below the design's 2 m/s loosen
+## threshold, so publishing it cannot loosen or detach a part by itself.
+## Whether the accumulated grind must count toward the design's 8 m/s
+## accumulated detach remains a product decision that is not written down yet;
+## this rule deliberately does not decide it.
+##
+## Exact zero severity never publishes anything, at onset or while continuing:
+## a genuine zero-delta tap stays fully suppressed, exactly as before this
+## rule existed. Witnesses at or above the onset floor but below the repeat
+## floor also keep their previous behaviour (suppressed repeats); only the
+## sub-floor nonzero grind population gains the heartbeat.
 ##
 ## Documented limits, stated honestly:
 ##
@@ -55,8 +94,10 @@ extends RefCounted
 ##     would need contract review (report section 6, gap 3).
 ##   * Suppression changes what a cosmetic consumer accumulates. A continuous
 ##     grind is presented as one physical contact whose meaningful hits are the
-##     onset plus spaced severe repeats. Whether raw grind accumulation must
-##     count is a product decision that is not written down yet.
+##     onset, the spaced severe repeats and the spaced slide heartbeats. Whether
+##     raw grind accumulation must count is a product decision that is not
+##     written down yet; the slide heartbeat represents the contact without
+##     deciding that question.
 ##   * The policy cannot see physics. `has_wall_witness`, `severity_m_s` and
 ##     `response_normal` are trusted caller inputs; the adapter's one-winner
 ##     wall selection per tick means a multi-contact tick's race-level event
@@ -69,6 +110,11 @@ const PUBLISH_FLOOR_M_S := 0.5
 const REPEAT_DELTA_M_S := 2.0
 ## Provisional minimum spacing between published repeats in one episode.
 const MIN_REPEAT_SPACING_TICKS := 30
+## Provisional minimum spacing between published slide heartbeats in one
+## episode, in ticks. Equal to `MIN_REPEAT_SPACING_TICKS` so the design's 0.5 s
+## per-car effect cooldown bounds every published event of an episode, severe
+## or not, and a sustained grind can never exceed the severe-repeat rate.
+const SLIDE_SPACING_TICKS := MIN_REPEAT_SPACING_TICKS
 ## Provisional maximum no-witness gap inside one episode, in ticks.
 const MAX_CONTACT_GAP_TICKS := 6
 ## Provisional response-normal compatibility angle, degrees.
@@ -126,9 +172,10 @@ const INPUT_KEYS: Array[String] = [
 
 ## What the caller should do with one committed tick for one primary car.
 ##
-## Exactly one of `PUBLISH_ONSET`, `PUBLISH_REPEAT` and `PASS_THROUGH` carries a
-## nonempty `event_id`. The suppressing and non-contact decisions carry none,
-## because a suppressed tick allocates no event ID and writes no ledger entry.
+## Exactly one of `PUBLISH_ONSET`, `PUBLISH_REPEAT` and `PUBLISH_SLIDE` carries a
+## nonempty `event_id`. The suppressing and non-contact decisions, including
+## `PASS_THROUGH`, carry none, because a suppressed tick allocates no event ID
+## and writes no ledger entry.
 enum Decision {
 	## No witness and no open episode: nothing happened, nothing to do.
 	NONE = 0,
@@ -138,8 +185,11 @@ enum Decision {
 	PUBLISH_ONSET,
 	## Continuing episode, witness did not qualify: nothing published.
 	SUPPRESS_REPEAT,
-	## Continuing episode, witness qualified: a spaced repeat published.
+	## Continuing episode, severe witness qualified: a spaced repeat published.
 	PUBLISH_REPEAT,
+	## Continuing episode, tangential-slide witness qualified: a bounded, spaced
+	## slide heartbeat published.
+	PUBLISH_SLIDE,
 	## No witness, episode still inside the gap budget: keep observing.
 	CONTINUE_OBSERVING,
 	## No witness and the gap budget expired: the episode closed this tick.
@@ -154,6 +204,7 @@ const DECISION_NAMES := {
 	Decision.PUBLISH_ONSET: "publish_onset",
 	Decision.SUPPRESS_REPEAT: "suppress_repeat",
 	Decision.PUBLISH_REPEAT: "publish_repeat",
+	Decision.PUBLISH_SLIDE: "publish_slide",
 	Decision.CONTINUE_OBSERVING: "continue_observing",
 	Decision.EPISODE_CLOSED: "episode_closed",
 	Decision.PASS_THROUGH: "pass_through",
@@ -199,9 +250,11 @@ const REFUSAL_NAMES := {
 const COUNTER_KEYS: Array[String] = [
 	"contact_ticks",
 	"published_events",
+	"slide_events",
 	"suppressed_low_delta",
 	"suppressed_onset",
 	"suppressed_repeat",
+	"suppressed_slide",
 	"episodes_opened",
 	"episodes_closed",
 	"observing_ticks",
@@ -233,6 +286,10 @@ class CarEpisodeState extends RefCounted:
 	var last_normal := Vector3.ZERO
 	## Tick of the most recent published event in this episode; -1 if none.
 	var last_publish_tick := -1
+	## Committed tick of the first witness of the open episode; -1 while
+	## inactive. Anchors the first slide heartbeat, so a brief brush never
+	## publishes one.
+	var episode_start_tick := -1
 	## Highest committed tick already evaluated for this car. The ordering
 	## watermark and the same-tick idempotency key.
 	var last_tick := -1
@@ -257,6 +314,7 @@ class CarEpisodeState extends RefCounted:
 		cloned.last_contact_tick = last_contact_tick
 		cloned.last_normal = last_normal
 		cloned.last_publish_tick = last_publish_tick
+		cloned.episode_start_tick = episode_start_tick
 		cloned.last_tick = last_tick
 		cloned.last_input = last_input.duplicate()
 		cloned.last_decision = last_decision
@@ -275,6 +333,7 @@ class CarEpisodeState extends RefCounted:
 			"last_contact_tick": last_contact_tick,
 			"last_normal": WallContactPolicy._vector_to_array(last_normal),
 			"last_publish_tick": last_publish_tick,
+			"episode_start_tick": episode_start_tick,
 			"last_tick": last_tick,
 			"counters": counters.duplicate(),
 		}
@@ -435,6 +494,7 @@ static func retire(p_state: PolicyState, p_scope_generation: int) -> Dictionary:
 		car.last_contact_tick = -1
 		car.last_normal = Vector3.ZERO
 		car.last_publish_tick = -1
+		car.episode_start_tick = -1
 		# A new scope owns a fresh retry cache and ordering watermark.
 		car.last_tick = -1
 		car.last_input = {}
@@ -711,6 +771,7 @@ static func evaluate(p_state: PolicyState, p_input: Variant) -> Dictionary:
 			car.last_contact_tick = tick_index
 			car.last_normal = normal
 			car.last_publish_tick = -1
+			car.episode_start_tick = tick_index
 			car.bump("episodes_opened")
 			if severity >= PUBLISH_FLOOR_M_S:
 				decision = Decision.PUBLISH_ONSET
@@ -741,9 +802,34 @@ static func evaluate(p_state: PolicyState, p_input: Variant) -> Dictionary:
 				car.last_publish_tick = tick_index
 				car.bump("published_events")
 			else:
-				decision = Decision.SUPPRESS_REPEAT
-				car.bump("suppressed_low_delta")
-				car.bump("suppressed_repeat")
+				# Tangential-slide witness: nonzero but below the onset floor,
+				# the measured grind population. Exact zero is excluded, so a
+				# genuine zero-delta tap never publishes, here or at onset.
+				var slide_witness := severity > 0.0 and severity < PUBLISH_FLOOR_M_S
+				# The first heartbeat of an episode is anchored on its first
+				# contact tick, so a slide must prove itself sustained for one
+				# full spacing interval before it is represented at all.
+				var slide_base := car.last_publish_tick
+				if slide_base < 0:
+					slide_base = car.episode_start_tick
+				var slide_spaced := (
+					(tick_index - slide_base) >= SLIDE_SPACING_TICKS
+				)
+				if slide_witness and slide_spaced:
+					decision = Decision.PUBLISH_SLIDE
+					published = true
+					car.event_seq += 1
+					car.published_in_episode = true
+					car.last_publish_tick = tick_index
+					car.bump("published_events")
+					car.bump("slide_events")
+				else:
+					decision = Decision.SUPPRESS_REPEAT
+					car.bump("suppressed_low_delta")
+					if slide_witness:
+						car.bump("suppressed_slide")
+					else:
+						car.bump("suppressed_repeat")
 	elif car.episode_active:
 		var gap := tick_index - car.last_contact_tick
 		if gap > MAX_CONTACT_GAP_TICKS:
@@ -752,6 +838,7 @@ static func evaluate(p_state: PolicyState, p_input: Variant) -> Dictionary:
 			car.episode_seq = -1
 			car.event_seq = -1
 			car.published_in_episode = false
+			car.episode_start_tick = -1
 			decision = Decision.EPISODE_CLOSED
 		else:
 			car.bump("observing_ticks")
