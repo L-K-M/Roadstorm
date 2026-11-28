@@ -33,6 +33,7 @@ extends SceneTree
 ##
 ## Usage:
 ##   tools/smoke/run_boot_smoke.sh
+##   # With an existing import cache in a private project copy:
 ##   godot --headless --path . --script res://tools/smoke/boot_smoke.gd
 ##   godot --headless --path . --script res://tools/smoke/boot_smoke.gd -- --expect-failure
 ##

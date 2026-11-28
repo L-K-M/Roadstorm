@@ -124,6 +124,11 @@ jobs:
       - name: Test - headless checks, exit-code proof and engine-error gate (M0.4)
         run: tools/ci/ci.sh --godot "${{ steps.godot.outputs.bin }}" --source-sha "${{ github.sha }}" test
 
+      - name: Verify the standalone boot smoke wrapper on cold snapshots
+        env:
+          GODOT_BIN: ${{ steps.godot.outputs.bin }}
+        run: timeout -k 10 300 sh tools/smoke/fault_injection.sh
+
       # M0.2 source-to-typed mapping is a Godot behaviour contract, not just
       # a script-parse check. The lab stages its own isolated project, runs
       # every data case and proves that its deliberate failing case exits

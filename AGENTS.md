@@ -4,16 +4,15 @@ Guidance for AI coding agents working in the **Roadstorm Racer!** repository.
 
 For the active end-to-end implementation run, [`plan/IMPLEMENTATION.md`](plan/IMPLEMENTATION.md)
 and [`PLAN.md`](PLAN.md) govern: use the shared `main` checkout, keep Git
-integration with the coordinator, and obtain the required independent Opus 5.5
-and GPT-6.2 Sol checkpoint reviews. The branch, worktree and pull-request
+integration with the coordinator, and obtain the two independent checkpoint
+reviews specified there. The branch, worktree and pull-request
 workflow below applies to other tasks, outside that run.
 
 ## What Roadstorm is
 
 Roadstorm Racer! is an original colorful arcade racer inspired by early
 polygonal racing games: generous drifting, memorable roads, lively scenery,
-assertive opponents, and four-player local split-screen. It is currently in
-the M0 placeholder-shell stage. Read [`PLAN.md`](PLAN.md),
+assertive opponents, and four-player local split-screen. Read [`PLAN.md`](PLAN.md),
 [`docs/STATUS.md`](docs/STATUS.md), and the relevant design document before
 implementation work. Milestone ownership boundaries are coordination rules,
 not suggestions.

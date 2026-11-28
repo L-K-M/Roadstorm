@@ -19,10 +19,10 @@ bank, the pose a car would actually hold on that section.
 Run from a private plain source archive with the publisher-pinned Godot editor:
 
 ```sh
-godot --headless --path <private-project> --import --quit-after 1
+godot --headless --path <private-project> --import
 godot --headless --fixed-fps 60 --path <private-project> \
   --script res://tools/road_strip_seam_lab/validate_road_strip_seam_lab.gd
-godot --headless --fixed-fps 60 --path <private-project> --quit-after 1 \
+godot --headless --fixed-fps 60 --path <private-project> \
   --script res://tools/road_strip_seam_lab/failure_probe.gd
 ```
 

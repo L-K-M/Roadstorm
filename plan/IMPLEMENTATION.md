@@ -35,7 +35,9 @@ Keep `project.godot`, central scenes, shared schemas, canonical bakes and integr
 
 ## Model routing
 
-Use **Step 5 Preview and Longcat 2.5 via pi as the primary implementation pool**. Use available free models for suitable jobs, and **GLM 5.4 via pi plus SWE 2.1 via the Devin CLI when their quota is available**. Reserve **Opus 5.5 and GPT-6.2 Sol for independent reviews** rather than making them the default code writers.
+Prefer **LongCat 2.5 via Pi** and **Step 5 Preview via an authorized route** for bounded work, subject to the owner's latest routing instructions. Use approved free or plan alternatives when needed. For independent reviews, use two different permitted models, as in the [LongCat 2.5 and GLM 5.4 checkpoint](../docs/evidence/m012-checkpoint-9a038b5-decision-20261128.md). Current owner model and spending restrictions govern the routes.
+
+Verify the output rights of any route selected to write material intended for distribution. Start the [open provenance items](../provenance/OPEN_ITEMS.md) in parallel with implementation. For OI-02/OI-03, map affected paths and generators to their actual routes and obtain evidence applicable to those accounts, or plan replacement through an eligible route. Keep unresolved material out of distributed source and binaries.
 
 Choose by task and capability: implementation/debugging, content/data generation, regression checks, image inspection and audio review need different tools. A text-only worker cannot approve unheard music or unseen imagery. Keep the actual job/model record; do not relabel the coordinator's own work as a delegated model's output.
 
@@ -48,8 +50,6 @@ The following routes were observed locally on 26 November 2026. They are discove
 | Other free worker | Current configured pi free routes with suitable capabilities and verified applicable terms/limits |
 | GLM 5.4 worker | pi provider `zai`, model `glm-5.4`, when account quota is available |
 | SWE 2.1 worker | Local Devin CLI, bare model UID `swe-2-1` or an available reasoning variant such as `swe-2-1-high` |
-| Opus 5.5 reviewer | pi provider `venice` or `opencode`, model `claude-opus-5-5`; or provider `openrouter`, model `anthropic/claude-opus-5.5` |
-| GPT-6.2 Sol reviewer | pi provider `openai-codex` or `opencode`, model `gpt-6.2-sol`; or provider `openrouter`, model `openai/gpt-6.2-sol` |
 
 Use exact IDs rather than floating aliases. A native agent API exposing the exact requested reviewer is also acceptable when its actual identity is recorded. SWE 2.1 does **not** need a pi entry: use Devin's local CLI. Prefer bare SWE variants under available account quota; do not silently choose paid `-lightning` variants or Fusion/sidekick bundles. One Fusion session is not two independent model reviews.
 
@@ -66,7 +66,7 @@ devin --process-model in-process auth status
 
 Authentication readiness, catalog presence, pricing and remaining quota are different facts. Use existing provider/CLI usage signals or explicit quota errors; do not invent a quota endpoint or assume a model is usable because it is listed. Never print credentials, use credential-emitting auth options, copy secret configuration into logs, buy credits/subscriptions or create accounts. Use the configured authorized routes; respect their terms and budgets.
 
-On transient rate limits, use bounded backoff and record retry timing. On exhausted quota/authentication failure, stop that route, record the cause and choose another eligible worker without repeatedly hammering it. Check later when its limit resets. If no preferred worker is available, use an authorized suitable free/GLM/SWE route and record the substitution. Required Opus/Sol review identities may not be silently substituted.
+On transient rate limits, use bounded backoff and record retry timing. On exhausted quota/authentication failure, stop that route, record the cause and choose another eligible worker without repeatedly hammering it. Check later when its limit resets. If no preferred worker is available, use an authorized suitable free/GLM/SWE route and record the substitution.
 
 ## Launch pi and Devin jobs with isolated sessions
 
@@ -107,9 +107,9 @@ Use the environment's supervised asynchronous process/job tools to run workers c
 
 Honor the plan's early handling/four-camera/simulator gates, starter and launch handling freezes, bounded learning allocations, complete save semantics, real controller/platform checks and original asset/model provenance. Cosmetic debris is presentation-only. Both Roadstormer styles must use actual learned inference; a Classic fallback is fault recovery, not completion of learning.
 
-## Mandatory independent Opus 5.5 and GPT-6.2 Sol reviews
+## Mandatory independent checkpoint reviews
 
-Every checkpoint has **two separate reviews**: one by **Opus 5.5**, one by **GPT-6.2 Sol**. Neither reviewer's implementation contribution replaces its review. Neither may delegate, consult the other's current report before submitting, edit game/source/assets, or mutate Git. They may write only their assigned unique report and run scoped checks with outputs in ignored work directories.
+Every checkpoint requires **two separate reviews by different permitted models**. Choose reviewers independent of the work under review. Each reads the same candidate in isolation, writes only their assigned report, and keeps verification outputs in ignored work directories. Exchange reports only after both are submitted.
 
 Request both reviews:
 
@@ -124,15 +124,14 @@ Give both reviewers the same immutable candidate SHA, changed paths/base SHA, re
 Each reviewer writes one new file, for example:
 
 ```text
-review/implementation/<checkpoint>-opus-5-5-<uuid>.md
-review/implementation/<checkpoint>-gpt-6-2-sol-<uuid>.md
+review/implementation/<checkpoint>-<reviewer-model>-<uuid>.md
 ```
 
 The report records actual model/provider, date, candidate SHA/scope, files inspected, commands actually run and outcomes, artifacts/capability limits, ranked actionable findings with verified file/line references, and a verdict: **pass**, **changes required**, or **not verified**. Distinguish implementation defects, plan mismatches, optional improvements and missing evidence. Never fabricate model identity, execution or agreement.
 
 Consolidate the two reports into tracked fixes/decisions. Use experiments for disputed technical claims rather than vote counting or endless debate. Close relevant supported blockers/major defects and evidence gaps before accepting the gate; a scoped follow-up from both reviewers must cover the final affected candidate. Preserve original reports and record recheck SHAs. Minor nonblocking issues may remain only with an explicit documented disposition consistent with the plan.
 
-If one reviewer is temporarily unavailable, queue that required review, keep the checkpoint open and progress unrelated work. Do not substitute another model while labeling it Opus/Sol, and do not call a single-model checkpoint dual-reviewed. If unavailable review access ultimately blocks all remaining progress, report the exact missing route/quota and completed work.
+If a reviewer is unavailable, select another eligible independent model and record the route. Keep the checkpoint open until both reports are available and progress unrelated work. If review access ultimately blocks all remaining progress, report the missing capability or quota and completed work.
 
 ## Persistence, blockers and completion
 
@@ -140,10 +139,10 @@ Maintain durable status after each coherent batch and before context/session lim
 
 Release or hand off the coordinator lease explicitly only after reconciling owned workers/jobs. For final review, freeze a `release_source_sha` and the source/configuration/asset/tool input manifest used by the packages. A later review/status-only commit may add reports/ledgers, but verify that all release inputs remain identical and link both SHAs. Do not rebuild against an unreviewed HEAD or let an automatic version stamp silently change package inputs; any source/runtime input change reopens the affected checks/reviews. The final repository SHA and reviewed release source SHA may differ only by this recorded evidence-only follow-up.
 
-Use judgment for routine choices and reversible work. User authorization covers implementing the agreed scope, pinned development tools, local builds/tests/generation within documented budgets, regular named-model reviews, source commits/pushes and the repository's authorized release workflow. Preserve the existing first-party Unlicense/CC0 intent and actual dependency terms. Do not invent contributor signatures, obtain new paid services, publish to unrelated services or change the product scope.
+Use judgment for routine choices and reversible work. User authorization covers implementing the agreed scope, pinned development tools, local builds/tests/generation within documented budgets, independent reviews, source commits/pushes and the repository's authorized release workflow. Preserve the existing first-party Unlicense/CC0 intent and actual dependency terms. Do not invent contributor signatures, obtain new paid services, publish to unrelated services or change the product scope.
 
 Hardware, audio-capable review, provider quota, credentials or a failed bounded learning experiment may be genuine constraints. Finish independent work, prepare concrete evidence/artifacts and try compliant alternatives within the plan. Ask for only the missing resource/decision once it actually prevents further useful progress. Never mark unavailable checks passed, lower thresholds afterward, relabel scripts as learned AI or remove required features to get to “done.”
 
-Finish only when M0–M9, including M4B, meet their required gates; the full game/content and original source/generators/model artifacts exist; relevant tests and perceptual/hardware/platform reviews are real; both named reviewers have covered the final candidate; saves/provenance/notices are complete; and release packages/source are verified and published through the existing authorized repository workflow where access permits. Prepare all release work before reporting a genuine final publication/access blocker.
+Finish when M0–M9, including M4B, meet their required gates and the game, content, original source, generators and model artifacts exist. Complete the required tests, perceptual and hardware verification, both independent reviews of the final candidate, save validation, provenance and notices. Verify and publish the packages and source through the authorized repository workflow once publication is authorized. Prepare the release before reporting a genuine final publication or access blocker.
 
 The final response should give the playable build/release and source links, final commit/version, concise implemented scope, both final review references, verification results and any actual unresolved limitations. Do not present a partly implemented game as the end-to-end result. Begin with the safe pull, inspect the current state, and dispatch the first implementation jobs now.

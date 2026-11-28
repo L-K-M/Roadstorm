@@ -158,9 +158,10 @@ tools/ci/ci.sh all                # import + validate + test (the CI check set)
 tools/smoke/run_boot_smoke.sh     # the supported boot smoke entry point
 ```
 
-`tools/smoke/run_boot_smoke.sh` is the supported wrapper: it checks the exact
-pinned version, runs `res://tools/smoke/boot_smoke.gd` headless, and fails if
-the check exits nonzero **or** the engine log reports a script error. At this
+`tools/smoke/run_boot_smoke.sh` checks the exact pinned version, imports a
+private copy, and runs `res://tools/smoke/boot_smoke.gd` headless. It requires
+the completion marker, a zero exit and an engine log free of script errors.
+The command works from a fresh checkout with no `.godot/` cache. At this
 baseline `test --list` discovers two checks,
 `res://tests/handling/pure_motor_entry.gd` and
 `res://tools/smoke/boot_smoke.gd`; `tests/` now exists but is not a broad
@@ -187,10 +188,10 @@ either exits 0. Each discovered check is judged on its exit status **and** on
 its captured engine log, so a runtime error that leaves the engine running
 (exit 0) fails the check.
 
-`tools/smoke/fault_injection.sh` injects eight isolated faults into throwaway
-snapshot copies (clean, control, parse error, two runtime errors, detached
-script, absent physics setting, misspelled physics setting) and verifies each
-expected exit status. `tools/ci/scripts/runtime_error_gate.sh` proves the
+`tools/smoke/fault_injection.sh` runs eight cases from cold snapshots (clean,
+control, parse error, two runtime errors, detached script, absent physics
+setting, misspelled physics setting) and verifies the expected exit status
+and diagnostic in each case. `tools/ci/scripts/runtime_error_gate.sh` proves the
 log-based gate with missing-key, `push_error()`, `push_warning()` and Jolt
 warning cases. Both run only in private temporary directories and verify the
 live tree is unchanged.

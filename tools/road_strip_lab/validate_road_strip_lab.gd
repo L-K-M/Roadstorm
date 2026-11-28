@@ -14,9 +14,12 @@ const COURSE_ID := "road_strip_lab"
 const REVISION := "r1"
 const WIDTH_M := 4.0
 const STATIONS := [0.0, 10.0, 20.0]
-const ZS := [0.0, -10.0, -20.0]
 const RAY_HEIGHT_M := 5.0
 const HIT_TOLERANCE_M := 0.0001
+## Documented limits, independent of the baker's tuning constants.
+const OVERLAP_MAX_M := 0.001
+const OVERLAP_MAX_CHORD_FRACTION := 0.25
+const OVERLAP_MIN_M := 0.0001
 ## Slack for asserting that a collision sliver stays within the documented
 ## millimetre overlap after float32 vertex storage.
 const OVERLAP_TOLERANCE_M := 1.0e-5
@@ -60,6 +63,8 @@ func _run() -> void:
 	var table := _frame_table()
 	var chunks := _check_bake(probe, table)
 	_check_refusals(probe, table)
+	_check_short_seam(probe, [0.0, 0.002, 1.002], 0.0005)
+	_check_short_seam(probe, [0.0, 0.0002, 1.0002], 0.0)
 	if chunks.size() == 2:
 		await _check_physics(probe, chunks)
 	else:
@@ -73,9 +78,9 @@ func _run() -> void:
 	quit(0 if bool(summary["pass"]) else 1)
 
 
-func _frame_table() -> RoadTransportFrame.FrameTable:
+func _frame_table(stations: Array = STATIONS) -> RoadTransportFrame.FrameTable:
 	var frames: Array = []
-	for index in range(STATIONS.size()):
+	for index in range(stations.size()):
 		var section_id := "straight"
 		var surface_id := "asphalt"
 		if index == 1:
@@ -83,8 +88,8 @@ func _frame_table() -> RoadTransportFrame.FrameTable:
 			surface_id = "gravel"
 		frames.append({
 			"index": index,
-			"s": STATIONS[index],
-			"position": Vector3(0.0, 0.0, ZS[index]),
+			"s": stations[index],
+			"position": Vector3(0.0, 0.0, -float(stations[index])),
 			"forward": Vector3(0.0, 0.0, -1.0),
 			"right": Vector3(1.0, 0.0, 0.0),
 			"up": Vector3(0.0, 1.0, 0.0),
@@ -99,7 +104,7 @@ func _frame_table() -> RoadTransportFrame.FrameTable:
 			"sample_role": "interior",
 		})
 	return RoadTransportFrame.FrameTable.make(
-		COURSE_ID, REVISION, 10.0, 20.0, {}, frames
+		COURSE_ID, REVISION, float(stations[1]), float(stations.back()), {}, frames
 	)
 
 
@@ -310,8 +315,8 @@ func _check_collision_slivers(
 		elif boundaries[sliver] == "end" and rows >= 2:
 			inside_chord = _mean_row_chord(p_vertices, rows - 2, rows - 1)
 		var cap := minf(
-			RoadStripBaker.COLLISION_SEAM_OVERLAP_M,
-			RoadStripBaker.COLLISION_SEAM_OVERLAP_MAX_FRACTION * inside_chord
+			OVERLAP_MAX_M,
+			OVERLAP_MAX_CHORD_FRACTION * inside_chord
 		)
 		for vertex_offset in range(base, base + 6):
 			var vertex: Vector3 = p_faces[vertex_offset]
@@ -323,8 +328,7 @@ func _check_collision_slivers(
 			# cap keeps a short segment from being swamped.
 			probe.check(
 				displacement > 0.0
-					and displacement >= RoadStripBaker.MIN_COLLISION_SEAM_OVERLAP_M
-					- OVERLAP_TOLERANCE_M
+					and displacement >= OVERLAP_MIN_M - OVERLAP_TOLERANCE_M
 					and displacement <= cap + OVERLAP_TOLERANCE_M,
 				p_label + " sliver %d vertex stays inside the documented overlap band"
 				% sliver
@@ -349,7 +353,7 @@ func _check_collision_slivers(
 		var projection := vertex.dot(forward)
 		min_projection = minf(min_projection, projection)
 		max_projection = maxf(max_projection, projection)
-	var bound := RoadStripBaker.COLLISION_SEAM_OVERLAP_M + OVERLAP_TOLERANCE_M
+	var bound := OVERLAP_MAX_M + OVERLAP_TOLERANCE_M
 	for vertex in fresh:
 		var nearest := INF
 		for visual_vertex in p_vertices:
@@ -391,6 +395,37 @@ func _nearest_visual_distance(p_vertex: Vector3, p_vertices: PackedVector3Array)
 	for visual_vertex in p_vertices:
 		nearest = minf(nearest, p_vertex.distance_to(visual_vertex))
 	return nearest
+
+
+## An asymmetric fixture puts the short chord inside one chunk and outside
+## the other. Measure each collision soup's reach past the shared row.
+func _check_short_seam(probe: Probe, stations: Array, expected_overlap: float) -> void:
+	probe.cases += 1
+	var label := "short seam at %s m" % stations[1]
+	var result := RoadStripBaker.bake_open_strip(
+		_frame_table(stations), {RoadStripBaker.OPTION_MAX_SEGMENTS_PER_CHUNK: 1}
+	)
+	if not probe.check(bool(result.get("ok", false)), label + " bakes"):
+		return
+	var chunks: Array = result["chunks"]
+	if not probe.equal(chunks.size(), 2, label + " chunk count"):
+		return
+	var seam_z := -float(stations[1])
+	for index in range(chunks.size()):
+		var chunk: RoadStripBaker.Chunk = chunks[index]
+		var faces := chunk.shape.get_faces()
+		var expected_extra_vertices := 6 if expected_overlap > 0.0 else 0
+		probe.equal(
+			faces.size(), 6 + expected_extra_vertices, label + " chunk %d collision vertices" % index
+		)
+		var reach := 0.0
+		for vertex in faces:
+			var outward: float = seam_z - vertex.z if index == 0 else vertex.z - seam_z
+			reach = maxf(reach, outward)
+		probe.check(
+			absf(reach - expected_overlap) <= OVERLAP_TOLERANCE_M,
+			"%s chunk %d extends %.6f m (expected %.6f m)" % [label, index, reach, expected_overlap]
+		)
 
 
 func _check_refusals(probe: Probe, table: RoadTransportFrame.FrameTable) -> void:

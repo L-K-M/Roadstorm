@@ -9,9 +9,8 @@
 #   * the deliberate failure proof (`--expect-failure`, nonzero exit and a
 #     recorded CHECKS_FAILED greater than zero).
 #
-# Every engine invocation is serialized on a shared Godot test lock with
-# `/usr/bin/lockf -k`, is bounded by `timeout -k 5 <seconds>` with the timeout
-# capped at 120 s, runs with a private HOME/TMPDIR/XDG cache set under the
+# Every invocation has bounded lock acquisition and engine execution, each
+# capped at 120 s. It runs with a private HOME/TMPDIR/XDG cache set under the
 # ignored work/agents directory, and is checked for engine error lines even when
 # its exit status is zero. The live checkout's .godot cache is never written.
 #
@@ -116,6 +115,11 @@ fi
 	echo "[practice-flow-lab] not a project root: $PROJECT_DIR" >&2
 	exit 2
 }
+# Godot treats relative private cache paths as project resources.
+PROJECT_DIR=$(CDPATH= cd -- "$PROJECT_DIR" 2>/dev/null && pwd -P) || {
+	echo "[practice-flow-lab] cannot resolve project root" >&2
+	exit 2
+}
 for required in src scenes tools/practice_flow_lab; do
 	[ -e "$PROJECT_DIR/$required" ] || {
 		echo "[practice-flow-lab] missing staged path: $PROJECT_DIR/$required" >&2
@@ -126,6 +130,12 @@ done
 	echo "[practice-flow-lab] lockf not usable: $LOCKF_BIN" >&2
 	exit 2
 }
+for tool in pgrep timeout; do
+	command -v "$tool" >/dev/null 2>&1 || {
+		echo "[practice-flow-lab] $tool is required for bounded engine calls and cancellation" >&2
+		exit 2
+	}
+done
 if [ -z "$GODOT_BIN" ]; then
 	GODOT_BIN="$PROJECT_DIR/work/agents/coordinator/toolchain-m01/prefix/editor/Godot.app/Contents/MacOS/Godot"
 fi
@@ -151,21 +161,12 @@ cleanup() {
 	[ -n "$STAGE" ] && rm -rf "$STAGE"
 }
 
-# HUP/INT/TERM must not fall through into the interrupted control flow: reap
-# this runner's own engine children first, then remove the scratch and leave
-# with a cancellation status. Only direct children of this shell are signalled,
-# and never after they have been reaped.
-# HUP/INT/TERM must not fall through into the interrupted control flow: reap
-# this runner's own engine children first, then remove the scratch and leave
-# with a cancellation status. Signalling a PID this run does not own is never
-# done; only descendants of this shell are signalled.
+# Signal this runner's descendants before cleanup and cancellation exit.
 _signal_tree() {
-	_sig=$1
-	_pid=$2
-	for _kid in $(pgrep -P "$_pid" 2>/dev/null); do
-		_signal_tree "$_sig" "$_kid"
+	for _kid in $(pgrep -P "$2" 2>/dev/null); do
+		_signal_tree "$1" "$_kid"
 	done
-	kill -"$_sig" "$_pid" 2>/dev/null
+	kill -"$1" "$2" 2>/dev/null
 }
 
 cancel() {
@@ -235,7 +236,7 @@ run_engine() {
 		XDG_CACHE_HOME="$RUN_CACHE/cache" \
 		XDG_CONFIG_HOME="$RUN_CACHE/config" \
 		XDG_DATA_HOME="$RUN_CACHE/data" \
-		"$LOCKF_BIN" -k "$LOCK_FILE" \
+		"$LOCKF_BIN" -k -t "$TIMEOUT" "$LOCK_FILE" \
 		timeout -k 5 "$TIMEOUT" "$GODOT_BIN" "$@"
 }
 

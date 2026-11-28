@@ -66,7 +66,8 @@ else
 	die 2 "no sha256 tool found (shasum or sha256sum)"
 fi
 
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/roadstorm-fault-injection.XXXXXX" 2>/dev/null)" || die 2 "could not create a temporary working directory"
+mkdir -p "$PROJECT_DIR/work" || die 2 "could not prepare scratch parent"
+WORK_DIR="$(mktemp -d "$PROJECT_DIR/work/boot-fault-injection.XXXXXX")" || die 2 "could not create a temporary working directory"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 SNAPSHOT="$WORK_DIR/snapshot"
@@ -166,13 +167,14 @@ PYEOF
 CASES_RUN=0
 CASES_OK=0
 
-# run_case <description> <pass|fail> [extra wrapper args...]
+# run_case <description> <exit-code> <expected diagnostic> [extra wrapper args...]
 # The current snapshot state is the case input; injection happens before the
 # call and reset_snapshot after it.
 run_case() {
 	desc="$1"
 	expect="$2"
-	shift 2
+	diagnostic="$3"
+	shift 3
 	CASES_RUN=$((CASES_RUN + 1))
 
 	rm -rf "$SNAPSHOT/.godot"
@@ -185,17 +187,15 @@ run_case() {
 	error_line="$(printf '%s\n' "$output" | grep -E 'SCRIPT ERROR|Failed to load script|^ERROR:' | head -n 1)"
 
 	ok=no
-	if [ "$expect" = "pass" ]; then
-		[ "$status" -eq 0 ] && ok=yes
-	else
-		[ "$status" -ne 0 ] && ok=yes
+	if [ "$status" -eq "$expect" ] && printf '%s\n' "$output" | grep -Fq -- "$diagnostic"; then
+		ok=yes
 	fi
 	if [ "$ok" = "yes" ]; then
 		CASES_OK=$((CASES_OK + 1))
 	fi
 
 	log "case $CASES_RUN: $desc"
-	log "  expected: $expect / observed exit: $status -> $ok"
+	log "  expected exit: $expect / observed exit: $status -> $ok"
 	if [ -n "$verdict_line" ]; then
 		log "  smoke verdict: $verdict_line"
 	fi
@@ -203,6 +203,7 @@ run_case() {
 		log "  engine error: $error_line"
 	fi
 	if [ "$ok" = "no" ]; then
+		log "  missing expected outcome: $diagnostic"
 		log "  --- case output ---"
 		printf '%s\n' "$output" | sed 's/^/  | /' >&2
 		log "  --- end case output ---"
@@ -230,48 +231,48 @@ make_snapshot
 # --- cases -------------------------------------------------------------------
 
 # 1. Clean snapshot: the check must pass.
-run_case "clean snapshot passes" pass
+run_case "clean snapshot passes" 0 "[boot-smoke] PASS:"
 
 # 2. Control: the documented --expect-failure flag must exit nonzero.
 reset_snapshot
-run_case "--expect-failure control exits nonzero" fail --expect-failure
+run_case "--expect-failure control exits nonzero" 1 "--expect-failure requested" --expect-failure
 
 # 3. Parse error: the script fails to attach; the scene-structure checks must
 #    fail the run even though the boot handoff still completes.
 reset_snapshot
 printf '\nthis is not valid gdscript ((\n' >>"$SNAPSHOT/src/boot/game.gd"
-run_case "parse error in src/boot/game.gd fails" fail
+run_case "parse error in src/boot/game.gd fails" 1 "res://src/boot/game.gd"
 
 # 4. Runtime error in the game scene's _ready: the scene still loads and the
 #    structure checks still pass; only the engine output shows the error, so
 #    this case exercises the wrapper's error scan.
 reset_snapshot
 inject_runtime_error "src/boot/game.gd"
-run_case "runtime error in game.gd::_ready fails" fail
+run_case "runtime error in game.gd::_ready fails" 1 'Node not found: "NoSuchNode"'
 
 # 5. Runtime error in the menu's _ready: the quit button is never connected,
 #    so the in-script ready-marker check must fail as well.
 reset_snapshot
 inject_runtime_error "src/boot/main_menu.gd"
-run_case "runtime error in main_menu.gd::_ready fails" fail
+run_case "runtime error in main_menu.gd::_ready fails" 1 "menu quit button has no 'pressed' connection"
 
 # 6. Detached script: game.tscn points at a script that does not exist.
 reset_snapshot
 sed -i.bak 's|path="res://src/boot/game.gd"|path="res://src/boot/does_not_exist.gd"|' "$SNAPSHOT/scenes/game.tscn"
 rm -f "$SNAPSHOT/scenes/game.tscn.bak"
-run_case "detached script in scenes/game.tscn fails" fail
+run_case "detached script in scenes/game.tscn fails" 1 "res://src/boot/does_not_exist.gd"
 
 # 7. Absent physics engine setting: the entry is removed from the snapshot's
 #    project.godot, so the 3D backend is no longer named explicitly.
 reset_snapshot
 inject_setting_change absent
-run_case "physics/3d/physics_engine absent fails" fail
+run_case "physics/3d/physics_engine absent fails" 1 "physics/3d/physics_engine is"
 
 # 8. Misspelled physics engine setting: a transposed value is not the pinned
 #    backend name, and it is not a valid engine value either.
 reset_snapshot
 inject_setting_change misspelled
-run_case "physics/3d/physics_engine misspelled fails" fail
+run_case "physics/3d/physics_engine misspelled fails" 1 "Jolt Phsyics"
 
 # --- isolation verification ---------------------------------------------------
 

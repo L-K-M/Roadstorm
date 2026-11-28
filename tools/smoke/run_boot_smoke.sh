@@ -12,9 +12,9 @@
 #   1. checks that the Godot binary is the exact pinned official build
 #      (`godot --version` vs the version string recorded in
 #      tools/toolchain/pin/engine.txt, mirrored below as a fallback);
-#   2. runs the smoke check headless and captures stdout and stderr;
-#   3. fails if the smoke check exits nonzero OR if the engine reported a
-#      script error in its output.
+#   2. imports a private project copy to build Godot's script-class cache;
+#   3. runs the smoke check headless on that copy and requires its completion
+#      marker, a zero exit and an engine log free of script errors.
 #
 # tools/smoke/fault_injection.sh proves the failing paths (parse error,
 # runtime errors, detached script) on isolated snapshot copies.
@@ -89,9 +89,6 @@ done
 [ -f "$PROJECT_DIR/project.godot" ] || die 2 "'$PROJECT_DIR' has no project.godot"
 [ -f "$PROJECT_DIR/tools/smoke/boot_smoke.gd" ] || die 2 "'$PROJECT_DIR' has no tools/smoke/boot_smoke.gd"
 
-LOG_FILE="$(mktemp "${TMPDIR:-/tmp}/roadstorm-boot-smoke.XXXXXX" 2>/dev/null)" || die 2 "could not create a temporary log file"
-trap 'rm -f "$LOG_FILE"' EXIT
-
 # --- 1. exact pinned official build check -----------------------------------
 actual_version="$("$GODOT_BIN" --version 2>/dev/null)" || actual_version=""
 [ -n "$actual_version" ] || die 2 "could not run '$GODOT_BIN --version'"
@@ -107,12 +104,31 @@ if [ "$actual_version" != "$PINNED_VERSION_STRING" ]; then
 fi
 log "engine is the pinned build: $PINNED_VERSION_STRING"
 
-# --- 2. run the smoke check headless ----------------------------------------
-"$GODOT_BIN" --headless --path "$PROJECT_DIR" --script res://tools/smoke/boot_smoke.gd -- "$@" >"$LOG_FILE" 2>&1
+# --- 2. import an isolated copy, including on a cold checkout ---------------
+mkdir -p "$DEFAULT_PROJECT_DIR/work" || die 2 "could not prepare scratch parent"
+SCRATCH_DIR="$(mktemp -d "$DEFAULT_PROJECT_DIR/work/boot-smoke.XXXXXX")" || die 2 "could not create scratch directory"
+trap 'rm -rf "$SCRATCH_DIR"' EXIT
+mkdir -p "$SCRATCH_DIR/home" "$SCRATCH_DIR/tmp" || die 2 "could not prepare scratch directory"
+run_isolated() {
+	env HOME="$SCRATCH_DIR/home" TMPDIR="$SCRATCH_DIR/tmp" \
+		XDG_CACHE_HOME="$SCRATCH_DIR/cache" XDG_CONFIG_HOME="$SCRATCH_DIR/config" \
+		XDG_DATA_HOME="$SCRATCH_DIR/data" "$@"
+}
+
+log "importing a private project copy"
+run_isolated env ROADSTORM_CI_COPY_BASE="$SCRATCH_DIR/project-copy" \
+	ROADSTORM_CI_LOG_BASE="$SCRATCH_DIR/logs" \
+	sh "$DEFAULT_PROJECT_DIR/tools/ci/ci.sh" --project "$PROJECT_DIR" \
+	--godot "$GODOT_BIN" --out "$SCRATCH_DIR" import ||
+	die 1 "headless import failed"
+
+# --- 3. run the smoke check and verify the engine output -------------------
+LOG_FILE="$SCRATCH_DIR/boot-smoke.log"
+run_isolated "$GODOT_BIN" --headless --path "$SCRATCH_DIR/project-copy" \
+	--script res://tools/smoke/boot_smoke.gd -- "$@" >"$LOG_FILE" 2>&1
 status=$?
 cat "$LOG_FILE"
 
-# --- 3. engine-reported script errors fail the check even on exit 0 ---------
 if grep -Eq "$ERROR_PATTERN" "$LOG_FILE"; then
 	log "the engine reported script errors:" >&2
 	grep -En "$ERROR_PATTERN" "$LOG_FILE" >&2
@@ -122,6 +138,8 @@ fi
 if [ "$status" -ne 0 ]; then
 	die 1 "smoke check exited with status $status"
 fi
+grep -q '^\[boot-smoke\] PASS:' "$LOG_FILE" ||
+	die 1 "engine exited before the boot check reported completion"
 
 log "PASS: boot smoke check passed with no script errors in the engine output"
 exit 0

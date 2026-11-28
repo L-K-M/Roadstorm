@@ -31,8 +31,8 @@ Every Godot invocation is serialized on a shared Godot test lock with
 `/usr/bin/lockf -k`, defaulting to
 `<project>/work/agents/coordinator/godot-test.lock` in the live repository and
 to a private lock inside the run's own staging directory for a plain source
-copy; `--lock FILE` or `ROADSTORM_GODOT_LOCK` overrides it. Each invocation is
-bounded by the requested watchdog. The staging copy and the private `HOME`,
+copy; `--lock FILE` or `ROADSTORM_GODOT_LOCK` overrides it. Lock acquisition
+and engine execution each have a timeout. The staging copy and the private `HOME`,
 `TMPDIR` and XDG directories live under the repository's ignored `work`
 directory, created when a plain checkout has none, so no project scratch is
 written under `/var` or `/tmp`. The runner owns the engine lock, so it must not

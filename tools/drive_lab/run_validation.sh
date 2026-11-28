@@ -149,11 +149,8 @@ run_bounded() {
 	_limit=$1
 	_out=$2
 	shift 2
-	# The shared lock serializes this call against every other agent's engine
-	# call on this machine, and timeout -k 5 bounds the locked call as a whole.
-	# The engine runs as a direct child of this shell, so the cancellation path
-	# can walk and reap its whole tree.
-	"$lockf_bin" -k "$lock_file" timeout -k 5 "$_limit" "$@" >>"$_out" 2>&1 &
+	# Bound lock acquisition and engine execution separately.
+	"$lockf_bin" -k -t "$_limit" "$lock_file" timeout -k 5 "$_limit" "$@" >>"$_out" 2>&1 &
 	_pid=$!
 	wait "$_pid" 2>/dev/null
 	return "$?"
@@ -191,12 +188,10 @@ echo "[run-validation] engine lock $lock_file"
 ## Signals one process and every descendant it owns. Only processes inside
 ## this runner's own tree are ever signalled, and never after they were reaped.
 _signal_tree() {
-	_sig=$1
-	_pid=$2
-	for _kid in $(pgrep -P "$_pid" 2>/dev/null); do
-		_signal_tree "$_sig" "$_kid"
+	for _kid in $(pgrep -P "$2" 2>/dev/null); do
+		_signal_tree "$1" "$_kid"
 	done
-	kill -"$_sig" "$_pid" 2>/dev/null
+	kill -"$1" "$2" 2>/dev/null
 }
 
 cancel() {
