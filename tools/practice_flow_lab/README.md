@@ -6,11 +6,11 @@ headless practice-flow validator, and verifies that its deliberate failing
 check exits nonzero. Engine error lines fail the run even if Godot exits zero.
 
 Every engine call is serialized on a shared Godot test lock with
-`/usr/bin/lockf -k`, defaulting to `work/agents/coordinator/godot-test.lock`
+`/usr/bin/lockf`, defaulting to `work/agents/coordinator/godot-test.lock`
 in the live repository and to a private lock inside the run's own scratch for a
 plain source archive; `--lock FILE` or `ROADSTORM_GODOT_LOCK` overrides it.
-`--timeout` applies separately to lock acquisition and engine execution and
-is clamped to 120 s. The runner owns that lock, so do not wrap it
+`--timeout` covers lock acquisition and engine execution and is clamped
+to 120 s. The runner owns that lock, so do not wrap it
 in an outer `lockf` on the same path. HUP, INT and TERM reap the runner's own
 engine children, remove the scratch and exit 143 instead of falling through
 into the interrupted control flow.

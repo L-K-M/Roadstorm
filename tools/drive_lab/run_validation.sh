@@ -126,12 +126,7 @@ project=$(CDPATH= cd -- "$project" 2>/dev/null && pwd -P) || {
 	echo "run_validation: lockf not usable: $lockf_bin" >&2
 	exit 2
 }
-# pgrep drives the cancellation tree walk, and timeout bounds every engine call;
-# neither is optional on this runner.
-command -v pgrep >/dev/null 2>&1 || {
-	echo "run_validation: pgrep not found; cancellation cannot reap the engine tree" >&2
-	exit 2
-}
+# GNU timeout supervises the process group for both lock acquisition and Godot.
 command -v timeout >/dev/null 2>&1 || {
 	echo "run_validation: timeout not found; engine calls cannot be bounded" >&2
 	exit 2
@@ -144,16 +139,24 @@ if [ -r "$project/tools/toolchain/pin/engine.txt" ]; then
 fi
 
 error_re='^(ERROR|SCRIPT ERROR|FATAL|USER ERROR):|^Failed to load script|^Parse Error'
+engine_pid=""
 
 run_bounded() {
 	_limit=$1
 	_out=$2
 	shift 2
-	# Bound lock acquisition and engine execution separately.
-	"$lockf_bin" -k -t "$_limit" "$lock_file" timeout -k 5 "$_limit" "$@" >>"$_out" 2>&1 &
-	_pid=$!
-	wait "$_pid" 2>/dev/null
-	return "$?"
+	# Hold the advisory lock on an inherited descriptor and replace the
+	# wrapper with Godot so timeout supervises the lock holder directly.
+	timeout -k 5 "$_limit" sh -c '
+		"$1" 9 || exit "$?"
+		shift
+		exec "$@"
+	' sh "$lockf_bin" "$@" 9>>"$lock_file" >>"$_out" 2>&1 &
+	engine_pid=$!
+	wait "$engine_pid" 2>/dev/null
+	_status=$?
+	engine_pid=""
+	return "$_status"
 }
 
 cleanup() {
@@ -185,26 +188,19 @@ if [ -z "$lock_file" ]; then
 fi
 echo "[run-validation] engine lock $lock_file"
 
-## Signals one process and every descendant it owns. Only processes inside
-## this runner's own tree are ever signalled, and never after they were reaped.
-_signal_tree() {
-	for _kid in $(pgrep -P "$2" 2>/dev/null); do
-		_signal_tree "$1" "$_kid"
-	done
-	kill -"$1" "$2" 2>/dev/null
-}
-
 cancel() {
 	trap - HUP INT TERM
-	for _child in $(pgrep -P $$ 2>/dev/null); do
-		_signal_tree TERM "$_child"
-	done
-	sleep 1
-	for _child in $(pgrep -P $$ 2>/dev/null); do
-		_signal_tree KILL "$_child"
-	done
-	wait 2>/dev/null
-	cleanup
+	if [ -n "$engine_pid" ]; then
+		# Descendants may be reparented while stopping, but retain this group.
+		if ! kill -TERM -- "-$engine_pid" 2>/dev/null; then
+			# The supervisor may still be starting its process group.
+			_parent=$(ps -o ppid= -p "$engine_pid" 2>/dev/null | tr -d ' ')
+			[ "$_parent" = "$$" ] && kill -TERM "$engine_pid" 2>/dev/null
+		fi
+		sleep 1
+		kill -KILL -- "-$engine_pid" 2>/dev/null || true
+		wait "$engine_pid" 2>/dev/null
+	fi
 	echo "[run-validation] cancelled after reaping engine children" >&2
 	exit 143
 }

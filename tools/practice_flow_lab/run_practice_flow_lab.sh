@@ -9,8 +9,8 @@
 #   * the deliberate failure proof (`--expect-failure`, nonzero exit and a
 #     recorded CHECKS_FAILED greater than zero).
 #
-# Every invocation has bounded lock acquisition and engine execution, each
-# capped at 120 s. It runs with a private HOME/TMPDIR/XDG cache set under the
+# Every invocation has a single watchdog for lock acquisition and engine
+# execution, capped at 120 s. It uses a private HOME/TMPDIR/XDG cache under the
 # ignored work/agents directory, and is checked for engine error lines even when
 # its exit status is zero. The live checkout's .godot cache is never written.
 #
@@ -45,6 +45,7 @@ LOG_FILE=""
 KEEP_SCRATCH=0
 STAGE=""
 RUN_CACHE=""
+ENGINE_PID=""
 
 usage() {
 	cat <<'EOF'
@@ -130,12 +131,10 @@ done
 	echo "[practice-flow-lab] lockf not usable: $LOCKF_BIN" >&2
 	exit 2
 }
-for tool in pgrep timeout; do
-	command -v "$tool" >/dev/null 2>&1 || {
-		echo "[practice-flow-lab] $tool is required for bounded engine calls and cancellation" >&2
-		exit 2
-	}
-done
+command -v timeout >/dev/null 2>&1 || {
+	echo "[practice-flow-lab] timeout is required for bounded engine calls and cancellation" >&2
+	exit 2
+}
 if [ -z "$GODOT_BIN" ]; then
 	GODOT_BIN="$PROJECT_DIR/work/agents/coordinator/toolchain-m01/prefix/editor/Godot.app/Contents/MacOS/Godot"
 fi
@@ -161,27 +160,18 @@ cleanup() {
 	[ -n "$STAGE" ] && rm -rf "$STAGE"
 }
 
-# Signal this runner's descendants before cleanup and cancellation exit.
-_signal_tree() {
-	for _kid in $(pgrep -P "$2" 2>/dev/null); do
-		_signal_tree "$1" "$_kid"
-	done
-	kill -"$1" "$2" 2>/dev/null
-}
-
 cancel() {
 	trap - HUP INT TERM
-	for _child in $(pgrep -P $$ 2>/dev/null); do
-		_signal_tree TERM "$_child"
-	done
-	sleep 1
-	for _child in $(pgrep -P $$ 2>/dev/null); do
-		_signal_tree KILL "$_child"
-	done
-	wait 2>/dev/null
-	cleanup
-	# The trap can fire while an engine call owns this shell's stderr, so the
-	# notice is also appended to the requested combined log when one is set.
+	if [ -n "$ENGINE_PID" ]; then
+		# Descendants may be reparented while stopping, but retain this group.
+		if ! kill -TERM -- "-$ENGINE_PID" 2>/dev/null; then
+			_parent=$(ps -o ppid= -p "$ENGINE_PID" 2>/dev/null | tr -d ' ')
+			[ "$_parent" = "$$" ] && kill -TERM "$ENGINE_PID" 2>/dev/null
+		fi
+		sleep 1
+		kill -KILL -- "-$ENGINE_PID" 2>/dev/null || true
+		wait "$ENGINE_PID" 2>/dev/null
+	fi
 	[ -n "$LOG_FILE" ] && echo "[practice-flow-lab] cancelled after reaping engine children" >>"$LOG_FILE" 2>/dev/null
 	echo "[practice-flow-lab] cancelled after reaping engine children" >&2
 	exit 143
@@ -236,8 +226,16 @@ run_engine() {
 		XDG_CACHE_HOME="$RUN_CACHE/cache" \
 		XDG_CONFIG_HOME="$RUN_CACHE/config" \
 		XDG_DATA_HOME="$RUN_CACHE/data" \
-		"$LOCKF_BIN" -k -t "$TIMEOUT" "$LOCK_FILE" \
-		timeout -k 5 "$TIMEOUT" "$GODOT_BIN" "$@"
+		timeout -k 5 "$TIMEOUT" sh -c '
+			"$1" 9 || exit "$?"
+			shift
+			exec "$@"
+		' sh "$LOCKF_BIN" "$GODOT_BIN" "$@" 9>>"$LOCK_FILE" >>"$_log" 2>&1 &
+	ENGINE_PID=$!
+	wait "$ENGINE_PID" 2>/dev/null
+	_status=$?
+	ENGINE_PID=""
+	return "$_status"
 }
 
 mkdir -p "$RUN_CACHE/home" "$RUN_CACHE/tmp" "$RUN_CACHE/cache" \
@@ -245,7 +243,7 @@ mkdir -p "$RUN_CACHE/home" "$RUN_CACHE/tmp" "$RUN_CACHE/cache" \
 
 VERSION_LOG="$RUN_CACHE/version.log"
 : >"$VERSION_LOG"
-run_engine "$VERSION_LOG" --version >>"$VERSION_LOG" 2>&1
+run_engine "$VERSION_LOG" --version
 version_status=$?
 actual_version=$(tail -n 1 "$VERSION_LOG")
 if [ "$version_status" -ne 0 ] || [ -z "$actual_version" ]; then
@@ -265,7 +263,7 @@ echo "[practice-flow-lab] engine $actual_version"
 IMPORT_LOG="$RUN_CACHE/import.log"
 : >"$IMPORT_LOG"
 echo "[practice-flow-lab] importing staged project"
-run_engine "$IMPORT_LOG" --headless --path "$STAGE" --import >>"$IMPORT_LOG" 2>&1
+run_engine "$IMPORT_LOG" --headless --path "$STAGE" --import
 import_status=$?
 if [ "$import_status" -ne 0 ]; then
 	echo "[practice-flow-lab] headless import failed (status $import_status)" >&2
@@ -284,7 +282,7 @@ FAIL_LOG="$RUN_CACHE/failure.log"
 echo "[practice-flow-lab] running practice flow (pass case)"
 : >"$PASS_LOG"
 run_engine "$PASS_LOG" --headless --fixed-fps 60 --path "$STAGE" \
-	--script res://tools/practice_flow_lab/practice_flow_lab.gd >>"$PASS_LOG" 2>&1
+	--script res://tools/practice_flow_lab/practice_flow_lab.gd
 pass_status=$?
 cat "$PASS_LOG"
 if grep -nE "$ERROR_RE" "$PASS_LOG"; then
@@ -308,7 +306,7 @@ fi
 echo "[practice-flow-lab] running deliberate failure proof (--expect-failure)"
 : >"$FAIL_LOG"
 run_engine "$FAIL_LOG" --headless --fixed-fps 60 --path "$STAGE" \
-	--script res://tools/practice_flow_lab/practice_flow_lab.gd -- --expect-failure >>"$FAIL_LOG" 2>&1
+	--script res://tools/practice_flow_lab/practice_flow_lab.gd -- --expect-failure
 failure_status=$?
 cat "$FAIL_LOG"
 if [ "$failure_status" -eq 0 ]; then
