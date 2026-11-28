@@ -139,6 +139,12 @@ const COLLISION_SEAM_POLICY := (
 	+ "adjacent validated segment, is at most 0.001 m, and is capped at 25% "
 	+ "of the shorter adjacent segment; visible mesh, UVs, metadata and bake "
 	+ "counts are unchanged"
+	+ ". The two slivers that close one boundary lie on opposite sides of the "
+	+ "shared row, so each overlaps the neighbouring chunk's visual triangles "
+	+ "in a band of at most 0.001 m: a ray query still returns one closest hit "
+	+ "per ray, but a contact-generating body straddling that band can receive "
+	+ "contacts from two near-coincident surfaces, so the seam is not "
+	+ "contact-exact"
 )
 
 ## Stable refusal codes. Every refusal also carries `code_name`, a readable

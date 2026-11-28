@@ -26,6 +26,10 @@ godot --headless --fixed-fps 60 --path <private-project> --quit-after 1 \
   --script res://tools/road_strip_seam_lab/failure_probe.gd
 ```
 
+The failure probe awaits physics frames before it reports, so it must not be
+given `--quit-after 1`: under that flag it prints nothing and exits 0, which
+would read as a pass. Run it without the flag and require a nonzero exit.
+
 The measured outcomes are gated, not only reported. For every configuration the
 run fails when a centre ray misses at an exact shared row or when a pose is
 classified ungrounded, so the collision-only seam slivers in

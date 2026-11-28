@@ -155,11 +155,28 @@ cleanup() {
 # this runner's own engine children first, then remove the scratch and leave
 # with a cancellation status. Only direct children of this shell are signalled,
 # and never after they have been reaped.
+# HUP/INT/TERM must not fall through into the interrupted control flow: reap
+# this runner's own engine children first, then remove the scratch and leave
+# with a cancellation status. Signalling a PID this run does not own is never
+# done; only descendants of this shell are signalled.
+_signal_tree() {
+	_sig=$1
+	_pid=$2
+	for _kid in $(pgrep -P "$_pid" 2>/dev/null); do
+		_signal_tree "$_sig" "$_kid"
+	done
+	kill -"$_sig" "$_pid" 2>/dev/null
+}
+
 cancel() {
 	trap - HUP INT TERM
-	pkill -TERM -P $$ 2>/dev/null
+	for _child in $(pgrep -P $$ 2>/dev/null); do
+		_signal_tree TERM "$_child"
+	done
 	sleep 1
-	pkill -KILL -P $$ 2>/dev/null
+	for _child in $(pgrep -P $$ 2>/dev/null); do
+		_signal_tree KILL "$_child"
+	done
 	wait 2>/dev/null
 	cleanup
 	# The trap can fire while an engine call owns this shell's stderr, so the

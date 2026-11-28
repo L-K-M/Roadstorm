@@ -281,15 +281,54 @@ func _check_collision_slivers(
 		expected_slivers * 2,
 		p_label + " one sliver quad per interior boundary"
 	)
-	for offset in range(extra_offset, p_faces.size(), 3):
-		var normal := (p_faces[offset + 1] - p_faces[offset]).cross(
-			p_faces[offset + 2] - p_faces[offset]
+	# Slivers are appended start boundary first, then end boundary, two
+	# triangles each. Each one closes one interior boundary, so the documented
+	# cap and floor can be asserted against this chunk's own adjacent chord.
+	var boundaries: Array[String] = []
+	if p_chunk.first_frame_index > 0:
+		boundaries.append("start")
+	if p_chunk.last_frame_index < p_frame_count - 1:
+		boundaries.append("end")
+	var rows := p_vertices.size() / 2
+	for sliver in range(expected_slivers):
+		var base := extra_offset + sliver * 6
+		if base + 6 > p_faces.size():
+			break
+		for triangle in range(2):
+			var offset := base + triangle * 3
+			var normal := (p_faces[offset + 1] - p_faces[offset]).cross(
+				p_faces[offset + 2] - p_faces[offset]
+			)
+			probe.check(
+				normal.is_finite() and normal.dot(Vector3.UP) < 0.0,
+				p_label + " sliver %d triangle %d is finite, clockwise and non-degenerate"
+				% [sliver, triangle]
+			)
+		var inside_chord := 0.0
+		if boundaries[sliver] == "start" and rows >= 2:
+			inside_chord = _mean_row_chord(p_vertices, 0, 1)
+		elif boundaries[sliver] == "end" and rows >= 2:
+			inside_chord = _mean_row_chord(p_vertices, rows - 2, rows - 1)
+		var cap := minf(
+			RoadStripBaker.COLLISION_SEAM_OVERLAP_M,
+			RoadStripBaker.COLLISION_SEAM_OVERLAP_MAX_FRACTION * inside_chord
 		)
-		probe.check(
-			normal.is_finite() and normal.dot(Vector3.UP) < 0.0,
-			p_label + " sliver triangle %d is finite, clockwise and non-degenerate"
-			% ((offset - extra_offset) / 3)
-		)
+		for vertex_offset in range(base, base + 6):
+			var vertex: Vector3 = p_faces[vertex_offset]
+			if _is_visual_vertex(vertex, p_vertices):
+				continue
+			var displacement := _nearest_visual_distance(vertex, p_vertices)
+			# Either no sliver at all, or one inside the documented band. The
+			# floor keeps float32 from collapsing a sliver onto its row; the
+			# cap keeps a short segment from being swamped.
+			probe.check(
+				displacement > 0.0
+					and displacement >= RoadStripBaker.MIN_COLLISION_SEAM_OVERLAP_M
+					- OVERLAP_TOLERANCE_M
+					and displacement <= cap + OVERLAP_TOLERANCE_M,
+				p_label + " sliver %d vertex stays inside the documented overlap band"
+				% sliver
+			)
 	var visual := {}
 	for vertex in p_vertices:
 		visual[vertex] = true
@@ -327,6 +366,31 @@ func _check_collision_slivers(
 			or (outward_start > 0.0 and outward_start <= bound),
 			p_label + " sliver vertex extends outward past its chunk boundary"
 		)
+
+
+## Mean left/right displacement between two rows of a chunk, matching the
+## baker's own chord measure for the seam cap.
+func _mean_row_chord(p_vertices: PackedVector3Array, p_a: int, p_b: int) -> float:
+	var left: Vector3 = p_vertices[p_b * 2] - p_vertices[p_a * 2]
+	var right: Vector3 = p_vertices[p_b * 2 + 1] - p_vertices[p_a * 2 + 1]
+	if not left.is_finite() or not right.is_finite():
+		return 0.0
+	var chord := 0.5 * (left.length() + right.length())
+	return chord if is_finite(chord) else 0.0
+
+
+func _is_visual_vertex(p_vertex: Vector3, p_vertices: PackedVector3Array) -> bool:
+	for visual_vertex in p_vertices:
+		if visual_vertex == p_vertex:
+			return true
+	return false
+
+
+func _nearest_visual_distance(p_vertex: Vector3, p_vertices: PackedVector3Array) -> float:
+	var nearest := INF
+	for visual_vertex in p_vertices:
+		nearest = minf(nearest, p_vertex.distance_to(visual_vertex))
+	return nearest
 
 
 func _check_refusals(probe: Probe, table: RoadTransportFrame.FrameTable) -> void:

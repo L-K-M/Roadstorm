@@ -198,16 +198,35 @@ godot_pid_is_ours() {
 	return 1
 }
 
+## True only while the given PID is still the supervisor this run started:
+## alive, still a direct child of this shell, and still running the recorded
+## command line. Liveness alone is not ownership, because a reaped child's PID
+## can be reused.
+wrapper_pid_is_ours() {
+	[ -n "${1:-}" ] || return 1
+	case "$1" in
+	'' | *[!0-9]*) return 1 ;;
+	esac
+	kill -0 "$1" 2>/dev/null || return 1
+	_ppid=$(ps -p "$1" -o ppid= 2>/dev/null | tr -d ' ' || true)
+	[ "$_ppid" = "$$" ] || return 1
+	_args=$(ps -p "$1" -o args= 2>/dev/null || true)
+	case "$_args" in
+	*timeout*"$GODOT_BIN"*) return 0 ;;
+	esac
+	return 1
+}
+
 ## Stops and reaps the engine call this run owns. The supervisor is a direct
 ## child of this shell, so it is signalled and reaped by PID; the engine is its
 ## child and is only signalled directly while it is still verified to be ours
 ## and the invocation has not been reaped yet.
 stop_owned_engine() {
 	if [ -n "${GODOT_WRAPPER_PID:-}" ]; then
-		if kill -0 "$GODOT_WRAPPER_PID" 2>/dev/null; then
+		if wrapper_pid_is_ours "$GODOT_WRAPPER_PID"; then
 			kill -TERM "$GODOT_WRAPPER_PID" 2>/dev/null || true
 			_grace=0
-			while kill -0 "$GODOT_WRAPPER_PID" 2>/dev/null; do
+			while wrapper_pid_is_ours "$GODOT_WRAPPER_PID"; do
 				if [ "$_grace" -ge 5 ]; then
 					kill -KILL "$GODOT_WRAPPER_PID" 2>/dev/null || true
 					break

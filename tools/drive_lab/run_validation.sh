@@ -26,7 +26,7 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 project=${ROADSTORM_PROJECT:-$(CDPATH= cd -- "$script_dir/../.." && pwd)}
 default_godot="$project/work/agents/coordinator/toolchain-m01/prefix/editor/Godot.app/Contents/MacOS/Godot"
 godot_bin=${ROADSTORM_GODOT:-$default_godot}
-timeout_s=${ROADSTORM_TEST_TIMEOUT:-240}
+timeout_s=${ROADSTORM_TEST_TIMEOUT:-120}
 lock_file=${ROADSTORM_GODOT_LOCK:-}
 lockf_bin=${LOCKF_BIN:-/usr/bin/lockf}
 keep_scratch=0
@@ -95,6 +95,11 @@ case "$timeout_s" in
 	die_usage "--timeout must be a positive integer" ;;
 esac
 [ "$timeout_s" -gt 0 ] || die_usage "--timeout must be a positive integer"
+# The lab is bounded work; a larger request is clamped, never honoured.
+if [ "$timeout_s" -gt 120 ]; then
+	echo "[run-validation] --timeout $timeout_s exceeds the 120 s bound; using 120" >&2
+	timeout_s=120
+fi
 
 [ -f "$project/project.godot" ] || {
 	echo "run_validation: not a project root: $project" >&2
@@ -110,8 +115,25 @@ if [ ! -x "$godot_bin" ] && ! command -v "$godot_bin" >/dev/null 2>&1; then
 	echo "run_validation: Godot binary not found: $godot_bin" >&2
 	exit 2
 fi
+
+# Canonical project root: a relative --project would otherwise make the private
+# HOME and the staging path relative too, which Godot resolves as res:// paths.
+project=$(CDPATH= cd -- "$project" 2>/dev/null && pwd -P) || {
+	echo "run_validation: cannot resolve project root: $project" >&2
+	exit 2
+}
 [ -x "$lockf_bin" ] || {
 	echo "run_validation: lockf not usable: $lockf_bin" >&2
+	exit 2
+}
+# pgrep drives the cancellation tree walk, and timeout bounds every engine call;
+# neither is optional on this runner.
+command -v pgrep >/dev/null 2>&1 || {
+	echo "run_validation: pgrep not found; cancellation cannot reap the engine tree" >&2
+	exit 2
+}
+command -v timeout >/dev/null 2>&1 || {
+	echo "run_validation: timeout not found; engine calls cannot be bounded" >&2
 	exit 2
 }
 
@@ -123,27 +145,18 @@ fi
 
 error_re='^(ERROR|SCRIPT ERROR|FATAL|USER ERROR):|^Failed to load script|^Parse Error'
 
-# Portable bounded watchdog: macOS has no coreutils timeout.
 run_bounded() {
 	_limit=$1
 	_out=$2
 	shift 2
 	# The shared lock serializes this call against every other agent's engine
-	# call on this machine; the watchdog bounds the locked call as a whole.
-	"$lockf_bin" -k "$lock_file" "$@" >>"$_out" 2>&1 &
+	# call on this machine, and timeout -k 5 bounds the locked call as a whole.
+	# The engine runs as a direct child of this shell, so the cancellation path
+	# can walk and reap its whole tree.
+	"$lockf_bin" -k "$lock_file" timeout -k 5 "$_limit" "$@" >>"$_out" 2>&1 &
 	_pid=$!
-	(
-		sleep "$_limit" 2>/dev/null
-		kill -TERM "$_pid" 2>/dev/null
-		sleep 3 2>/dev/null
-		kill -KILL "$_pid" 2>/dev/null
-	) >/dev/null 2>&1 &
-	_watch=$!
 	wait "$_pid" 2>/dev/null
-	_rc=$?
-	kill "$_watch" 2>/dev/null
-	wait "$_watch" 2>/dev/null
-	return "$_rc"
+	return "$?"
 }
 
 cleanup() {
@@ -152,12 +165,13 @@ cleanup() {
 	fi
 }
 # Project scratch lives under the repository's ignored work directory. A plain
-# source copy has no such directory yet, so it is created here rather than
-# falling back to ${TMPDIR:-/tmp}, which on this platform is /var/folders/...
+# source copy has no such directory yet, so it is created here. There is no
+# /tmp or /var fallback: project scratch never belongs there on this platform.
 scratch_parent="$project/work"
-if ! mkdir -p "$scratch_parent" 2>/dev/null; then
-	scratch_parent="${TMPDIR:-/tmp}"
-fi
+mkdir -p "$scratch_parent" 2>/dev/null || {
+	echo "run_validation: cannot create ignored scratch root $scratch_parent" >&2
+	exit 2
+}
 stage=$(mktemp -d "$scratch_parent/drive-lab-stage.XXXXXX" 2>/dev/null) || {
 	echo "run_validation: cannot create staging directory" >&2
 	exit 2
