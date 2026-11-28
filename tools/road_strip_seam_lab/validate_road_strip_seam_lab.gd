@@ -5,8 +5,11 @@ extends SceneTree
 ## RoadSourceDocument -> RoadArcSampler -> RoadTransportFrame -> RoadStripBaker,
 ## instantiates each chunk's real ConcavePolygonShape3D under separate
 ## Node3D containers, and calls the real GroundSupportProbe.probe() for
-## exact interior frame-row poses. This is a diagnostic baseline only: a
-## measured center-miss gap is reported, not treated as "seam safe".
+## exact interior frame-row poses. The measured support outcomes are gated,
+## not merely reported: a center miss or an ungrounded pose at an exact
+## shared row fails the run for every configuration below. The measured
+## outcomes are still only support evidence for these fixed upright and
+## car-rolled poses on this fixture; they are not M2.1 acceptance.
 
 const RoadSourceDocument := preload("res://src/course/road_source.gd")
 const RoadArcSampler := preload("res://src/course/road_arc_sampler.gd")
@@ -17,6 +20,11 @@ const GroundSupportProbe := preload("res://src/simulation/ground_support_probe.g
 const FIXTURE_PATH := "res://tools/road_frame_lab/fixtures/road_frame_open_banked_bend.json"
 const SPACING_M := 2.0
 const K_VALUES := [1, 1024]
+## A car on a banked section is rolled with the road, and the footprint
+## spread that can refuse a pose depends on that attitude, so the
+## per-segment configuration is also measured with the hull rolled onto the
+## authored bank. The single-chunk control keeps the world-upright pose set.
+const ROLLED_K_VALUES := [1]
 const LATERAL_FRACTIONS := [-0.4, -0.2, 0.0, 0.2, 0.4]
 const FORWARD_OFFSETS := [0.0, 0.001]
 const HEIGHT_ABOVE_M := 0.5
@@ -108,12 +116,17 @@ func _run() -> void:
 		var stage := _build_stage(k, chunks)
 		await _await_frames(SETTLE_FRAMES)
 
-		var metrics := _run_probes(
-			probe, body, box, config, frames, interior_indices, chunks, k
-		)
-		metrics["k"] = k
-		metrics["chunk_count"] = chunks.size()
-		metrics_list.append(metrics)
+		for rolled in [false, true]:
+			if rolled and not ROLLED_K_VALUES.has(k):
+				continue
+			probe.cases += 1
+			var pose_metrics := _run_probes(
+				probe, body, box, config, frames, interior_indices, chunks, k, rolled
+			)
+			pose_metrics["k"] = k
+			pose_metrics["rolled"] = rolled
+			pose_metrics["chunk_count"] = chunks.size()
+			metrics_list.append(pose_metrics)
 
 		_destroy_stage(stage)
 		await _await_frames(DESTROY_FRAMES)
@@ -126,6 +139,29 @@ func _run() -> void:
 			total_rays += int(m["ray_count"])
 	probe.check(total_poses <= 1000, "total poses <= 1000 (got %d)" % total_poses)
 	probe.check(total_rays <= 5000, "total rays <= 5000 (got %d)" % total_rays)
+
+	# Asserted remeasurement. The collision-only seam slivers must leave no
+	# centre miss and no ungrounded pose at the exact shared rows, both in the
+	# world-upright pose set and in the car-rolled set on the banked section,
+	# and the single-chunk control must stay clean as well. These gates are what
+	# turn the earlier reported baseline into a regression test: the pre-remedy
+	# candidate reported 26 centre misses and 11 ungrounded poses at k=1.
+	for m in metrics_list:
+		if not m.has("center_miss_count"):
+			continue
+		var label := "k=%d%s" % [
+			int(m["k"]), " car-rolled" if bool(m.get("rolled", false)) else ""
+		]
+		probe.equal(
+			int(m["center_miss_count"]),
+			0,
+			label + " centre ray misses at exact shared rows"
+		)
+		probe.equal(
+			int(m["ungrounded_count"]),
+			0,
+			label + " ungrounded poses at exact shared rows"
+		)
 
 	root.remove_child(body)
 	body.free()
@@ -198,7 +234,8 @@ func _run_probes(
 	frames: Array,
 	interior_indices: Array[int],
 	chunks: Array,
-	k: int
+	k: int,
+	p_rolled: bool
 ) -> Dictionary:
 	var center_miss_count := 0
 	var ungrounded_count := 0
@@ -220,12 +257,18 @@ func _run_probes(
 		var pos: Vector3 = frame["position"]
 		var right: Vector3 = frame["right"]
 		var forward: Vector3 = frame["forward"]
+		var bank_basis: Basis = frame["basis"]
 		var width: float = float(frame["width_m"])
 		for f in LATERAL_FRACTIONS:
 			for off in FORWARD_OFFSETS:
 				var lateral_point := pos + right * (float(f) * width)
 				var origin := lateral_point + Vector3(0.0, HEIGHT_ABOVE_M, 0.0) + forward * float(off)
-				var transform := Transform3D(Basis.IDENTITY, origin)
+				# A car on a banked section is rolled with the road, so the
+				# car-rolled set senses along the road normal instead of world
+				# down. The probe still gates the frame's own attitude.
+				var transform := Transform3D(
+					bank_basis if p_rolled else Basis.IDENTITY, origin
+				)
 				var result := GroundSupportProbe.probe(body, box, config, transform)
 				pose_count += 1
 				if result.status != GroundSupportProbe.Status.OK:
