@@ -89,7 +89,11 @@ func make_tuning(
 	reverse_top_speed_m_s: float,
 	# Omitted (NaN) drift values copy the grip values, matching MotorTuning.make.
 	yaw_gain_drift := NAN,
-	lateral_damping_drift_per_s := NAN
+	lateral_damping_drift_per_s := NAN,
+	# Provisional surge curve parameters; zero keeps tuning inert.
+	surge_delta_m_s := 0.0,
+	surge_duration_s := 0.0,
+	surge_cooldown_s := 0.0
 ):
 	return ArcadeMotorScript.MotorTuning.make(
 		make_curve(curve_pairs),
@@ -104,7 +108,10 @@ func make_tuning(
 		reverse_acceleration_m_s2,
 		reverse_top_speed_m_s,
 		yaw_gain_drift,
-		lateral_damping_drift_per_s
+		lateral_damping_drift_per_s,
+		surge_delta_m_s,
+		surge_duration_s,
+		surge_cooldown_s
 	)
 
 
@@ -135,6 +142,19 @@ func advance_drift(state, command, tuning, drift_blend: float, stability_factor:
 		ArcadeMotorScript.DT,
 		drift_blend,
 		stability_factor
+	)
+
+
+## Advance with the optional provisional surge grant (m/s of forward speed).
+func advance_surge(state, command, tuning, surge_grant_m_s: float):
+	return ArcadeMotorScript.propose(
+		state,
+		command,
+		tuning,
+		ArcadeMotorScript.DT,
+		0.0,
+		1.0,
+		surge_grant_m_s
 	)
 
 

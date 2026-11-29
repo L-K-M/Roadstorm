@@ -52,6 +52,12 @@ const CASE_IDS := [
 	"drift_immutability",
 	"drift_deterministic_replay",
 	"drift_invalid_refusal",
+	"surge_grant_curve",
+	"surge_grant_applied",
+	"surge_invalid_refusal",
+	"surge_immutability",
+	"surge_deterministic_replay",
+	"surge_default_legacy",
 ]
 
 var d := PureMotorDriverScript.new()
@@ -159,6 +165,18 @@ func _run_case(case_id: String) -> Dictionary:
 			_case_drift_deterministic_replay()
 		"drift_invalid_refusal":
 			_case_drift_invalid_refusal()
+		"surge_grant_curve":
+			_case_surge_grant_curve()
+		"surge_grant_applied":
+			_case_surge_grant_applied()
+		"surge_invalid_refusal":
+			_case_surge_invalid_refusal()
+		"surge_immutability":
+			_case_surge_immutability()
+		"surge_deterministic_replay":
+			_case_surge_deterministic_replay()
+		"surge_default_legacy":
+			_case_surge_default_legacy()
 	var result := {
 		"case": case_id,
 		"pass": d.failures.is_empty(),
@@ -1528,3 +1546,345 @@ func _case_drift_invalid_refusal() -> void:
 	d.check(d.advance_drift(state, command, tuning, 1.0, 1.0) != null, "upper drift/stability boundary accepted")
 	d.check(d.advance_drift(state, command, tuning, 0.5, 0.5) != null, "interior drift/stability accepted")
 	measurements["drift_refusals"] = 8
+
+
+# ---------------------------------------------------------------------------
+# Surge kernel cases
+# ---------------------------------------------------------------------------
+
+
+func _case_surge_grant_curve() -> void:
+	var delta := 1.0
+	var duration := 0.5
+	var cooldown := 2.0
+
+	# Cooldown gate: no grant at or before the trigger, or inside the cooldown.
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, 0.0) == 0.0, "surge grant is zero at the trigger")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown - 1e-9) == 0.0, "surge grant is zero inside the cooldown")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, -1.0) == 0.0, "negative since-trigger refused")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, -1.0, 0.0) == 0.0, "negative cooldown refused")
+
+	# Ramp endpoints and the documented smoothstep interior.
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown) == 0.0, "surge grant starts at zero")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + duration) == delta, "surge grant reaches the delta")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + 2.0 * duration) == delta, "surge grant holds the delta")
+	d.check_close(
+		ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + 0.5 * duration),
+		0.5 * delta,
+		1e-12,
+		"surge smoothstep midpoint is half the delta"
+	)
+	for fraction: float in [0.25, 0.75]:
+		var expected := delta * fraction * fraction * (3.0 - 2.0 * fraction)
+		d.check_close(
+			ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + fraction * duration),
+			expected,
+			1e-12,
+			"surge grant follows the documented smoothstep at %.2f" % fraction
+		)
+
+	# Smoothness: monotone, bounded, and C1 (near-zero slope at both ends).
+	var samples := 21
+	var previous := 0.0
+	for index in range(samples + 1):
+		var since := cooldown + float(index) / float(samples) * duration
+		var grant := ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, since)
+		d.check_finite(grant, "finite surge grant at ramp sample %d" % index)
+		d.check(grant >= previous - 1e-12, "surge ramp is monotone at sample %d" % index)
+		d.check(grant >= 0.0 and grant <= delta + 1e-12, "surge grant stays within [0, delta] at sample %d" % index)
+		previous = grant
+	var mid_slope := (
+		ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + 0.5 * duration + 1e-3)
+		- ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + 0.5 * duration - 1e-3)
+	) / 2e-3
+	var start_slope := (
+		ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + 1e-3)
+		- ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown)
+	) / 1e-3
+	var end_slope := (
+		ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + duration)
+		- ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + duration - 1e-3)
+	) / 1e-3
+	d.check(absf(start_slope) < 0.1 * mid_slope + 1e-9, "surge ramp has zero slope at the start")
+	d.check(absf(end_slope) < 0.1 * mid_slope + 1e-9, "surge ramp has zero slope at the end")
+
+	# Zero cooldown removes the gate and starts the ramp at the trigger.
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, 0.0, 0.0) == 0.0, "zero cooldown still starts at zero")
+	d.check_close(
+		ArcadeMotorScript.surge_grant_m_s(delta, duration, 0.0, 0.5 * duration),
+		0.5 * delta,
+		1e-12,
+		"zero cooldown midpoint"
+	)
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, 0.0, duration) == delta, "zero cooldown endpoint")
+
+	# Invalid inputs return zero rather than a nonfinite grant.
+	d.check(ArcadeMotorScript.surge_grant_m_s(0.0, duration, cooldown, cooldown + duration) == 0.0, "zero delta refused")
+	d.check(ArcadeMotorScript.surge_grant_m_s(-1.0, duration, cooldown, cooldown + duration) == 0.0, "negative delta refused")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, 0.0, cooldown, cooldown + duration) == 0.0, "zero duration refused")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, -1.0, cooldown, cooldown + duration) == 0.0, "negative duration refused")
+	d.check(ArcadeMotorScript.surge_grant_m_s(NAN, duration, cooldown, cooldown + duration) == 0.0, "NaN delta refused")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, NAN, cooldown, cooldown + duration) == 0.0, "NaN duration refused")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, NAN, cooldown + duration) == 0.0, "NaN cooldown refused")
+	d.check(ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, NAN) == 0.0, "NaN since-trigger refused")
+	d.check(ArcadeMotorScript.surge_grant_m_s(INF, duration, cooldown, cooldown + duration) == 0.0, "Inf delta refused")
+
+	# Pure deterministic function: repeated calls agree exactly.
+	var replay := true
+	for _index in range(10):
+		if (
+			ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + 0.37 * duration)
+			!= ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + 0.37 * duration)
+		):
+			replay = false
+	d.check(replay, "surge helper is deterministic")
+	measurements["surge_midpoint_mps"] = ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + 0.5 * duration)
+	measurements["surge_endpoint_mps"] = ArcadeMotorScript.surge_grant_m_s(delta, duration, cooldown, cooldown + duration)
+
+
+func _case_surge_grant_applied() -> void:
+	var tuning = d.make_tuning(
+		[[0.0, 0.0], [20.0, 0.0]], 0.0, 0.0, 0.0, 0.0, INF, 0.0, 1.0, 0.3, 0.0, 0.0
+	)
+	var idle = DriverCommandScript.create()
+	var state = d.make_state(Vector2.ZERO, Vector2.ZERO)
+	var grant := 2.0
+	var proposal = d.advance_surge(state, idle, tuning, grant)
+	d.check(proposal != null, "surge grant proposal exists")
+	# CarState stores Vector2 components in 32-bit floats, so displacement and
+	# the post-drag speed carry that quantization; 1e-6 is far tighter than the
+	# effect being asserted.
+	if proposal != null:
+		d.check_close(proposal.state.forward_speed_m_s(), grant, 1e-12, "surge grant adds to forward speed")
+		d.check_close(proposal.state.lateral_speed_m_s(), 0.0, 1e-12, "surge grant adds no lateral speed")
+		d.check_close(proposal.state.speed_m_s(), grant, 1e-12, "surge grant is the ground speed from rest")
+		d.check_close(proposal.displacement_m.y, grant * 0.5 * ArcadeMotorScript.DT, 1e-6, "surge grant moves the car forward")
+		d.check_close(proposal.displacement_m.x, 0.0, 1e-12, "surge grant displaces no lateral motion")
+		var control = d.advance(state, idle, tuning)
+		d.check(control != null, "no-grant control exists")
+		if control != null:
+			d.check_close(control.state.forward_speed_m_s(), 0.0, 1e-12, "no-grant control stays at rest")
+			d.check_close(control.displacement_m.length(), 0.0, 1e-12, "no-grant control does not move")
+
+	# The grant is applied before yaw, so steering authority sees the granted
+	# speed: yaw_delta = steer * yaw_gain * grant * DT.
+	var yaw_tuning = d.make_tuning(
+		[[0.0, 0.0], [20.0, 0.0]], 0.0, 0.0, 0.0, 0.5, INF, 0.0, 1.0, 0.3, 0.0, 0.0
+	)
+	var steering = DriverCommandScript.create(1.0, 0.0, 0.0, 0.0)
+	var yaw_proposal = d.advance_surge(state, steering, yaw_tuning, grant)
+	d.check(yaw_proposal != null, "surge yaw proposal exists")
+	if yaw_proposal != null:
+		d.check_close(
+			yaw_proposal.yaw_delta_rad,
+			0.5 * grant * ArcadeMotorScript.DT,
+			1e-12,
+			"surge grant is visible to yaw"
+		)
+		var yaw_control = d.advance(state, steering, yaw_tuning)
+		d.check(yaw_control != null, "yaw control exists")
+		if yaw_control != null:
+			d.check_close(yaw_control.yaw_delta_rad, 0.0, 1e-12, "no-grant yaw control has no authority at rest")
+
+	# The grant is applied before drag: rolling drag decays the granted speed
+	# in the same tick instead of ignoring it.
+	var drag_tuning = d.make_tuning(
+		[[0.0, 0.0], [20.0, 0.0]], 0.0, 0.0, 1.0, 0.0, INF, 0.0, 1.0, 0.3, 0.0, 0.0
+	)
+	var drag_proposal = d.advance_surge(state, idle, drag_tuning, grant)
+	d.check(drag_proposal != null, "surge drag proposal exists")
+	if drag_proposal != null:
+		d.check_close(
+			drag_proposal.state.forward_speed_m_s(),
+			grant - ArcadeMotorScript.DT,
+			1e-6,
+			"surge grant is added before drag"
+		)
+	measurements["surge_grant_speed_mps"] = proposal.state.forward_speed_m_s() if proposal != null else null
+	measurements["surge_grant_yaw_delta_rad"] = yaw_proposal.yaw_delta_rad if yaw_proposal != null else null
+	measurements["surge_grant_after_drag_mps"] = drag_proposal.state.forward_speed_m_s() if drag_proposal != null else null
+
+
+func _case_surge_invalid_refusal() -> void:
+	var tuning = d.handling_tuning()
+	var state = d.make_state(Vector2.ZERO, Vector2(0.0, 10.0))
+	var command = DriverCommandScript.create(0.0, 0.5, 0.0, 0.0)
+	d.check(d.advance_surge(state, command, tuning, -0.01) == null, "negative surge grant refused")
+	d.check(d.advance_surge(state, command, tuning, -1.0) == null, "large negative surge grant refused")
+	d.check(d.advance_surge(state, command, tuning, NAN) == null, "NaN surge grant refused")
+	d.check(d.advance_surge(state, command, tuning, INF) == null, "Inf surge grant refused")
+	d.check(d.advance_surge(state, command, tuning, -INF) == null, "-Inf surge grant refused")
+	d.check(d.advance_surge(state, command, tuning, 0.0) != null, "zero surge grant accepted")
+	d.check(d.advance_surge(state, command, tuning, 1.0) != null, "positive surge grant accepted")
+
+	var negative_delta = d.handling_tuning()
+	negative_delta.surge_delta_m_s = -1.0
+	d.check(not negative_delta.is_valid(), "negative surge delta refused by tuning validation")
+	var nan_duration = d.handling_tuning()
+	nan_duration.surge_duration_s = NAN
+	d.check(not nan_duration.is_valid(), "NaN surge duration refused by tuning validation")
+	var inf_cooldown = d.handling_tuning()
+	inf_cooldown.surge_cooldown_s = INF
+	d.check(not inf_cooldown.is_valid(), "Inf surge cooldown refused by tuning validation")
+	var valid = d.handling_tuning()
+	valid.surge_delta_m_s = 1.0
+	valid.surge_duration_s = 0.5
+	valid.surge_cooldown_s = 2.0
+	d.check(valid.is_valid(), "finite non-negative surge tuning accepted")
+
+	var defaults = ArcadeMotorScript.MotorTuning.make(
+		d.make_curve([[0.0, 9.0], [20.0, 0.0]])
+	)
+	d.check(defaults.is_valid(), "default surge tuning stays valid")
+	d.check(defaults.surge_delta_m_s == 0.0, "surge delta defaults to zero")
+	d.check(defaults.surge_duration_s == 0.0, "surge duration defaults to zero")
+	d.check(defaults.surge_cooldown_s == 0.0, "surge cooldown defaults to zero")
+	measurements["surge_refusals"] = 5
+
+
+func _case_surge_immutability() -> void:
+	var tuning = d.handling_tuning()
+	tuning.surge_delta_m_s = 1.0
+	tuning.surge_duration_s = 0.5
+	tuning.surge_cooldown_s = 2.0
+	var tuning_snapshot := {
+		"surge_delta_m_s": tuning.surge_delta_m_s,
+		"surge_duration_s": tuning.surge_duration_s,
+		"surge_cooldown_s": tuning.surge_cooldown_s,
+	}
+	var state = d.make_state(Vector2(1.5, 2.5), Vector2(3.0, 8.0), 0.3)
+	var state_snapshot := {
+		"position_m": state.position_m,
+		"velocity_m_s": state.velocity_m_s,
+		"heading_rad": state.heading_rad,
+		"grounded": state.grounded,
+		"surge_cooldown_s": state.surge_cooldown_s,
+	}
+	var command = DriverCommandScript.create(0.4, 0.7, 0.2, 0.1)
+	var proposal = d.advance_surge(state, command, tuning, 1.5)
+	d.check(proposal != null, "surge immutability proposal exists")
+	if proposal != null:
+		d.check(proposal.state != state, "surge proposal returns a new state object")
+		d.check(state.position_m == state_snapshot["position_m"], "surge input position unchanged")
+		d.check(state.velocity_m_s == state_snapshot["velocity_m_s"], "surge input velocity unchanged")
+		d.check(state.heading_rad == state_snapshot["heading_rad"], "surge input heading unchanged")
+		d.check(state.grounded == state_snapshot["grounded"], "surge input grounded unchanged")
+		d.check(state.surge_cooldown_s == state_snapshot["surge_cooldown_s"], "surge input cooldown seam unchanged")
+	d.check(tuning.surge_delta_m_s == tuning_snapshot["surge_delta_m_s"], "surge tuning delta unchanged")
+	d.check(tuning.surge_duration_s == tuning_snapshot["surge_duration_s"], "surge tuning duration unchanged")
+	d.check(tuning.surge_cooldown_s == tuning_snapshot["surge_cooldown_s"], "surge tuning cooldown unchanged")
+	var refused = d.advance_surge(state, command, tuning, -1.0)
+	d.check(refused == null, "refused surge grant returns null")
+	d.check(state.position_m == state_snapshot["position_m"], "refused surge leaves position unchanged")
+	d.check(state.velocity_m_s == state_snapshot["velocity_m_s"], "refused surge leaves velocity unchanged")
+	d.check(tuning.surge_delta_m_s == tuning_snapshot["surge_delta_m_s"], "refused surge leaves tuning unchanged")
+
+
+func _case_surge_deterministic_replay() -> void:
+	var tuning = d.handling_tuning()
+	var initial = d.make_state(Vector2(0.0, 0.0), Vector2(4.0, 15.0), 0.1)
+	var schedule := [
+		DriverCommandScript.create(0.0, 1.0, 0.0, 0.0),
+		DriverCommandScript.create(0.6, 1.0, 0.0, 0.0),
+		DriverCommandScript.create(-0.4, 0.0, 0.8, 0.0),
+	]
+	var first := _trace_surge_proposals(initial, schedule, tuning, 60, 0.5)
+	var second := _trace_surge_proposals(initial, schedule, tuning, 60, 0.5)
+	var third := _trace_surge_proposals(initial, schedule, tuning, 60, 0.5)
+	d.check(first.size() == 180 and second.size() == 180 and third.size() == 180, "surge replay traces complete")
+	var mismatches := 0
+	var first_mismatch := ""
+	for index in range(first.size()):
+		var a = first[index]
+		var b = second[index]
+		var same = (
+			a.displacement_m == b.displacement_m
+			and a.yaw_delta_rad == b.yaw_delta_rad
+			and a.state.position_m == b.state.position_m
+			and a.state.velocity_m_s == b.state.velocity_m_s
+			and a.state.heading_rad == b.state.heading_rad
+			and a.state.reverse_engaged == b.state.reverse_engaged
+			and a.state.reverse_hold_s == b.state.reverse_hold_s
+		)
+		if not same:
+			mismatches += 1
+			if first_mismatch == "":
+				first_mismatch = "tick %d differs" % (index + 1)
+	d.check(mismatches == 0, "surge replay is bit-identical (%s)" % first_mismatch)
+	var third_matches := true
+	for index in range(first.size()):
+		if first[index].state.velocity_m_s != third[index].state.velocity_m_s:
+			third_matches = false
+			break
+	d.check(third_matches, "later surge replay still matches")
+	measurements["surge_replay_ticks"] = first.size()
+	measurements["surge_replay_mismatches"] = mismatches
+	measurements["surge_final_position_m"] = [first[-1].state.position_m.x, first[-1].state.position_m.y]
+
+
+func _case_surge_default_legacy() -> void:
+	var tuning = d.handling_tuning()
+	var state = d.make_state(Vector2(1.0, 2.0), Vector2(3.0, 12.0), 0.2)
+	var command = DriverCommandScript.create(0.3, 0.8, 0.0, 0.0)
+	var legacy = ArcadeMotorScript.propose(state, command, tuning, ArcadeMotorScript.DT)
+	var explicit_zero = ArcadeMotorScript.propose(
+		state, command, tuning, ArcadeMotorScript.DT, 0.0, 1.0, 0.0
+	)
+	var defaulted = d.advance(state, command, tuning)
+	d.check(legacy != null and explicit_zero != null and defaulted != null, "legacy comparison proposals exist")
+	if legacy != null and explicit_zero != null and defaulted != null:
+		d.check(explicit_zero.state.position_m == legacy.state.position_m, "default surge grant keeps position exact")
+		d.check(explicit_zero.state.velocity_m_s == legacy.state.velocity_m_s, "default surge grant keeps velocity exact")
+		d.check(explicit_zero.state.heading_rad == legacy.state.heading_rad, "default surge grant keeps heading exact")
+		d.check(explicit_zero.state.reverse_engaged == legacy.state.reverse_engaged, "default surge grant keeps reverse flag exact")
+		d.check(explicit_zero.state.reverse_hold_s == legacy.state.reverse_hold_s, "default surge grant keeps reverse hold exact")
+		d.check(explicit_zero.displacement_m == legacy.displacement_m, "default surge grant keeps displacement exact")
+		d.check(explicit_zero.yaw_delta_rad == legacy.yaw_delta_rad, "default surge grant keeps yaw delta exact")
+		d.check(defaulted.state.velocity_m_s == legacy.state.velocity_m_s, "default-argument proposal matches legacy")
+
+	# A full legacy trace and a trace with the explicit zero grant must agree
+	# tick for tick, including the reverse transition.
+	var brake = DriverCommandScript.create(0.0, 0.0, 1.0, 0.0)
+	var start = d.make_state(Vector2.ZERO, Vector2(0.0, 12.0))
+	var legacy_trace = d.trace_states(start, brake, tuning, 120)
+	var surge_trace := []
+	var current = start
+	for _index in range(120):
+		var proposal = d.advance_surge(current, brake, tuning, 0.0)
+		if proposal == null:
+			break
+		surge_trace.append(proposal.state)
+		current = proposal.state
+	d.check(legacy_trace.size() == surge_trace.size(), "legacy and zero-grant traces have equal length")
+	var trace_mismatches := 0
+	for index in range(min(legacy_trace.size(), surge_trace.size())):
+		if (
+			legacy_trace[index].position_m != surge_trace[index].position_m
+			or legacy_trace[index].velocity_m_s != surge_trace[index].velocity_m_s
+			or legacy_trace[index].heading_rad != surge_trace[index].heading_rad
+			or legacy_trace[index].reverse_engaged != surge_trace[index].reverse_engaged
+			or legacy_trace[index].reverse_hold_s != surge_trace[index].reverse_hold_s
+		):
+			trace_mismatches += 1
+	d.check(trace_mismatches == 0, "zero surge grant reproduces the legacy trace exactly")
+	measurements["legacy_trace_ticks"] = legacy_trace.size()
+	measurements["legacy_trace_mismatches"] = trace_mismatches
+
+
+func _trace_surge_proposals(
+	initial_state,
+	schedule: Array,
+	tuning,
+	ticks_each: int,
+	surge_grant_m_s: float
+) -> Array:
+	var proposals := []
+	var current = initial_state
+	for command in schedule:
+		for _tick in ticks_each:
+			var proposal = d.advance_surge(current, command, tuning, surge_grant_m_s)
+			if proposal == null:
+				return proposals
+			proposals.append(proposal)
+			current = proposal.state
+	return proposals

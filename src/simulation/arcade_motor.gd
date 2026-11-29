@@ -23,7 +23,11 @@ extends RefCounted
 ##     travel steers normally, reverse inverts the yaw, zero longitudinal
 ##     projection gives no yaw) and exponential lateral damping;
 ##   * an optional drift influence seam: `drift_blend` in [0, 1] interpolates
-##     yaw gain and lateral damping between the grip and drift tuning values.
+##     yaw gain and lateral damping between the grip and drift tuning values;
+##   * a provisional surge seam: `surge_grant_m_s` adds a finite non-negative
+##     forward-speed grant before drag and yaw, and the pure
+##     `surge_grant_m_s(delta, duration, cooldown, since_trigger)` helper
+##     documents the smooth grant curve.
 ##
 ## The drift seam is a pure input mapping. Blend 0 reproduces the legacy grip
 ## result exactly, blend 1 uses `yaw_gain_drift`/`lateral_damping_drift_per_s`,
@@ -34,9 +38,18 @@ extends RefCounted
 ## the DriveLab/adapter integration, so this kernel validates and carries it
 ## without interpreting it.
 ##
+## The surge helper is a pure curve, not a trigger policy. It returns the
+## cumulative forward-speed grant at `since_trigger` seconds after a trigger:
+## zero while the cooldown has not elapsed, then a C1 smoothstep ramp from zero
+## to `surge_delta_m_s` over `surge_duration_s`, holding the delta afterwards.
+## `propose` consumes one per-tick grant and never reads the tuning's surge
+## fields; counting the cooldown down, re-arming and differencing the curve
+## into per-tick grants belong to the later trigger/DriveLab wiring.
+##
 ## Deferred seams are documented on `CarState`: drift, surface modifiers,
-## transmission/gear selection, surge, drafting, contact immunity and route
-## progress are carried but not interpreted. Airborne integration is also out
+## transmission/gear selection, surge trigger/cooldown state, drafting,
+## contact immunity and route progress are carried but not interpreted.
+## Airborne integration is also out
 ## of scope: an ungrounded car keeps its momentum and receives no yaw in this
 ## slice. No handling coefficient is frozen here; every physical number is a
 ## field on `MotorTuning` supplied by the caller.
@@ -92,7 +105,11 @@ class SpeedAccelerationPoint extends RefCounted:
 ##   * `reverse_hold_time_s`: required brake hold below the trigger speed;
 ##     must be at least 0.3 s by docs/GAME_DESIGN.md:11;
 ##   * `reverse_acceleration_m_s2` and `reverse_top_speed_m_s`: explicit reverse
-##     drive parameters (the game design does not fix a reverse top speed).
+##     drive parameters (the game design does not fix a reverse top speed);
+##   * `surge_delta_m_s`, `surge_duration_s` and `surge_cooldown_s`: provisional
+##     surge curve parameters (docs/GAME_DESIGN.md:31). They default to zero, so
+##     existing tuning stays inert; `propose` receives the per-tick grant
+##     explicitly and does not read them.
 class MotorTuning extends RefCounted:
 	var acceleration_curve: Array[SpeedAccelerationPoint] = []
 	var braking_acceleration_m_s2 := 0.0
@@ -107,6 +124,9 @@ class MotorTuning extends RefCounted:
 	var reverse_hold_time_s := 0.3
 	var reverse_acceleration_m_s2 := 0.0
 	var reverse_top_speed_m_s := 0.0
+	var surge_delta_m_s := 0.0
+	var surge_duration_s := 0.0
+	var surge_cooldown_s := 0.0
 
 
 	static func make(
@@ -122,7 +142,10 @@ class MotorTuning extends RefCounted:
 		p_reverse_acceleration_m_s2 := 0.0,
 		p_reverse_top_speed_m_s := 0.0,
 		p_yaw_gain_drift := NAN,
-		p_lateral_damping_drift_per_s := NAN
+		p_lateral_damping_drift_per_s := NAN,
+		p_surge_delta_m_s := 0.0,
+		p_surge_duration_s := 0.0,
+		p_surge_cooldown_s := 0.0
 	) -> MotorTuning:
 		var tuning := MotorTuning.new()
 		var typed_curve: Array[SpeedAccelerationPoint] = []
@@ -152,6 +175,9 @@ class MotorTuning extends RefCounted:
 		tuning.reverse_hold_time_s = p_reverse_hold_time_s
 		tuning.reverse_acceleration_m_s2 = p_reverse_acceleration_m_s2
 		tuning.reverse_top_speed_m_s = p_reverse_top_speed_m_s
+		tuning.surge_delta_m_s = p_surge_delta_m_s
+		tuning.surge_duration_s = p_surge_duration_s
+		tuning.surge_cooldown_s = p_surge_cooldown_s
 		return tuning
 
 
@@ -202,6 +228,12 @@ class MotorTuning extends RefCounted:
 			return false
 		if reverse_acceleration_m_s2 > 0.0 and reverse_top_speed_m_s <= 0.0:
 			return false
+		if not _non_negative_finite(surge_delta_m_s):
+			return false
+		if not _non_negative_finite(surge_duration_s):
+			return false
+		if not _non_negative_finite(surge_cooldown_s):
+			return false
 		return true
 
 
@@ -248,23 +280,71 @@ class MotorProposal extends RefCounted:
 	var yaw_delta_rad := 0.0
 
 
+## Cumulative forward-speed grant for one provisional surge evaluation.
+##
+## The curve is the design's "add at most 1 m/s of forward speed smoothly over
+## 0.5 seconds ... with a 2-second cooldown and no stacking"
+## (docs/GAME_DESIGN.md:31). It is a pure function of the four arguments and a
+## later trigger policy samples it; `propose` consumes one per-tick grant.
+##
+## Returns 0.0 when any argument is nonfinite, when `p_delta_m_s` or
+## `p_duration_s` is not positive, when `p_cooldown_s` is negative, or when
+## `p_since_trigger_s` is negative or still inside the cooldown
+## (`p_since_trigger_s < p_cooldown_s`). Otherwise the grant ramps smoothly
+## from 0 to `p_delta_m_s` over `p_duration_s` starting when the cooldown
+## elapses, then holds `p_delta_m_s`.
+##
+## The ramp is the cubic smoothstep `x*x*(3 - 2*x)` with
+## `x = (p_since_trigger_s - p_cooldown_s) / p_duration_s` clamped to [0, 1].
+## It is C1: monotone nondecreasing with zero slope at both ends, so the grant
+## starts and settles without a jerk. `propose`'s `surge_grant_m_s` parameter
+## is a per-tick increment, so a caller integrating this curve differences it
+## between ticks; the kernel itself does not read the tuning's surge fields.
+static func surge_grant_m_s(
+	p_delta_m_s: float,
+	p_duration_s: float,
+	p_cooldown_s: float,
+	p_since_trigger_s: float
+) -> float:
+	if (
+		not _finite(p_delta_m_s)
+		or not _finite(p_duration_s)
+		or not _finite(p_cooldown_s)
+		or not _finite(p_since_trigger_s)
+	):
+		return 0.0
+	if p_delta_m_s <= 0.0 or p_duration_s <= 0.0 or p_cooldown_s < 0.0:
+		return 0.0
+	if p_since_trigger_s < 0.0 or p_since_trigger_s < p_cooldown_s:
+		return 0.0
+	var active_s := p_since_trigger_s - p_cooldown_s
+	if active_s >= p_duration_s:
+		return p_delta_m_s
+	var blend := active_s / p_duration_s
+	return p_delta_m_s * blend * blend * (3.0 - 2.0 * blend)
+
+
 ## Evaluate one fixed 60 Hz motor step. Returns `null` for invalid input:
 ## nonfinite state/command/tuning/dt, a tuning curve that is empty, unsorted or
 ## out of range, a step size that is not the declared 60 Hz tick, a
-## nonfinite or out-of-range `drift_blend`/`stability_factor`, or a proposed
-## state/displacement/yaw delta that is not finite even though the accepted
-## inputs were.
+## nonfinite or out-of-range `drift_blend`/`stability_factor`, a negative or
+## nonfinite `surge_grant_m_s`, or a proposed state/displacement/yaw delta that
+## is not finite even though the accepted inputs were.
 ##
 ## `drift_blend` interpolates yaw gain and lateral damping between their grip
 ## and drift tuning values; `stability_factor` is validated as advisory input
 ## for the later DriveLab/adapter integration and is not interpreted here.
+## `surge_grant_m_s` is a finite non-negative per-tick forward-speed increment
+## applied before drag and yaw; the default 0.0 is a no-op, so the legacy
+## result is preserved exactly.
 static func propose(
 	state_in: CarState,
 	command: DriverCommand,
 	tuning: MotorTuning,
 	dt: float = DT,
 	drift_blend: float = 0.0,
-	stability_factor: float = 1.0
+	stability_factor: float = 1.0,
+	surge_grant_m_s: float = 0.0
 ) -> MotorProposal:
 	if state_in == null or command == null or tuning == null:
 		return null
@@ -275,6 +355,8 @@ static func propose(
 	if not _unit_interval(drift_blend):
 		return null
 	if not _unit_interval(stability_factor):
+		return null
+	if not _finite(surge_grant_m_s) or surge_grant_m_s < 0.0:
 		return null
 
 	var proposed := state_in.copy()
@@ -344,6 +426,14 @@ static func propose(
 					# teleports a committed faster-reversing state toward zero, so
 					# a speed already past the cap receives no new reverse drive.
 					forward_speed = maxf(forward_speed, -tuning.reverse_top_speed_m_s)
+
+		# Provisional surge: a finite non-negative per-tick forward-speed grant
+		# added after the ordinary longitudinal forces and before drag and yaw.
+		# Zero is a no-op, so the default path is byte-for-byte the legacy
+		# result. Airborne cars receive no surge, like every other longitudinal
+		# force in this slice.
+		if surge_grant_m_s > 0.0:
+			forward_speed += surge_grant_m_s
 
 		# Aerodynamic (k*|v|^2) and rolling drag oppose the full road-plane
 		# velocity, not only its longitudinal component. Scale the vector along
