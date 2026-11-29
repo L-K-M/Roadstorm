@@ -7,6 +7,8 @@ extends SceneTree
 ## bit-exact shared boundary row, the two structured refusals, and one-sided
 ## Jolt support for a downward ray from above. It is not M2.1 acceptance.
 
+const RoadSourceDocument := preload("res://src/course/road_source.gd")
+const RoadArcSampler := preload("res://src/course/road_arc_sampler.gd")
 const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 const RoadStripBaker := preload("res://src/course/road_strip_baker.gd")
 
@@ -16,6 +18,10 @@ const WIDTH_M := 4.0
 const STATIONS := [0.0, 10.0, 20.0]
 const RAY_HEIGHT_M := 5.0
 const HIT_TOLERANCE_M := 0.0001
+## The committed rounded non-planar closed fixture, sampled coarsely enough
+## that the lab stays fast and finely enough to exercise several chunks.
+const ROUNDED_CLOSED_FIXTURE := "res://tools/road_frame_lab/fixtures/road_frame_closed_loop_rounded.json"
+const CLOSED_SPACING_M := 8.0
 ## Documented limits, independent of the baker's tuning constants.
 const OVERLAP_MAX_M := 0.001
 const OVERLAP_MAX_CHORD_FRACTION := 0.25
@@ -25,6 +31,10 @@ const OVERLAP_MIN_M := 0.0001
 const OVERLAP_TOLERANCE_M := 1.0e-5
 const MESH_NORMAL_TOLERANCE := 0.001
 const SUPPORT_NORMAL_MIN_Y := 0.999
+## The rounded closed fixture is banked and pitched, so its road-top normal is
+## not world-vertical. This floor matches the GroundSupportProbe legal-normal
+## envelope (world-up dot >= 0.5) rather than the flat open fixture's 0.999.
+const CLOSED_SUPPORT_NORMAL_MIN_UP_DOT := 0.5
 
 
 class Probe extends RefCounted:
@@ -69,6 +79,7 @@ func _run() -> void:
 		await _check_physics(probe, chunks)
 	else:
 		probe.check(false, "physics checks need exactly two baked chunks")
+	await _check_closed(probe)
 
 	for failure in probe.failures:
 		print("ROAD_STRIP_LAB_FAIL ", failure)
@@ -76,6 +87,26 @@ func _run() -> void:
 	print("ROAD_STRIP_LAB_SUMMARY ", JSON.stringify(summary))
 	print("CHECKS_TOTAL=", summary["checks"], " CHECKS_FAILED=", summary["failed"])
 	quit(0 if bool(summary["pass"]) else 1)
+
+
+func _minimal_frame(index: int, station: float, position: Vector3) -> Dictionary:
+	return {
+		"index": index,
+		"s": station,
+		"position": position,
+		"forward": Vector3(0.0, 0.0, -1.0),
+		"right": Vector3(1.0, 0.0, 0.0),
+		"up": Vector3(0.0, 1.0, 0.0),
+		"basis": Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK),
+		"width_m": WIDTH_M,
+		"bank_deg": 0.0,
+		"grade_dy_ds": 0.0,
+		"span_index": index,
+		"span_t": 0.0,
+		"section_id": "straight",
+		"surface_id": "asphalt",
+		"sample_role": "interior",
+	}
 
 
 func _frame_table(stations: Array = STATIONS) -> RoadTransportFrame.FrameTable:
@@ -500,6 +531,282 @@ func _check_physics(probe: Probe, chunks: Array) -> void:
 		probe.check(
 			not (chunk as RoadStripBaker.Chunk).shape.backface_collision,
 			"instantiated shape keeps backface_collision false"
+		)
+
+	root.remove_child(stage)
+	stage.free()
+
+
+## Closed-strip case. The committed rounded non-planar closed fixture goes
+## through the real source -> arc -> closed-frame -> closed-strip pipeline.
+## The lab asserts the closure row is laid out once and shared bit-exactly by
+## the first and last chunks, every chunk boundary including the closure
+## boundary carries the same collision-only slivers, and a real downward ray
+## on the closure row is supported by the one-sided collision shapes.
+func _check_closed(probe: Probe) -> void:
+	probe.cases += 1
+	var label := "closed strip"
+	var text := FileAccess.get_file_as_string(ROUNDED_CLOSED_FIXTURE)
+	if not probe.check(not text.is_empty(), label + " fixture is readable"):
+		return
+	var parsed: Variant = JSON.parse_string(text)
+	if not probe.check(typeof(parsed) == TYPE_DICTIONARY, label + " fixture parses as JSON object"):
+		return
+	var document_result := RoadSourceDocument.parse_document(parsed)
+	if not probe.check(bool(document_result.get("ok", false)), label + " source document parses"):
+		return
+	var arc_result := RoadArcSampler.build_uniform_table(
+		document_result["document"], CLOSED_SPACING_M
+	)
+	if not probe.check(bool(arc_result.get("ok", false)), label + " arc table builds"):
+		return
+	var frame_result := RoadTransportFrame.build_closed_frame_table(arc_result["table"])
+	if not probe.check(bool(frame_result.get("ok", false)), label + " closed frame table builds"):
+		return
+	var table: RoadTransportFrame.FrameTable = frame_result["frame_table"]
+	probe.check(table.closed, label + " frame table is closed")
+	var row_count := table.frame_count - 1
+	probe.check(row_count >= 3, label + " has at least three unique rows")
+
+	# The open baker keeps its explicit closed refusal.
+	var open_refusal := RoadStripBaker.bake_open_strip(table)
+	probe.check(not bool(open_refusal.get("ok", true)), label + " open baker refuses a closed table")
+	probe.equal(
+		open_refusal.get("code_name", ""), "closed_loop_unsupported",
+		label + " open refusal code"
+	)
+
+	# The closed baker refuses a non-closed table.
+	var not_closed := RoadStripBaker.bake_closed_strip(_frame_table())
+	probe.check(not bool(not_closed.get("ok", true)), label + " closed baker refuses an open table")
+	probe.equal(not_closed.get("code_name", ""), "not_closed", label + " not-closed refusal code")
+
+	# It also refuses a closed table whose ordered seam pair does not coincide.
+	var mismatch_frames := [
+		_minimal_frame(0, 0.0, Vector3(0.0, 0.0, 0.0)),
+		_minimal_frame(1, 1.0, Vector3(1.0, 0.0, 0.0)),
+		_minimal_frame(2, 2.0, Vector3(1.0, 1.0, 0.0)),
+		_minimal_frame(3, 3.0, Vector3(0.0, 0.0, 1.0)),
+	]
+	var mismatch_table := RoadTransportFrame.FrameTable.make(
+		"closure_mismatch", "r1", 1.0, 3.0, {}, mismatch_frames, true,
+		{"closed": true, "start_index": 0, "end_index": 3}
+	)
+	var mismatch := RoadStripBaker.bake_closed_strip(mismatch_table)
+	probe.check(
+		not bool(mismatch.get("ok", true)), label + " closed baker refuses a mismatched seam"
+	)
+	probe.equal(
+		mismatch.get("code_name", ""), "closure_mismatch",
+		label + " closure mismatch refusal code"
+	)
+
+	for k in [1, 1024]:
+		probe.cases += 1
+		var result := RoadStripBaker.bake_closed_strip(
+			table, {RoadStripBaker.OPTION_MAX_SEGMENTS_PER_CHUNK: k}
+		)
+		if not probe.check(bool(result.get("ok", false)), label + " bakes at k=%d" % k):
+			continue
+		_check_closed_bake(probe, result, table, row_count, k)
+
+	if probe.failures.is_empty():
+		var single := RoadStripBaker.bake_closed_strip(
+			table, {RoadStripBaker.OPTION_MAX_SEGMENTS_PER_CHUNK: 1}
+		)
+		if single.get("ok", false):
+			await _check_closed_physics(probe, single["chunks"], table)
+
+
+func _check_closed_bake(
+	probe: Probe,
+	result: Dictionary,
+	table: RoadTransportFrame.FrameTable,
+	row_count: int,
+	k: int
+) -> void:
+	var label := "closed k=%d" % k
+	var bake: RoadStripBaker.Bake = result["bake"]
+	var chunks: Array = result["chunks"]
+	var expected_chunks := row_count if k == 1 else 1
+	probe.equal(chunks.size(), expected_chunks, label + " chunk count")
+	probe.equal(bake.closed, true, label + " bake is closed")
+	probe.equal(bake.frame_count, row_count, label + " bake frame count is the unique row count")
+	probe.equal(bake.source_frame_count, table.frame_count, label + " source frame count is preserved")
+	probe.equal(bake.segment_count, row_count, label + " segment count equals the row count")
+	probe.equal(bake.shared_boundary_count, chunks.size(), label + " shared boundary count is cyclic")
+	probe.equal(bake.triangle_count(), row_count * 2, label + " visual triangle count")
+	probe.equal(
+		bake.vertex_count(), (row_count + chunks.size()) * 2, label + " bake vertex count"
+	)
+	var diagnostic: Dictionary = result["diagnostic"]
+	probe.equal(
+		diagnostic.get("closed_chunk_policy", ""),
+		RoadStripBaker.CLOSED_CHUNK_POLICY,
+		label + " diagnostic carries the closed chunk policy"
+	)
+
+	var expected_segments_per_chunk := 1 if k == 1 else row_count
+	for chunk_index in range(chunks.size()):
+		var chunk: RoadStripBaker.Chunk = chunks[chunk_index]
+		var chunk_label := "%s chunk %d" % [label, chunk_index]
+		probe.equal(chunk.closed, true, chunk_label + " is closed")
+		probe.equal(chunk.segment_count, expected_segments_per_chunk, chunk_label + " segment count")
+		probe.equal(
+			chunk.vertex_count(), (chunk.segment_count + 1) * 2, chunk_label + " vertex count"
+		)
+		probe.equal(
+			chunk.triangle_count(), chunk.segment_count * 2, chunk_label + " visual triangle count"
+		)
+		var expected_collision := chunk.triangle_count() + (4 if chunks.size() > 1 else 0)
+		probe.equal(
+			chunk.collision_triangle_count(), expected_collision,
+			chunk_label + " collision soup adds one sliver quad per shared boundary"
+		)
+
+		var arrays: Array = chunk.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var faces: PackedVector3Array = chunk.shape.get_faces()
+		probe.equal(vertices.size(), chunk.vertex_count(), chunk_label + " ARRAY_VERTEX size")
+		probe.equal(faces.size(), chunk.collision_triangle_count() * 3, chunk_label + " face vertex count")
+		for offset in range(indices.size()):
+			probe.check(
+				faces[offset] == vertices[indices[offset]],
+				chunk_label + " collision prefix face %d matches the mesh" % offset
+			)
+		# The collision-only sliver vertices are fresh translated boundary rows.
+		var visual := {}
+		for vertex in vertices:
+			visual[vertex] = true
+		var fresh: Array[Vector3] = []
+		for offset in range(indices.size(), faces.size()):
+			var vertex := faces[offset]
+			if not visual.has(vertex) and vertex not in fresh:
+				fresh.append(vertex)
+		probe.equal(
+			fresh.size(),
+			(4 if chunks.size() > 1 else 0),
+			chunk_label + " sliver vertices form translated boundary rows"
+		)
+		for vertex in fresh:
+			var nearest := INF
+			for visual_vertex in vertices:
+				nearest = minf(nearest, vertex.distance_to(visual_vertex))
+			probe.check(
+				nearest > 0.0 and nearest <= OVERLAP_MAX_M + OVERLAP_TOLERANCE_M,
+				chunk_label + " sliver vertex stays inside the millimetre band"
+			)
+		# Every collision triangle faces the road top under Godot's clockwise
+		# convention.
+		for offset in range(0, faces.size(), 3):
+			var normal := (faces[offset + 1] - faces[offset]).cross(
+				faces[offset + 2] - faces[offset]
+			)
+			probe.check(
+				normal.is_finite() and normal.dot(Vector3.UP) < 0.0,
+				chunk_label + " collision triangle %d is finite and clockwise" % (offset / 3)
+		)
+		# The UV row of the shared closure row must be bit-exact too.
+		if chunks.size() > 1 and chunk_index == 0:
+			var last_chunk: RoadStripBaker.Chunk = chunks[chunks.size() - 1]
+			var last_uv: PackedVector2Array = (
+				last_chunk.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			)
+			probe.check(
+				uvs[0] == last_uv[last_uv.size() - 2]
+				and uvs[1] == last_uv[last_uv.size() - 1],
+				label + " closure row UV is bit-exact shared"
+			)
+
+	if chunks.size() > 1:
+		var first: RoadStripBaker.Chunk = chunks[0]
+		var last: RoadStripBaker.Chunk = chunks[chunks.size() - 1]
+		var first_vertices: PackedVector3Array = (
+			first.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		)
+		var last_vertices: PackedVector3Array = (
+			last.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		)
+		probe.check(
+			first_vertices[0] == last_vertices[last_vertices.size() - 2]
+			and first_vertices[1] == last_vertices[last_vertices.size() - 1],
+			label + " closure row is bit-exact shared by the first and last chunks"
+		)
+
+		var segments: Array = bake.segments()
+		probe.equal(segments.size(), row_count, label + " segment record count")
+		var closure_segment: Dictionary = segments[segments.size() - 1]
+		probe.equal(
+			int(closure_segment["segment_index"]), row_count - 1,
+			label + " closure segment index"
+		)
+		probe.equal(
+			int(closure_segment["start_frame_index"]), row_count - 1,
+			label + " closure segment start row"
+		)
+		probe.equal(
+			int(closure_segment["end_frame_index"]), 0,
+			label + " closure segment ends on the shared closure row"
+		)
+		probe.equal(
+			float(closure_segment["s_end"]), table.total_length_m,
+			label + " closure segment closes at the total length"
+		)
+		var first_segment: Dictionary = segments[0]
+		probe.equal(int(first_segment["start_frame_index"]), 0, label + " first segment starts on the closure row")
+
+
+func _check_closed_physics(
+	probe: Probe, chunks: Array, table: RoadTransportFrame.FrameTable
+) -> void:
+	probe.cases += 1
+	var label := "closed physics"
+	probe.equal(
+		ProjectSettings.get_setting("physics/3d/physics_engine"),
+		"Jolt Physics",
+		label + " physics backend is Jolt"
+	)
+	var stage := Node3D.new()
+	stage.name = "RoadStripClosedLabStage"
+	root.add_child(stage)
+	for chunk_index in range(chunks.size()):
+		var chunk: RoadStripBaker.Chunk = chunks[chunk_index]
+		var body := StaticBody3D.new()
+		body.name = "RoadStripClosedChunk%d" % chunk_index
+		var collision := CollisionShape3D.new()
+		collision.shape = chunk.shape
+		body.add_child(collision)
+		stage.add_child(body)
+
+	await physics_frame
+	await physics_frame
+
+	var frame: Dictionary = table.frames[0]
+	var position: Vector3 = frame["position"]
+	var right: Vector3 = frame["right"]
+	var width := float(frame["width_m"])
+	for lateral: float in [0.0, 0.25, -0.25]:
+		var surface_point := position + right * (lateral * width)
+		var origin := surface_point + Vector3(0.0, RAY_HEIGHT_M, 0.0)
+		var space := stage.get_world_3d().direct_space_state
+		var query := PhysicsRayQueryParameters3D.create(
+			origin, origin - Vector3(0.0, 2.0 * RAY_HEIGHT_M, 0.0)
+		)
+		query.hit_back_faces = false
+		var hit := space.intersect_ray(query)
+		if not probe.check(
+			not hit.is_empty(), label + " closure-row ray at lateral %s hits" % str(lateral)
+		):
+			continue
+		probe.check(
+			(hit["position"] as Vector3).distance_to(surface_point) <= HIT_TOLERANCE_M,
+			label + " closure-row ray at lateral %s lands on the strip top" % str(lateral)
+		)
+		probe.check(
+			float(hit["normal"].dot(Vector3.UP)) >= CLOSED_SUPPORT_NORMAL_MIN_UP_DOT,
+			label + " closure-row ray at lateral %s is a legal upward surface" % str(lateral)
 		)
 
 	root.remove_child(stage)

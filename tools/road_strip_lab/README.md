@@ -1,12 +1,15 @@
-# Provisional OPEN driving-strip laboratory
+# Provisional driving-strip laboratory
 
-`RoadStripBaker` consumes an accepted OPEN `RoadTransportFrame.FrameTable` and
+`RoadStripBaker` consumes an accepted `RoadTransportFrame.FrameTable` and
 builds chunked `ArrayMesh` driving surfaces with matching one-sided
-`ConcavePolygonShape3D` collision. Each row has left/right vertices and UVs
-`(0 or 1, station_m)`. Segment metadata owns `[s_i, s_{i+1})` and carries the
-preceding frame's section and surface IDs. Adjacent chunks copy the shared row
-bit-exactly. Clockwise front faces and explicit up normals make the road top
-visible to a back-face-culling material and support a vehicle from above.
+`ConcavePolygonShape3D` collision. `bake_open_strip()` lays out an OPEN table
+between every adjacent frame pair; `bake_closed_strip()` lays a closed table's
+unique rows out once around the loop with the seam pair's closure row shared.
+Each row has left/right vertices and UVs `(0 or 1, station_m)`. Segment
+metadata owns `[s_i, s_{i+1})` and carries the preceding frame's section and
+surface IDs. Adjacent chunks copy the shared row bit-exactly. Clockwise front
+faces and explicit up normals make the road top visible to a
+back-face-culling material and support a vehicle from above.
 
 A bit-exact shared row is still the outer edge of two separate one-sided
 concave shapes, and Jolt can miss a ray that lands exactly on that edge. The
@@ -23,9 +26,24 @@ The main fixture uses three synthetic OPEN frames and chunk size one. It checks
 two real mesh/shape chunks, 4 vertices and 2 triangles per chunk, vertex and
 UV seams, ordered metadata, structured refusals, and downward Jolt rays with
 `hit_back_faces=false` against the actual one-sided collision shapes,
-including a ray on the exact shared boundary row. The
-headless pinned-Godot 4.7.2 candidate passed **5 cases/158 checks**;
-`failure_probe.gd` made one deliberate assertion fail and exited **3**.
+including a ray on the exact shared boundary row.
+
+The closed case builds the committed rounded non-planar closed fixture through
+the real `RoadSourceDocument -> RoadArcSampler ->
+RoadTransportFrame.build_closed_frame_table() -> RoadStripBaker.bake_closed_strip()`
+path at 8 m spacing. It asserts the open baker still refuses the closed table
+with `closed_loop_unsupported`, the closed baker refuses an open table with
+`not_closed` and a closed table whose seam pair does not coincide with
+`closure_mismatch`, and the closed bake reports one segment per unique row with
+a cyclic shared-boundary count. At chunk size one every chunk is one segment, the
+first and last chunks share the closure row bit-exactly, and every chunk
+boundary including the closure boundary adds the same two collision-only
+sliver quads (visual prefix, fresh translated boundary rows, millimetre band,
+clockwise winding). The single-chunk control has no sliver. A real downward
+Jolt ray on the closure row at three lateral fractions lands on the strip top
+and reads a legal upward surface. The headless pinned-Godot 4.7.2 candidate
+passed **9 cases/761 checks**; `failure_probe.gd` made one deliberate assertion
+fail and exited **3**.
 
 The collision-seam invariants the lab asserts are: the visual triangles are an
 exact prefix of the collision face soup, one sliver quad per interior boundary,
@@ -59,6 +77,7 @@ segment metadata said 3 vertices for a 4-vertex mesh, and its road-top
 downward ray missed; the corrected source reports 4 and the one-sided ray
 hits. Those ignored probes are evidence, not part of this tracked lab.
 
-This is an OPEN driving strip only. It has no shoulders, barriers, material
-assignment, thickness, closed-loop seam, scene integration, course clearance
-or car drivability test, and does not close M2.1.
+This is a driving strip only, open and closed. It has no shoulders, barriers,
+material assignment, thickness, scene integration, course clearance or car
+drivability test, and does not close M2.1. The closed case measures the
+closure seam's collision support only; it is not a closed-course validation.

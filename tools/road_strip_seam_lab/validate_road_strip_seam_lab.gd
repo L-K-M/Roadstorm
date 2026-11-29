@@ -36,6 +36,9 @@ const RAPID_GRADE_FIXTURE := "res://tools/road_frame_lab/fixtures/road_frame_ope
 const GIVEN_CLOSED_LOOP_FIXTURE := "res://tools/road_frame_lab/fixtures/road_frame_closed_loop.json"
 const TIGHT_ARC_FIXTURE := "res://tools/road_strip_seam_lab/fixtures/road_strip_seam_tight_arc.json"
 const ROUNDED_CLOSED_LOOP_FIXTURE := "res://tools/road_strip_seam_lab/fixtures/road_strip_seam_closed_loop.json"
+## The committed rounded non-planar closed source, used for the true
+## closed-chunk closure-seam measurement.
+const ROUNDED_CLOSED_FRAME_FIXTURE := "res://tools/road_frame_lab/fixtures/road_frame_closed_loop_rounded.json"
 
 const SPACING_M := 2.0
 const K_VALUES := [1, 1024]
@@ -151,6 +154,10 @@ func _run() -> void:
 	var closed := await _scenario_closed_loop(probe, body, box, config)
 	scenario_summaries.append(closed.summary)
 	metrics_list.append_array(closed.metrics)
+
+	var closed_chunk := await _scenario_closed_chunk_closure(probe, body, box, config)
+	scenario_summaries.append(closed_chunk.summary)
+	metrics_list.append_array(closed_chunk.metrics)
 
 	var total_poses := 0
 	var total_rays := 0
@@ -764,6 +771,195 @@ func _measure_closure_rows(
 			first["position"] as Vector3
 		),
 		"closure_forward_dot": (last["forward"] as Vector3).dot(first["forward"] as Vector3),
+	}
+
+
+# --- Scenario: true closed-chunk closure seam --------------------------------
+
+
+## Measures a true closed-chunk closure seam: the committed rounded
+## non-planar closed source goes through the real
+## RoadSourceDocument -> RoadArcSampler -> RoadTransportFrame.
+## build_closed_frame_table() -> RoadStripBaker.bake_closed_strip() path, and
+## the real probe measures centre and lateral support at the shared closure
+## row and at the interior shared rows. A no-collision control repeats the
+## closure-row poses with no stage and must miss.
+func _scenario_closed_chunk_closure(
+	probe: Probe,
+	body: CharacterBody3D,
+	box: BoxShape3D,
+	config: GroundSupportProbe.Config
+) -> Dictionary:
+	var before := probe.snapshot()
+	var metrics_list: Array = []
+
+	probe.cases += 1
+	var document := _parse_document(ROUNDED_CLOSED_FRAME_FIXTURE, probe, "rounded closed frame")
+	if document == null:
+		return {"summary": _summary_for("closed_chunk_closure", probe, before), "metrics": metrics_list}
+	var table := _sample_document(document, probe, "rounded closed frame")
+	if table == null:
+		return {"summary": _summary_for("closed_chunk_closure", probe, before), "metrics": metrics_list}
+	probe.check(table.closed, "rounded closed frame arc table is closed")
+	var frame_result := RoadTransportFrame.build_closed_frame_table(table)
+	if not probe.check(bool(frame_result.get("ok", false)), "rounded closed frame table builds"):
+		return {"summary": _summary_for("closed_chunk_closure", probe, before), "metrics": metrics_list}
+	var frame_table: RoadTransportFrame.FrameTable = frame_result["frame_table"]
+	probe.check(frame_table.closed, "rounded closed frame table is closed")
+	var frames: Array = frame_table.frames
+	var row_count := frames.size() - 1
+	probe.check(row_count >= 3, "rounded closed frame table has at least three unique rows")
+	var seam: Dictionary = frame_table.closed_seam
+	probe.equal(
+		int(seam.get("start_index", -1)), 0,
+		"closed chunk seam start index is the closure row"
+	)
+	probe.equal(
+		int(seam.get("end_index", -1)), frames.size() - 1,
+		"closed chunk seam end index is the duplicate seam row"
+	)
+	probe.check(
+		float(seam.get("position_error_m", 1.0)) <= frame_table.closure_position_tolerance_m,
+		"closed chunk seam position error is within tolerance"
+	)
+
+	var interior_indices: Array[int] = []
+	for i in range(1, row_count):
+		interior_indices.append(i)
+
+	for k in K_VALUES:
+		probe.cases += 1
+		var bake_result := RoadStripBaker.bake_closed_strip(
+			frame_table, {RoadStripBaker.OPTION_MAX_SEGMENTS_PER_CHUNK: k}
+		)
+		probe.check(bool(bake_result.get("ok", false)), "closed chunk bake ok for k=%d" % k)
+		if not bool(bake_result.get("ok", false)):
+			metrics_list.append({
+				"scenario": "closed_chunk_closure",
+				"k": k,
+				"error": str(bake_result.get("error", "")),
+			})
+			continue
+		var chunks: Array = bake_result["chunks"]
+		var expected_chunks := row_count if k == 1 else 1
+		probe.equal(chunks.size(), expected_chunks, "closed chunk chunk count for k=%d" % k)
+		var bake: RoadStripBaker.Bake = bake_result["bake"]
+		probe.equal(int(bake.segment_count), row_count, "closed chunk segment count for k=%d" % k)
+
+		var stage := _build_stage(k, chunks)
+		await _await_frames(SETTLE_FRAMES)
+		for mode in [MODE_WORLD, MODE_ROAD]:
+			probe.cases += 1
+			var interior := _measure_exact_rows(
+				body, box, config, frames, interior_indices, k, mode
+			)
+			interior["scenario"] = "closed_chunk_interior"
+			interior["chunk_count"] = chunks.size()
+			metrics_list.append(interior)
+			probe.cases += 1
+			var closure := _measure_closed_closure_row(
+				body, box, config, frame_table, k, mode
+			)
+			closure["scenario"] = "closed_chunk_closure"
+			closure["chunk_count"] = chunks.size()
+			metrics_list.append(closure)
+		_destroy_stage(stage)
+		await _await_frames(DESTROY_FRAMES)
+
+		# No-collision control: the same closure-row poses with no stage must
+		# miss, proving the zero-miss gates above are not vacuous.
+		probe.cases += 1
+		var bare := _measure_closed_closure_row(
+			body, box, config, frame_table, k, MODE_WORLD
+		)
+		bare["scenario"] = "closed_chunk_closure_bare"
+		bare["chunk_count"] = 0
+		metrics_list.append(bare)
+
+	for m in metrics_list:
+		if not m.has("center_miss_count"):
+			continue
+		var scenario := str(m.get("scenario", ""))
+		if scenario == "closed_chunk_closure_bare":
+			probe.check(
+				int(m["center_miss_count"]) > 0,
+				"closed chunk no-collision control k=%d misses at the closure row" % int(m["k"])
+			)
+			continue
+		if scenario == "closed_chunk_interior":
+			var interior_label := "closed_chunk_interior k=%d %s" % [int(m["k"]), str(m["mode"])]
+			probe.equal(int(m["center_miss_count"]), 0, interior_label + " centre misses at exact shared rows")
+			probe.equal(int(m["ungrounded_count"]), 0, interior_label + " ungrounded poses at exact shared rows")
+			continue
+		var label := "closed_chunk_closure k=%d %s" % [int(m["k"]), str(m["mode"])]
+		probe.equal(int(m["center_miss_count"]), 0, label + " centre misses at the closure row")
+		probe.equal(int(m["ungrounded_count"]), 0, label + " ungrounded poses at the closure row")
+		probe.equal(
+			int(m["center_ray_hit_count"]), int(m["pose_count"]),
+			label + " every closure-row centre ray hits the collision surface"
+		)
+
+	return {"summary": _summary_for("closed_chunk_closure", probe, before), "metrics": metrics_list}
+
+
+func _measure_closed_closure_row(
+	body: CharacterBody3D,
+	box: BoxShape3D,
+	config: GroundSupportProbe.Config,
+	frame_table: RoadTransportFrame.FrameTable,
+	k: int,
+	mode: String
+) -> Dictionary:
+	var frames: Array = frame_table.frames
+	var frame: Dictionary = frames[0]
+	var position: Vector3 = frame["position"]
+	var right: Vector3 = frame["right"]
+	var width := float(frame["width_m"])
+	var up := Vector3.UP
+	var basis := Basis.IDENTITY
+	if mode == MODE_ROAD:
+		up = frame["up"]
+		basis = frame["basis"]
+	var center_miss_count := 0
+	var ungrounded_count := 0
+	var rejected_count := 0
+	var legal_support_count := 0
+	var ray_hit_count := 0
+	var center_ray_hit_count := 0
+	var pose_count := 0
+	for f in LATERAL_FRACTIONS:
+		pose_count += 1
+		var origin := position + right * (float(f) * width) + up * HEIGHT_ABOVE_M
+		var result := GroundSupportProbe.probe(body, box, config, Transform3D(basis, origin))
+		if result.status != GroundSupportProbe.Status.OK:
+			rejected_count += 1
+			continue
+		if not result.center_supported:
+			center_miss_count += 1
+		if not result.grounded:
+			ungrounded_count += 1
+		if result.support_count > 0:
+			legal_support_count += 1
+		for detail in result.probes:
+			if bool(detail["hit"]):
+				ray_hit_count += 1
+		if not result.probes.is_empty() and bool(result.probes[0]["hit"]):
+			center_ray_hit_count += 1
+	var last: Dictionary = frames[frames.size() - 1]
+	return {
+		"kind": "closed_closure_row",
+		"k": k,
+		"mode": mode,
+		"pose_count": pose_count,
+		"ray_count": pose_count * 5,
+		"center_miss_count": center_miss_count,
+		"ungrounded_count": ungrounded_count,
+		"rejected_count": rejected_count,
+		"legal_support_count": legal_support_count,
+		"ray_hit_count": ray_hit_count,
+		"center_ray_hit_count": center_ray_hit_count,
+		"closure_position_delta_m": (last["position"] as Vector3).distance_to(position),
+		"closure_forward_dot": (last["forward"] as Vector3).dot(frame["forward"] as Vector3),
 	}
 
 

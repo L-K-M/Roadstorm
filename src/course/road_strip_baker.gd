@@ -7,16 +7,18 @@ const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 ## `RoadTransportFrame.FrameTable` (`roadstorm.road_frame_table.v1`).
 ##
 ## This is a bounded provisional M2.1 slice only. It consumes the public
-## accessors of a frame table the transport slice already accepted, lays out
-## the driving strip between every adjacent frame pair, and emits one
-## `ArrayMesh` surface plus one `ConcavePolygonShape3D` per chunk whose face
-## soup repeats every visual triangle in order and may add collision-only seam
-## slivers (see COLLISION_SEAM_POLICY). It
-## does not bake shoulders, barriers, terrain skirts, thickness, end caps,
-## LODs, materials or scene nodes; does not detect or close a geometrically
-## closed course (closed-loop closure is a later slice); does not build gates,
-## AI samples or minimaps; and does not certify drivability or M2.1
-## acceptance.
+## accessors of a frame table the transport slice already accepted and emits
+## one `ArrayMesh` surface plus one `ConcavePolygonShape3D` per chunk whose
+## face soup repeats every visual triangle in order and may add collision-only
+## seam slivers (see COLLISION_SEAM_POLICY). `bake_open_strip()` lays out the
+## driving strip between every adjacent frame pair of an open table.
+## `bake_closed_strip()` lays a closed table's unique rows out as a cycle with
+## the seam pair's closure row shared, so the last chunk's end row and the
+## first chunk's start row are the same bit-exact row and the closure boundary
+## gets the same collision-seam slivers as every interior boundary. Neither
+## entry point bakes shoulders, barriers, terrain skirts, thickness, end caps,
+## LODs, materials or scene nodes; builds gates, AI samples or minimaps; or
+## certifies drivability or M2.1 acceptance.
 ##
 ## Row geometry. Each frame contributes one row of two vertices at
 ## `position -/+ right * width_m / 2`, both with the frame's `up` as their
@@ -35,7 +37,11 @@ const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 ## segments (default 32, hard cap 1024). Chunk c owns segments
 ## `[c*K, min((c+1)*K, segment_count))`, i.e. frames `[c*K, last+1]`. Every
 ## row is laid out exactly once and copied into the chunks that need it, so
-## the boundary row shared by adjacent chunks is duplicated bit-exactly.
+## the boundary row shared by adjacent chunks is duplicated bit-exactly. A
+## closed table is chunked cyclically: its unique rows are the seam pair minus
+## the duplicate seam-end row, segment i joins row i to row `(i+1) mod rows`,
+## and the closure row (row 0) is the shared boundary between the last chunk's
+## final segment and the first chunk's first segment.
 
 ## Collision seam policy. A bit-exact shared row is still the outer edge of
 ## two separate one-sided concave shapes, and a Jolt ray landing exactly on
@@ -132,6 +138,21 @@ const CHUNK_POLICY := (
 	+ "[c*K, min((c+1)*K, segment_count)) and frames [c*K, last+1]; the shared "
 	+ "boundary row is duplicated bit-exactly"
 )
+const CLOSED_CHUNK_POLICY := (
+	"a closed table is laid out as a cycle of its unique rows (the seam pair "
+	+ "minus the duplicate seam-end row); segment i joins row i to row "
+	+ "(i+1) mod row_count, so the closure row is row 0 and is shared by the "
+	+ "last chunk's final segment and the first chunk's first segment; chunks "
+	+ "are cut cyclically and every chunk boundary, including the closure "
+	+ "boundary, receives the same collision-only sliver policy"
+)
+const CLOSURE_POLICY := (
+	"the closed entry point accepts only a closed FrameTable from "
+	+ "build_closed_frame_table(); it re-checks that the ordered seam pair "
+	+ "coincides in position, forward tangent and width within the transport "
+	+ "frame's documented closure tolerances, then lays out the unique rows "
+	+ "cyclically with the closure row shared"
+)
 const COLLISION_SEAM_POLICY := (
 	"collision face soup repeats every visual triangle in the mesh index order "
 	+ "as a prefix, then appends a collision-only sliver quad beyond each "
@@ -161,6 +182,8 @@ enum Refusal {
 	BAD_WIDTH,
 	BAD_FRAME_AXES,
 	BAD_OPTIONS,
+	NOT_CLOSED,
+	CLOSURE_MISMATCH,
 	NONFINITE_VERTEX,
 	NONFINITE_DERIVED_STATE,
 	DEGENERATE_TRIANGLE,
@@ -179,6 +202,8 @@ const REFUSAL_NAMES := {
 	Refusal.BAD_WIDTH: "bad_width",
 	Refusal.BAD_FRAME_AXES: "bad_frame_axes",
 	Refusal.BAD_OPTIONS: "bad_options",
+	Refusal.NOT_CLOSED: "not_closed",
+	Refusal.CLOSURE_MISMATCH: "closure_mismatch",
 	Refusal.NONFINITE_VERTEX: "nonfinite_vertex",
 	Refusal.NONFINITE_DERIVED_STATE: "nonfinite_derived_state",
 	Refusal.DEGENERATE_TRIANGLE: "degenerate_triangle",
@@ -205,6 +230,7 @@ class StripRow extends RefCounted:
 ## its preceding frame.
 class StripSegment extends RefCounted:
 	var _segment_index := 0
+	var _end_frame_index := -1
 	var _s_start := 0.0
 	var _s_end := 0.0
 	var _section_id := ""
@@ -219,7 +245,9 @@ class StripSegment extends RefCounted:
 		return {
 			"segment_index": _segment_index,
 			"start_frame_index": _segment_index,
-			"end_frame_index": _segment_index + 1,
+			"end_frame_index": (
+				_end_frame_index if _end_frame_index >= 0 else _segment_index + 1
+			),
 			"chunk_segment_index": p_chunk_segment_index,
 			"s_start": _s_start,
 			"s_end": _s_end,
@@ -233,7 +261,11 @@ class StripSegment extends RefCounted:
 
 ## One baked chunk: a single triangle `ArrayMesh` surface, the matching
 ## concave shape with the same triangles in the same order, and the metadata
-## of the segments it holds.
+## of the segments it holds. An open chunk's rows run first..last in station
+## order. A closed chunk is cyclic: `last_frame_index` is the wrapped row
+## index, so the closure chunk that ends on row 0 reports `last_frame_index` 0
+## even when it starts at a higher row, and `vertex_count` is stored explicitly
+## because the wrapped range is not monotonic.
 class Chunk extends RefCounted:
 	var _chunk_index := 0
 	var _first_frame_index := 0
@@ -244,6 +276,8 @@ class Chunk extends RefCounted:
 	var _shape: ConcavePolygonShape3D = null
 	var _segments: Array = []
 	var _collision_triangle_count := 0
+	var _closed := false
+	var _vertex_count := 0
 
 	var chunk_index: int: get = _get_chunk_index
 	var first_frame_index: int: get = _get_first_frame_index
@@ -253,6 +287,7 @@ class Chunk extends RefCounted:
 	var segment_count: int: get = _get_segment_count
 	var mesh: ArrayMesh: get = _get_mesh
 	var shape: ConcavePolygonShape3D: get = _get_shape
+	var closed: bool: get = _get_closed
 
 	static func make(
 		p_chunk_index: int,
@@ -263,7 +298,9 @@ class Chunk extends RefCounted:
 		p_mesh: ArrayMesh,
 		p_shape: ConcavePolygonShape3D,
 		p_segments: Array,
-		p_collision_triangle_count: int
+		p_collision_triangle_count: int,
+		p_closed: bool = false,
+		p_vertex_count: int = -1
 	) -> Chunk:
 		var chunk := Chunk.new()
 		chunk._chunk_index = p_chunk_index
@@ -275,6 +312,11 @@ class Chunk extends RefCounted:
 		chunk._shape = p_shape
 		chunk._segments = p_segments.duplicate(true)
 		chunk._collision_triangle_count = p_collision_triangle_count
+		chunk._closed = p_closed
+		if p_vertex_count >= 0:
+			chunk._vertex_count = p_vertex_count
+		else:
+			chunk._vertex_count = (p_last_frame_index - p_first_frame_index + 1) * 2
 		return chunk
 
 	func _get_chunk_index() -> int:
@@ -301,12 +343,15 @@ class Chunk extends RefCounted:
 	func _get_shape() -> ConcavePolygonShape3D:
 		return _shape
 
+	func _get_closed() -> bool:
+		return _closed
+
 	## Ordered segment records for this chunk, as deep copies.
 	func segments() -> Array:
 		return _segments.duplicate(true)
 
 	func vertex_count() -> int:
-		return (_last_frame_index - _first_frame_index + 1) * 2
+		return _vertex_count
 
 	func triangle_count() -> int:
 		return _segments.size() * 2
@@ -317,7 +362,7 @@ class Chunk extends RefCounted:
 		return _collision_triangle_count
 
 	func summary() -> Dictionary:
-		return {
+		var out := {
 			"chunk_index": _chunk_index,
 			"first_frame_index": _first_frame_index,
 			"last_frame_index": _last_frame_index,
@@ -330,6 +375,9 @@ class Chunk extends RefCounted:
 			"collision_triangle_count": collision_triangle_count(),
 			"segments": segments(),
 		}
+		if _closed:
+			out["closed"] = true
+		return out
 
 
 ## A successful bake. The mesh and shape resources are shared references to
@@ -338,8 +386,11 @@ class Bake extends RefCounted:
 	var _course_id := ""
 	var _revision := ""
 	var _frame_count := 0
+	var _segment_count := 0
 	var _max_segments_per_chunk := 0
 	var _chunks: Array = []
+	var _closed := false
+	var _source_frame_count := 0
 
 	var schema: String: get = _get_schema
 	var course_id: String: get = _get_course_id
@@ -350,20 +401,27 @@ class Bake extends RefCounted:
 	var max_segments_per_chunk: int: get = _get_max_segments_per_chunk
 	var shared_boundary_count: int: get = _get_shared_boundary_count
 	var chunks: Array: get = _get_chunks
+	var closed: bool: get = _get_closed
+	var source_frame_count: int: get = _get_source_frame_count
 
 	static func make(
 		p_course_id: String,
 		p_revision: String,
 		p_frame_count: int,
 		p_max_segments_per_chunk: int,
-		p_chunks: Array
+		p_chunks: Array,
+		p_closed: bool = false,
+		p_source_frame_count: int = 0
 	) -> Bake:
 		var bake := Bake.new()
 		bake._course_id = p_course_id
 		bake._revision = p_revision
 		bake._frame_count = p_frame_count
+		bake._segment_count = p_frame_count if p_closed else p_frame_count - 1
 		bake._max_segments_per_chunk = p_max_segments_per_chunk
 		bake._chunks = p_chunks.duplicate()
+		bake._closed = p_closed
+		bake._source_frame_count = p_source_frame_count if p_source_frame_count > 0 else p_frame_count
 		return bake
 
 	func _get_schema() -> String:
@@ -379,7 +437,7 @@ class Bake extends RefCounted:
 		return _frame_count
 
 	func _get_segment_count() -> int:
-		return _frame_count - 1
+		return _segment_count
 
 	func _get_chunk_count() -> int:
 		return _chunks.size()
@@ -388,10 +446,21 @@ class Bake extends RefCounted:
 		return _max_segments_per_chunk
 
 	func _get_shared_boundary_count() -> int:
+		# An open strip has one shared boundary per adjacent chunk pair. A
+		# closed strip is cyclic, so it has one shared boundary per chunk,
+		# including the closure boundary between the last and first chunk.
+		if _closed:
+			return _chunks.size()
 		return maxi(_chunks.size() - 1, 0)
 
 	func _get_chunks() -> Array:
 		return _chunks.duplicate()
+
+	func _get_closed() -> bool:
+		return _closed
+
+	func _get_source_frame_count() -> int:
+		return _source_frame_count
 
 	func vertex_count() -> int:
 		var total := 0
@@ -416,7 +485,7 @@ class Bake extends RefCounted:
 		var chunk_summaries: Array = []
 		for chunk in _chunks:
 			chunk_summaries.append((chunk as Chunk).summary())
-		return {
+		var out := {
 			"schema": RESULT_SCHEMA,
 			"frame_table_schema": RoadTransportFrame.RESULT_SCHEMA,
 			"course_id": _course_id,
@@ -435,6 +504,12 @@ class Bake extends RefCounted:
 			"collision_seam_policy": COLLISION_SEAM_POLICY,
 			"chunks": chunk_summaries,
 		}
+		if _closed:
+			out["closed"] = true
+			out["source_frame_count"] = _source_frame_count
+			out["closed_chunk_policy"] = CLOSED_CHUNK_POLICY
+			out["closure_policy"] = CLOSURE_POLICY
+		return out
 
 
 # --- Public baking -----------------------------------------------------------
@@ -519,6 +594,102 @@ static func bake_open_strip(p_table: Variant, p_options: Dictionary = {}) -> Dic
 		table.frame_count,
 		int(options["max_segments_per_chunk"]),
 		chunks
+	)
+	return {
+		"ok": true,
+		"code": Refusal.NONE,
+		"code_name": refusal_name(Refusal.NONE),
+		"error": "",
+		"diagnostic": strip_bake.summary(),
+		"bake": strip_bake,
+		"chunks": chunks.duplicate(),
+	}
+
+
+## Bakes the driving strip of a closed frame table. The table must be the
+## closed `FrameTable` from `RoadTransportFrame.build_closed_frame_table()`:
+## the ordered seam pair is re-checked, the duplicate seam-end row is dropped,
+## and the remaining unique rows are laid out once around the loop with the
+## closure row shared by the last and first segments. Options are the same as
+## `bake_open_strip()`. On success the returned `Bake` is closed, its
+## `frame_count` is the number of unique rows, its `segment_count` equals that
+## row count, and `shared_boundary_count` counts every chunk boundary including
+## the closure boundary. Every refusal returns the same structured shape as
+## the open entry point and creates no mesh or shape resource.
+static func bake_closed_strip(p_table: Variant, p_options: Dictionary = {}) -> Dictionary:
+	if typeof(p_table) != TYPE_OBJECT or not (p_table is RoadTransportFrame.FrameTable):
+		return _refuse(
+			Refusal.BAD_TABLE,
+			"input must be a RoadTransportFrame.FrameTable",
+			{"received_type": type_string(typeof(p_table))}
+		)
+	var table: RoadTransportFrame.FrameTable = p_table
+
+	if not table.closed:
+		return _refuse(
+			Refusal.NOT_CLOSED,
+			"closed strip baking requires a closed frame table from build_closed_frame_table()",
+			{"course_id": table.course_id, "closed": false}
+		)
+	if table.schema != RoadTransportFrame.RESULT_SCHEMA:
+		return _refuse(
+			Refusal.TABLE_INCONSISTENT,
+			"table schema is not the road frame table schema",
+			{
+				"schema": table.schema,
+				"expected_schema": RoadTransportFrame.RESULT_SCHEMA,
+			}
+		)
+	if table.frame_count != table.frames.size():
+		return _refuse(
+			Refusal.TABLE_INCONSISTENT,
+			"table frame count does not match its frame array",
+			{
+				"frame_count_property": table.frame_count,
+				"frame_array_size": table.frames.size(),
+			}
+		)
+	if table.frame_count < 4:
+		return _refuse(
+			Refusal.TOO_FEW_FRAMES,
+			"a closed driving strip needs at least three unique rows (four frames including the seam pair)",
+			{"frame_count": table.frame_count}
+		)
+
+	var options := _resolve_options(p_options)
+	if not bool(options["ok"]):
+		return options
+
+	var rows_result := _layout_rows(table)
+	if not bool(rows_result["ok"]):
+		return rows_result
+	var laid_out_rows: Array = rows_result["rows"]
+
+	var closure_result := _check_closed_seam(table)
+	if not bool(closure_result["ok"]):
+		return closure_result
+
+	# The seam pair's end row duplicates the closure row's position. Drop it so
+	# the loop is laid out once around and the closure row is shared by the last
+	# segment's end and the first segment's start.
+	var rows: Array = laid_out_rows.slice(0, laid_out_rows.size() - 1)
+	var segments_result := _layout_closed_segments(rows, table.total_length_m)
+	if not bool(segments_result["ok"]):
+		return segments_result
+
+	var chunks := _build_closed_chunks(
+		rows,
+		segments_result["segments"],
+		int(options["max_segments_per_chunk"])
+	)
+	var strip_bake := Bake.make(
+		table.course_id,
+		table.revision,
+		rows.size(),
+		int(options["max_segments_per_chunk"]),
+		chunks,
+		true,
+		table.frame_count
 	)
 	return {
 		"ok": true,
@@ -788,6 +959,93 @@ static func _layout_rows(p_table: RoadTransportFrame.FrameTable) -> Dictionary:
 	return {"ok": true, "rows": rows}
 
 
+## Re-checks a closed table's ordered seam pair with the transport frame's
+## own closure tolerances. The closed frame builder already guarantees this;
+## the baker repeats it defensively so a hand-built or mutated table cannot
+## reach the cyclic layout with a mismatched closure row.
+static func _check_closed_seam(p_table: RoadTransportFrame.FrameTable) -> Dictionary:
+	var frames: Array = p_table.frames
+	var seam: Dictionary = p_table.closed_seam
+	if (
+		int(seam.get("start_index", -1)) != 0
+		or int(seam.get("end_index", -1)) != frames.size() - 1
+	):
+		return _refuse(
+			Refusal.CLOSURE_MISMATCH,
+			"closed seam pair is not the ordered first and last frames",
+			{
+				"start_index": seam.get("start_index", -1),
+				"end_index": seam.get("end_index", -1),
+				"frame_count": frames.size(),
+			}
+		)
+	var first: Dictionary = frames[0]
+	var last: Dictionary = frames[frames.size() - 1]
+
+	var position_error: float = (first["position"] as Vector3).distance_to(
+		last["position"] as Vector3
+	)
+	if not is_finite(position_error):
+		return _refuse(
+			Refusal.CLOSURE_MISMATCH,
+			"closed seam position error became nonfinite",
+			{"course_id": p_table.course_id}
+		)
+	if position_error > RoadTransportFrame.CLOSURE_POSITION_TOLERANCE_M:
+		return _refuse(
+			Refusal.CLOSURE_MISMATCH,
+			"closed seam positions do not coincide within the closure tolerance",
+			{
+				"position_error_m": position_error,
+				"tolerance_m": RoadTransportFrame.CLOSURE_POSITION_TOLERANCE_M,
+			}
+		)
+
+	var first_forward: Vector3 = first["forward"]
+	var last_forward: Vector3 = last["forward"]
+	var tangent_dot := clampf(first_forward.dot(last_forward), -1.0, 1.0)
+	var tangent_error := atan2(first_forward.cross(last_forward).length(), tangent_dot)
+	if not is_finite(tangent_error):
+		return _refuse(
+			Refusal.CLOSURE_MISMATCH,
+			"closed seam tangent error became nonfinite",
+			{"course_id": p_table.course_id}
+		)
+	if tangent_error > RoadTransportFrame.CLOSURE_TANGENT_TOLERANCE_RAD:
+		return _refuse(
+			Refusal.CLOSURE_MISMATCH,
+			"closed seam tangents do not coincide within the closure tolerance",
+			{
+				"tangent_error_rad": tangent_error,
+				"tolerance_rad": RoadTransportFrame.CLOSURE_TANGENT_TOLERANCE_RAD,
+			}
+		)
+
+	var width_error := absf(float(first["width_m"]) - float(last["width_m"]))
+	if not is_finite(width_error):
+		return _refuse(
+			Refusal.CLOSURE_MISMATCH,
+			"closed seam width error became nonfinite",
+			{"course_id": p_table.course_id}
+		)
+	if width_error > RoadTransportFrame.CLOSURE_WIDTH_TOLERANCE_M:
+		return _refuse(
+			Refusal.CLOSURE_MISMATCH,
+			"closed seam widths do not agree within the closure tolerance",
+			{
+				"width_error_m": width_error,
+				"tolerance_m": RoadTransportFrame.CLOSURE_WIDTH_TOLERANCE_M,
+			}
+		)
+
+	return {
+		"ok": true,
+		"position_error_m": position_error,
+		"tangent_error_rad": tangent_error,
+		"width_error_m": width_error,
+	}
+
+
 # --- Triangle layout ---------------------------------------------------------
 
 
@@ -813,6 +1071,43 @@ static func _layout_segments(p_rows: Array) -> Dictionary:
 		segment._segment_index = index
 		segment._s_start = start_row._station
 		segment._s_end = end_row._station
+		segment._section_id = start_row._section_id
+		segment._surface_id = start_row._surface_id
+		segments.append(segment)
+	return {"ok": true, "segments": segments}
+
+
+## Lays out and verifies the two triangles of every segment of a closed row
+## cycle. Segment i joins row i to row `(i+1) mod row_count`; the final
+## segment is the closure segment, its end row is the shared closure row 0 and
+## its station interval closes at the table's total length. Pure data: no
+## engine resource is created here.
+static func _layout_closed_segments(p_rows: Array, p_total_length_m: float) -> Dictionary:
+	var row_count := p_rows.size()
+	var segments: Array = []
+	for index in range(row_count):
+		var start_row: StripRow = p_rows[index]
+		var end_row: StripRow = p_rows[(index + 1) % row_count]
+		var first := _check_triangle(
+			start_row._left, end_row._left, start_row._right, start_row._up, index, "left"
+		)
+		if not bool(first["ok"]):
+			return first
+		var second := _check_triangle(
+			start_row._right, end_row._left, end_row._right, start_row._up, index, "right"
+		)
+		if not bool(second["ok"]):
+			return second
+		var s_end := end_row._station
+		var end_frame_index := index + 1
+		if index + 1 >= row_count:
+			s_end = p_total_length_m
+			end_frame_index = 0
+		var segment := StripSegment.new()
+		segment._segment_index = index
+		segment._end_frame_index = end_frame_index
+		segment._s_start = start_row._station
+		segment._s_end = s_end
 		segment._section_id = start_row._section_id
 		segment._surface_id = start_row._surface_id
 		segments.append(segment)
@@ -939,53 +1234,15 @@ static func _build_chunks(p_rows: Array, p_segments: Array, p_max_segments: int)
 		# row lies inside at least one one-sided shape instead of on the
 		# hairline outer edge of both.
 		if first_segment > 0:
-			var start_overlap := _seam_overlap_m(
-				_row_chord_m(p_rows[first_segment], p_rows[first_segment + 1]),
-				_row_chord_m(p_rows[first_segment - 1], p_rows[first_segment])
+			collision_triangle_count += _append_start_sliver(
+				faces, p_rows[first_segment], p_rows[first_segment + 1],
+				p_rows[first_segment - 1]
 			)
-			var start_direction := _seam_direction_m(
-				p_rows[first_segment], p_rows[first_segment + 1]
-			) if start_overlap > 0.0 else Vector3.ZERO
-			if start_direction.length_squared() > 0.0:
-				var first_row: StripRow = p_rows[first_segment]
-				var start_extra_left := first_row._left - start_direction * start_overlap
-				var start_extra_right := first_row._right - start_direction * start_overlap
-				if _finite_vector3(start_extra_left) and _finite_vector3(start_extra_right):
-					var start_normal := (first_row._left - start_extra_left).cross(
-						first_row._right - start_extra_left
-					)
-					if _finite_vector3(start_normal) and start_normal.dot(first_row._up) < 0.0:
-						faces.append(start_extra_left)
-						faces.append(first_row._left)
-						faces.append(start_extra_right)
-						faces.append(start_extra_right)
-						faces.append(first_row._left)
-						faces.append(first_row._right)
-						collision_triangle_count += 2
 		if end_segment < p_rows.size() - 1:
-			var end_overlap := _seam_overlap_m(
-				_row_chord_m(p_rows[end_segment - 1], p_rows[end_segment]),
-				_row_chord_m(p_rows[end_segment], p_rows[end_segment + 1])
+			collision_triangle_count += _append_end_sliver(
+				faces, p_rows[end_segment], p_rows[end_segment - 1],
+				p_rows[end_segment + 1]
 			)
-			var end_direction := _seam_direction_m(
-				p_rows[end_segment - 1], p_rows[end_segment]
-			) if end_overlap > 0.0 else Vector3.ZERO
-			if end_direction.length_squared() > 0.0:
-				var last_row: StripRow = p_rows[end_segment]
-				var end_extra_left := last_row._left + end_direction * end_overlap
-				var end_extra_right := last_row._right + end_direction * end_overlap
-				if _finite_vector3(end_extra_left) and _finite_vector3(end_extra_right):
-					var end_normal := (end_extra_left - last_row._left).cross(
-						end_extra_right - last_row._left
-					)
-					if _finite_vector3(end_normal) and end_normal.dot(last_row._up) < 0.0:
-						faces.append(last_row._left)
-						faces.append(end_extra_left)
-						faces.append(last_row._right)
-						faces.append(last_row._right)
-						faces.append(end_extra_left)
-						faces.append(end_extra_right)
-						collision_triangle_count += 2
 		var shape := ConcavePolygonShape3D.new()
 		shape.set_faces(faces)
 		# One-sided faces, matching the handling-lab precedent. The emitted
@@ -1012,6 +1269,184 @@ static func _build_chunks(p_rows: Array, p_segments: Array, p_max_segments: int)
 			)
 		)
 	return chunks
+
+
+## Creates the engine resources of a closed row cycle. The row sequence is
+## cyclic: segment i joins row i to row `(i+1) mod row_count`, so a chunk's
+## last row wraps to row 0 for the chunk that owns the closure segment. Every
+## chunk boundary, including the closure boundary between the last and first
+## chunk, is interior and gets the same collision-only sliver policy as the
+## open baker. A single-chunk bake owns the whole cycle and gets no sliver.
+static func _build_closed_chunks(
+	p_rows: Array, p_segments: Array, p_max_segments: int
+) -> Array:
+	var row_count := p_rows.size()
+	var segment_count := p_segments.size()
+	var chunk_count := ceili(float(segment_count) / float(p_max_segments))
+	var chunks: Array = []
+
+	for chunk_index in range(chunk_count):
+		var first_segment := chunk_index * p_max_segments
+		var end_segment := mini(first_segment + p_max_segments, segment_count)
+		var segment_count_here := end_segment - first_segment
+
+		var vertices := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var indices := PackedInt32Array()
+		for offset in range(segment_count_here + 1):
+			var row: StripRow = p_rows[(first_segment + offset) % row_count]
+			vertices.append(row._left)
+			vertices.append(row._right)
+			normals.append(row._up)
+			normals.append(row._up)
+			uvs.append(Vector2(UV_LEFT, row._station))
+			uvs.append(Vector2(UV_RIGHT, row._station))
+		for chunk_segment_index in range(segment_count_here):
+			var base := chunk_segment_index * 2
+			var next := base + 2
+			indices.append(base)
+			indices.append(next)
+			indices.append(base + 1)
+			indices.append(base + 1)
+			indices.append(next)
+			indices.append(next + 1)
+
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+		var faces := PackedVector3Array()
+		for offset in range(0, indices.size(), 3):
+			faces.append(vertices[indices[offset]])
+			faces.append(vertices[indices[offset + 1]])
+			faces.append(vertices[indices[offset + 2]])
+		var collision_triangle_count := indices.size() / 3
+
+		# Every boundary of a multi-chunk closed bake is shared. Chunk 0 starts
+		# on the closure row and the last chunk ends on it, so both get a sliver
+		# there; the boundaries between consecutive chunks are the ordinary
+		# interior boundaries.
+		var has_shared_boundary := chunk_count > 1
+		if first_segment > 0 or has_shared_boundary:
+			var boundary_index := first_segment % row_count
+			collision_triangle_count += _append_start_sliver(
+				faces,
+				p_rows[boundary_index],
+				p_rows[(boundary_index + 1) % row_count],
+				p_rows[(boundary_index - 1 + row_count) % row_count]
+			)
+		if end_segment < segment_count or has_shared_boundary:
+			var boundary_index := end_segment % row_count
+			collision_triangle_count += _append_end_sliver(
+				faces,
+				p_rows[boundary_index],
+				p_rows[(boundary_index - 1 + row_count) % row_count],
+				p_rows[(boundary_index + 1) % row_count]
+			)
+		var shape := ConcavePolygonShape3D.new()
+		shape.set_faces(faces)
+		shape.backface_collision = false
+
+		var segment_records: Array = []
+		for chunk_segment_index in range(segment_count_here):
+			var segment: StripSegment = p_segments[first_segment + chunk_segment_index]
+			segment_records.append(segment.to_dictionary(chunk_segment_index))
+
+		var s_end := (p_rows[end_segment % row_count] as StripRow)._station
+		if end_segment >= segment_count:
+			s_end = p_segments[segment_count - 1]._s_end
+		chunks.append(
+			Chunk.make(
+				chunk_index,
+				first_segment,
+				end_segment % row_count,
+				(p_rows[first_segment % row_count] as StripRow)._station,
+				s_end,
+				mesh,
+				shape,
+				segment_records,
+				collision_triangle_count,
+				true,
+				(segment_count_here + 1) * 2
+			)
+		)
+	return chunks
+
+
+## Appends the collision-only start-boundary sliver quad to `p_faces` and
+## returns the number of triangles added (two, or zero when no bounded sliver
+## is possible). The sliver extrapolates from the shared boundary row backwards
+## along the chunk's adjacent validated segment, so a pose exactly on the
+## shared row lies inside this shape. Shared by the open and closed bakers.
+static func _append_start_sliver(
+	p_faces: PackedVector3Array,
+	p_boundary: StripRow,
+	p_next: StripRow,
+	p_prev: StripRow
+) -> int:
+	var overlap := _seam_overlap_m(
+		_row_chord_m(p_boundary, p_next), _row_chord_m(p_prev, p_boundary)
+	)
+	if overlap <= 0.0:
+		return 0
+	var direction := _seam_direction_m(p_boundary, p_next)
+	if direction.length_squared() <= 0.0:
+		return 0
+	var extra_left := p_boundary._left - direction * overlap
+	var extra_right := p_boundary._right - direction * overlap
+	if not _finite_vector3(extra_left) or not _finite_vector3(extra_right):
+		return 0
+	var normal := (p_boundary._left - extra_left).cross(p_boundary._right - extra_left)
+	if not _finite_vector3(normal) or normal.dot(p_boundary._up) >= 0.0:
+		return 0
+	p_faces.append(extra_left)
+	p_faces.append(p_boundary._left)
+	p_faces.append(extra_right)
+	p_faces.append(extra_right)
+	p_faces.append(p_boundary._left)
+	p_faces.append(p_boundary._right)
+	return 2
+
+
+## Appends the collision-only end-boundary sliver quad to `p_faces` and returns
+## the number of triangles added (two, or zero when no bounded sliver is
+## possible). The sliver extrapolates from the shared boundary row forwards
+## along the chunk's adjacent validated segment. Shared by the open and
+## closed bakers.
+static func _append_end_sliver(
+	p_faces: PackedVector3Array,
+	p_boundary: StripRow,
+	p_prev: StripRow,
+	p_next: StripRow
+) -> int:
+	var overlap := _seam_overlap_m(
+		_row_chord_m(p_prev, p_boundary), _row_chord_m(p_boundary, p_next)
+	)
+	if overlap <= 0.0:
+		return 0
+	var direction := _seam_direction_m(p_prev, p_boundary)
+	if direction.length_squared() <= 0.0:
+		return 0
+	var extra_left := p_boundary._left + direction * overlap
+	var extra_right := p_boundary._right + direction * overlap
+	if not _finite_vector3(extra_left) or not _finite_vector3(extra_right):
+		return 0
+	var normal := (extra_left - p_boundary._left).cross(extra_right - p_boundary._left)
+	if not _finite_vector3(normal) or normal.dot(p_boundary._up) >= 0.0:
+		return 0
+	p_faces.append(p_boundary._left)
+	p_faces.append(extra_left)
+	p_faces.append(p_boundary._right)
+	p_faces.append(p_boundary._right)
+	p_faces.append(extra_left)
+	p_faces.append(extra_right)
+	return 2
 
 
 # --- Small utilities ---------------------------------------------------------
