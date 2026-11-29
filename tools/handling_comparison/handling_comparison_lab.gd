@@ -60,6 +60,9 @@ const DriverCommandScript := preload("res://src/simulation/driver_command.gd")
 const DriftScheduleScript := preload(
 	"res://tools/handling_comparison/drift_schedule.gd"
 )
+const SlipScheduleScript := preload(
+	"res://tools/handling_comparison/slip_schedule.gd"
+)
 
 const DRIVE_LAB_SCENE_PATH := "res://scenes/laboratory/drive_lab.tscn"
 const CAR_RECIPE_DIR := "res://content/cars/starter/"
@@ -102,7 +105,7 @@ const FIXTURES := {
 ## One real run uses the ordinary calibration follower (grip and the
 ## drift-disabled control), the scripted drift schedule with the authored
 ## tuning, or the same schedule with a grip-copied-tuning control.
-enum RunMode { GRIP, DRIFT, DRIFT_CONTROL, DRIFT_GRIP_TUNING }
+enum RunMode { GRIP, DRIFT, DRIFT_CONTROL, DRIFT_GRIP_TUNING, SLIP, SLIP_CONTROL }
 const FIXTURE_ORDER: Array = ["sweeper", "hairpin"]
 
 const DEFAULT_RUNS_PER_CELL := 10
@@ -147,6 +150,12 @@ const PATH_PROBE_TOLERANCE_M := 1e-3
 ## Same-host repeat tolerance for independently recorded numeric metrics.
 const REPEAT_TOLERANCE := 1e-6
 const HULL_REST_CLEARANCE_M := 0.02
+## M1.3 slip-band measurement constants. The band is the authored useful slip
+## range from docs/GAME_DESIGN.md:24 and docs/BENCHMARKS.md; the minimum
+## sustained length is a half second, matching the drift leg's sustain gate.
+const SLIP_BAND_MIN_DEG := 12.0
+const SLIP_BAND_MAX_DEG := 40.0
+const SLIP_MIN_SUSTAINED_TICKS := 30
 const SUMMARY_SCHEMA := "roadstorm.handling_comparison.summary.v1"
 
 var _holder: Node3D = null
@@ -160,6 +169,7 @@ var _runs_per_cell := DEFAULT_RUNS_PER_CELL
 var _use_provisional_profile := false
 var _drift_fixture_results: Dictionary = {}
 var _surge_fixture_results: Dictionary = {}
+var _slip_fixture_results: Dictionary = {}
 
 
 func _ready() -> void:
@@ -210,6 +220,12 @@ func _run() -> void:
 		_record_case(drift_case)
 
 	for fixture_id in FIXTURE_ORDER:
+		var slip_case := ChecksScript.Case.new()
+		slip_case.name = fixture_id + "_slip_comparison"
+		await _case_fixture_slip_comparison(slip_case, fixture_id)
+		_record_case(slip_case)
+
+	for fixture_id in FIXTURE_ORDER:
 		var surge_case := ChecksScript.Case.new()
 		surge_case.name = fixture_id + "_surge_comparison"
 		await _case_fixture_surge_comparison(surge_case, fixture_id)
@@ -236,11 +252,12 @@ func _run() -> void:
 		cars_summary.append(entry)
 	var summary := {
 		"schema": SUMMARY_SCHEMA,
-		"status": "first_grip_drift_and_surge_measurement_not_m1_7_acceptance",
+		"status": "first_grip_drift_slip_and_surge_measurement_not_m1_7_acceptance",
 		"scope": (
 			"three stock starters through the authored sweeper and hairpin "
 			+ "fixtures on the real DriveLab motor/gearbox/MotorBodyAdapter path, "
-			+ "with grip, scripted-drift and paired surge on/off schedules"
+			+ "with grip, scripted-drift, slip-holding and paired surge on/off "
+			+ "schedules"
 		),
 		"controller": {
 			"grip": "calibration_driver",
@@ -248,6 +265,9 @@ func _run() -> void:
 			"drift": HandlingDriftSchedule.SCHEDULE_ID,
 			"drift_version": HandlingDriftSchedule.SCHEDULE_VERSION,
 			"drift_disabled_control": "calibration_driver",
+			"slip": HandlingSlipSchedule.SCHEDULE_ID,
+			"slip_version": HandlingSlipSchedule.SCHEDULE_VERSION,
+			"slip_disabled_control": "calibration_driver",
 		},
 		"profile_policy": (
 			"provisional_path_source_target_speeds"
@@ -266,6 +286,7 @@ func _run() -> void:
 		"fixtures": _fixture_results.duplicate(true),
 		"drift_fixtures": _drift_fixture_results.duplicate(true),
 		"surge_fixtures": _surge_fixture_results.duplicate(true),
+		"slip_fixtures": _slip_fixture_results.duplicate(true),
 		"case_results": _case_results.duplicate(true),
 	}
 	print("HANDLING_COMPARISON_SUMMARY ", JSON.stringify(summary))
@@ -1155,6 +1176,283 @@ func _aggregate_drift_runs(
 	return {"report": report, "measurements": measurements}
 
 
+# --- Slip-holding comparison ----------------------------------------------
+
+
+func _case_fixture_slip_comparison(c, fixture_id: String) -> void:
+	var fixture: Dictionary = FIXTURES[fixture_id]
+	var path = _build_fixture_path(fixture_id)
+	c.check(path != null and path.is_valid(), fixture_id + ".slip.path_valid")
+	if path == null or not path.is_valid():
+		c.measurements[fixture_id + "_slip_path_error"] = "missing or invalid path"
+		return
+	var corner_entry := float(fixture["corner_entry_station_m"])
+	var corner_exit := float(fixture["corner_exit_station_m"])
+	var plan: Dictionary = SlipScheduleScript.make_plan(path, corner_entry, corner_exit)
+	c.measurements[fixture_id + "_slip_plan"] = plan.duplicate(true)
+	c.equal(
+		String(plan.get("schedule_id", "")),
+		String(SlipScheduleScript.SCHEDULE_ID),
+		fixture_id + ".slip.schedule_id"
+	)
+	c.close(
+		absf(float(plan.get("target_slip_deg", 0.0))),
+		SlipScheduleScript.TARGET_SLIP_DEG,
+		0.0,
+		fixture_id + ".slip.target_inside_useful_band"
+	)
+	c.close(
+		float(plan.get("target_slip_deg", 0.0)) * float(plan.get("initial_steer_sign", 1)),
+		-SlipScheduleScript.TARGET_SLIP_DEG,
+		0.0,
+		fixture_id + ".slip.target_matches_turn_direction"
+	)
+
+	var per_car: Dictionary = {}
+	for car in _cars:
+		var car_id := String(car["car_id"])
+		var runs: Array = []
+		for run_index in range(_runs_per_cell):
+			var run: Dictionary = await _run_one(
+				fixture_id, car, path, float(fixture["entry_speed_m_s"]),
+				run_index, RunMode.SLIP, NAN, true
+			)
+			runs.append(run)
+			await _settle()
+		var control: Dictionary = await _run_one(
+			fixture_id, car, path, float(fixture["entry_speed_m_s"]),
+			0, RunMode.SLIP_CONTROL
+		)
+		await _settle()
+		var aggregate := _aggregate_slip_runs(c, runs, control, fixture_id, car_id)
+		per_car[car_id] = aggregate["report"]
+		per_car[car_id]["display_name"] = car["display_name"]
+		for key in aggregate["measurements"]:
+			c.measurements[key] = aggregate["measurements"][key]
+
+	var spread := _spread(per_car)
+	c.measurements[fixture_id + "_slip_stock_spread"] = spread
+	c.check(is_finite(float(spread)), fixture_id + ".slip.stock_spread_finite")
+	_slip_fixture_results[fixture_id] = {
+		"fixture_id": fixture["fixture_id"],
+		"controller": HandlingSlipSchedule.SCHEDULE_ID,
+		"controller_version": HandlingSlipSchedule.SCHEDULE_VERSION,
+		"plan": plan.duplicate(true),
+		"runs_per_cell": _runs_per_cell,
+		"per_car": per_car,
+		"stock_spread": spread,
+	}
+
+
+func _aggregate_slip_runs(
+	c, runs: Array, control: Dictionary, fixture_id: String, car_id: String
+) -> Dictionary:
+	var prefix := fixture_id + "." + car_id + ".slip."
+	var clean_runs := 0
+	var sustained_runs := 0
+	var entry_runs := 0
+	var exit_runs := 0
+	var refusal_free_runs := 0
+	var worst_refusals := 0
+	var worst_repeat_diff := 0.0
+	var elapsed_values: Array = []
+	var sustained_tick_values: Array = []
+	var entry_tick_values: Array = []
+	var exit_tick_values: Array = []
+	var slip_min_values: Array = []
+	var slip_median_values: Array = []
+	var slip_max_values: Array = []
+	var abs_slip_min_values: Array = []
+	var abs_slip_median_values: Array = []
+	var abs_slip_max_values: Array = []
+	var useful_tick_values: Array = []
+	var sustained_useful_values: Array = []
+	var grounded_values: Array = []
+	var contact_values: Array = []
+	var wall_values: Array = []
+	for run_index in range(runs.size()):
+		var run: Dictionary = runs[run_index]
+		var drift: Dictionary = run.get("drift", {})
+		if bool(run.get("clean", false)):
+			clean_runs += 1
+		if bool(drift.get("sustained_reached", false)):
+			sustained_runs += 1
+		if (
+			int(drift.get("entry_event", 0))
+			== DriftPhaseModelScript.Event.DRIFT_ENTRY_HANDBRAKE
+		):
+			entry_runs += 1
+		if (
+			int(drift.get("exit_event", 0)) != DriftPhaseModelScript.Event.NONE
+			and bool(drift.get("grip_restored", false))
+		):
+			exit_runs += 1
+		if int(drift.get("refusals", 0)) == 0:
+			refusal_free_runs += 1
+		worst_refusals = maxi(worst_refusals, int(drift.get("refusals", 0)))
+		elapsed_values.append(float(run.get("elapsed_time_s", NAN)))
+		sustained_tick_values.append(int(drift.get("sustained_ticks", -1)))
+		entry_tick_values.append(int(drift.get("entry_tick", -1)))
+		exit_tick_values.append(int(drift.get("exit_tick", -1)))
+		slip_min_values.append(float(drift.get("sustained_slip_min_deg", NAN)))
+		slip_median_values.append(float(drift.get("sustained_slip_median_deg", NAN)))
+		slip_max_values.append(float(drift.get("sustained_slip_max_deg", NAN)))
+		abs_slip_min_values.append(float(drift.get("sustained_abs_slip_min_deg", NAN)))
+		abs_slip_median_values.append(
+			float(drift.get("sustained_abs_slip_median_deg", NAN))
+		)
+		abs_slip_max_values.append(float(drift.get("sustained_abs_slip_max_deg", NAN)))
+		useful_tick_values.append(int(drift.get("useful_slip_ticks", -1)))
+		sustained_useful_values.append(
+			int(drift.get("sustained_useful_slip_ticks", -1))
+		)
+		grounded_values.append(int(run.get("grounded_ticks", -1)))
+		contact_values.append(int(run.get("contact_ticks", -1)))
+		wall_values.append(int(run.get("wall_contact_ticks", -1)))
+		if run_index > 0:
+			worst_repeat_diff = maxf(
+				worst_repeat_diff,
+				absf(
+					float(run.get("elapsed_time_s", NAN))
+					- float(elapsed_values[0])
+				)
+			)
+
+	var control_drift: Dictionary = control.get("drift", {})
+	var control_sustained := bool(control_drift.get("sustained_reached", false))
+	var control_peak := float(control_drift.get("peak_blend", 0.0))
+	var control_final_phase := int(
+		control_drift.get("final_phase", DriftPhaseModelScript.Phase.GRIP)
+	)
+	var control_band_held := _slip_band_held(
+		float(control_drift.get("sustained_abs_slip_median_deg", NAN)),
+		int(control_drift.get("sustained_ticks", 0))
+	)
+
+	c.equal(runs.size(), _runs_per_cell, prefix + "runs_completed")
+	c.check(clean_runs == runs.size(), prefix + "all_runs_clean")
+	c.check(sustained_runs == runs.size(), prefix + "all_runs_reach_sustained")
+	c.check(entry_runs == runs.size(), prefix + "all_runs_handbrake_entry")
+	c.check(
+		exit_runs == runs.size(),
+		prefix + "all_runs_recover_and_restore_grip"
+	)
+	c.check(
+		refusal_free_runs == runs.size() and worst_refusals == 0,
+		prefix + "no_drift_refusals"
+	)
+	c.check(
+		worst_repeat_diff <= REPEAT_TOLERANCE,
+		prefix + "repeat_within_tolerance"
+	)
+
+	var slip_stats_finite := true
+	for value in abs_slip_median_values:
+		if not is_finite(float(value)):
+			slip_stats_finite = false
+	c.check(slip_stats_finite, prefix + "slip_stats_finite")
+	var useful_counts_nonnegative := true
+	for value in useful_tick_values:
+		if int(value) < 0:
+			useful_counts_nonnegative = false
+	c.check(
+		useful_counts_nonnegative,
+		prefix + "useful_slip_counts_nonnegative"
+	)
+
+	var median_abs_slip := _median(abs_slip_median_values)
+	var median_sustained_ticks := _median(sustained_tick_values)
+	var band_held := _slip_band_held(median_abs_slip, median_sustained_ticks)
+	c.equal(
+		band_held,
+		(
+			is_finite(median_abs_slip)
+			and median_abs_slip >= SLIP_BAND_MIN_DEG
+			and median_abs_slip <= SLIP_BAND_MAX_DEG
+			and int(median_sustained_ticks) >= SLIP_MIN_SUSTAINED_TICKS
+		),
+		prefix + "band_held_flag_matches_measurement"
+	)
+
+	c.check(bool(control.get("clean", false)), prefix + "control_clean")
+	c.check(not control_sustained, prefix + "control_shows_no_sustained_drift")
+	c.check(control_peak == 0.0, prefix + "control_peak_blend_zero")
+	c.check(
+		control_final_phase == DriftPhaseModelScript.Phase.GRIP,
+		prefix + "control_stays_in_grip"
+	)
+	c.check(not control_band_held, prefix + "control_band_not_held")
+
+	var min_sustained := -1
+	for value in sustained_tick_values:
+		var candidate := int(value)
+		min_sustained = candidate if min_sustained < 0 else mini(min_sustained, candidate)
+	var report := {
+		"display_name": "",
+		"runs_completed": runs.size(),
+		"runs_clean": clean_runs,
+		"sustained_runs": sustained_runs,
+		"median_elapsed_time_s": _median(elapsed_values),
+		"elapsed_time_values_s": elapsed_values.duplicate(),
+		"worst_repeat_time_diff_s": worst_repeat_diff,
+		"median_sustained_ticks": median_sustained_ticks,
+		"min_sustained_ticks": min_sustained,
+		"median_entry_tick": _median(entry_tick_values),
+		"median_exit_tick": _median(exit_tick_values),
+		"sustained_slip_min_deg": _median(slip_min_values),
+		"sustained_slip_median_deg": _median(slip_median_values),
+		"sustained_slip_max_deg": _median(slip_max_values),
+		"sustained_abs_slip_min_deg": _median(abs_slip_min_values),
+		"sustained_abs_slip_median_deg": median_abs_slip,
+		"sustained_abs_slip_max_deg": _median(abs_slip_max_values),
+		"useful_slip_ticks": _median(useful_tick_values),
+		"sustained_useful_slip_ticks": _median(sustained_useful_values),
+		"median_grounded_ticks": _median(grounded_values),
+		"median_contact_ticks": _median(contact_values),
+		"median_wall_contact_ticks": _median(wall_values),
+		"band_held": band_held,
+		"control_clean": bool(control.get("clean", false)),
+		"control_sustained_reached": control_sustained,
+		"control_peak_blend": control_peak,
+		"control_final_phase": _drift_phase_name(control_final_phase),
+		"control_band_held": control_band_held,
+	}
+	var measurements := {
+		prefix + "median_elapsed_time_s": report["median_elapsed_time_s"],
+		prefix + "median_sustained_ticks": report["median_sustained_ticks"],
+		prefix + "min_sustained_ticks": report["min_sustained_ticks"],
+		prefix + "median_entry_tick": report["median_entry_tick"],
+		prefix + "median_exit_tick": report["median_exit_tick"],
+		prefix + "sustained_slip_min_deg": report["sustained_slip_min_deg"],
+		prefix + "sustained_slip_median_deg": report["sustained_slip_median_deg"],
+		prefix + "sustained_slip_max_deg": report["sustained_slip_max_deg"],
+		prefix + "sustained_abs_slip_min_deg": report["sustained_abs_slip_min_deg"],
+		prefix + "sustained_abs_slip_median_deg": report["sustained_abs_slip_median_deg"],
+		prefix + "sustained_abs_slip_max_deg": report["sustained_abs_slip_max_deg"],
+		prefix + "useful_slip_ticks": report["useful_slip_ticks"],
+		prefix + "sustained_useful_slip_ticks": report["sustained_useful_slip_ticks"],
+		prefix + "median_grounded_ticks": report["median_grounded_ticks"],
+		prefix + "median_contact_ticks": report["median_contact_ticks"],
+		prefix + "median_wall_contact_ticks": report["median_wall_contact_ticks"],
+		prefix + "band_held": report["band_held"],
+		prefix + "control_band_held": report["control_band_held"],
+	}
+	return {"report": report, "measurements": measurements}
+
+
+## The authored useful-slip band is held only when the median absolute slip
+## over the sustained phase is inside the band and the sustain lasted at least
+## the half-second minimum. A nonfinite median never holds the band.
+func _slip_band_held(abs_slip_median_deg: float, sustained_ticks: float) -> bool:
+	if not is_finite(abs_slip_median_deg):
+		return false
+	return (
+		int(sustained_ticks) >= SLIP_MIN_SUSTAINED_TICKS
+		and abs_slip_median_deg >= SLIP_BAND_MIN_DEG
+		and abs_slip_median_deg <= SLIP_BAND_MAX_DEG
+	)
+
+
 # --- Surge on/off comparison ----------------------------------------------
 
 
@@ -1508,6 +1806,14 @@ func _run_one(
 		)
 		schedule = DriftScheduleScript.new(plan)
 		drift_exit_station = float(plan.get("exit_station_m", NAN))
+	elif mode == RunMode.SLIP:
+		var slip_plan: Dictionary = SlipScheduleScript.make_plan(
+			path,
+			float(fixture["corner_entry_station_m"]),
+			float(fixture["corner_exit_station_m"])
+		)
+		schedule = SlipScheduleScript.new(slip_plan)
+		drift_exit_station = float(slip_plan.get("exit_station_m", NAN))
 
 	var measurement := is_finite(surge_delta_m_s)
 	var active_path = path
@@ -1589,8 +1895,16 @@ func _run_one(
 			stop_reason = "driver_refused"
 			break
 		var command = decision.command
-		if (mode == RunMode.DRIFT or mode == RunMode.DRIFT_GRIP_TUNING) and schedule != null:
-			var scheduled = schedule.command_from_decision(decision, station)
+		if (
+			mode == RunMode.DRIFT
+			or mode == RunMode.DRIFT_GRIP_TUNING
+			or mode == RunMode.SLIP
+		) and schedule != null:
+			var scheduled = null
+			if schedule is HandlingSlipSchedule:
+				scheduled = schedule.command_from_state(state, decision, station)
+			else:
+				scheduled = schedule.command_from_decision(decision, station)
 			if scheduled == null:
 				stop_reason = "drift_schedule_refused"
 				break
@@ -2093,6 +2407,10 @@ func _run_mode_name(mode: int) -> String:
 			return "drift_control"
 		RunMode.DRIFT_GRIP_TUNING:
 			return "drift_grip_tuning"
+		RunMode.SLIP:
+			return "slip"
+		RunMode.SLIP_CONTROL:
+			return "slip_control"
 	return "unknown"
 
 
@@ -2172,6 +2490,14 @@ func _summarize_drift_log(lab) -> Dictionary:
 		"sustained_ticks": 0,
 		"peak_blend": 0.0,
 		"peak_abs_slip_deg": 0.0,
+		"sustained_slip_min_deg": NAN,
+		"sustained_slip_median_deg": NAN,
+		"sustained_slip_max_deg": NAN,
+		"sustained_abs_slip_min_deg": NAN,
+		"sustained_abs_slip_median_deg": NAN,
+		"sustained_abs_slip_max_deg": NAN,
+		"useful_slip_ticks": 0,
+		"sustained_useful_slip_ticks": 0,
 		"entry_event": DriftPhaseModelScript.Event.NONE,
 		"entry_event_name": "NONE",
 		"entry_tick": -1,
@@ -2184,15 +2510,27 @@ func _summarize_drift_log(lab) -> Dictionary:
 		"events_seen_names": [],
 	}
 	var seen := {}
+	var sustained_slips: Array = []
+	var useful_ticks := 0
+	var sustained_useful_ticks := 0
 	for entry in lab.drift_log:
 		var phase := int(entry.get("phase", DriftPhaseModelScript.Phase.GRIP))
 		var event := int(entry.get("event", DriftPhaseModelScript.Event.NONE))
 		var tick := int(entry.get("tick", 0))
 		var blend := float(entry.get("blend", 0.0))
-		var slip_abs := absf(float(entry.get("slip_deg", 0.0)))
+		var slip := float(entry.get("slip_deg", 0.0))
+		var slip_abs := absf(slip)
+		var slip_in_band := (
+			slip_abs >= SLIP_BAND_MIN_DEG and slip_abs <= SLIP_BAND_MAX_DEG
+		)
+		if slip_in_band:
+			useful_ticks += 1
 		if phase == DriftPhaseModelScript.Phase.SUSTAINED:
 			result["sustained_reached"] = true
 			result["sustained_ticks"] = int(result["sustained_ticks"]) + 1
+			sustained_slips.append(slip)
+			if slip_in_band:
+				sustained_useful_ticks += 1
 		result["peak_blend"] = maxf(float(result["peak_blend"]), blend)
 		result["peak_abs_slip_deg"] = maxf(
 			float(result["peak_abs_slip_deg"]), slip_abs
@@ -2228,6 +2566,18 @@ func _summarize_drift_log(lab) -> Dictionary:
 			seen[event] = true
 			result["events_seen_names"].append(_drift_event_name(event))
 	result["log_entries"] = int(lab.drift_log.size())
+	result["useful_slip_ticks"] = useful_ticks
+	result["sustained_useful_slip_ticks"] = sustained_useful_ticks
+	if not sustained_slips.is_empty():
+		var abs_slips: Array = []
+		for value in sustained_slips:
+			abs_slips.append(absf(float(value)))
+		result["sustained_slip_min_deg"] = sustained_slips.min()
+		result["sustained_slip_median_deg"] = _median(sustained_slips)
+		result["sustained_slip_max_deg"] = sustained_slips.max()
+		result["sustained_abs_slip_min_deg"] = abs_slips.min()
+		result["sustained_abs_slip_median_deg"] = _median(abs_slips)
+		result["sustained_abs_slip_max_deg"] = abs_slips.max()
 	return result
 
 

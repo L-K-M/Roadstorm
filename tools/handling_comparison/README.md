@@ -4,10 +4,11 @@ A headless laboratory that runs the three stock starter cars through the
 authored sweeper and hairpin fixtures on the real `DriveLab`
 `ArcadeMotor`/`AutomaticGearbox`/`MotorBodyAdapter` commit path, and reports
 per-car elapsed time, grounded ticks, contact/wall ticks, maximum absolute
-lateral error and the stock spread for both a grip schedule and a scripted
-drift schedule.
+lateral error and the stock spread for a grip schedule, a scripted drift
+schedule and a slip-holding schedule.
 
-This is a **first grip, drift and surge measurement, not M1.7 acceptance**. It
+This is a **first grip, drift, slip and surge measurement, not M1.7
+acceptance**. It
 does not claim the 5% sweeper target as a ratification, a drift/grip parity
 result, a lap, or a mixed-course benchmark. The drift schedule drives the
 committed `DriftPhaseModel` through entry, sustained drift, recovery and grip
@@ -42,6 +43,12 @@ metrics.
   a bounded bang-bang steering overlay while the drift window is active. The
   schedule reads no car coefficient; every car receives the same window,
   steer level and hysteresis, and differs only through its own tuning.
+- The slip schedule is `HandlingSlipSchedule`: the same drift window and
+  bang-bang path law plus a bounded proportional countersteer overlay that
+  drives the committed `CarState.slip_deg()` toward a 20 degree target inside
+  the authored 12-40 degree useful band. It reads no car coefficient; every
+  car receives the same window, target and gains. The leg also runs a
+  disabled-controller control with the ordinary calibration follower.
 - DriveLab owns one `DriftPhaseModel.State` and laboratory tuning, proposes
   once per committed tick and forwards the returned `drift_blend` and
   `stability_factor` to the motor. The lab records phase, blend, slip,
@@ -108,6 +115,32 @@ resulting full-magnitude alternating lock keeps `|steer|` above the model's
 applying one continuous lock. Outside the window the ordinary calibration
 command returns, its steer falls below the unwind threshold, and the model
 records the steering-unwind recovery and grip-restored transition.
+
+### Slip-holding schedule
+
+The slip leg reuses the drift window and the drift schedule's bang-bang
+bearing pursuit, then adds a closed-loop slip overlay. The signed target is
+20 degrees with the sign of the authored turn (a left corner targets positive
+`slip_deg()`, because positive slip means the velocity points right of the
+nose). The overlay is
+`clamp(SLIP_STEER_GAIN_PER_DEG * (slip - target), -SLIP_STEER_MAX, SLIP_STEER_MAX)`
+with gain 0.01 per degree and bound 0.2, so the path law keeps authority and
+`|steer|` stays above the drift model's 0.2 unwind threshold. The overlay is
+an establish steer while the slip is below the target and a countersteer once
+it exceeds the target.
+
+The leg measures, per car per fixture over the `SUSTAINED` ticks, the signed
+and absolute slip minimum/median/maximum, the useful-slip tick count (the
+`DriftPhaseModel` 12-40 degree band), the entry and exit ticks, the elapsed
+time, grounded ticks and contact/wall ticks, and reports whether the band is
+held. A disabled-controller control uses the ordinary calibration follower
+with the same start and path and must not hold the band.
+
+Measured on the pinned engine, no car on either fixture holds the band: the
+median absolute sustained slip is `1.8e-6` to `9.2e-6` degrees, the maximum
+sustained `|slip|` is `1.2e-5` to `2.4e-5` degrees, and the useful-slip count
+is zero. The committed motor rotates the velocity vector rigidly with the
+heading, so steering cannot create slip; see Limits.
 
 ### Surge measurement
 
@@ -203,6 +236,19 @@ exits 0/1. The summary JSON contains, per fixture and per car:
   `<fixture>_<car>_steering_velocity_delta_m_s`,
   `<fixture>_<car>_total_corner_heading_delta_rad` and
   `<fixture>_<car>_total_corner_velocity_delta_m_s`.
+- Slip (`slip_fixtures`): the window plan (`entry_station_m`,
+  `exit_station_m`, `initial_steer_sign`, `target_slip_deg`),
+  `runs_per_cell`, `stock_spread`, and per car `runs_clean`,
+  `sustained_runs`, `median_elapsed_time_s`, `worst_repeat_time_diff_s`,
+  `median_sustained_ticks`, `min_sustained_ticks`, `median_entry_tick`,
+  `median_exit_tick`, `sustained_slip_min_deg`, `sustained_slip_median_deg`,
+  `sustained_slip_max_deg`, `sustained_abs_slip_min_deg`,
+  `sustained_abs_slip_median_deg`, `sustained_abs_slip_max_deg`,
+  `useful_slip_ticks`, `sustained_useful_slip_ticks`,
+  `median_grounded_ticks`, `median_contact_ticks`,
+  `median_wall_contact_ticks`, `band_held`, and the
+  `control_clean`/`control_sustained_reached`/`control_peak_blend`/
+  `control_final_phase`/`control_band_held` negative-control fields.
 - Surge (`surge_fixtures`): the window plan, `runs_per_cell`,
   `deltas_m_s`, `measurement_distance_m`, `sample_offsets_s`, the runoff
   description, `surge_on_stock_spread`, and per car one leg per delta with
@@ -233,6 +279,8 @@ The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 | `hairpin_grip_comparison` | ten clean real runs per car over the authored hairpin, repeat comparison, stock spread |
 | `sweeper_drift_comparison` | ten clean drift-schedule runs per car, SUSTAINED reached with peak blend at the sustained value, a half-second minimum sustain per run, handbrake entry, recovery plus grip restore, zero drift refusals, repeat comparison, a disabled-schedule control with no SUSTAINED tick, a grip-copied-tuning control whose committed corner-exit heading/velocity and sub-tick crossing time differ from the authored-tuning run beyond deterministic noise, an elapsed-ratio report for the finish line, and ten clean grip/drift pairs |
 | `hairpin_drift_comparison` | the same drift coverage over the authored hairpin |
+| `sweeper_slip_comparison` | ten clean slip-schedule runs per car, SUSTAINED reached, handbrake entry, recovery plus grip restore, zero refusals, repeat comparison, the per-car sustained slip min/median/max, useful-slip count, entry/exit ticks, elapsed time, grounded/contact/wall ticks, the band-held report, and a disabled-controller control that does not hold the band |
+| `hairpin_slip_comparison` | the same slip coverage over the authored hairpin |
 | `sweeper_surge_comparison` | ten clean paired surge-off and surge-on drift runs per car plus 0.5/1.5 m/s candidate legs, exit tick from the drift/surge telemetry, exit speed at 0.5/1/2 s, elapsed time over the next 100 m, zero-delta trigger control, cumulative-grant check, repeat comparison, on-minus-off deltas and the surge-on stock spread |
 | `hairpin_surge_comparison` | the same surge coverage over the authored hairpin |
 | `stock_spread_report` | per-fixture grip spread and the equal-weight mean-of-medians mixed grip spread, with the documented 5% flag |
@@ -240,7 +288,7 @@ The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 
 ## Measured results
 
-Three recorded runs of this laboratory exist. All used the pinned
+Five recorded runs of this laboratory exist. All used the pinned
 `4.7.2.stable.official.ed1daf0bf` editor and the real Jolt backend, ten clean
 runs per car per fixture, the `fixture_entry_speed_as_constant_target`
 profile, and the station-0-to-finish-station section.
@@ -392,6 +440,52 @@ checks in each drift case (30 of 216 total), so the new assertions demonstrably
 bite. The disabled-schedule control above is the separate expected-negative
 run that passes.
 
+### Fifth run (slip leg added; frozen source archive `eb6d574` plus the owned `tools/handling_comparison/` overlay)
+
+Command (private `TMPDIR` under the ignored `work/` tree, pinned editor, ten
+runs per cell):
+
+```sh
+env TMPDIR=<job-dir>/scratch/tmp timeout 1500 \
+  sh tools/handling_comparison/run_validation.sh \
+  --timeout 1200 --outer-timeout 1400 \
+  --log <job-dir>/handling_comparison.log \
+  --summary-out <job-dir>/handling_comparison_summary.json --runs 10
+```
+
+The validator ran **twelve cases with 557 checks, 0 failed**, exit 0, and the
+deliberate failure probe exited 3 with `"pass":false`, 124 checks and two
+deliberate failures. Per case: `authored_car_mapping` 68,
+`motor_drift_coefficient_probe` 33, `sweeper_grip_comparison` 20,
+`hairpin_grip_comparison` 20, `sweeper_drift_comparison` 63,
+`hairpin_drift_comparison` 63, `sweeper_slip_comparison` 50,
+`hairpin_slip_comparison` 50, `sweeper_surge_comparison` 89,
+`hairpin_surge_comparison` 89, `stock_spread_report` 9,
+`mapping_refusal_control` 3. The ten pre-surge cases keep exactly their
+previous check counts.
+
+All sixty slip runs were clean, grounded every tick, with zero contact and
+zero wall-contact ticks and a worst repeat difference of 0.0 s. Every run
+reached `DRIFT_ENTRY_HANDBRAKE`, promoted to `DRIFT_SUSTAINED`, exited through
+`STEERING_UNWIND_RECOVERY` and restored `GRIP`. The disabled-controller
+control stayed in `GRIP` with peak blend 0.0 and did not hold the band.
+
+| Fixture | Car | Median elapsed (s) | Sustained ticks | Entry/exit tick | Median abs slip (deg) | Max abs slip (deg) | Useful-slip ticks | Band held |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sweeper | Comet | 9.6333 | 402 | 92 / 506 | 0.0000092 | 0.0000198 | 0 | no |
+| Sweeper | Sparrow | 9.6167 | 402 | 92 / 506 | 0.0000018 | 0.0000147 | 0 | no |
+| Sweeper | Slidewinder | 9.6333 | 403 | 92 / 507 | 0.0000055 | 0.0000184 | 0 | no |
+| Hairpin | Comet | 8.2333 | 338 | 85 / 435 | 0.0000062 | 0.0000239 | 0 | no |
+| Hairpin | Sparrow | 8.2333 | 338 | 85 / 435 | 0.0000031 | 0.0000123 | 0 | no |
+| Hairpin | Slidewinder | 8.2333 | 337 | 86 / 435 | 0.0000031 | 0.0000215 | 0 | no |
+
+The slip schedule's elapsed times and stock spreads match the drift leg
+(sweeper 0.1733%, hairpin 0.0000%); the bounded overlay does not change the
+committed trajectory measurably. The pure-motor probe in `failure_probe.gd`
+commanded the slip schedule from a zero-slip state for 120 ticks and
+recorded a mean absolute slip of `2.51e-6` degrees and a maximum of
+`9.93e-6` degrees, then deliberately asserted the 12 degree band was held.
+
 ## Limits
 
 - One pinned local engine and backend; no cross-host or cross-version claim.
@@ -401,13 +495,20 @@ run that passes.
   into those slots. The scripted steering law still tracks the path rather
   than holding a real slip angle; see the remaining physical-drift limits
   below.
-- The scripted schedule lives in `tools/handling_comparison/`; there is still
-  no production `scripted_drift` controller in `src/`. The schedule reaches
-  the phase model's entry, sustained, recovery and grip-restored transitions,
-  but it does not hold the fixture's useful 12-40 degree slip band: recorded
-  absolute slip stayed below 0.00002 degrees because the bang-bang law keeps
-  the nose on the travel direction. `useful_slip` is telemetry only and gates
-  nothing in this measurement.
+- The scripted schedules live in `tools/handling_comparison/`; there is still
+  no production `scripted_drift` controller in `src/`. Neither the drift
+  schedule nor the new slip-holding schedule can hold the fixture's useful
+  12-40 degree slip band. The root cause is in the committed motor kernel:
+  `ArcadeMotor.propose` rebuilds the post-yaw velocity as
+  `forward_new * forward_speed + right_new * lateral_speed` from the
+  pre-rotation components, which rotates the velocity vector by exactly the
+  heading delta. The slip angle is therefore invariant under steering yaw,
+  and the only slip-changing term, exponential lateral damping, can only
+  reduce it. A zero-slip rolling start can never develop slip from
+  steer/brake/throttle, and the motor does not read the handbrake at all. The
+  drift blend changes yaw gain and lateral damping but cannot create lateral
+  velocity, and `stability_factor` is validated and carried without being
+  interpreted. `useful_slip` is telemetry only and gates nothing.
 - `grounded_ticks` is the committed `CarState.grounded` flag, which the M1.1
   motor slice carries unchanged; the lab also probes the authored terrain
   collider at the start and after the finish, but it does not re-evaluate
