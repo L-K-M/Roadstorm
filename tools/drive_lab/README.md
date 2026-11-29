@@ -46,7 +46,8 @@ Cases, in order: `scene_and_manifest`, `rotated_spawn_heading`,
 `one_call_per_tick`, `refusal_halts`, `presentation_integration`,
 `keyboard_focus_lifecycle`, `reconfigure_presentation_counters`,
 `audio_feedback_integration`, `gearbox_integration`,
-`wall_impact_integration`.
+`wall_impact_integration`, `wall_policy_integration`,
+`drift_phase_integration`, `surge_drift_integration`.
 
 `presentation_integration` is the M1.5 presentation slice. It runs against the
 real `scenes/laboratory/drive_lab.tscn` and checks that the committed
@@ -152,6 +153,39 @@ A deliberate negative control inside the presentation case feeds a scratch
 collector a wrong expectation about a real measurement and requires it to
 record exactly one failure while the live collector stays untouched, so the
 case's assertions are demonstrably capable of failing.
+
+## M1.3 surge wiring
+
+`surge_drift_integration` wires the laboratory's one surge episode through
+`MotorBodyAdapter.step` and checks:
+
+* a scripted drift entry followed by a steering-unwind exit starts exactly one
+  surge on that committed tick, with `surge_triggers == 1`, the active flag set
+  and the time since trigger zero;
+* every post-trigger tick's cumulative grant equals the pure
+  `ArcadeMotor.surge_grant_m_s` curve at the logged time since trigger, the
+  cumulative grant is monotone, reaches the tuning delta and holds it, and the
+  applied per-tick grant is nonnegative, bounded by the smoothstep slope and
+  returns to zero after the ramp;
+* an independent `ArcadeMotor.propose` replay from the pre-tick state with the
+  logged drift blend, stability factor and applied surge grant reproduces the
+  committed heading and velocity, proving the adapter forwarded the grant;
+* a second scripted entry and clean exit inside the 2 s retrigger cooldown does
+  not retrigger, and the remaining cooldown matches the independent timer;
+* a zero-delta control run of the identical schedule never triggers and its
+  committed forward speed at the hold-start tick is lower than the surge car's;
+* a null command refuses at the adapter after leaving the surge state
+  unchanged, covering the refused-proposal path;
+* a deliberate failure probe feeds a scratch collector a wrong expectation
+  about the measured speed advantage and requires exactly one recorded failure
+  while the live collector stays untouched.
+
+The laboratory samples the pure curve with a zero start gate and differences
+it into the per-tick increment. The design's 2 s cooldown is a post-trigger
+lockout owned by the laboratory's `surge_cooldown_remaining_s`, not a delay
+before the exit boost, so the ramp begins on the trigger tick. This is a bounded
+wiring seam: it makes no qualifying, candidate-comparison or M1.3/M1.7
+acceptance claim, and the BENCHMARKS surge-on/off measurement is separate.
 
 ## M1.1 gearbox integration
 

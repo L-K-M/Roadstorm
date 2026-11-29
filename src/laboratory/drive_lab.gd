@@ -50,6 +50,22 @@ extends Node3D
 ## made here. Audio is wired structurally and numerically only: nothing here
 ## claims audible sound quality, visual readability or M1.5/M1 acceptance.
 ##
+## Surge ownership (M1.3 DriveLab wiring slice): the laboratory owns exactly
+## one surge episode and one `SurgeTuning`. Once per committed tick, before the
+## adapter step, it advances the episode and forwards the per-tick grant to
+## `MotorBodyAdapter.step`. A clean drift exit (steering unwind or low speed)
+## starts a surge when the retrigger cooldown has elapsed and the delta is
+## positive. The pure `ArcadeMotor.surge_grant_m_s` curve is sampled with a
+## zero start gate and differenced into the per-tick increment, because the
+## design's 2 s cooldown is a post-trigger lockout, not a delay before the
+## exit boost (docs/GAME_DESIGN.md:31, docs/BENCHMARKS.md:34). A refused drift
+## proposal or a nonpositive delta leaves the episode unchanged. Active flag,
+## per-tick and cumulative grant, time since trigger, cooldown remaining and
+## trigger count are recorded in the drift log and `get_surge_telemetry()`.
+## This is a bounded wiring seam, not M1.3/M1.7 acceptance: qualification,
+## candidate comparison and the BENCHMARKS surge-on/off measurement are later
+## slices.
+##
 ## Scope: flat-ground one-car integration only. The drift phase is owned and
 ## fed to the motor, but ground adhesion, jumps, car-car contact, full input
 ## routing, reset placement, surface modifiers and race progress are explicitly
@@ -178,6 +194,25 @@ class DriveSnapshot extends RefCounted:
 	var schema := "roadstorm.drive_snapshot.v1"
 	var car_state: CarState = null
 	var gearbox_state: AutomaticGearbox.GearboxState = null
+
+
+## Explicit laboratory surge values (docs/GAME_DESIGN.md:31). The defaults are
+## the design's initial candidate: at most 1 m/s of forward speed over 0.5 s
+## with a 2 s retrigger cooldown. They are authoring values, not frozen
+## handling; M1.7 measures the 0.5/1/1.5 m/s candidates.
+class SurgeTuning extends RefCounted:
+	var delta_m_s := 0.0
+	var duration_s := 0.0
+	var cooldown_s := 0.0
+
+	func is_valid() -> bool:
+		if not is_finite(delta_m_s) or delta_m_s < 0.0:
+			return false
+		if not is_finite(duration_s) or duration_s <= 0.0:
+			return false
+		if not is_finite(cooldown_s) or cooldown_s < 0.0:
+			return false
+		return true
 
 
 enum CommandMode { SCRIPTED, KEYBOARD }
@@ -330,6 +365,17 @@ var drift_log_dropped := 0
 ## zero. The authority is the adapter's wall-response witness, never the motor
 ## acceleration or sweep travel.
 var _drift_impact_speed_loss_m_s := 0.0
+## The laboratory's one surge tuning and episode state. `surge_tuning` is the
+## authoring values; the underscore members are the single episode. The
+## cooldown is a post-trigger lockout: it counts down every tick and gates a
+## new trigger, while `surge_active` covers the ramp itself.
+var surge_tuning: SurgeTuning = null
+var _surge_active := false
+var _surge_since_trigger_s := 0.0
+var _surge_cooldown_remaining_s := 0.0
+var _surge_triggers := 0
+var _surge_grant_m_s := 0.0
+var _surge_cumulative_grant_m_s := 0.0
 var start_position_m := Vector2.ZERO
 ## Unit road-plane direction of the authored straight, fixed at spawn. At a
 ## zero-yaw spawn this is exactly `(0, 1)`.
@@ -379,6 +425,7 @@ func _init() -> void:
 	gearbox = AutomaticGearbox.create(make_laboratory_gearbox_config())
 	drift_state = DriftPhaseModelScript.State.new()
 	drift_tuning = make_laboratory_drift_tuning()
+	surge_tuning = make_laboratory_surge_tuning()
 	wall_event_ledger = ImpactEventScript.Ledger.new()
 	_wall_policy_state = WallContactPolicyScript.new_state(0)
 
@@ -409,6 +456,8 @@ func _ready() -> void:
 		_fail("laboratory gearbox could not be built")
 	if not failed and (drift_tuning == null or not drift_tuning.is_valid()):
 		_fail("invalid laboratory drift tuning")
+	if not failed and (surge_tuning == null or not surge_tuning.is_valid()):
+		_fail("invalid laboratory surge tuning")
 
 
 func _exit_tree() -> void:
@@ -535,6 +584,17 @@ func make_laboratory_drift_tuning() -> DriftPhaseModelScript.Tuning:
 	tuning.stability_floor_factor = 0.2
 	tuning.airborne_drain_time_s = 0.5
 	tuning.assist_mode = DriftPhaseModelScript.AssistMode.STANDARD
+	return tuning
+
+
+## Explicit laboratory surge tuning: the design's initial 1 m/s over 0.5 s
+## candidate with a 2 s retrigger cooldown (docs/GAME_DESIGN.md:31). The
+## trigger policy that consumes it is `_advance_surge()`.
+func make_laboratory_surge_tuning() -> SurgeTuning:
+	var tuning := SurgeTuning.new()
+	tuning.delta_m_s = 1.0
+	tuning.duration_s = 0.5
+	tuning.cooldown_s = 2.0
 	return tuning
 
 
@@ -1429,9 +1489,12 @@ func step_once(command) -> MotorBodyAdapter.Result:
 		else:
 			motor_drift_blend = drift_proposal.drift_blend
 			motor_stability_factor = drift_proposal.stability_factor
+	# Advance the one surge episode before the adapter consumes its grant. A
+	# refused drift proposal leaves the episode unchanged and grants nothing.
+	var motor_surge_grant := _advance_surge(drift_proposal)
 	var result := AdapterScript.step(
 		body, hull_shape, state, command, tuning, adapter_config, DT,
-		motor_drift_blend, motor_stability_factor
+		motor_drift_blend, motor_stability_factor, motor_surge_grant
 	)
 	steps_called += 1
 	last_result = result
@@ -1575,6 +1638,12 @@ func get_telemetry() -> Dictionary:
 		"drift_refusals": drift_refusals,
 		"drift_log_entries": drift_log.size(),
 		"drift_log_dropped": drift_log_dropped,
+		"surge_active": _surge_active,
+		"surge_triggers": _surge_triggers,
+		"surge_grant_m_s": _surge_grant_m_s,
+		"surge_cumulative_grant_m_s": _surge_cumulative_grant_m_s,
+		"surge_since_trigger_s": _surge_since_trigger_s,
+		"surge_cooldown_remaining_s": _surge_cooldown_remaining_s,
 		"failed": failed,
 		"failure_reason": failure_reason,
 		"halted": halted,
@@ -1600,6 +1669,24 @@ func get_drift_telemetry() -> Dictionary:
 		"refusals": drift_refusals,
 		"log_entries": drift_log.size(),
 		"log_dropped": drift_log_dropped,
+	}
+
+
+## Read-only surge telemetry for validation. `grant_m_s` is the per-tick
+## increment applied to the adapter on the most recent committed tick;
+## `cumulative_grant_m_s` is the pure curve's total grant at `since_trigger_s`.
+## `cooldown_remaining_s` is the post-trigger lockout that gates a new trigger.
+func get_surge_telemetry() -> Dictionary:
+	return {
+		"active": _surge_active,
+		"since_trigger_s": _surge_since_trigger_s,
+		"cooldown_remaining_s": _surge_cooldown_remaining_s,
+		"triggers": _surge_triggers,
+		"grant_m_s": _surge_grant_m_s,
+		"cumulative_grant_m_s": _surge_cumulative_grant_m_s,
+		"delta_m_s": 0.0 if surge_tuning == null else surge_tuning.delta_m_s,
+		"duration_s": 0.0 if surge_tuning == null else surge_tuning.duration_s,
+		"cooldown_s": 0.0 if surge_tuning == null else surge_tuning.cooldown_s,
 	}
 
 
@@ -1855,7 +1942,73 @@ func _append_drift_log(proposal, refused: bool) -> void:
 		"event_name": _drift_event_name(event),
 		"drift_sign": drift_sign,
 		"refused": refused,
+		"surge_active": _surge_active,
+		"surge_grant_m_s": _surge_grant_m_s,
+		"surge_cumulative_grant_m_s": _surge_cumulative_grant_m_s,
+		"surge_since_trigger_s": _surge_since_trigger_s,
+		"surge_cooldown_remaining_s": _surge_cooldown_remaining_s,
+		"surge_triggers": _surge_triggers,
 	})
+
+
+## Advances the laboratory's one surge episode by one tick and returns the
+## per-tick forward-speed grant for the adapter.
+##
+## A clean drift exit (steering unwind or low speed) starts a surge when the
+## retrigger cooldown has elapsed and the tuning delta is positive. The pure
+## `ArcadeMotor.surge_grant_m_s` curve is sampled with a zero start gate: the
+## design's cooldown is a post-trigger lockout owned by
+## `_surge_cooldown_remaining_s`, not a delay before the exit boost, so the
+## ramp begins on the trigger tick (docs/GAME_DESIGN.md:31,
+## docs/BENCHMARKS.md:34). The curve is cumulative, so the applied grant is its
+## difference across the tick. A refused drift proposal or a nonpositive delta
+## leaves the episode unchanged and grants nothing.
+func _advance_surge(drift_proposal) -> float:
+	if drift_proposal == null:
+		return 0.0
+	if surge_tuning == null or not surge_tuning.is_valid():
+		return 0.0
+	var delta := surge_tuning.delta_m_s
+	var duration := surge_tuning.duration_s
+	var cooldown := surge_tuning.cooldown_s
+	if delta <= 0.0 or duration <= 0.0:
+		return 0.0
+	# The lockout counts down every tick, including after the ramp completes, so
+	# a later clean exit can re-arm only after the full cooldown.
+	_surge_cooldown_remaining_s = maxf(0.0, _surge_cooldown_remaining_s - DT)
+	if not _surge_active and _surge_cooldown_remaining_s <= 0.0 \
+			and _is_clean_recovery_event(drift_proposal.event):
+		_surge_active = true
+		_surge_since_trigger_s = 0.0
+		_surge_cooldown_remaining_s = cooldown
+		_surge_triggers += 1
+		_surge_cumulative_grant_m_s = ArcadeMotorScript.surge_grant_m_s(
+			delta, duration, 0.0, 0.0
+		)
+		_surge_grant_m_s = _surge_cumulative_grant_m_s
+		return _surge_grant_m_s
+	if not _surge_active:
+		_surge_grant_m_s = 0.0
+		return 0.0
+	_surge_since_trigger_s += DT
+	var cumulative := ArcadeMotorScript.surge_grant_m_s(
+		delta, duration, 0.0, _surge_since_trigger_s
+	)
+	_surge_grant_m_s = maxf(0.0, cumulative - _surge_cumulative_grant_m_s)
+	_surge_cumulative_grant_m_s = cumulative
+	if _surge_since_trigger_s >= duration:
+		_surge_active = false
+	return _surge_grant_m_s
+
+
+## True for the drift-model events that represent a clean drift exit: the
+## steering-unwind and low-speed recoveries. A major impact or an airborne
+## landing is not a clean exit and must not start a surge.
+static func _is_clean_recovery_event(event: int) -> bool:
+	return (
+		event == DriftPhaseModelScript.Event.STEERING_UNWIND_RECOVERY
+		or event == DriftPhaseModelScript.Event.LOW_SPEED_RECOVERY
+	)
 
 
 func _drift_phase_name(phase: int) -> String:
@@ -2016,6 +2169,14 @@ func _reset_run_state() -> void:
 	drift_log = []
 	drift_log_dropped = 0
 	_drift_impact_speed_loss_m_s = 0.0
+	# The surge episode starts fresh on every configuration; the tuning is
+	# authoring state and deliberately survives reconfiguration.
+	_surge_active = false
+	_surge_since_trigger_s = 0.0
+	_surge_cooldown_remaining_s = 0.0
+	_surge_triggers = 0
+	_surge_grant_m_s = 0.0
+	_surge_cumulative_grant_m_s = 0.0
 	# Presentation counters describe the current configuration, not the whole
 	# lifetime of a node that is reconfigured with a new schedule.
 	hud_updates = 0

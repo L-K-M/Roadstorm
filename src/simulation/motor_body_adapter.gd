@@ -80,12 +80,13 @@ extends RefCounted
 ##   * every swept prediction and installed-pose probe uses the body's actual
 ##     `collision_mask`, so an obstacle excluded by the body mask is not
 ##     considered by the prediction solely because of the query's default.
-##   * optional `drift_blend` and `stability_factor` inputs are forwarded
-##     verbatim to `ArcadeMotor.propose`. Both default to the neutral grip
-##     values (0.0 and 1.0), so a caller that omits them reproduces the
-##     pre-drift behaviour exactly. The adapter interprets neither value; the
-##     pure motor validates them and refuses an out-of-range input, which the
-##     adapter reports as a rejected tick.
+##   * optional `drift_blend`, `stability_factor` and `surge_grant_m_s` inputs
+##     are forwarded verbatim to `ArcadeMotor.propose`. They default to the
+##     neutral grip values (0.0, 1.0 and 0.0), so a caller that omits them
+##     reproduces the pre-drift, pre-surge behaviour exactly. The adapter
+##     interprets none of them; the pure motor validates them and refuses an
+##     out-of-range or negative/nonfinite input, which the adapter reports as a
+##     rejected tick.
 ##
 ## This is one-car flat-ground laboratory work. It does not implement ground
 ## adhesion, jumps, drift, reset, controls, surfaces or multi-car contacts, and
@@ -389,6 +390,10 @@ class Result extends RefCounted:
 ## under the flat-support mapping documented above (the adapter does not guess
 ## an offset between them).
 ##
+## `surge_grant_m_s` is a finite non-negative per-tick forward-speed
+## increment, forwarded verbatim to `ArcadeMotor.propose`. Its default 0.0 is
+## a no-op, so omitting it reproduces the pre-surge result exactly.
+##
 ## Returns a `Result`. Refusals (`REJECTED_INVALID_INPUT`,
 ## `REFUSED_MOTION_BOUND`) do not touch the body and do not mutate any input.
 static func step(
@@ -400,7 +405,8 @@ static func step(
 	config: Config,
 	dt: float = DT,
 	drift_blend: float = 0.0,
-	stability_factor: float = 1.0
+	stability_factor: float = 1.0,
+	surge_grant_m_s: float = 0.0
 ) -> Result:
 	# ---- Validate everything before reading or writing the body. ----------
 	var result := Result.new()
@@ -425,7 +431,8 @@ static func step(
 		return _reject(result, "collision hull does not match the documented envelope")
 
 	var proposal := ArcadeMotor.propose(
-		state_in, command, tuning, dt, drift_blend, stability_factor
+		state_in, command, tuning, dt, drift_blend, stability_factor,
+		surge_grant_m_s
 	)
 	if proposal == null:
 		return _reject(result, "pure motor refused the validated inputs")

@@ -150,6 +150,15 @@ const DRIFT_RECOVERY_TICKS := 30
 ## Below the design entry floor: a handbrake tap here must not start a drift.
 const DRIFT_LOW_SPEED_WARMUP_TICKS := 30
 const DRIFT_LOW_SPEED_TAP_TICKS := 5
+## Bounded tick counts for the M1.3 surge wiring case. The first warmup/entry/
+## recovery window produces one clean exit; the second entry/exit lands inside
+## the 2 s retrigger cooldown; the post window covers the 0.5 s ramp and a hold.
+const SURGE_WARMUP_TICKS := 120
+const SURGE_ENTRY_TICKS := 40
+const SURGE_RECOVERY_TICKS := 30
+const SURGE_SECOND_ENTRY_TICKS := 30
+const SURGE_SECOND_RECOVERY_TICKS := 30
+const SURGE_POST_TICKS := 240
 
 const CASE_IDS: Array[String] = [
 	"scene_and_manifest",
@@ -170,6 +179,7 @@ const CASE_IDS: Array[String] = [
 	"wall_impact_integration",
 	"wall_policy_integration",
 	"drift_phase_integration",
+	"surge_drift_integration",
 ]
 
 var d := DriveLabChecks.new()
@@ -324,6 +334,8 @@ func _run_case(case_id: String) -> Dictionary:
 			await _case_wall_policy_integration()
 		"drift_phase_integration":
 			await _case_drift_phase_integration()
+		"surge_drift_integration":
+			await _case_surge_drift_integration()
 		_:
 			d.check(false, "unknown case %s" % case_id)
 	var result := {
@@ -4046,6 +4058,281 @@ func _case_drift_phase_integration() -> void:
 			"drift.low_speed_tick_%d_blend_zero" % (index + 1)
 		)
 	await _teardown_lab(low_lab)
+
+
+## M1.3 surge wiring case. A scripted drift entry followed by a clean exit must
+## start exactly one surge, the pure curve must rise smoothly and hold, the
+## committed forward speed must exceed a no-surge control, and a second clean
+## exit inside the retrigger cooldown must not retrigger.
+func _case_surge_drift_integration() -> void:
+	var tuning := d.make_drift_tuning()
+	var commands := _surge_case_commands()
+	var lab = _make_lab(commands, null, tuning)
+	if lab == null:
+		return
+	await _settle()
+	d.check(not lab.failed, "surge.not_failed: " + str(lab.failure_reason))
+	# `Object.get` returns null on a pre-change laboratory instead of raising a
+	# script error, so the case reports a behavioural failure there too.
+	var surge_tuning = lab.get("surge_tuning")
+	d.check(surge_tuning != null, "surge.tuning_present")
+	d.check(
+		surge_tuning != null and surge_tuning.is_valid(),
+		"surge.tuning_valid"
+	)
+	if surge_tuning == null or not surge_tuning.is_valid():
+		await _teardown_lab(lab)
+		return
+	var delta := float(surge_tuning.delta_m_s)
+	var duration := float(surge_tuning.duration_s)
+	var cooldown := float(surge_tuning.cooldown_s)
+	d.check(delta > 0.0, "surge.delta_positive")
+	d.check(duration > 0.0, "surge.duration_positive")
+	d.check(cooldown > 0.0, "surge.cooldown_positive")
+
+	# A refused drift proposal leaves the episode unchanged and grants nothing.
+	# A null command makes the pure drift model refuse before the adapter step.
+	var refusal_lab = _make_lab([d.throttle_command(1.0)])
+	if refusal_lab == null:
+		d.check(false, "surge.refusal_control_lab_built")
+	else:
+		await _settle()
+		var refusal_before: Dictionary = refusal_lab.get_surge_telemetry()
+		var refused = refusal_lab.step_once(null)
+		d.check(refused != null, "surge.refused_command_returned_result")
+		if refused != null:
+			d.check(
+				int(refused.status) == int(AdapterScript.Status.REJECTED_INVALID_INPUT),
+				"surge.refused_command_rejected"
+			)
+		d.check(
+			refusal_lab.get_surge_telemetry() == refusal_before,
+			"surge.refused_proposal_state_unchanged"
+		)
+		await _teardown_lab(refusal_lab)
+
+	var trigger_index := -1
+	var trigger_tick := -1
+	var second_exit_index := -1
+	var trigger_count_at_second_exit := -1
+	var hold_start_index := -1
+	var surge_speed_at_hold := 0.0
+	var previous_cumulative := 0.0
+	var monotone := true
+	var curve_oracle_checks := 0
+	var replay_checks := 0
+	var max_grant := 0.0
+	for index in range(commands.size()):
+		var state_before = lab.state.copy() if lab.state != null else null
+		var result = lab.step_once(commands[index])
+		d.check(result != null, "surge.tick_%d_result_present" % (index + 1))
+		if result == null:
+			break
+		d.check(
+			int(result.status) == int(AdapterScript.Status.COMMITTED),
+			"surge.tick_%d_committed" % (index + 1)
+		)
+		if result.status != AdapterScript.Status.COMMITTED:
+			break
+		var entry: Dictionary = lab.drift_log.back()
+		d.check(
+			int(entry["tick"]) == int(lab.ticks_committed),
+			"surge.tick_%d_log_tick" % (index + 1)
+		)
+		d.check(not bool(entry["refused"]), "surge.tick_%d_proposal_accepted" % (index + 1))
+		var grant := float(entry["surge_grant_m_s"])
+		var cumulative := float(entry["surge_cumulative_grant_m_s"])
+		var since := float(entry["surge_since_trigger_s"])
+		d.check(grant >= 0.0, "surge.tick_%d_grant_nonnegative" % (index + 1))
+		d.check(
+			grant <= delta / duration * DriveLabScript.DT * 2.0 + 1e-9,
+			"surge.tick_%d_grant_bounded_by_smooth_ramp" % (index + 1)
+		)
+		# Independent pure-curve oracle for every tick from the trigger on.
+		if trigger_index >= 0:
+			var expected_cumulative := ArcadeMotorScript.surge_grant_m_s(
+				delta, duration, 0.0, since
+			)
+			d.check_close(
+				cumulative, expected_cumulative, 1e-12,
+				"surge.tick_%d_cumulative_matches_pure_curve" % (index + 1)
+			)
+			curve_oracle_checks += 1
+			if cumulative < previous_cumulative - 1e-12:
+				monotone = false
+			previous_cumulative = cumulative
+		# Independent motor replay with the logged drift and surge inputs.
+		if state_before != null:
+			var oracle = ArcadeMotorScript.propose(
+				state_before, commands[index], tuning, ArcadeMotorScript.DT,
+				float(entry["blend"]), float(entry["stability_factor"]), grant
+			)
+			if oracle == null or lab.state == null:
+				d.check(false, "surge.tick_%d_oracle_available" % (index + 1))
+			else:
+				d.check_close(
+					lab.state.heading_rad, float(oracle.state.heading_rad), 1e-9,
+					"surge.tick_%d_heading_matches_motor_replay" % (index + 1)
+				)
+				d.check(
+					lab.state.velocity_m_s.distance_to(oracle.state.velocity_m_s) <= 1e-9,
+					"surge.tick_%d_velocity_matches_motor_replay" % (index + 1)
+				)
+				replay_checks += 1
+		# The first clean exit starts the one surge.
+		if trigger_index < 0 \
+				and int(entry["event"]) == DriftModel.Event.STEERING_UNWIND_RECOVERY:
+			trigger_index = index
+			trigger_tick = int(entry["tick"])
+			previous_cumulative = cumulative
+			d.check(int(entry["surge_triggers"]) == 1, "surge.trigger.triggers_exactly_one")
+			d.check(bool(entry["surge_active"]), "surge.trigger.active")
+			d.check_exact_float(since, 0.0, "surge.trigger.since_trigger_zero")
+			d.check_exact_float(cumulative, 0.0, "surge.trigger.grant_zero")
+		# The ramp completion is the hold-start comparison point.
+		if hold_start_index < 0 and cumulative >= delta - 1e-12:
+			hold_start_index = index
+			surge_speed_at_hold = lab.state.forward_speed_m_s()
+		# A second clean exit inside the cooldown must not retrigger.
+		if trigger_index >= 0 and second_exit_index < 0 \
+				and index > trigger_index \
+				and int(entry["event"]) == DriftModel.Event.STEERING_UNWIND_RECOVERY:
+			second_exit_index = index
+			trigger_count_at_second_exit = int(entry["surge_triggers"])
+			d.check_close(
+				float(entry["surge_cooldown_remaining_s"]),
+				cooldown - float(index - trigger_index) * DriveLabScript.DT,
+				1e-9,
+				"surge.second_exit.cooldown_remaining_oracle"
+			)
+		max_grant = maxf(max_grant, grant)
+
+	d.check(trigger_index >= 0, "surge.clean_exit_trigger_observed")
+	d.check(second_exit_index >= 0, "surge.second_clean_exit_observed")
+	d.check(trigger_count_at_second_exit == 1, "surge.second_exit_does_not_retrigger")
+	d.check(monotone, "surge.cumulative_grant_monotone")
+	d.check(curve_oracle_checks > 0, "surge.curve_oracle_checks_ran")
+	d.check(replay_checks > 0, "surge.replay_checks_ran")
+	d.check(max_grant > 0.0, "surge.applied_grant_nonzero")
+	if lab.drift_log.is_empty():
+		d.check(false, "surge.log_nonempty")
+		await _teardown_lab(lab)
+		return
+	var final_entry: Dictionary = lab.drift_log.back()
+	d.check(
+		int(final_entry["surge_triggers"]) == 1,
+		"surge.final_trigger_count_one"
+	)
+	d.check_close(
+		float(final_entry["surge_cumulative_grant_m_s"]), delta, 1e-12,
+		"surge.final_cumulative_grant_holds_delta"
+	)
+	d.check_exact_float(
+		float(final_entry["surge_grant_m_s"]), 0.0,
+		"surge.final_applied_grant_zero"
+	)
+	var hold_entries := 0
+	for entry in lab.drift_log:
+		if absf(float(entry["surge_cumulative_grant_m_s"]) - delta) <= 1e-12:
+			hold_entries += 1
+	d.check(hold_entries > 0, "surge.cumulative_grant_reaches_delta")
+	measurements["surge_trigger_tick"] = trigger_tick
+	measurements["surge_second_exit_tick"] = (
+		int(lab.drift_log[second_exit_index]["tick"]) if second_exit_index >= 0 else -1
+	)
+	measurements["surge_max_grant_m_s"] = max_grant
+	await _teardown_lab(lab)
+
+	# No-surge control: the identical schedule with a zero delta. The clean exit
+	# must not trigger, and the committed speed at the hold-start tick must be
+	# lower than the surge car's.
+	var control = _make_lab(commands, null, tuning)
+	if control == null:
+		return
+	control.surge_tuning.delta_m_s = 0.0
+	await _settle()
+	d.check(not control.failed, "surge.control_not_failed: " + str(control.failure_reason))
+	var control_speed_at_hold := 0.0
+	var control_committed := 0
+	for index in range(commands.size()):
+		var result = control.step_once(commands[index])
+		if result == null or int(result.status) != int(AdapterScript.Status.COMMITTED):
+			d.check(false, "surge.control_tick_%d_committed" % (index + 1))
+			break
+		control_committed += 1
+		if index == hold_start_index:
+			control_speed_at_hold = control.state.forward_speed_m_s()
+			break
+	var control_telemetry: Dictionary = control.get_surge_telemetry()
+	d.check(
+		int(control_telemetry["triggers"]) == 0,
+		"surge.control_zero_delta_no_trigger"
+	)
+	d.check(
+		not bool(control_telemetry["active"]),
+		"surge.control_zero_delta_inactive"
+	)
+	d.check_exact_float(
+		float(control_telemetry["grant_m_s"]), 0.0,
+		"surge.control_zero_delta_grant_zero"
+	)
+	d.check(
+		control_committed == hold_start_index + 1,
+		"surge.control_reached_hold_start"
+	)
+	if hold_start_index >= 0 and control_committed == hold_start_index + 1:
+		d.check(
+			surge_speed_at_hold > control_speed_at_hold + 0.5 * delta,
+			"surge.committed_speed_exceeds_no_surge_control"
+		)
+		measurements["surge_speed_at_hold_m_s"] = surge_speed_at_hold
+		measurements["control_speed_at_hold_m_s"] = control_speed_at_hold
+		measurements["surge_speed_advantage_m_s"] = (
+			surge_speed_at_hold - control_speed_at_hold
+		)
+	await _teardown_lab(control)
+
+	## Deliberate failure probe: a scratch collector fed a wrong expectation
+	## about a real surge measurement must record exactly one failure, and the
+	## live collector must stay untouched.
+	var live_failures_before := d.failures.size()
+	var scratch := ChecksScript.new()
+	scratch.check(
+		surge_speed_at_hold < control_speed_at_hold,
+		"surge negative control: deliberately wrong speed-advantage expectation"
+	)
+	scratch.check(true, "surge negative control: passing control assertion")
+	d.check(scratch.checks == 2, "surge.negative_control.counted_both_assertions")
+	d.check(
+		scratch.failures.size() == 1,
+		"surge.negative_control.deliberate_failure_detected"
+	)
+	d.check(
+		d.failures.size() == live_failures_before,
+		"surge.negative_control.live_collector_untouched"
+	)
+
+
+## Builds the surge case schedule: warmup, first drift entry and clean exit,
+## a second entry/exit inside the cooldown, then a throttle window covering
+## the ramp and its hold.
+func _surge_case_commands() -> Array:
+	var commands: Array = []
+	for _index in range(SURGE_WARMUP_TICKS):
+		commands.append(d.throttle_command(1.0))
+	for index in range(SURGE_ENTRY_TICKS):
+		commands.append(d.drift_command(1.0, 1.0, 1.0 if index == 0 else 0.0))
+	for _index in range(SURGE_RECOVERY_TICKS):
+		commands.append(d.idle_command())
+	for index in range(SURGE_SECOND_ENTRY_TICKS):
+		# The first two ticks let the first recovery finish and keep the
+		# handbrake a true rising edge once the phase is GRIP.
+		commands.append(d.drift_command(1.0, 1.0, 1.0 if index == 2 else 0.0))
+	for _index in range(SURGE_SECOND_RECOVERY_TICKS):
+		commands.append(d.idle_command())
+	for _index in range(SURGE_POST_TICKS):
+		commands.append(d.throttle_command(1.0))
+	return commands
 
 
 ## Drives one real pinned-Jolt head-on hit against the authored contact-bay
