@@ -793,7 +793,7 @@ func _case_fixture_drift_comparison(c, fixture_id: String) -> void:
 		for run_index in range(_runs_per_cell):
 			var run: Dictionary = await _run_one(
 				fixture_id, car, path, float(fixture["entry_speed_m_s"]),
-				run_index, RunMode.DRIFT
+				run_index, RunMode.DRIFT, NAN, true
 			)
 			runs.append(run)
 			await _settle()
@@ -808,7 +808,7 @@ func _case_fixture_drift_comparison(c, fixture_id: String) -> void:
 		# equal the grip values.
 		var grip_tuning_run: Dictionary = await _run_one(
 			fixture_id, car, path, float(fixture["entry_speed_m_s"]),
-			0, RunMode.DRIFT_GRIP_TUNING
+			0, RunMode.DRIFT_GRIP_TUNING, NAN, true
 		)
 		await _settle()
 		var aggregate := _aggregate_drift_runs(c, runs, control, fixture_id, car_id)
@@ -1425,7 +1425,8 @@ func _surge_spread(values: Array) -> float:
 func _run_one(
 	fixture_id: String, car: Dictionary, path, entry_speed_m_s: float,
 	run_index: int, mode: int = RunMode.GRIP,
-	surge_delta_m_s: float = NAN
+	surge_delta_m_s: float = NAN,
+	disable_surge: bool = false
 ) -> Dictionary:
 	var out := {
 		"run_index": run_index,
@@ -1485,6 +1486,11 @@ func _run_one(
 	if lab == null:
 		out["stop_reason"] = "lab_construction_failed"
 		return out
+	if disable_surge:
+		# The drift/grip elapsed comparison isolates the drift response; the
+		# surge is measured separately by the surge leg. Disabling it here
+		# keeps the two mechanics from confounding each other.
+		lab.surge_tuning.delta_m_s = 0.0
 	await _settle()
 	lab.set_auto_tick(false)
 	if not _place_at_fixture_start(lab, fixture_id, entry_speed_m_s, label):
@@ -1651,8 +1657,7 @@ func _run_one(
 				# Re-base the DriveLab straight axis on the authored exit tangent so
 				# its course envelope follows the measurement continuation rather
 				# than the spawn heading.
-				lab._straight_axis_m = post.forward_vector()
-				lab.start_position_m = post.position_m
+				lab.set_measurement_axis(post.forward_vector(), post.position_m)
 				distance_since_exit = 0.0
 				prev_position = post.position_m
 		station = after_station

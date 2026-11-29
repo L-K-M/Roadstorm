@@ -150,3 +150,10 @@ game magnitude. Multi-rival selection, cue presentation, AI/player use and
 surface/airborne interaction are out of scope. Headless dummy display/audio
 drivers; no platform, controller or gameplay claim and no M1.3/M1.7 acceptance
 claim.
+
+The design says drafting "cannot stack or exceed the normal maximum-speed
+allowance" (`docs/GAME_DESIGN.md:67`). This lab enforces no stacking (the model
+refuses `stackable = true`) and allows the drag reduction to raise the settled
+terminal speed by about 1% inside the wake, which is the bounded terminal gain
+the historical review proposed. The design text was not updated to match; the
+interpretation is recorded here rather than silently assumed.

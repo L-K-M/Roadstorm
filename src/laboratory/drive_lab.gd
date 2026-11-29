@@ -1599,6 +1599,15 @@ func get_road_station_m() -> float:
 	return (state.position_m - start_position_m).dot(_straight_axis_m)
 
 
+## Re-base the course-envelope straight axis and origin for a measurement
+## continuation (for example a comparison runoff). The axis is normalized; a
+## zero axis leaves the current axis unchanged.
+func set_measurement_axis(p_axis: Vector2, p_origin: Vector2) -> void:
+	if p_axis.length() > 0.0:
+		_straight_axis_m = p_axis.normalized()
+	start_position_m = p_origin
+
+
 ## Read-only course-envelope query over the projected station, mirroring the
 ## private limit check that gates `step_once()`. Validation uses it to pin both
 ## limits without driving an adapter tick from a synthetic pose.
