@@ -309,8 +309,10 @@ else
 	cp -R "$PROJECT/tools/calibration_hairpin_path_lab" "$stage/tools/calibration_hairpin_path_lab" || exit 2
 fi
 # The owned lab directory is overlaid from the inspected live tree; it is not
-# part of the frozen archive because it is the worker's new path.
+# part of the frozen archive because it is the worker's new path. Replace the
+# archived copy instead of nesting another directory inside it.
 mkdir -p "$stage/tools" || exit 2
+rm -rf "$stage/tools/handling_comparison"
 cp -R "$PROJECT/tools/handling_comparison" "$stage/tools/handling_comparison" || exit 2
 find "$stage" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null
 if ! make_scratch_writable; then

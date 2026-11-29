@@ -4,15 +4,17 @@ A headless laboratory that runs the three stock starter cars through the
 authored sweeper and hairpin fixtures on the real `DriveLab`
 `ArcadeMotor`/`AutomaticGearbox`/`MotorBodyAdapter` commit path, and reports
 per-car elapsed time, grounded ticks, contact/wall ticks, maximum absolute
-lateral error and the stock spread.
+lateral error and the stock spread for both a grip schedule and a scripted
+drift schedule.
 
-This is a **first grip-line measurement, not M1.7 acceptance**. It does not
-claim the 5% sweeper target, a drift/grip parity result, a lap, or a
-mixed-course benchmark. The scripted drift controller named by the fixtures is
-not implemented in this repository, and DriveLab does not integrate
-`DriftPhaseModel` even though `ArcadeMotor.MotorTuning` now carries drift yaw
-and lateral-damping fields, so the drift leg is reported as an explicit gap
-rather than fabricated.
+This is a **first grip-and-drift measurement, not M1.7 acceptance**. It does
+not claim the 5% sweeper target as a ratification, a drift/grip parity result,
+a lap, or a mixed-course benchmark. The drift schedule drives the committed
+`DriftPhaseModel` through entry, sustained drift, recovery and grip restore,
+but the comparison does not map the authored optional drift yaw/damping
+coefficients into `ArcadeMotor.MotorTuning` (see Limits), so the measured
+blend does not alter the motor response here. The lab tunes no car
+coefficient.
 
 ## What runs
 
@@ -26,14 +28,28 @@ rather than fabricated.
   `lateral_damping_grip_per_s`, `max_yaw_rate_rad_s` and all four reverse
   bounds. The lab asserts exact field equality; it does not tune, scale or
   substitute a coefficient.
-- The ordinary `CalibrationDriver` (the only controller the existing
-  calibration bridges supply) follows the authored fixture geometry from
-  `tools/calibration_path_lab` and `tools/calibration_hairpin_path_lab`.
+- The grip schedule uses the ordinary `CalibrationDriver` (the only controller
+  the existing calibration bridges supply) over the authored fixture geometry
+  from `tools/calibration_path_lab` and `tools/calibration_hairpin_path_lab`.
+- The drift schedule is `HandlingDriftSchedule`: the same fixture paths and the
+  same calibration speed law, plus a deterministic handbrake rising edge and
+  a bounded bang-bang steering overlay while the drift window is active. The
+  schedule reads no car coefficient; every car receives the same window,
+  steer level and hysteresis, and differs only through its own tuning.
+- DriveLab owns one `DriftPhaseModel.State` and laboratory tuning, proposes
+  once per committed tick and forwards the returned `drift_blend` and
+  `stability_factor` to the motor. The lab records phase, blend, slip,
+  stability factor and transition events from the laboratory-owned drift log.
+- A disabled-schedule control uses the ordinary calibration follower with the
+  same start and path. It must stay in `GRIP` with zero peak blend and no
+  SUSTAINED tick.
 - Each run starts at the authored spawn marker with the fixture's authored
   rolling entry speed (sweeper 30 m/s, hairpin 18 m/s) and heading 0, and is
   measured from station 0 to the authored finish station.
-- Ten runs per car per fixture are recorded. The runs are same-host
-  deterministic; the lab compares them and reports the worst repeat difference.
+- Ten runs per car per fixture are recorded for each of the grip and drift
+  schedules, plus one disabled-schedule control run per car per fixture. The
+  runs are same-host deterministic; the lab compares them and reports the
+  worst repeat difference.
 
 ### Speed profile
 
@@ -47,6 +63,28 @@ target speeds. Before the M1.7 drag reconciliation the cars were drag-limited
 below both targets and the two profiles produced the same steady-state speed;
 after the reconciliation (see Measured results) the cars sustain the default
 fixture-entry target and the profiles differ.
+
+### Drift schedule
+
+For each fixture the drift window opens five metres before the authored
+corner entry and closes ten metres after the authored corner exit:
+
+| Fixture | Window opens (station) | Window closes (station) |
+| --- | --- | --- |
+| Sweeper | 45.0 m (corner entry 50.0 m) | 248.4956 m (corner exit 238.4956 m) |
+| Hairpin | 25.0 m (corner entry 30.0 m) | 134.2478 m (corner exit 124.2478 m) |
+
+On the first tick inside the window the schedule raises the handbrake for
+exactly one tick. That rising edge, the car's forward speed above the model's
+12 m/s design floor, and the schedule's 0.6 steer magnitude satisfy the
+`DriftPhaseModel` entry conditions. During the window the steer sign follows
+the calibration driver's lookahead bearing: a bearing larger than 0.01 rad
+in either direction flips the sign, otherwise the previous sign is held. The
+resulting full-magnitude alternating lock keeps `|steer|` above the model's
+0.2 unwind threshold while the nose tracks the authored corner instead of
+applying one continuous lock. Outside the window the ordinary calibration
+command returns, its steer falls below the unwind threshold, and the model
+records the steering-unwind recovery and grip-restored transition.
 
 ## Command
 
@@ -69,12 +107,12 @@ set `GODOT_BIN`) to the pinned editor; without it the runner exits 2 with a
 clear message.
 
 The runner freezes a plain `git archive` of the resolved SHA (or copies a
-project directory without Git metadata), overlays only
-`tools/handling_comparison/`, stages private `HOME`/`TMPDIR`/XDG directories,
-imports, and runs the validator plus the deliberate failure probe. Every engine
-call is serialized on `work/agents/coordinator/godot-test.lock` with
-`/usr/bin/lockf -k` and bounded by an outer timeout. It never writes the live
-checkout's `.godot/` cache.
+project directory without Git metadata), replaces the archived
+`tools/handling_comparison/` with the inspected live owned directory, stages
+private `HOME`/`TMPDIR`/XDG directories, imports, and runs the validator plus
+the deliberate failure probe. Every engine call is serialized on
+`work/agents/coordinator/godot-test.lock` with `/usr/bin/lockf -k` and bounded
+by an outer timeout. It never writes the live checkout's `.godot/` cache.
 
 Exit codes: `0` validator passed and the failure probe exited nonzero with
 `"pass":false`; `1` a validator check, output gate or probe expectation failed;
@@ -86,13 +124,22 @@ The validator prints one `HANDLING_COMPARISON_CASE {...}` line per case, then
 `HANDLING_COMPARISON_SUMMARY {...}` and `CHECKS_TOTAL=n CHECKS_FAILED=n`, and
 exits 0/1. The summary JSON contains, per fixture and per car:
 
-- `elapsed_ticks`, `elapsed_time_s`, `crossing_station_m`;
-- `grounded_ticks`, `ticks`, `contact_ticks`, `wall_contact_ticks`;
-- `max_abs_lateral_error_m`, `max_nearest_distance_m`, `min_station_delta_m`;
-- `min_speed_m_s`, `max_speed_m_s`, `final_speed_m_s`;
-- `start_ground`/`final_ground` collider identity, `gear_indices_seen`;
-- `clean`, `stop_reason`, and the per-run repeat comparison;
-- `median_elapsed_time_s` and `stock_spread`.
+- Grip (`fixtures`): `elapsed_ticks`, `elapsed_time_s`, `crossing_station_m`;
+  `grounded_ticks`, `ticks`, `contact_ticks`, `wall_contact_ticks`;
+  `max_abs_lateral_error_m`, `max_nearest_distance_m`, `min_station_delta_m`;
+  `min_speed_m_s`, `max_speed_m_s`, `final_speed_m_s`;
+  `start_ground`/`final_ground` collider identity, `gear_indices_seen`;
+  `clean`, `stop_reason`, and the per-run repeat comparison;
+  `median_elapsed_time_s` and `stock_spread`.
+- Drift (`drift_fixtures`): the window plan (`entry_station_m`,
+  `exit_station_m`, `initial_steer_sign`), `runs_per_cell`,
+  `paired_runs_completed`, `stock_spread`, and per car
+  `sustained_runs`, `median_peak_blend`, `min_sustained_ticks`,
+  `median_sustained_ticks`, `median_entry_tick`, `median_exit_tick`,
+  `events_seen`, `max_peak_abs_slip_deg`, `drift_grip_elapsed_ratio`,
+  `worst_repeat_time_diff_s`, `drift_refusals_worst`, and the
+  `control_clean`/`control_sustained_reached`/`control_peak_blend`/
+  `control_final_phase` negative-control fields.
 
 The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 `"pass":false` and exits 3.
@@ -104,13 +151,14 @@ The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 | `authored_car_mapping` | three starter recipes parse, map through `HandlingRecipeMapper`, and produce a valid `MotorTuning` whose fields equal the authored values exactly |
 | `sweeper_grip_comparison` | ten clean real runs per car over the authored sweeper, repeat comparison, stock spread |
 | `hairpin_grip_comparison` | ten clean real runs per car over the authored hairpin, repeat comparison, stock spread |
-| `stock_spread_report` | per-fixture spread and the equal-weight mean-of-medians mixed spread, with the documented 5% flag |
-| `drift_controller_gap` | records that `ArcadeMotor.MotorTuning` has drift yaw/damping fields but no scripted drift controller is wired into DriveLab |
+| `sweeper_drift_comparison` | ten clean drift-schedule runs per car, SUSTAINED reached with peak blend at the sustained value, a half-second minimum sustain per run, handbrake entry, recovery plus grip restore, zero drift refusals, repeat comparison, a disabled-schedule control with no SUSTAINED tick, and ten clean grip/drift pairs |
+| `hairpin_drift_comparison` | the same drift coverage over the authored hairpin |
+| `stock_spread_report` | per-fixture grip spread and the equal-weight mean-of-medians mixed grip spread, with the documented 5% flag |
 | `mapping_refusal_control` | a corrupted 1.0.0 recipe is refused by the committed mapper with diagnostics |
 
 ## Measured results
 
-Two recorded runs of this laboratory exist. Both used the pinned
+Three recorded runs of this laboratory exist. All used the pinned
 `4.7.2.stable.official.ed1daf0bf` editor and the real Jolt backend, ten clean
 runs per car per fixture, the `fixture_entry_speed_as_constant_target`
 profile, and the station-0-to-finish-station section.
@@ -121,7 +169,8 @@ With the authored provisional `handling.drag.aerodynamic` values
 (0.30/0.35/0.40), interpreted by the real motor's quadratic drag model, the
 cars settled at 4.68/4.48/3.98 m/s (Sparrow/Comet/Slidewinder) instead of
 their declared 212/222/230 km/h. Result: 111 checks passed, stock spread
-**17.99% sweeper** and **18.19% hairpin** against the 5% aim.
+**17.99% sweeper** and **18.19% hairpin** against the 5% aim. This run had no
+drift leg.
 
 ### Second run (after the M1.7 drag reconciliation)
 
@@ -134,7 +183,7 @@ baker, and settle at 211.91/221.87/229.85 km/h on the real motor.
 
 Validator exit 0, `CHECKS_TOTAL=111 CHECKS_FAILED=0`, 6/6 cases passed, and
 the deliberate failure probe exited 3 with `"pass":false`. Per case:
-`authored_car_mapping` 41 checks, `sweeper_grip_comparison` 20,
+`authored_car_mapping` 56 checks, `sweeper_grip_comparison` 20,
 `hairpin_grip_comparison` 20, `stock_spread_report` 9,
 `drift_controller_gap` 3, `mapping_refusal_control` 3. Every run reached
 `finish_reached` with zero contact ticks and zero wall-contact ticks, and the
@@ -161,13 +210,71 @@ constant target speed that all three cars now sustain, so the residual spread
 measures controller and geometry differences rather than the cars'
 performance envelopes.
 
+### Third run (drift leg added; frozen source archive `5d0b005` plus the owned `tools/handling_comparison/` overlay)
+
+The validator ran seven cases with **216 checks, 0 failed**, exit 0, and the
+deliberate failure probe exited 3 with `"pass":false` and one deliberate
+failure. Per case: `authored_car_mapping` 56, `sweeper_grip_comparison` 20,
+`hairpin_grip_comparison` 20, `sweeper_drift_comparison` 54,
+`hairpin_drift_comparison` 54, `stock_spread_report` 9,
+`mapping_refusal_control` 3. The engine reported no script errors.
+
+Each fixture ran ten clean drift-schedule runs per car and one clean
+disabled-schedule control run per car. Every drift run reached
+`DRIFT_ENTRY_HANDBRAKE`, promoted to `DRIFT_SUSTAINED`, exited through
+`STEERING_UNWIND_RECOVERY` and restored `GRIP`, with zero drift refusals and a
+worst repeat difference of 0.0 s. Every control run stayed in `GRIP` with peak
+blend 0.0 and no SUSTAINED tick. All sixty drift runs were clean (no contacts,
+no wall contacts, every tick grounded, lateral error within the 6 m half
+width).
+
+| Fixture | Car | Grip median (s) | Drift median (s) | Drift/grip ratio | Peak blend | Sustained ticks (min/median) | Entry tick | Exit tick | Max abs slip (deg) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sweeper | Comet | 9.6333 | 9.6333 | 1.000000 | 1.0 | 402 / 402 | 92 | 506 | 0.000011 |
+| Sweeper | Sparrow | 9.6167 | 9.6167 | 1.000000 | 1.0 | 402 / 402 | 92 | 506 | 0.000015 |
+| Sweeper | Slidewinder | 9.6333 | 9.6333 | 1.000000 | 1.0 | 403 / 403 | 92 | 507 | 0.000017 |
+| Hairpin | Comet | 8.2500 | 8.2333 | 0.997980 | 1.0 | 338 / 338 | 85 | 435 | 0.000015 |
+| Hairpin | Sparrow | 8.2500 | 8.2333 | 0.997980 | 1.0 | 338 / 338 | 85 | 435 | 0.000015 |
+| Hairpin | Slidewinder | 8.2500 | 8.2333 | 0.997980 | 1.0 | 337 / 337 | 86 | 435 | 0.000018 |
+
+| Drift-leg spread | Value |
+| --- | --- |
+| Sweeper | 0.1733% |
+| Hairpin | 0.0000% |
+| Combined equal-weight mean of medians | 0.0934% |
+
+The sweeper drift schedule matched the grip median exactly for all three cars
+to the recorded tick; the hairpin drift schedule was about 0.2% faster. Both
+are far inside the documented 5% aim, but read the Limits before treating
+this as drift/grip parity: the measured blend does not change the motor
+response, and the scheduled steering law tracks the path rather than holding a
+real slip angle.
+
+Mutation control: lowering only the schedule's `STEER_LEVEL` from 0.6 to 0.1
+left the drift leg below the model's 0.5 entry-steer condition and failed 15
+checks in each drift case (30 of 216 total), so the new assertions demonstrably
+bite. The disabled-schedule control above is the separate expected-negative
+run that passes.
+
 ## Limits
 
 - One pinned local engine and backend; no cross-host or cross-version claim.
-- The drift leg is unavailable: no `scripted_drift` controller exists, and the
-  motor kernel has drift fields but DriveLab does not integrate them.
-  `paired_runs_completed` is 0 with the reason recorded; the ten grip runs per
-  car are repeat evidence, not grip/drift pairs.
+- The motor kernel carries the optional `yaw_gain_drift` and
+  `lateral_damping_drift_per_s` fields and DriveLab forwards the phase blend
+  and stability factor, but this comparison maps `ArcadeMotor.MotorTuning`
+  through the committed mapper's authored grip fields only.
+  `MotorTuning.make()` therefore copies the grip yaw gain and lateral damping
+  into the drift slots, so the measured drift blend is inert in this lab: the
+  drift and grip elapsed times differ only through the steering schedule.
+  Mapping the authored drift coefficients would require a source/mapping
+  decision this task did not make; this is the remaining physical-drift gap.
+- The scripted schedule lives in `tools/handling_comparison/`; there is still
+  no production `scripted_drift` controller in `src/`. The schedule reaches
+  the phase model's entry, sustained, recovery and grip-restored transitions,
+  but it does not hold the fixture's useful 12-40 degree slip band: recorded
+  absolute slip stayed below 0.00002 degrees because the bang-bang law keeps
+  the nose on the travel direction. `useful_slip` is telemetry only and gates
+  nothing in this measurement.
 - `grounded_ticks` is the committed `CarState.grounded` flag, which the M1.1
   motor slice carries unchanged; the lab also probes the authored terrain
   collider at the start and after the finish, but it does not re-evaluate

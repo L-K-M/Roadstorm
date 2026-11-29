@@ -5,15 +5,19 @@ extends Node
 ## Scope and honesty. This lab measures the real DriveLab motion path with the
 ## real ArcadeMotor/Jolt commit chain. It maps each authored starter handling
 ## block to ArcadeMotor.MotorTuning through the committed HandlingRecipeMapper,
-## then drives the committed CalibrationDriver (the only controller the
-## existing calibration bridges supply) over the authored fixture geometry.
+## then drives the committed CalibrationDriver for the grip schedule and a
+## deterministic scripted drift schedule (HandlingDriftSchedule) for the drift
+## schedule over the authored fixture geometry.
 ##
-## It is a first grip-line measurement, not M1.7 acceptance. The scripted drift
-## controller named by fixtures/handling/sweeper.json and hairpin.json is not
-## implemented in this repository, and the real motor slice has no drift yaw or
-## lateral-damping fields to receive it (ArcadeMotor.MotorTuning). This lab
-## therefore reports the drift leg as unavailable instead of fabricating a
-## drift line, and it does not claim the 5% target.
+## It is a first grip-and-drift measurement, not M1.7 acceptance. DriveLab owns
+## one DriftPhaseModel state and forwards its blend/stability factor to the
+## motor; this lab records the resulting phase, blend, slip and transition
+## telemetry. The optional authored drift yaw/damping coefficients are not
+## mapped here (the committed mapper exposes only the grip values), so the
+## motor's drift coefficients default to their grip values and the measured
+## blend does not change the motor response in this comparison. No car
+## coefficient is tuned. The documented 5% sweeper aim remains a target, not a
+## result claimed by this lab.
 ##
 ## The existing calibration path sources carry provisional constant target
 ## speeds (12 m/s sweeper, 18 m/s hairpin). The authored fixtures specify a
@@ -37,6 +41,10 @@ const SweeperSourceScript := preload(
 const HairpinSourceScript := preload(
 	"res://tools/calibration_hairpin_path_lab/calibration_hairpin_path_source.gd"
 )
+const DriftPhaseModelScript := preload("res://src/simulation/drift_phase_model.gd")
+const DriftScheduleScript := preload(
+	"res://tools/handling_comparison/drift_schedule.gd"
+)
 
 const DRIVE_LAB_SCENE_PATH := "res://scenes/laboratory/drive_lab.tscn"
 const CAR_RECIPE_DIR := "res://content/cars/starter/"
@@ -45,13 +53,20 @@ const CAR_IDS: Array = ["car.balanced_starter", "car.sparrow", "car.slidewinder"
 
 ## Fixture contracts from fixtures/handling/{sweeper,hairpin}.json. The entry
 ## speed is the authored rolling start; the measured section is station 0 to
-## the authored finish station.
+## the authored finish station. Corner-entry and corner-exit stations come from
+## the authored path sources and drive the deterministic drift window.
 const FIXTURES := {
 	"sweeper": {
 		"fixture_id": "fixture.handling.sweeper",
 		"entry_speed_m_s": 30.0,
 		"road_half_width_m": 6.0,
 		"max_ticks": 6000,
+		"corner_entry_station_m": SweeperSourceScript.EXPECTED_APPROACH_LENGTH_M,
+		"corner_exit_station_m": (
+			SweeperSourceScript.EXPECTED_APPROACH_LENGTH_M
+			+ SweeperSourceScript.EXPECTED_ARC_LENGTH_M
+		),
+		"arc_length_m": SweeperSourceScript.EXPECTED_ARC_LENGTH_M,
 		"source_expected_origin": Vector3(0.0, 0.0, 60.0),
 	},
 	"hairpin": {
@@ -59,9 +74,19 @@ const FIXTURES := {
 		"entry_speed_m_s": 18.0,
 		"road_half_width_m": 6.0,
 		"max_ticks": 4000,
+		"corner_entry_station_m": HairpinSourceScript.EXPECTED_APPROACH_LENGTH_M,
+		"corner_exit_station_m": (
+			HairpinSourceScript.EXPECTED_APPROACH_LENGTH_M
+			+ HairpinSourceScript.EXPECTED_ARC_LENGTH_M
+		),
+		"arc_length_m": HairpinSourceScript.EXPECTED_ARC_LENGTH_M,
 		"source_expected_origin": Vector3(240.0, 0.0, 60.0),
 	},
 }
+
+## One real run uses either the ordinary calibration follower (grip and the
+## drift-disabled control) or the scripted drift schedule.
+enum RunMode { GRIP, DRIFT, DRIFT_CONTROL }
 const FIXTURE_ORDER: Array = ["sweeper", "hairpin"]
 
 const DEFAULT_RUNS_PER_CELL := 10
@@ -87,6 +112,7 @@ var _fixture_results: Dictionary = {}
 var _driver_tuning: DriverScript.Tuning = null
 var _runs_per_cell := DEFAULT_RUNS_PER_CELL
 var _use_provisional_profile := false
+var _drift_fixture_results: Dictionary = {}
 
 
 func _ready() -> void:
@@ -125,15 +151,16 @@ func _run() -> void:
 		await _case_fixture_comparison(fixture_case, fixture_id)
 		_record_case(fixture_case)
 
+	for fixture_id in FIXTURE_ORDER:
+		var drift_case := ChecksScript.Case.new()
+		drift_case.name = fixture_id + "_drift_comparison"
+		await _case_fixture_drift_comparison(drift_case, fixture_id)
+		_record_case(drift_case)
+
 	var spread_case := ChecksScript.Case.new()
 	spread_case.name = "stock_spread_report"
 	_case_stock_spread(spread_case)
 	_record_case(spread_case)
-
-	var drift_case := ChecksScript.Case.new()
-	drift_case.name = "drift_controller_gap"
-	_case_drift_gap(drift_case)
-	_record_case(drift_case)
 
 	var refusal_case := ChecksScript.Case.new()
 	refusal_case.name = "mapping_refusal_control"
@@ -151,15 +178,18 @@ func _run() -> void:
 		cars_summary.append(entry)
 	var summary := {
 		"schema": SUMMARY_SCHEMA,
-		"status": "first_grip_line_measurement_not_m1_7_acceptance",
+		"status": "first_grip_and_drift_measurement_not_m1_7_acceptance",
 		"scope": (
 			"three stock starters through the authored sweeper and hairpin "
-			+ "fixtures on the real DriveLab motor/gearbox/MotorBodyAdapter path"
+			+ "fixtures on the real DriveLab motor/gearbox/MotorBodyAdapter path, "
+			+ "with grip and scripted-drift schedules"
 		),
 		"controller": {
 			"grip": "calibration_driver",
 			"grip_version": DriverScript.DRIVER_VERSION,
-			"drift": "unavailable",
+			"drift": HandlingDriftSchedule.SCHEDULE_ID,
+			"drift_version": HandlingDriftSchedule.SCHEDULE_VERSION,
+			"drift_disabled_control": "calibration_driver",
 		},
 		"profile_policy": (
 			"provisional_path_source_target_speeds"
@@ -176,6 +206,7 @@ func _run() -> void:
 		"pass": failed_cases == 0,
 		"cars": cars_summary,
 		"fixtures": _fixture_results.duplicate(true),
+		"drift_fixtures": _drift_fixture_results.duplicate(true),
 		"case_results": _case_results.duplicate(true),
 	}
 	print("HANDLING_COMPARISON_SUMMARY ", JSON.stringify(summary))
@@ -417,13 +448,8 @@ func _case_fixture_comparison(c, fixture_id: String) -> void:
 		"runs_per_cell": _runs_per_cell,
 		"per_car": per_car,
 		"stock_spread": spread,
-		"paired_runs_required": 10,
-		"paired_runs_completed": 0,
 		"grip_runs_per_car": _runs_per_cell,
-		"drift_run_reason": (
-			"no scripted drift controller exists in this repository and the real "
-			+ "motor slice has no drift yaw/damping fields; see drift_controller_gap"
-		),
+		"drift_case": fixture_id + "_drift_comparison",
 	}
 
 
@@ -495,12 +521,240 @@ func _path_summary(path, fixture_id: String) -> Dictionary:
 	}
 
 
+# --- Drift-leg comparison -------------------------------------------------
+
+
+func _case_fixture_drift_comparison(c, fixture_id: String) -> void:
+	var fixture: Dictionary = FIXTURES[fixture_id]
+	var path = _build_fixture_path(fixture_id)
+	c.check(path != null and path.is_valid(), fixture_id + ".drift.path_valid")
+	if path == null or not path.is_valid():
+		c.measurements[fixture_id + "_drift_path_error"] = "missing or invalid path"
+		return
+	var corner_entry := float(fixture["corner_entry_station_m"])
+	var corner_exit := float(fixture["corner_exit_station_m"])
+	c.close(
+		corner_exit - corner_entry,
+		float(fixture["arc_length_m"]),
+		1e-4,
+		fixture_id + ".drift.authored_arc_stations"
+	)
+	var plan: Dictionary = DriftScheduleScript.make_plan(path, corner_entry, corner_exit)
+	c.measurements[fixture_id + "_drift_plan"] = plan.duplicate(true)
+
+	# The drift leg is only meaningful because the kernel carries the optional
+	# drift coefficients and DriveLab forwards the phase blend to the motor.
+	# Record both wiring facts here instead of a separate unavailable-gap case.
+	var tuning := MotorScript.MotorTuning.make()
+	var property_names := []
+	for property in tuning.get_property_list():
+		property_names.append(String(property.get("name", "")))
+	c.check(property_names.has("yaw_gain_drift"), fixture_id + ".drift.motor_yaw_field_present")
+	c.check(
+		property_names.has("lateral_damping_drift_per_s"),
+		fixture_id + ".drift.motor_damping_field_present"
+	)
+	c.measurements[fixture_id + "_motor_tuning_properties"] = property_names.duplicate()
+
+	var grip_result: Dictionary = _fixture_results.get(fixture_id, {})
+	var per_car: Dictionary = {}
+	for car in _cars:
+		var car_id := String(car["car_id"])
+		var runs: Array = []
+		for run_index in range(_runs_per_cell):
+			var run: Dictionary = await _run_one(
+				fixture_id, car, path, float(fixture["entry_speed_m_s"]),
+				run_index, RunMode.DRIFT
+			)
+			runs.append(run)
+			await _settle()
+		var control: Dictionary = await _run_one(
+			fixture_id, car, path, float(fixture["entry_speed_m_s"]),
+			0, RunMode.DRIFT_CONTROL
+		)
+		await _settle()
+		var aggregate := _aggregate_drift_runs(c, runs, control, fixture_id, car_id)
+		per_car[car_id] = aggregate["report"]
+		per_car[car_id]["display_name"] = car["display_name"]
+		for key in aggregate["measurements"]:
+			c.measurements[key] = aggregate["measurements"][key]
+		var grip_car: Dictionary = grip_result.get("per_car", {}).get(car_id, {})
+		var grip_median := float(grip_car.get("median_elapsed_time_s", NAN))
+		var drift_median := float(aggregate["report"]["median_elapsed_time_s"])
+		c.check(is_finite(grip_median), fixture_id + "." + car_id + ".drift.grip_pair_median_finite")
+		c.check(
+			is_finite(drift_median) and drift_median > 0.0,
+			fixture_id + "." + car_id + ".drift.median_finite"
+		)
+		if is_finite(grip_median) and is_finite(drift_median) and grip_median > 0.0:
+			var ratio := drift_median / grip_median
+			c.check(is_finite(ratio) and ratio > 0.0, fixture_id + "." + car_id + ".drift.elapsed_ratio_finite")
+			c.measurements[fixture_id + "_" + car_id + "_drift_grip_elapsed_ratio"] = ratio
+			aggregate["report"]["drift_grip_elapsed_ratio"] = ratio
+		else:
+			c.check(false, fixture_id + "." + car_id + ".drift.elapsed_ratio_finite")
+
+	var spread := _spread(per_car)
+	c.measurements[fixture_id + "_drift_stock_spread"] = spread
+	c.check(is_finite(float(spread)), fixture_id + ".drift.stock_spread_finite")
+	var paired_completed := _runs_per_cell
+	for car in _cars:
+		var car_id := String(car["car_id"])
+		var grip_car: Dictionary = grip_result.get("per_car", {}).get(car_id, {})
+		var drift_car: Dictionary = per_car.get(car_id, {})
+		paired_completed = mini(
+			paired_completed,
+			mini(
+				int(grip_car.get("runs_clean", 0)),
+				int(drift_car.get("runs_clean", 0))
+			)
+		)
+	c.check(
+		paired_completed >= _runs_per_cell,
+		fixture_id + ".drift.ten_clean_paired_runs"
+	)
+	_drift_fixture_results[fixture_id] = {
+		"fixture_id": fixture["fixture_id"],
+		"controller": HandlingDriftSchedule.SCHEDULE_ID,
+		"controller_version": HandlingDriftSchedule.SCHEDULE_VERSION,
+		"plan": plan.duplicate(true),
+		"runs_per_cell": _runs_per_cell,
+		"paired_runs_completed": paired_completed,
+		"per_car": per_car,
+		"stock_spread": spread,
+	}
+
+
+func _aggregate_drift_runs(
+	c, runs: Array, control: Dictionary, fixture_id: String, car_id: String
+) -> Dictionary:
+	var prefix := fixture_id + "." + car_id + ".drift."
+	var clean_runs := 0
+	var sustained_runs := 0
+	var entry_runs := 0
+	var exit_runs := 0
+	var refusal_free_runs := 0
+	var peak_blends: Array = []
+	var sustained_counts: Array = []
+	var entry_ticks: Array = []
+	var exit_ticks: Array = []
+	var elapsed_values: Array = []
+	var worst_repeat_diff := 0.0
+	var worst_refusals := 0
+	var worst_slip_deg := 0.0
+	var events_seen := {}
+	for run_index in range(runs.size()):
+		var run: Dictionary = runs[run_index]
+		var drift: Dictionary = run.get("drift", {})
+		if bool(run.get("clean", false)):
+			clean_runs += 1
+		if bool(drift.get("sustained_reached", false)):
+			sustained_runs += 1
+		if int(drift.get("entry_event", 0)) == DriftPhaseModelScript.Event.DRIFT_ENTRY_HANDBRAKE:
+			entry_runs += 1
+		if (
+			int(drift.get("exit_event", 0)) != DriftPhaseModelScript.Event.NONE
+			and bool(drift.get("grip_restored", false))
+		):
+			exit_runs += 1
+		if int(drift.get("refusals", 0)) == 0:
+			refusal_free_runs += 1
+		worst_refusals = maxi(worst_refusals, int(drift.get("refusals", 0)))
+		worst_slip_deg = maxf(
+			worst_slip_deg, float(drift.get("peak_abs_slip_deg", 0.0))
+		)
+		peak_blends.append(float(drift.get("peak_blend", 0.0)))
+		sustained_counts.append(int(drift.get("sustained_ticks", 0)))
+		entry_ticks.append(int(drift.get("entry_tick", -1)))
+		exit_ticks.append(int(drift.get("exit_tick", -1)))
+		elapsed_values.append(float(run.get("elapsed_time_s", NAN)))
+		for event_name in drift.get("events_seen_names", []):
+			events_seen[event_name] = true
+		if run_index > 0:
+			worst_repeat_diff = maxf(
+				worst_repeat_diff,
+				absf(float(run.get("elapsed_time_s", NAN)) - float(elapsed_values[0]))
+			)
+
+	var control_drift: Dictionary = control.get("drift", {})
+	var control_sustained := bool(control_drift.get("sustained_reached", false))
+	var control_peak := float(control_drift.get("peak_blend", 0.0))
+	var control_final_phase := int(control_drift.get("final_phase", DriftPhaseModelScript.Phase.GRIP))
+
+	c.equal(runs.size(), _runs_per_cell, prefix + "runs_completed")
+	c.check(clean_runs == runs.size(), prefix + "all_runs_clean")
+	c.check(sustained_runs == runs.size(), prefix + "all_runs_reach_sustained")
+	c.check(entry_runs == runs.size(), prefix + "all_runs_handbrake_entry")
+	c.check(exit_runs == runs.size(), prefix + "all_runs_recover_and_restore_grip")
+	c.check(refusal_free_runs == runs.size() and worst_refusals == 0, prefix + "no_drift_refusals")
+	var peak_ok := true
+	for value in peak_blends:
+		if not (float(value) >= 0.99):
+			peak_ok = false
+			break
+	c.check(peak_ok, prefix + "peak_blend_at_sustained")
+	var min_sustained := -1
+	for value in sustained_counts:
+		var candidate := int(value)
+		min_sustained = candidate if min_sustained < 0 else mini(min_sustained, candidate)
+	c.check(min_sustained >= 30, prefix + "sustained_at_least_half_second_each_run")
+	c.check(worst_repeat_diff <= REPEAT_TOLERANCE, prefix + "repeat_within_tolerance")
+
+	c.check(bool(control.get("clean", false)), prefix + "control_clean")
+	c.check(not control_sustained, prefix + "control_shows_no_sustained_drift")
+	c.check(control_peak == 0.0, prefix + "control_peak_blend_zero")
+	c.check(
+		control_final_phase == DriftPhaseModelScript.Phase.GRIP,
+		prefix + "control_stays_in_grip"
+	)
+
+	var report := {
+		"display_name": "",
+		"runs_completed": runs.size(),
+		"runs_clean": clean_runs,
+		"sustained_runs": sustained_runs,
+		"median_elapsed_time_s": _median(elapsed_values),
+		"elapsed_time_values_s": elapsed_values.duplicate(),
+		"worst_repeat_time_diff_s": worst_repeat_diff,
+		"median_peak_blend": _median(peak_blends),
+		"min_sustained_ticks": min_sustained,
+		"median_sustained_ticks": _median(sustained_counts),
+		"entry_runs": entry_runs,
+		"median_entry_tick": _median(entry_ticks),
+		"exit_runs": exit_runs,
+		"median_exit_tick": _median(exit_ticks),
+		"events_seen": events_seen.keys(),
+		"drift_refusals_worst": worst_refusals,
+		"max_peak_abs_slip_deg": worst_slip_deg,
+		"control_clean": bool(control.get("clean", false)),
+		"control_sustained_reached": control_sustained,
+		"control_peak_blend": control_peak,
+		"control_final_phase": _drift_phase_name(control_final_phase),
+	}
+	var measurements := {
+		prefix + "median_elapsed_time_s": report["median_elapsed_time_s"],
+		prefix + "median_peak_blend": report["median_peak_blend"],
+		prefix + "min_sustained_ticks": report["min_sustained_ticks"],
+		prefix + "median_sustained_ticks": report["median_sustained_ticks"],
+		prefix + "median_entry_tick": report["median_entry_tick"],
+		prefix + "median_exit_tick": report["median_exit_tick"],
+		prefix + "control_peak_blend": control_peak,
+		prefix + "control_sustained_ticks": int(control_drift.get("sustained_ticks", 0)),
+		prefix + "max_peak_abs_slip_deg": worst_slip_deg,
+	}
+	return {"report": report, "measurements": measurements}
+
+
 # --- One real DriveLab run -------------------------------------------------
 
 
-func _run_one(fixture_id: String, car: Dictionary, path, entry_speed_m_s: float, run_index: int) -> Dictionary:
+func _run_one(
+	fixture_id: String, car: Dictionary, path, entry_speed_m_s: float,
+	run_index: int, mode: int = RunMode.GRIP
+) -> Dictionary:
 	var out := {
 		"run_index": run_index,
+		"mode": _run_mode_name(mode),
 		"completed": false,
 		"clean": false,
 		"stop_reason": "",
@@ -524,7 +778,10 @@ func _run_one(fixture_id: String, car: Dictionary, path, entry_speed_m_s: float,
 		"gear_indices_seen": [],
 	}
 	var fixture: Dictionary = FIXTURES[fixture_id]
-	var label := fixture_id + "_" + String(car["car_id"]) + "_run" + str(run_index)
+	var label := (
+		fixture_id + "_" + String(car["car_id"]) + "_"
+		+ _run_mode_name(mode) + "_run" + str(run_index)
+	)
 	var lab = _make_lab(car, label)
 	if lab == null:
 		out["stop_reason"] = "lab_construction_failed"
@@ -536,6 +793,14 @@ func _run_one(fixture_id: String, car: Dictionary, path, entry_speed_m_s: float,
 		await _teardown_lab(lab)
 		return out
 	out["start_ground"] = _probe_ground(lab)
+	var schedule = null
+	if mode == RunMode.DRIFT:
+		var plan: Dictionary = DriftScheduleScript.make_plan(
+			path,
+			float(fixture["corner_entry_station_m"]),
+			float(fixture["corner_exit_station_m"])
+		)
+		schedule = DriftScheduleScript.new(plan)
 
 	var station := 0.0
 	var finish_station := float(path.last_s_m())
@@ -583,6 +848,12 @@ func _run_one(fixture_id: String, car: Dictionary, path, entry_speed_m_s: float,
 			stop_reason = "driver_refused"
 			break
 		var command = decision.command
+		if mode == RunMode.DRIFT and schedule != null:
+			var scheduled = schedule.command_from_decision(decision, station)
+			if scheduled == null:
+				stop_reason = "drift_schedule_refused"
+				break
+			command = scheduled
 
 		var result = lab.step_once(command)
 		if result == null:
@@ -635,6 +906,7 @@ func _run_one(fixture_id: String, car: Dictionary, path, entry_speed_m_s: float,
 	# the same pose the physics server will publish.
 	await get_tree().physics_frame
 	out["final_ground"] = _probe_ground(lab, 0.5)
+	out["drift"] = _summarize_drift_log(lab)
 	var start_ground_bay := String(out["start_ground"].get("bay_id", ""))
 	var final_ground_bay := String(out["final_ground"].get("bay_id", ""))
 	var clean := (
@@ -837,28 +1109,6 @@ func _case_stock_spread(c) -> void:
 		c.check(false, "spread.combined_medians_finite")
 
 
-func _case_drift_gap(c) -> void:
-	# The motor kernel now carries drift yaw/damping fields (M1.3 kernel slice),
-	# but no scripted drift controller is wired into the DriveLab. Record both
-	# facts so the missing drift leg stays an explicit measured gap.
-	var tuning := MotorScript.MotorTuning.make()
-	var property_names := []
-	for property in tuning.get_property_list():
-		property_names.append(String(property.get("name", "")))
-	c.check(property_names.has("yaw_gain_drift"), "drift_gap.drift_yaw_field_on_motor_tuning")
-	c.check(property_names.has("lateral_damping_drift_per_s"), "drift_gap.drift_damping_field_on_motor_tuning")
-	c.check(String(DriverScript.DRIVER_ID) == "calibration_driver", "drift_gap.only_grip_controller_available")
-	c.measurements["drift_controller_available"] = false
-	c.measurements["drift_controller_reason"] = (
-		"No scripted drift controller exists in this repository. The fixtures "
-		+ "name controller_id scripted_drift, but src/ has no drift controller, "
-		+ "and DriveLab does not integrate DriftPhaseModel even though "
-		+ "ArcadeMotor.MotorTuning now carries drift yaw/damping fields. A real "
-		+ "drift line still requires the DriveLab wiring, which this task forbids."
-	)
-	c.measurements["motor_tuning_properties"] = property_names.duplicate()
-
-
 func _case_mapping_refusal(c) -> void:
 	# Negative control: a corrupted authored recipe must be refused by the
 	# committed mapper, not silently defaulted.
@@ -879,6 +1129,128 @@ func _case_mapping_refusal(c) -> void:
 
 
 # --- Helpers ---------------------------------------------------------------
+
+
+func _run_mode_name(mode: int) -> String:
+	match mode:
+		RunMode.GRIP:
+			return "grip"
+		RunMode.DRIFT:
+			return "drift"
+		RunMode.DRIFT_CONTROL:
+			return "drift_control"
+	return "unknown"
+
+
+func _drift_phase_name(phase: int) -> String:
+	match phase:
+		DriftPhaseModelScript.Phase.GRIP:
+			return "GRIP"
+		DriftPhaseModelScript.Phase.ENTRY:
+			return "ENTRY"
+		DriftPhaseModelScript.Phase.SUSTAINED:
+			return "SUSTAINED"
+		DriftPhaseModelScript.Phase.RECOVERY:
+			return "RECOVERY"
+		DriftPhaseModelScript.Phase.AIRBORNE:
+			return "AIRBORNE"
+	return "UNKNOWN"
+
+
+func _drift_event_name(event: int) -> String:
+	match event:
+		DriftPhaseModelScript.Event.NONE:
+			return "NONE"
+		DriftPhaseModelScript.Event.DRIFT_ENTRY_HANDBRAKE:
+			return "DRIFT_ENTRY_HANDBRAKE"
+		DriftPhaseModelScript.Event.DRIFT_ENTRY_ASSIST_BRAKE:
+			return "DRIFT_ENTRY_ASSIST_BRAKE"
+		DriftPhaseModelScript.Event.DRIFT_SUSTAINED:
+			return "DRIFT_SUSTAINED"
+		DriftPhaseModelScript.Event.STEERING_UNWIND_RECOVERY:
+			return "STEERING_UNWIND_RECOVERY"
+		DriftPhaseModelScript.Event.LOW_SPEED_RECOVERY:
+			return "LOW_SPEED_RECOVERY"
+		DriftPhaseModelScript.Event.MAJOR_IMPACT_RECOVERY:
+			return "MAJOR_IMPACT_RECOVERY"
+		DriftPhaseModelScript.Event.AIRBORNE:
+			return "AIRBORNE"
+		DriftPhaseModelScript.Event.LANDED_RECOVERY:
+			return "LANDED_RECOVERY"
+		DriftPhaseModelScript.Event.GRIP_RESTORED:
+			return "GRIP_RESTORED"
+	return "UNKNOWN"
+
+
+## Aggregate one run's bounded per-tick drift telemetry into the run report.
+## Only counts, extrema and first-transition ticks are retained; the full log
+## never enters the summary.
+func _summarize_drift_log(lab) -> Dictionary:
+	var result := {
+		"log_entries": 0,
+		"log_dropped": int(lab.drift_log_dropped),
+		"refusals": int(lab.drift_refusals),
+		"sustained_reached": false,
+		"sustained_ticks": 0,
+		"peak_blend": 0.0,
+		"peak_abs_slip_deg": 0.0,
+		"entry_event": DriftPhaseModelScript.Event.NONE,
+		"entry_event_name": "NONE",
+		"entry_tick": -1,
+		"exit_event": DriftPhaseModelScript.Event.NONE,
+		"exit_event_name": "NONE",
+		"exit_tick": -1,
+		"grip_restored": false,
+		"final_phase": int(lab.drift_phase),
+		"final_phase_name": _drift_phase_name(int(lab.drift_phase)),
+		"events_seen_names": [],
+	}
+	var seen := {}
+	for entry in lab.drift_log:
+		var phase := int(entry.get("phase", DriftPhaseModelScript.Phase.GRIP))
+		var event := int(entry.get("event", DriftPhaseModelScript.Event.NONE))
+		var tick := int(entry.get("tick", 0))
+		var blend := float(entry.get("blend", 0.0))
+		var slip_abs := absf(float(entry.get("slip_deg", 0.0)))
+		if phase == DriftPhaseModelScript.Phase.SUSTAINED:
+			result["sustained_reached"] = true
+			result["sustained_ticks"] = int(result["sustained_ticks"]) + 1
+		result["peak_blend"] = maxf(float(result["peak_blend"]), blend)
+		result["peak_abs_slip_deg"] = maxf(
+			float(result["peak_abs_slip_deg"]), slip_abs
+		)
+		if (
+			int(result["entry_tick"]) < 0
+			and (
+				event == DriftPhaseModelScript.Event.DRIFT_ENTRY_HANDBRAKE
+				or event == DriftPhaseModelScript.Event.DRIFT_ENTRY_ASSIST_BRAKE
+			)
+		):
+			result["entry_event"] = event
+			result["entry_event_name"] = _drift_event_name(event)
+			result["entry_tick"] = tick
+		if (
+			bool(result["sustained_reached"])
+			and int(result["exit_tick"]) < 0
+			and (
+				event == DriftPhaseModelScript.Event.STEERING_UNWIND_RECOVERY
+				or event == DriftPhaseModelScript.Event.LOW_SPEED_RECOVERY
+				or event == DriftPhaseModelScript.Event.MAJOR_IMPACT_RECOVERY
+			)
+		):
+			result["exit_event"] = event
+			result["exit_event_name"] = _drift_event_name(event)
+			result["exit_tick"] = tick
+		if event == DriftPhaseModelScript.Event.GRIP_RESTORED:
+			result["grip_restored"] = true
+		if (
+			event != DriftPhaseModelScript.Event.NONE
+			and not seen.has(event)
+		):
+			seen[event] = true
+			result["events_seen_names"].append(_drift_event_name(event))
+	result["log_entries"] = int(lab.drift_log.size())
+	return result
 
 
 func _median(values: Array) -> float:
