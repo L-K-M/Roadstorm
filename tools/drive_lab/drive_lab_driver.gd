@@ -13,6 +13,7 @@ extends Node
 const DriveLabScript := preload("res://src/laboratory/drive_lab.gd")
 const ChecksScript := preload("res://tools/drive_lab/drive_lab_checks.gd")
 const AdapterScript := preload("res://src/simulation/motor_body_adapter.gd")
+const ArcadeMotorScript := preload("res://src/simulation/arcade_motor.gd")
 const CameraRigScript := preload("res://src/presentation/camera_rig.gd")
 const SpeedHudScript := preload("res://src/presentation/speed_hud.gd")
 const HandlingLabBuilderScript := preload("res://src/laboratory/handling_lab_builder.gd")
@@ -22,6 +23,7 @@ const GearboxScript := preload("res://src/simulation/automatic_gearbox.gd")
 const ImpactEventScript := preload("res://src/simulation/impact_event.gd")
 const WallImpactProducerScript := preload("res://src/simulation/wall_impact_producer.gd")
 const WallContactPolicyScript := preload("res://src/simulation/wall_contact_policy.gd")
+const DriftModel := preload("res://src/simulation/drift_phase_model.gd")
 
 const DRIVE_LAB_SCENE_PATH := "res://scenes/laboratory/drive_lab.tscn"
 const SETTLE_FRAMES := 10
@@ -138,6 +140,16 @@ const WALL_POLICY_ORACLE_EVENT_ID := "drive_lab.test.oracle"
 ## point as a side contact: a retry that rebuilt its record from live config
 ## would produce a conflicting payload instead of coalescing.
 const WALL_CONFIG_RETRY_HULL_LENGTH_SCALE := 10.0
+## Bounded tick counts for the M1.3 drift-phase integration case. The warmup
+## reaches forward speed above the design 12 m/s entry floor; the drift window
+## spans entry, promotion and sustained drift; the recovery window covers the
+## steering-unwind hold, the recovery blend and the return to grip.
+const DRIFT_WARMUP_TICKS := 120
+const DRIFT_ENTRY_TICKS := 40
+const DRIFT_RECOVERY_TICKS := 30
+## Below the design entry floor: a handbrake tap here must not start a drift.
+const DRIFT_LOW_SPEED_WARMUP_TICKS := 30
+const DRIFT_LOW_SPEED_TAP_TICKS := 5
 
 const CASE_IDS: Array[String] = [
 	"scene_and_manifest",
@@ -157,6 +169,7 @@ const CASE_IDS: Array[String] = [
 	"gearbox_integration",
 	"wall_impact_integration",
 	"wall_policy_integration",
+	"drift_phase_integration",
 ]
 
 var d := DriveLabChecks.new()
@@ -309,6 +322,8 @@ func _run_case(case_id: String) -> Dictionary:
 			await _case_wall_impact_integration()
 		"wall_policy_integration":
 			await _case_wall_policy_integration()
+		"drift_phase_integration":
+			await _case_drift_phase_integration()
 		_:
 			d.check(false, "unknown case %s" % case_id)
 	var result := {
@@ -3841,6 +3856,196 @@ func _case_wall_policy_integration() -> void:
 	measurements["onset_severity_m_s"] = event.severity_m_s
 	measurements["grind_suppressed"] = suppressed
 	await _teardown_lab(lab)
+
+
+## M1.3 drift-phase integration: a scripted handbrake entry above the design
+## speed floor must reach SUSTAINED, the blend must rise above zero, and the
+## motor must follow the drift yaw/damping values. A pure grip schedule and a
+## below-floor handbrake tap are negative controls that must stay in GRIP with
+## blend 0. The case fails on pre-change source because the laboratory drift
+## surface it reads did not exist there.
+func _case_drift_phase_integration() -> void:
+	var tuning := d.make_drift_tuning()
+	var commands: Array = []
+	for _index in range(DRIFT_WARMUP_TICKS):
+		commands.append(d.throttle_command(1.0))
+	for index in range(DRIFT_ENTRY_TICKS):
+		var handbrake := 1.0 if index == 0 else 0.0
+		commands.append(d.drift_command(1.0, 1.0, handbrake))
+	for _index in range(DRIFT_RECOVERY_TICKS):
+		commands.append(d.idle_command())
+
+	var lab = _make_lab(commands, null, tuning)
+	if lab == null:
+		return
+	await _settle()
+	d.check(not lab.failed, "drift.not_failed: " + str(lab.failure_reason))
+	d.check(
+		lab.drift_tuning != null and lab.drift_tuning.is_valid(),
+		"drift.laboratory_tuning_valid"
+	)
+	d.check(lab.drift_state != null, "drift.state_present")
+
+	var sustained_tick := -1
+	var sustained_blend := 0.0
+	var sustained_stability := 1.0
+	var entry_event_seen := false
+	var promotion_event_seen := false
+	var oracle_checks := 0
+	var last_oracle_heading_gap := 0.0
+	for index in range(commands.size()):
+		var previous = lab.state.copy() if lab.state != null else null
+		var result = lab.step_once(commands[index])
+		d.check(result != null, "drift.tick_%d_result_present" % (index + 1))
+		if result == null:
+			break
+		d.check(
+			int(result.status) == int(AdapterScript.Status.COMMITTED),
+			"drift.tick_%d_committed" % (index + 1)
+		)
+		if result.status != AdapterScript.Status.COMMITTED:
+			break
+		var entry: Dictionary = lab.drift_log.back()
+		d.check(
+			int(entry["tick"]) == int(lab.ticks_committed),
+			"drift.tick_%d_log_tick" % (index + 1)
+		)
+		d.check(not bool(entry["refused"]), "drift.tick_%d_proposal_accepted" % (index + 1))
+		var phase: int = int(entry["phase"])
+		var blend: float = float(entry["blend"])
+		var stability: float = float(entry["stability_factor"])
+		var event: int = int(entry["event"])
+		if phase == DriftModel.Phase.ENTRY \
+				and event == DriftModel.Event.DRIFT_ENTRY_HANDBRAKE:
+			entry_event_seen = true
+		if phase == DriftModel.Phase.SUSTAINED \
+				and event == DriftModel.Event.DRIFT_SUSTAINED:
+			promotion_event_seen = true
+		if phase == DriftModel.Phase.SUSTAINED and sustained_tick < 0:
+			sustained_tick = int(entry["tick"])
+			sustained_blend = blend
+			sustained_stability = stability
+			# Replay the pure motor from the same committed state and command with
+			# the recorded drift blend/stability. The published state must match
+			# that drift replay, and the grip-only replay must differ, proving the
+			# adapter forwarded the drift coefficients instead of ignoring them.
+			if previous != null:
+				var oracle_drift = ArcadeMotorScript.propose(
+					previous, commands[index], tuning, ArcadeMotorScript.DT,
+					blend, stability
+				)
+				var oracle_grip = ArcadeMotorScript.propose(
+					previous, commands[index], tuning, ArcadeMotorScript.DT,
+					0.0, stability
+				)
+				if oracle_drift == null or oracle_grip == null or lab.state == null:
+					d.check(false, "drift.tick_%d_oracle_available" % (index + 1))
+				else:
+					d.check_close(
+						lab.state.heading_rad,
+						float(oracle_drift.state.heading_rad),
+						1e-9,
+						"drift.tick_%d_heading_follows_drift_blend" % (index + 1)
+					)
+					d.check(
+						lab.state.velocity_m_s.distance_to(
+							oracle_drift.state.velocity_m_s
+						) <= 1e-9,
+						"drift.tick_%d_velocity_follows_drift_blend" % (index + 1)
+					)
+					last_oracle_heading_gap = absf(
+						lab.state.heading_rad - float(oracle_grip.state.heading_rad)
+					)
+					oracle_checks += 1
+	d.check(entry_event_seen, "drift.handbrake_entry_event_seen")
+	d.check(promotion_event_seen, "drift.sustained_promotion_event_seen")
+	d.check(sustained_tick > 0, "drift.reaches_sustained")
+	d.check(sustained_blend > 0.0, "drift.sustained_blend_above_zero")
+	d.check(
+		sustained_stability > 0.0 and sustained_stability <= 1.0,
+		"drift.sustained_stability_factor_bounded"
+	)
+	d.check(oracle_checks > 0, "drift.oracle_checks_ran")
+	d.check(
+		last_oracle_heading_gap > 0.005,
+		"drift.grip_oracle_differs_from_drift_oracle"
+	)
+	var telemetry: Dictionary = lab.get_drift_telemetry()
+	d.check(
+		int(telemetry["phase"]) == int(lab.drift_phase),
+		"drift.telemetry_phase_matches"
+	)
+	d.check_close(
+		float(telemetry["blend"]), float(lab.drift_blend), 1e-12,
+		"drift.telemetry_blend_matches"
+	)
+	d.check(
+		int(telemetry["event"]) == int(lab.drift_event),
+		"drift.telemetry_event_matches"
+	)
+	await _teardown_lab(lab)
+
+	# Pure grip schedule: the same tuning, same length, throttle only. No
+	# handbrake or brake tap can start a drift, so every tick stays GRIP at 0.
+	var grip_commands: Array = []
+	for _index in range(DRIFT_WARMUP_TICKS + DRIFT_ENTRY_TICKS + DRIFT_RECOVERY_TICKS):
+		grip_commands.append(d.throttle_command(1.0))
+	var grip_lab = _make_lab(grip_commands, null, tuning)
+	if grip_lab == null:
+		return
+	await _settle()
+	for index in range(grip_commands.size()):
+		var result = grip_lab.step_once(grip_commands[index])
+		if result == null or int(result.status) != int(AdapterScript.Status.COMMITTED):
+			d.check(false, "drift.grip_tick_%d_committed" % (index + 1))
+			break
+		var entry: Dictionary = grip_lab.drift_log.back()
+		d.check(
+			int(entry["phase"]) == int(DriftModel.Phase.GRIP),
+			"drift.grip_tick_%d_stays_grip" % (index + 1)
+		)
+		d.check_exact_float(
+			float(entry["blend"]), 0.0,
+			"drift.grip_tick_%d_blend_zero" % (index + 1)
+		)
+	var grip_telemetry: Dictionary = grip_lab.get_drift_telemetry()
+	d.check(
+		int(grip_telemetry["phase"]) == int(DriftModel.Phase.GRIP),
+		"drift.grip_final_phase"
+	)
+	d.check_exact_float(
+		float(grip_telemetry["blend"]), 0.0, "drift.grip_final_blend_zero"
+	)
+	await _teardown_lab(grip_lab)
+
+	# Below the design entry floor: a handbrake tap while steering hard must
+	# not start a drift. This is the deliberate negative probe of the entry
+	# speed floor through the real integration.
+	var low_commands: Array = []
+	for _index in range(DRIFT_LOW_SPEED_WARMUP_TICKS):
+		low_commands.append(d.throttle_command(1.0))
+	for index in range(DRIFT_LOW_SPEED_TAP_TICKS):
+		var handbrake := 1.0 if index == 0 else 0.0
+		low_commands.append(d.drift_command(1.0, 1.0, handbrake))
+	var low_lab = _make_lab(low_commands, null, tuning)
+	if low_lab == null:
+		return
+	await _settle()
+	for index in range(low_commands.size()):
+		var result = low_lab.step_once(low_commands[index])
+		if result == null or int(result.status) != int(AdapterScript.Status.COMMITTED):
+			d.check(false, "drift.low_speed_tick_%d_committed" % (index + 1))
+			break
+		var entry: Dictionary = low_lab.drift_log.back()
+		d.check(
+			int(entry["phase"]) == int(DriftModel.Phase.GRIP),
+			"drift.low_speed_tick_%d_stays_grip" % (index + 1)
+		)
+		d.check_exact_float(
+			float(entry["blend"]), 0.0,
+			"drift.low_speed_tick_%d_blend_zero" % (index + 1)
+		)
+	await _teardown_lab(low_lab)
 
 
 ## Drives one real pinned-Jolt head-on hit against the authored contact-bay

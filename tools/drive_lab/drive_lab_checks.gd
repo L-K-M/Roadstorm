@@ -157,6 +157,24 @@ func make_tuning() -> ArcadeMotor.MotorTuning:
 	)
 
 
+## Motor tuning with drift coefficients deliberately different from the grip
+## coefficients, so the drift case can prove the adapter forwarded a nonzero
+## blend instead of silently using the grip values. The curve and the remaining
+## fields match `make_tuning()`.
+func make_drift_tuning() -> ArcadeMotor.MotorTuning:
+	var curve: Array = [
+		ArcadeMotorScript.SpeedAccelerationPoint.make(0.0, 8.0),
+		ArcadeMotorScript.SpeedAccelerationPoint.make(10.0, 6.5),
+		ArcadeMotorScript.SpeedAccelerationPoint.make(20.0, 4.0),
+		ArcadeMotorScript.SpeedAccelerationPoint.make(32.0, 1.2),
+		ArcadeMotorScript.SpeedAccelerationPoint.make(45.0, 0.0),
+	]
+	return ArcadeMotorScript.MotorTuning.make(
+		curve, 12.0, 0.0, 0.05, 0.05, 1.5, 5.0, 1.0, 0.3, 4.0, 8.0,
+		0.30, 1.0
+	)
+
+
 func make_state(position := Vector2.ZERO, velocity := Vector2.ZERO, heading := 0.0):
 	var state := CarStateScript.new()
 	state.position_m = position
@@ -180,6 +198,11 @@ func brake_command(amount := 1.0) -> DriverCommand:
 
 func steer_command(steer: float, throttle := 0.0) -> DriverCommand:
 	return DriverCommandScript.create(steer, throttle, 0.0, 0.0)
+
+
+## Steer with throttle and a handbrake level, for the drift-entry schedule.
+func drift_command(steer: float, throttle: float, handbrake: float) -> DriverCommand:
+	return DriverCommandScript.create(steer, throttle, 0.0, handbrake)
 
 
 # --- Snapshots and geometry helpers ---------------------------------------

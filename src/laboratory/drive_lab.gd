@@ -37,16 +37,23 @@ extends Node3D
 ## the laboratory. Headless dummy audio proves node ownership, stream stability
 ## and mapped values only, never audible quality.
 ##
-## The laboratory has no drift telemetry source, so the HUD cue is the honest
-## `GRIP` phase with a zero slip reading and no qualifying flag: it never claims
-## a drift the flat straight cannot produce. Audio is wired structurally and
-## numerically only: nothing here claims audible sound quality, visual
-## readability or M1.5/M1 acceptance.
+## Drift-phase ownership (M1.3 DriveLab integration slice): the laboratory owns
+## exactly one `DriftPhaseModel.State` and one laboratory `DriftPhaseModel.Tuning`.
+## Once per committed tick, before the adapter step, it proposes the next drift
+## state from the committed `CarState`, the sampled command, the prior drift
+## state and the previous tick's measured contact speed loss, then forwards the
+## returned `drift_blend`/`stability_factor` to `MotorBodyAdapter.step`. A refused
+## proposal leaves the prior drift state and the neutral motor input unchanged.
+## Phase, blend, stability factor, slip and transition event are recorded as
+## per-tick telemetry. The HUD cue is deliberately still the conservative `GRIP`
+## placeholder: drift cue presentation is M1.5 work, and no qualifying claim is
+## made here. Audio is wired structurally and numerically only: nothing here
+## claims audible sound quality, visual readability or M1.5/M1 acceptance.
 ##
-## Scope: flat-ground one-car integration only. Ground adhesion, jumps, drift,
-## car-car contact, full input routing, reset placement, surface modifiers and
-## race progress are explicitly out of scope. No M1 acceptance result is
-## claimed.
+## Scope: flat-ground one-car integration only. The drift phase is owned and
+## fed to the motor, but ground adhesion, jumps, car-car contact, full input
+## routing, reset placement, surface modifiers and race progress are explicitly
+## out of scope. No M1 acceptance result is claimed.
 ##
 ## Spawn heading: `HandlingLabBuilder` headings grow toward local left
 ## (`_forward()` is `(-sin h, 0, -cos h)`), while `CarState` and
@@ -130,6 +137,7 @@ const GearboxScript := preload("res://src/simulation/automatic_gearbox.gd")
 const WallImpactProducerScript := preload("res://src/simulation/wall_impact_producer.gd")
 const ImpactEventScript := preload("res://src/simulation/impact_event.gd")
 const WallContactPolicyScript := preload("res://src/simulation/wall_contact_policy.gd")
+const DriftPhaseModelScript := preload("res://src/simulation/drift_phase_model.gd")
 
 ## Hard cap on recorded gearbox shift events. Further events are counted as
 ## dropped instead of growing without bound.
@@ -299,6 +307,29 @@ var _drive_body_pose_block_reason := ""
 
 var state: CarState = null
 var last_result: MotorBodyAdapter.Result = null
+## The laboratory's one drift-phase state and tuning. `drift_state` advances
+## only on a committed tick whose proposal was accepted; `drift_tuning` is the
+## laboratory-authored provisional tuning from `make_laboratory_drift_tuning()`.
+var drift_state: DriftPhaseModel.State = null
+var drift_tuning: DriftPhaseModel.Tuning = null
+## Telemetry of the most recent accepted drift proposal on a committed tick.
+## A refused proposal leaves these at their prior values.
+var drift_phase: int = DriftPhaseModelScript.Phase.GRIP
+var drift_blend := 0.0
+var drift_stability_factor := 1.0
+var drift_slip_deg := 0.0
+var drift_sign := 0
+var drift_event: int = DriftPhaseModelScript.Event.NONE
+var drift_refusals := 0
+## Bounded per-tick drift telemetry, oldest first. One entry per committed tick.
+var drift_log: Array = []
+var drift_log_dropped := 0
+## Contact-induced speed loss measured on the most recent committed tick, m/s.
+## The drift proposal for a tick is made before that tick's physics, so the
+## model consumes the previous tick's measured impact; a clean tick supplies
+## zero. The authority is the adapter's wall-response witness, never the motor
+## acceleration or sweep travel.
+var _drift_impact_speed_loss_m_s := 0.0
 var start_position_m := Vector2.ZERO
 ## Unit road-plane direction of the authored straight, fixed at spawn. At a
 ## zero-yaw spawn this is exactly `(0, 1)`.
@@ -346,6 +377,8 @@ func _init() -> void:
 	adapter_config = make_laboratory_config()
 	state = CarStateScript.new()
 	gearbox = AutomaticGearbox.create(make_laboratory_gearbox_config())
+	drift_state = DriftPhaseModelScript.State.new()
+	drift_tuning = make_laboratory_drift_tuning()
 	wall_event_ledger = ImpactEventScript.Ledger.new()
 	_wall_policy_state = WallContactPolicyScript.new_state(0)
 
@@ -374,6 +407,8 @@ func _ready() -> void:
 		_fail("invalid laboratory motor-body config")
 	if not failed and gearbox == null:
 		_fail("laboratory gearbox could not be built")
+	if not failed and (drift_tuning == null or not drift_tuning.is_valid()):
+		_fail("invalid laboratory drift tuning")
 
 
 func _exit_tree() -> void:
@@ -473,6 +508,34 @@ func make_laboratory_tuning() -> ArcadeMotor.MotorTuning:
 	return ArcadeMotorScript.MotorTuning.make(
 		curve, 12.0, 0.0, 0.05, 0.05, 1.5, 5.0, 1.0, 0.3, 4.0, 8.0
 	)
+
+
+## Explicit laboratory drift-phase tuning. These are provisional M1.3
+## laboratory values matching the design references in
+## docs/GAME_DESIGN.md:17-29 and the pure model's documented defaults. They
+## are authoring values, not frozen product handling. The entry speed floor is
+## design-fixed at 12 m/s and is never lowered here.
+func make_laboratory_drift_tuning() -> DriftPhaseModelScript.Tuning:
+	var tuning := DriftPhaseModelScript.Tuning.new()
+	tuning.min_entry_forward_speed_m_s = DriftPhaseModelScript.ENTRY_SPEED_DESIGN_MIN_M_S
+	tuning.entry_steer_min = 0.5
+	tuning.handbrake_tap_min = 0.5
+	tuning.assist_brake_tap_min = 0.5
+	tuning.entry_blend_time_s = 0.2
+	tuning.recovery_blend_time_s = 0.35
+	tuning.unwind_steer_max = 0.2
+	tuning.unwind_hold_s = 0.15
+	tuning.sustain_exit_speed_m_s = 8.0
+	tuning.low_speed_hold_s = 0.2
+	tuning.impact_exit_speed_loss_m_s = 6.0
+	tuning.target_slip_deg_min = 12.0
+	tuning.target_slip_deg_max = 40.0
+	tuning.stability_start_deg = 50.0
+	tuning.stability_full_deg = 90.0
+	tuning.stability_floor_factor = 0.2
+	tuning.airborne_drain_time_s = 0.5
+	tuning.assist_mode = DriftPhaseModelScript.AssistMode.STANDARD
+	return tuning
 
 
 ## Explicit provisional gearbox thresholds spanning the committed 0-45 m/s
@@ -1345,8 +1408,30 @@ func step_once(command) -> MotorBodyAdapter.Result:
 	if _course_limit_reached():
 		_halt("course limit reached")
 		return null
+	# Exactly one drift proposal per adapter step attempt, before the adapter
+	# consumes it. The proposal is pure: it mutates no input, and a refusal
+	# leaves `drift_state` untouched. The motor receives the neutral grip input
+	# when the proposal is refused, so a refused proposal cannot change the
+	# motor input. The locals are deliberately named apart from the `drift_blend`
+	# member: a same-named local would shadow it, leaving the committed
+	# telemetry and drift log at their neutral values while the motor still
+	# received the proposal.
+	var drift_proposal = null
+	var motor_drift_blend := 0.0
+	var motor_stability_factor := 1.0
+	if drift_state != null and drift_tuning != null:
+		drift_proposal = DriftPhaseModelScript.propose(
+			state, command, drift_state, drift_tuning, DT,
+			_drift_impact_speed_loss_m_s
+		)
+		if drift_proposal == null:
+			drift_refusals += 1
+		else:
+			motor_drift_blend = drift_proposal.drift_blend
+			motor_stability_factor = drift_proposal.stability_factor
 	var result := AdapterScript.step(
-		body, hull_shape, state, command, tuning, adapter_config, DT
+		body, hull_shape, state, command, tuning, adapter_config, DT,
+		motor_drift_blend, motor_stability_factor
 	)
 	steps_called += 1
 	last_result = result
@@ -1397,6 +1482,21 @@ func step_once(command) -> MotorBodyAdapter.Result:
 		state = published
 		ticks_committed += 1
 		_record_shift_event(proposal)
+		# Commit the drift proposal for this published tick. A refused proposal
+		# leaves the prior drift state and records no transition; the neutral
+		# motor input already reproduced grip on this tick.
+		if drift_proposal != null:
+			drift_state = drift_proposal.state
+			drift_phase = drift_proposal.phase
+			drift_blend = drift_proposal.drift_blend
+			drift_stability_factor = drift_proposal.stability_factor
+			drift_slip_deg = drift_proposal.slip_deg
+			drift_sign = drift_proposal.drift_sign
+			drift_event = drift_proposal.event
+			_append_drift_log(drift_proposal, false)
+		else:
+			_append_drift_log(null, true)
+		_drift_impact_speed_loss_m_s = _measured_impact_speed_loss(result)
 		# Only one selected wall witness exists per committed tick. Snapshot its
 		# full authoritative state now, before the policy runs; retries of this
 		# exact tick must match this snapshot, and old maps are cleared so they
@@ -1467,11 +1567,39 @@ func get_telemetry() -> Dictionary:
 		"drive_restore_refusals": drive_restore_refusals,
 		"drive_replay_blocked": _drive_body_pose_stale,
 		"body_pose_reconciled": not _drive_body_pose_stale,
+		"drift_phase": drift_phase,
+		"drift_blend": drift_blend,
+		"drift_stability_factor": drift_stability_factor,
+		"drift_slip_deg": drift_slip_deg,
+		"drift_event": drift_event,
+		"drift_refusals": drift_refusals,
+		"drift_log_entries": drift_log.size(),
+		"drift_log_dropped": drift_log_dropped,
 		"failed": failed,
 		"failure_reason": failure_reason,
 		"halted": halted,
 		"halt_reason": halt_reason,
 		"completed": completed,
+	}
+
+
+## Read-only drift-phase telemetry for validation. `log_entries` is bounded by
+## `MAX_TICK_LOG`; `log_dropped` counts entries beyond that cap. The per-tick
+## `drift_log` is the laboratory-owned record of phase, blend, stability
+## factor, slip, drift sign and transition event for every committed tick.
+func get_drift_telemetry() -> Dictionary:
+	return {
+		"phase": drift_phase,
+		"phase_name": _drift_phase_name(drift_phase),
+		"blend": drift_blend,
+		"stability_factor": drift_stability_factor,
+		"slip_deg": drift_slip_deg,
+		"drift_sign": drift_sign,
+		"event": drift_event,
+		"event_name": _drift_event_name(drift_event),
+		"refusals": drift_refusals,
+		"log_entries": drift_log.size(),
+		"log_dropped": drift_log_dropped,
 	}
 
 
@@ -1689,6 +1817,87 @@ func _append_tick_log(result: MotorBodyAdapter.Result) -> void:
 	})
 
 
+## Contact-induced speed change of one committed adapter result, m/s. Only the
+## authoritative wall-response witness carries a real pre/post pair; a clean
+## tick or an unwitnessed contact reports zero. This is the drift model's
+## `impact_speed_loss_m_s` input, consumed on the following tick because the
+## drift proposal must be made before the current tick's physics.
+func _measured_impact_speed_loss(result: MotorBodyAdapter.Result) -> float:
+	if result == null or not result.has_wall_response_witness:
+		return 0.0
+	var pre: Vector3 = result.wall_pre_response_velocity_world_m_s
+	var post: Vector3 = result.wall_post_response_velocity_world_m_s
+	var loss := (pre - post).length()
+	if is_nan(loss) or is_inf(loss):
+		return 0.0
+	return loss
+
+
+## Appends one committed tick's drift telemetry. `proposal` is null when the
+## pure model refused the tick; the entry then reports the prior drift state
+## with `refused` true and no transition event, because the motor input was
+## neutral and no phase advanced.
+func _append_drift_log(proposal, refused: bool) -> void:
+	if drift_log.size() >= MAX_TICK_LOG:
+		drift_log_dropped += 1
+		return
+	var event := DriftPhaseModelScript.Event.NONE
+	if proposal != null:
+		event = proposal.event
+	drift_log.append({
+		"tick": ticks_committed,
+		"phase": drift_phase,
+		"phase_name": _drift_phase_name(drift_phase),
+		"blend": drift_blend,
+		"stability_factor": drift_stability_factor,
+		"slip_deg": drift_slip_deg,
+		"event": event,
+		"event_name": _drift_event_name(event),
+		"drift_sign": drift_sign,
+		"refused": refused,
+	})
+
+
+func _drift_phase_name(phase: int) -> String:
+	match phase:
+		DriftPhaseModelScript.Phase.GRIP:
+			return "GRIP"
+		DriftPhaseModelScript.Phase.ENTRY:
+			return "ENTRY"
+		DriftPhaseModelScript.Phase.SUSTAINED:
+			return "SUSTAINED"
+		DriftPhaseModelScript.Phase.RECOVERY:
+			return "RECOVERY"
+		DriftPhaseModelScript.Phase.AIRBORNE:
+			return "AIRBORNE"
+	return "UNKNOWN"
+
+
+func _drift_event_name(event: int) -> String:
+	match event:
+		DriftPhaseModelScript.Event.NONE:
+			return "NONE"
+		DriftPhaseModelScript.Event.DRIFT_ENTRY_HANDBRAKE:
+			return "DRIFT_ENTRY_HANDBRAKE"
+		DriftPhaseModelScript.Event.DRIFT_ENTRY_ASSIST_BRAKE:
+			return "DRIFT_ENTRY_ASSIST_BRAKE"
+		DriftPhaseModelScript.Event.DRIFT_SUSTAINED:
+			return "DRIFT_SUSTAINED"
+		DriftPhaseModelScript.Event.STEERING_UNWIND_RECOVERY:
+			return "STEERING_UNWIND_RECOVERY"
+		DriftPhaseModelScript.Event.LOW_SPEED_RECOVERY:
+			return "LOW_SPEED_RECOVERY"
+		DriftPhaseModelScript.Event.MAJOR_IMPACT_RECOVERY:
+			return "MAJOR_IMPACT_RECOVERY"
+		DriftPhaseModelScript.Event.AIRBORNE:
+			return "AIRBORNE"
+		DriftPhaseModelScript.Event.LANDED_RECOVERY:
+			return "LANDED_RECOVERY"
+		DriftPhaseModelScript.Event.GRIP_RESTORED:
+			return "GRIP_RESTORED"
+	return "UNKNOWN"
+
+
 func _sync_camera() -> void:
 	if camera_rig != null and is_instance_valid(camera_rig):
 		camera_rig.update_target_pose(0.0)
@@ -1794,6 +2003,19 @@ func _reset_run_state() -> void:
 	max_remainder_m = 0.0
 	tick_log = []
 	tick_log_dropped = 0
+	# Drift phase starts fresh on every configuration: a new schedule must not
+	# inherit the previous run's phase, blend or transition event.
+	drift_state = DriftPhaseModelScript.State.new()
+	drift_phase = DriftPhaseModelScript.Phase.GRIP
+	drift_blend = 0.0
+	drift_stability_factor = 1.0
+	drift_slip_deg = 0.0
+	drift_sign = 0
+	drift_event = DriftPhaseModelScript.Event.NONE
+	drift_refusals = 0
+	drift_log = []
+	drift_log_dropped = 0
+	_drift_impact_speed_loss_m_s = 0.0
 	# Presentation counters describe the current configuration, not the whole
 	# lifetime of a node that is reconfigured with a new schedule.
 	hud_updates = 0

@@ -80,6 +80,12 @@ extends RefCounted
 ##   * every swept prediction and installed-pose probe uses the body's actual
 ##     `collision_mask`, so an obstacle excluded by the body mask is not
 ##     considered by the prediction solely because of the query's default.
+##   * optional `drift_blend` and `stability_factor` inputs are forwarded
+##     verbatim to `ArcadeMotor.propose`. Both default to the neutral grip
+##     values (0.0 and 1.0), so a caller that omits them reproduces the
+##     pre-drift behaviour exactly. The adapter interprets neither value; the
+##     pure motor validates them and refuses an out-of-range input, which the
+##     adapter reports as a rejected tick.
 ##
 ## This is one-car flat-ground laboratory work. It does not implement ground
 ## adhesion, jumps, drift, reset, controls, surfaces or multi-car contacts, and
@@ -392,7 +398,9 @@ static func step(
 	command: DriverCommand,
 	tuning: ArcadeMotor.MotorTuning,
 	config: Config,
-	dt: float = DT
+	dt: float = DT,
+	drift_blend: float = 0.0,
+	stability_factor: float = 1.0
 ) -> Result:
 	# ---- Validate everything before reading or writing the body. ----------
 	var result := Result.new()
@@ -416,7 +424,9 @@ static func step(
 	if hull_shape.size.distance_to(config.hull_size_m) > HULL_MATCH_TOLERANCE_M:
 		return _reject(result, "collision hull does not match the documented envelope")
 
-	var proposal := ArcadeMotor.propose(state_in, command, tuning, dt)
+	var proposal := ArcadeMotor.propose(
+		state_in, command, tuning, dt, drift_blend, stability_factor
+	)
 	if proposal == null:
 		return _reject(result, "pure motor refused the validated inputs")
 
