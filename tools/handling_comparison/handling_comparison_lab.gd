@@ -26,6 +26,19 @@ extends Node
 ## default profile substitutes the fixture entry speed as the controller's
 ## constant target. This is a controller profile input, not a car coefficient;
 ## `--provisional-profile` restores the existing path sources' target speeds.
+##
+## Surge measurement (M1.7 bounded slice): the same scripted drift schedule runs
+## with `lab.surge_tuning.delta_m_s` set to 0.0 (off), the laboratory default
+## 1.0 (on) and the remaining authored candidates 0.5/1.5. Each run records the
+## clean drift-exit tick from the DriveLab drift/surge telemetry, the committed
+## speed at 0.5/1/2 s after that exit, and the elapsed time over the next 100 m
+## of travel since the exit station. Both compact authored fixtures end before
+## 100 m past the drift exit, so a surge-measurement run appends a temporary
+## lab-owned straight asphalt runoff along the authored exit tangent and
+## re-bases the laboratory straight axis on that tangent at the exit. The
+## authored fixture segment still produces the drift and the trigger; the
+## runoff only carries the post-exit measurement. No car coefficient is tuned
+## and no M1.7 acceptance is claimed.
 
 const ChecksScript := preload(
 	"res://tools/handling_comparison/handling_comparison_checks.gd"
@@ -93,6 +106,27 @@ enum RunMode { GRIP, DRIFT, DRIFT_CONTROL, DRIFT_GRIP_TUNING }
 const FIXTURE_ORDER: Array = ["sweeper", "hairpin"]
 
 const DEFAULT_RUNS_PER_CELL := 10
+## BENCHMARKS surge record: exit speed at 0.5/1/2 s and elapsed time over the
+## next 100 m after the drift exit (docs/BENCHMARKS.md:34). The sample offsets
+## are exact 60 Hz ticks from the committed exit tick.
+const SURGE_MEASUREMENT_DISTANCE_M := 100.0
+const SURGE_SAMPLE_OFFSETS_S: Array = [0.5, 1.0, 2.0]
+## Laboratory-default surge delta (the design's initial candidate) and the two
+## other authored candidates compared by this slice.
+const SURGE_ON_DELTA_M_S := 1.0
+const SURGE_OFF_DELTA_M_S := 0.0
+const SURGE_CANDIDATE_DELTAS_M_S: Array = [0.5, 1.5]
+## A positive surge-on time gain must exceed this to count as measurable. It
+## is far above the deterministic same-host noise floor and well below one
+## 60 Hz tick, so it rejects only zero/numerically-equal results.
+const SURGE_MIN_TIME_GAIN_S := 1e-4
+## Temporary lab-owned runoff appended past the authored finish for the
+## post-exit measurement. It overlaps the authored road so there is no seam.
+const SURGE_RUNOFF_LENGTH_M := 160.0
+const SURGE_RUNOFF_OVERLAP_M := 2.0
+## Extra committed ticks allowed past each fixture's authored tick budget for
+## the surge continuation (100 m plus the 2 s sample horizon).
+const SURGE_CONTINUATION_TICK_BUDGET := 900
 ## Motor-level coefficient probe operating point. The real fixtures run far
 ## above the authored yaw-rate caps, where both grip and drift gains saturate;
 ## this low-speed, laterally moving state keeps the yaw demand below every
@@ -125,6 +159,7 @@ var _driver_tuning: DriverScript.Tuning = null
 var _runs_per_cell := DEFAULT_RUNS_PER_CELL
 var _use_provisional_profile := false
 var _drift_fixture_results: Dictionary = {}
+var _surge_fixture_results: Dictionary = {}
 
 
 func _ready() -> void:
@@ -174,6 +209,12 @@ func _run() -> void:
 		await _case_fixture_drift_comparison(drift_case, fixture_id)
 		_record_case(drift_case)
 
+	for fixture_id in FIXTURE_ORDER:
+		var surge_case := ChecksScript.Case.new()
+		surge_case.name = fixture_id + "_surge_comparison"
+		await _case_fixture_surge_comparison(surge_case, fixture_id)
+		_record_case(surge_case)
+
 	var spread_case := ChecksScript.Case.new()
 	spread_case.name = "stock_spread_report"
 	_case_stock_spread(spread_case)
@@ -195,11 +236,11 @@ func _run() -> void:
 		cars_summary.append(entry)
 	var summary := {
 		"schema": SUMMARY_SCHEMA,
-		"status": "first_grip_and_drift_measurement_not_m1_7_acceptance",
+		"status": "first_grip_drift_and_surge_measurement_not_m1_7_acceptance",
 		"scope": (
 			"three stock starters through the authored sweeper and hairpin "
 			+ "fixtures on the real DriveLab motor/gearbox/MotorBodyAdapter path, "
-			+ "with grip and scripted-drift schedules"
+			+ "with grip, scripted-drift and paired surge on/off schedules"
 		),
 		"controller": {
 			"grip": "calibration_driver",
@@ -224,6 +265,7 @@ func _run() -> void:
 		"cars": cars_summary,
 		"fixtures": _fixture_results.duplicate(true),
 		"drift_fixtures": _drift_fixture_results.duplicate(true),
+		"surge_fixtures": _surge_fixture_results.duplicate(true),
 		"case_results": _case_results.duplicate(true),
 	}
 	print("HANDLING_COMPARISON_SUMMARY ", JSON.stringify(summary))
@@ -1113,12 +1155,277 @@ func _aggregate_drift_runs(
 	return {"report": report, "measurements": measurements}
 
 
+# --- Surge on/off comparison ----------------------------------------------
+
+
+func _case_fixture_surge_comparison(c, fixture_id: String) -> void:
+	var fixture: Dictionary = FIXTURES[fixture_id]
+	var path = _build_fixture_path(fixture_id)
+	c.check(path != null and path.is_valid(), fixture_id + ".surge.path_valid")
+	if path == null or not path.is_valid():
+		c.measurements[fixture_id + "_surge_path_error"] = "missing or invalid path"
+		return
+	var plan: Dictionary = DriftScheduleScript.make_plan(
+		path,
+		float(fixture["corner_entry_station_m"]),
+		float(fixture["corner_exit_station_m"])
+	)
+	c.measurements[fixture_id + "_surge_plan"] = plan.duplicate(true)
+
+	# Off, then the two bounded candidates, then the laboratory-default on leg.
+	var deltas: Array = [SURGE_OFF_DELTA_M_S]
+	for candidate in SURGE_CANDIDATE_DELTAS_M_S:
+		deltas.append(float(candidate))
+	deltas.append(SURGE_ON_DELTA_M_S)
+	var seen_deltas := {}
+	var ordered_deltas: Array = []
+	for delta in deltas:
+		var key := _surge_numeric_key(float(delta))
+		if not seen_deltas.has(key):
+			seen_deltas[key] = true
+			ordered_deltas.append(float(delta))
+
+	var per_car: Dictionary = {}
+	var any_faster := false
+	var all_clean := true
+	var off_triggers_total := 0
+	var on_leg_medians: Array = []
+	for car in _cars:
+		var car_id := String(car["car_id"])
+		var legs: Dictionary = {}
+		for delta in ordered_deltas:
+			var runs: Array = []
+			for run_index in range(_runs_per_cell):
+				var run: Dictionary = await _run_one(
+					fixture_id, car, path, float(fixture["entry_speed_m_s"]),
+					run_index, RunMode.DRIFT, float(delta)
+				)
+				runs.append(run)
+				await _settle()
+			var aggregate := _aggregate_surge_runs(
+				c, runs, float(delta), fixture_id, car_id
+			)
+			legs[_surge_numeric_key(float(delta))] = aggregate["report"]
+			for key in aggregate["measurements"]:
+				c.measurements[key] = aggregate["measurements"][key]
+		var off_key := _surge_numeric_key(SURGE_OFF_DELTA_M_S)
+		var on_key := _surge_numeric_key(SURGE_ON_DELTA_M_S)
+		var off_leg: Dictionary = legs[off_key]
+		var on_leg: Dictionary = legs[on_key]
+		off_triggers_total += int(off_leg.get("worst_surge_triggers", -1))
+		for key in legs:
+			all_clean = all_clean and bool(legs[key].get("all_runs_clean", false))
+		var off_time := float(off_leg.get("median_next_100m_time_s", NAN))
+		var on_time := float(on_leg.get("median_next_100m_time_s", NAN))
+		var time_gain := off_time - on_time
+		c.check(is_finite(time_gain), fixture_id + "." + car_id + ".surge.time_gain_finite")
+		c.measurements[
+			fixture_id + "_" + car_id + "_surge_off_next_100m_time_s"
+		] = off_time
+		c.measurements[
+			fixture_id + "_" + car_id + "_surge_on_next_100m_time_s"
+		] = on_time
+		c.measurements[
+			fixture_id + "_" + car_id + "_surge_next_100m_time_gain_s"
+		] = time_gain
+		var car_faster := is_finite(time_gain) and time_gain > SURGE_MIN_TIME_GAIN_S
+		any_faster = any_faster or car_faster
+		for offset in SURGE_SAMPLE_OFFSETS_S:
+			var sample_key := _surge_numeric_key(float(offset))
+			var off_speed := float(off_leg.get("median_speed_at_" + sample_key + "_s_m_s", NAN))
+			var on_speed := float(on_leg.get("median_speed_at_" + sample_key + "_s_m_s", NAN))
+			c.measurements[
+				fixture_id + "_" + car_id + "_surge_off_speed_at_" + sample_key + "_s_m_s"
+			] = off_speed
+			c.measurements[
+				fixture_id + "_" + car_id + "_surge_on_speed_at_" + sample_key + "_s_m_s"
+			] = on_speed
+			c.measurements[
+				fixture_id + "_" + car_id + "_surge_speed_gain_at_" + sample_key + "_s_m_s"
+			] = on_speed - off_speed
+		for candidate in SURGE_CANDIDATE_DELTAS_M_S:
+			var candidate_key := _surge_numeric_key(float(candidate))
+			var candidate_leg: Dictionary = legs[candidate_key]
+			var candidate_time := float(candidate_leg.get("median_next_100m_time_s", NAN))
+			c.measurements[
+				fixture_id + "_" + car_id + "_surge_candidate_" + candidate_key
+				+ "_next_100m_time_s"
+			] = candidate_time
+			c.measurements[
+				fixture_id + "_" + car_id + "_surge_candidate_" + candidate_key
+				+ "_next_100m_time_gain_s"
+			] = off_time - candidate_time
+		on_leg_medians.append(on_time)
+		per_car[car_id] = {
+			"display_name": car["display_name"],
+			"legs": legs,
+			"next_100m_time_gain_s": time_gain,
+			"on_faster_than_off": car_faster,
+		}
+
+	var spread := _surge_spread(on_leg_medians)
+	c.measurements[fixture_id + "_surge_on_stock_spread"] = spread
+	c.check(is_finite(float(spread)), fixture_id + ".surge.on_stock_spread_finite")
+	c.check(all_clean, fixture_id + ".surge.all_runs_clean")
+	c.check(
+		off_triggers_total == 0,
+		fixture_id + ".surge.zero_delta_control_has_no_triggers"
+	)
+	c.check(
+		any_faster,
+		fixture_id + ".surge.on_faster_over_100m_for_at_least_one_car"
+	)
+	_surge_fixture_results[fixture_id] = {
+		"fixture_id": fixture["fixture_id"],
+		"controller": HandlingDriftSchedule.SCHEDULE_ID,
+		"controller_version": HandlingDriftSchedule.SCHEDULE_VERSION,
+		"plan": plan.duplicate(true),
+		"runs_per_cell": _runs_per_cell,
+		"deltas_m_s": ordered_deltas.duplicate(),
+		"per_car": per_car,
+		"surge_on_stock_spread": spread,
+		"measurement_distance_m": SURGE_MEASUREMENT_DISTANCE_M,
+		"sample_offsets_s": SURGE_SAMPLE_OFFSETS_S.duplicate(),
+		"runoff": {
+			"length_m": SURGE_RUNOFF_LENGTH_M,
+			"overlap_m": SURGE_RUNOFF_OVERLAP_M,
+			"note": (
+				"temporary lab-owned straight asphalt runoff along the authored "
+				+ "exit tangent; both compact fixtures end before 100 m past the "
+				+ "drift exit"
+			),
+		},
+	}
+
+
+func _aggregate_surge_runs(
+	c, runs: Array, delta: float, fixture_id: String, car_id: String
+) -> Dictionary:
+	var prefix := fixture_id + "." + car_id + ".surge." + _surge_numeric_key(delta) + "."
+	var clean_runs := 0
+	var trigger_values: Array = []
+	var exit_ticks: Array = []
+	var telemetry_exit_ticks: Array = []
+	var next_times: Array = []
+	var speed_samples: Dictionary = {}
+	var cumulative_samples: Dictionary = {}
+	for offset in SURGE_SAMPLE_OFFSETS_S:
+		var sample_key := _surge_numeric_key(float(offset))
+		speed_samples[sample_key] = []
+		cumulative_samples[sample_key] = []
+	var worst_repeat_time := 0.0
+	var worst_refusals := 0
+	for run_index in range(runs.size()):
+		var run: Dictionary = runs[run_index]
+		if bool(run.get("clean", false)):
+			clean_runs += 1
+		trigger_values.append(int(run.get("surge_triggers", -1)))
+		exit_ticks.append(int(run.get("surge_exit_tick", -1)))
+		telemetry_exit_ticks.append(int(run.get("drift", {}).get("exit_tick", -1)))
+		next_times.append(float(run.get("next_100m_time_s", NAN)))
+		for sample_key in speed_samples.keys():
+			speed_samples[sample_key].append(
+				float(run.get("speed_at_" + sample_key + "_s_m_s", NAN))
+			)
+			cumulative_samples[sample_key].append(
+				float(run.get("surge_cumulative_grant_at_" + sample_key + "_s_m_s", NAN))
+			)
+		worst_refusals = maxi(worst_refusals, int(run.get("drift", {}).get("refusals", 0)))
+		if run_index > 0:
+			worst_repeat_time = maxf(
+				worst_repeat_time,
+				absf(float(run.get("next_100m_time_s", NAN)) - float(next_times[0]))
+			)
+
+	c.equal(runs.size(), _runs_per_cell, prefix + "runs_completed")
+	c.check(clean_runs == runs.size(), prefix + "all_runs_clean")
+	var expects_trigger := delta > 0.0
+	var triggers_ok := true
+	for value in trigger_values:
+		if expects_trigger and value < 1:
+			triggers_ok = false
+		if not expects_trigger and value != 0:
+			triggers_ok = false
+	c.check(
+		triggers_ok,
+		prefix + ("triggers_present" if expects_trigger else "zero_delta_no_triggers")
+	)
+	c.check(worst_refusals == 0, prefix + "no_drift_refusals")
+	var exit_matches_log := true
+	for index in range(runs.size()):
+		if int(exit_ticks[index]) != int(telemetry_exit_ticks[index]):
+			exit_matches_log = false
+	c.check(
+		exit_matches_log,
+		prefix + "measurement_exit_tick_matches_drift_log"
+	)
+	c.check(worst_repeat_time <= REPEAT_TOLERANCE, prefix + "repeat_within_tolerance")
+	if expects_trigger:
+		var grant_key := _surge_numeric_key(2.0)
+		var median_grant := _median(cumulative_samples[grant_key])
+		c.close(
+			median_grant, delta, 1e-6,
+			prefix + "cumulative_grant_reaches_delta_by_two_seconds"
+		)
+
+	var median_exit_tick := _median(exit_ticks)
+	var median_next_time := _median(next_times)
+	var min_triggers := -1
+	var max_triggers := -1
+	for value in trigger_values:
+		var candidate := int(value)
+		min_triggers = candidate if min_triggers < 0 else mini(min_triggers, candidate)
+		max_triggers = candidate if max_triggers < 0 else maxi(max_triggers, candidate)
+	var report := {
+		"delta_m_s": delta,
+		"runs_completed": runs.size(),
+		"runs_clean": clean_runs,
+		"all_runs_clean": clean_runs == runs.size(),
+		"median_exit_tick": median_exit_tick,
+		"median_next_100m_time_s": median_next_time,
+		"median_next_100m_time_values_s": next_times.duplicate(),
+		"min_surge_triggers": min_triggers,
+		"worst_surge_triggers": max_triggers,
+		"worst_drift_refusals": worst_refusals,
+		"worst_repeat_time_diff_s": worst_repeat_time,
+	}
+	var measurements := {
+		prefix + "runs_clean": clean_runs,
+		prefix + "median_exit_tick": median_exit_tick,
+		prefix + "median_next_100m_time_s": median_next_time,
+		prefix + "worst_surge_triggers": max_triggers,
+	}
+	for offset in SURGE_SAMPLE_OFFSETS_S:
+		var sample_key := _surge_numeric_key(float(offset))
+		var median_speed := _median(speed_samples[sample_key])
+		report["median_speed_at_" + sample_key + "_s_m_s"] = median_speed
+		measurements[prefix + "median_speed_at_" + sample_key + "_s_m_s"] = median_speed
+		var median_cumulative := _median(cumulative_samples[sample_key])
+		report["median_cumulative_grant_at_" + sample_key + "_s_m_s"] = median_cumulative
+		measurements[
+			prefix + "median_cumulative_grant_at_" + sample_key + "_s_m_s"
+		] = median_cumulative
+	return {"report": report, "measurements": measurements}
+
+
+func _surge_spread(values: Array) -> float:
+	if values.size() != 3:
+		return NAN
+	for value in values:
+		if not is_finite(float(value)) or float(value) <= 0.0:
+			return NAN
+	var fastest := minf(minf(float(values[0]), float(values[1])), float(values[2]))
+	var slowest := maxf(maxf(float(values[0]), float(values[1])), float(values[2]))
+	return (slowest - fastest) / fastest
+
+
 # --- One real DriveLab run -------------------------------------------------
 
 
 func _run_one(
 	fixture_id: String, car: Dictionary, path, entry_speed_m_s: float,
-	run_index: int, mode: int = RunMode.GRIP
+	run_index: int, mode: int = RunMode.GRIP,
+	surge_delta_m_s: float = NAN
 ) -> Dictionary:
 	var out := {
 		"run_index": run_index,
@@ -1196,6 +1503,24 @@ func _run_one(
 		schedule = DriftScheduleScript.new(plan)
 		drift_exit_station = float(plan.get("exit_station_m", NAN))
 
+	var measurement := is_finite(surge_delta_m_s)
+	var active_path = path
+	if measurement:
+		lab.surge_tuning.delta_m_s = float(surge_delta_m_s)
+		if _add_measurement_runoff(lab, path, fixture_id) == null:
+			out["stop_reason"] = "runoff_construction_failed"
+			await _teardown_lab(lab)
+			return out
+		# The driver follows the authored centerline through the finish and a
+		# straight lab-owned continuation past it; without the appended samples
+		# the clamped lookahead target would pull the car back toward the last
+		# authored point once it passes the finish.
+		active_path = _measurement_path(path, entry_speed_m_s)
+		if active_path == null or not active_path.is_valid():
+			out["stop_reason"] = "measurement_path_build_failed"
+			await _teardown_lab(lab)
+			return out
+
 	var station := 0.0
 	var finish_station := float(path.last_s_m())
 	var ticks := 0
@@ -1212,8 +1537,24 @@ func _run_one(
 	var wall_ticks := 0
 	var gear_indices: Array = []
 	var stop_reason := "budget_exhausted"
+	# Surge post-exit measurement state. `speeds_by_tick` is indexed by
+	# committed tick minus one; the exit tick is the committed tick whose drift
+	# phase became RECOVERY (the same clean-exit transition that triggers the
+	# laboratory surge episode).
+	var speeds_by_tick: Array = []
+	var surge_cumulative_by_tick: Array = []
+	var exit_tick := -1
+	var exit_station := NAN
+	var exit_speed := NAN
+	var distance_since_exit := 0.0
+	var prev_position: Vector2 = lab.state.position_m
+	var next_100m_time := NAN
+	var next_100m_tick := -1
+	var tick_budget := int(fixture["max_ticks"])
+	if measurement:
+		tick_budget += SURGE_CONTINUATION_TICK_BUDGET
 
-	for _tick in range(int(fixture["max_ticks"])):
+	for _tick in range(tick_budget):
 		if lab.failed or lab.halted:
 			stop_reason = "laboratory_failed"
 			break
@@ -1221,7 +1562,7 @@ func _run_one(
 		if state == null or not state.is_finite():
 			stop_reason = "nonfinite_committed_state"
 			break
-		var before := _ordered_station(path, state.position_m, station)
+		var before := _ordered_station(active_path, state.position_m, station)
 		var before_station := float(before["station_m"])
 		var before_lateral := float(before["lateral_error_m"])
 		var before_distance := float(before["distance_m"])
@@ -1236,7 +1577,7 @@ func _run_one(
 		station = before_station
 
 		var decision: DriverScript.Decision = DriverScript.decide(
-			state, path, station, _driver_tuning
+			state, active_path, station, _driver_tuning
 		)
 		if not decision.accepted or decision.command == null:
 			stop_reason = "driver_refused"
@@ -1261,7 +1602,7 @@ func _run_one(
 		if post == null or not post.is_finite():
 			stop_reason = "nonfinite_committed_output"
 			break
-		var after := _ordered_station(path, post.position_m, station)
+		var after := _ordered_station(active_path, post.position_m, station)
 		var after_station := float(after["station_m"])
 		var after_lateral := float(after["lateral_error_m"])
 		var after_distance := float(after["distance_m"])
@@ -1302,12 +1643,55 @@ func _run_one(
 			and int(lab.drift_phase) == DriftPhaseModelScript.Phase.RECOVERY
 		):
 			_record_checkpoint(out, "recovery_onset", ticks, station, after_station, post)
+			if measurement:
+				exit_tick = ticks
+				exit_station = after_station
+				exit_speed = post.speed_m_s()
+				# The compact authored fixtures end before 100 m past the exit.
+				# Re-base the DriveLab straight axis on the authored exit tangent so
+				# its course envelope follows the measurement continuation rather
+				# than the spawn heading.
+				lab._straight_axis_m = post.forward_vector()
+				lab.start_position_m = post.position_m
+				distance_since_exit = 0.0
+				prev_position = post.position_m
 		station = after_station
+		speeds_by_tick.append(post.speed_m_s())
+		surge_cumulative_by_tick.append(
+			float(lab.get_surge_telemetry()["cumulative_grant_m_s"])
+		)
+		if exit_tick > 0:
+			var step_distance: float = (post.position_m - prev_position).length()
+			prev_position = post.position_m
+			if is_finite(step_distance):
+				var prior_distance := distance_since_exit
+				distance_since_exit += step_distance
+				if (
+					next_100m_tick < 0
+					and distance_since_exit >= SURGE_MEASUREMENT_DISTANCE_M
+					and step_distance > 1e-12
+				):
+					var blend := clampf(
+						(SURGE_MEASUREMENT_DISTANCE_M - prior_distance) / step_distance,
+						0.0, 1.0
+					)
+					next_100m_tick = ticks
+					next_100m_time = (float(ticks - exit_tick - 1) + blend) / 60.0
 		if not crossed and after_station >= finish_station:
 			crossed = true
 			crossing_tick = ticks
 			crossing_station = after_station
 			stop_reason = "finish_reached"
+			if not measurement:
+				break
+		if (
+			measurement
+			and next_100m_tick > 0
+			and ticks >= exit_tick + int(
+				SURGE_SAMPLE_OFFSETS_S[SURGE_SAMPLE_OFFSETS_S.size() - 1] * 60.0
+			)
+		):
+			stop_reason = "surge_measurement_complete"
 			break
 		await get_tree().physics_frame
 
@@ -1319,9 +1703,23 @@ func _run_one(
 	out["drift"] = _summarize_drift_log(lab)
 	var start_ground_bay := String(out["start_ground"].get("bay_id", ""))
 	var final_ground_bay := String(out["final_ground"].get("bay_id", ""))
+	var measurement_ok := true
+	if measurement:
+		measurement_ok = (
+			exit_tick > 0
+			and is_finite(exit_speed)
+			and next_100m_tick > 0
+			and is_finite(next_100m_time)
+			and is_finite(_surge_sample_speed(speeds_by_tick, exit_tick, 0.5))
+			and is_finite(_surge_sample_speed(speeds_by_tick, exit_tick, 1.0))
+			and is_finite(_surge_sample_speed(speeds_by_tick, exit_tick, 2.0))
+		)
 	var clean := (
 		crossed
-		and stop_reason == "finish_reached"
+		and (
+			stop_reason == "finish_reached"
+			or (measurement and stop_reason == "surge_measurement_complete")
+		)
 		and contact_ticks == 0
 		and wall_ticks == 0
 		and grounded_ticks == ticks
@@ -1329,7 +1727,8 @@ func _run_one(
 		and max_nearest <= float(fixture["road_half_width_m"]) + PATH_PROBE_TOLERANCE_M
 		and min_station_delta >= -STATION_MONOTONIC_TOLERANCE_M
 		and start_ground_bay == fixture_id
-		and final_ground_bay == fixture_id
+		and (final_ground_bay == fixture_id or measurement)
+		and (not measurement or measurement_ok)
 	)
 	out["completed"] = crossed
 	out["clean"] = clean
@@ -1353,6 +1752,36 @@ func _run_one(
 		out["final_velocity_x_m_s"] = lab.state.velocity_m_s.x
 		out["final_velocity_y_m_s"] = lab.state.velocity_m_s.y
 	out["gear_indices_seen"] = gear_indices.duplicate()
+	if measurement:
+		var surge_telemetry: Dictionary = lab.get_surge_telemetry()
+		out["surge_measurement"] = true
+		out["surge_delta_m_s"] = float(surge_delta_m_s)
+		out["surge_triggers"] = int(surge_telemetry["triggers"])
+		out["surge_cumulative_grant_m_s"] = float(
+			surge_telemetry["cumulative_grant_m_s"]
+		)
+		out["surge_active_final"] = bool(surge_telemetry["active"])
+		out["surge_exit_tick"] = exit_tick
+		out["surge_exit_station_m"] = exit_station
+		out["surge_exit_time_s"] = (float(exit_tick) / 60.0) if exit_tick > 0 else NAN
+		out["surge_exit_speed_m_s"] = exit_speed
+		out["next_100m_time_s"] = next_100m_time
+		out["next_100m_tick"] = next_100m_tick
+		out["next_100m_distance_m"] = (
+			SURGE_MEASUREMENT_DISTANCE_M if next_100m_tick > 0 else NAN
+		)
+		out["speed_at_0_5_s_m_s"] = _surge_sample_speed(speeds_by_tick, exit_tick, 0.5)
+		out["speed_at_1_0_s_m_s"] = _surge_sample_speed(speeds_by_tick, exit_tick, 1.0)
+		out["speed_at_2_0_s_m_s"] = _surge_sample_speed(speeds_by_tick, exit_tick, 2.0)
+		out["surge_cumulative_grant_at_0_5_s_m_s"] = _surge_sample_float(
+			surge_cumulative_by_tick, exit_tick, 0.5
+		)
+		out["surge_cumulative_grant_at_1_0_s_m_s"] = _surge_sample_float(
+			surge_cumulative_by_tick, exit_tick, 1.0
+		)
+		out["surge_cumulative_grant_at_2_0_s_m_s"] = _surge_sample_float(
+			surge_cumulative_by_tick, exit_tick, 2.0
+		)
 	out["lab_failed"] = bool(lab.failed)
 	out["lab_halted"] = bool(lab.halted)
 	out["failure_reason"] = String(lab.failure_reason)
@@ -1463,6 +1892,109 @@ func _ordered_station(path, position_m: Vector2, current_station: float) -> Dict
 		"distance_m": best_distance,
 		"lateral_error_m": best_lateral,
 	}
+
+
+## Straight measurement continuation of one authored path: the authored
+## samples unchanged, plus evenly spaced samples along the final tangent with
+## the fixture entry speed. The committed CalibrationDriver then tracks a
+## straight line past the finish instead of steering back toward the last
+## authored point. The matching physical runoff is `_add_measurement_runoff`.
+func _measurement_path(path, entry_speed_m_s: float):
+	var samples: Array = path.samples
+	if samples.size() < 2:
+		return null
+	var stations: Array = []
+	var positions: Array = []
+	var speeds: Array = []
+	for sample in samples:
+		stations.append(float(sample.s_m))
+		positions.append(sample.position_m)
+		speeds.append(float(sample.target_speed_m_s))
+	var tangent := _path_end_tangent(path)
+	var end_position: Vector2 = samples[samples.size() - 1].position_m
+	var end_station := float(path.last_s_m())
+	var step_m := 1.0
+	var extra_count := int(ceil(SURGE_RUNOFF_LENGTH_M / step_m)) + 1
+	for index in range(1, extra_count + 1):
+		var offset := float(index) * step_m
+		stations.append(end_station + offset)
+		positions.append(end_position + tangent * offset)
+		speeds.append(entry_speed_m_s)
+	return DriverScript.CalibrationPath.from_arrays(
+		stations, positions, speeds, String(path.version) + "+surge_measurement_runoff"
+	)
+
+
+## Road-plane unit tangent of the authored fixture at its final sample.
+func _path_end_tangent(path) -> Vector2:
+	var samples: Array = path.samples
+	if samples.size() < 2:
+		return Vector2(0.0, 1.0)
+	var delta: Vector2 = (
+		samples[samples.size() - 1].position_m - samples[samples.size() - 2].position_m
+	)
+	if delta.length_squared() <= 1e-12:
+		return Vector2(0.0, 1.0)
+	return delta.normalized()
+
+
+## Temporary lab-owned asphalt runoff appended along the authored exit tangent.
+## Both compact fixtures end before 100 m past the drift exit; the runoff lets
+## the same real DriveLab physics measure the BENCHMARKS post-exit distance. It
+## is plain test scaffolding, carries no bay/section metadata, overlaps the
+## authored road by SURGE_RUNOFF_OVERLAP_M so there is no seam, and is freed
+## with the laboratory. It changes no car or motor coefficient.
+func _add_measurement_runoff(lab, path, fixture_id: String) -> StaticBody3D:
+	var samples: Array = path.samples
+	if samples.size() < 2:
+		return null
+	var end_world := AdapterScript.road_vector_to_world(samples[samples.size() - 1].position_m)
+	var prev_world := AdapterScript.road_vector_to_world(samples[samples.size() - 2].position_m)
+	var flat := Vector3(end_world.x - prev_world.x, 0.0, end_world.z - prev_world.z)
+	if flat.length_squared() <= 1e-12:
+		return null
+	var direction := flat.normalized()
+	var width := float(FIXTURES[fixture_id]["road_half_width_m"]) * 2.0 + 4.0
+	var length := SURGE_RUNOFF_LENGTH_M
+	var body := StaticBody3D.new()
+	body.name = "SurgeMeasurementRunoff"
+	var shape_node := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(width, 1.0, length)
+	shape_node.shape = shape
+	body.add_child(shape_node)
+	var z_axis := -direction
+	var y_axis := Vector3.UP
+	var x_axis := y_axis.cross(z_axis)
+	var basis := Basis(x_axis, y_axis, z_axis)
+	var center := end_world + direction * (length * 0.5 - SURGE_RUNOFF_OVERLAP_M)
+	center.y = -0.5
+	body.global_transform = Transform3D(basis, center)
+	body.set_meta("collision_role", "lab_measurement_runoff")
+	body.set_meta("surface_id", "asphalt")
+	lab.add_child(body)
+	return body
+
+
+## Committed speed exactly `offset_s` after the exit tick, sampled from the
+## per-tick record. Returns NaN when the run ended before that tick.
+func _surge_sample_speed(speeds_by_tick: Array, exit_tick: int, offset_s: float) -> float:
+	return _surge_sample_float(speeds_by_tick, exit_tick, offset_s)
+
+
+## Generic per-tick float sample exactly `offset_s` after the exit tick.
+func _surge_sample_float(values_by_tick: Array, exit_tick: int, offset_s: float) -> float:
+	if exit_tick <= 0:
+		return NAN
+	var index := int(exit_tick + offset_s * 60.0) - 1
+	if index < 0 or index >= values_by_tick.size():
+		return NAN
+	return float(values_by_tick[index])
+
+
+## Stable measurement-key fragment for a surge delta or sample offset.
+func _surge_numeric_key(value: float) -> String:
+	return str(value).replace(".", "_")
 
 
 # --- Derived reports -------------------------------------------------------

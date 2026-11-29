@@ -7,16 +7,19 @@ per-car elapsed time, grounded ticks, contact/wall ticks, maximum absolute
 lateral error and the stock spread for both a grip schedule and a scripted
 drift schedule.
 
-This is a **first grip-and-drift measurement, not M1.7 acceptance**. It does
-not claim the 5% sweeper target as a ratification, a drift/grip parity result,
-a lap, or a mixed-course benchmark. The drift schedule drives the committed
-`DriftPhaseModel` through entry, sustained drift, recovery and grip restore.
-The authored `yaw_gain.drift` and `lateral_damping.drift_per_s` coefficients are
-mapped through `HandlingRecipeMapper`/`HandlingDefinition` into
+This is a **first grip, drift and surge measurement, not M1.7 acceptance**. It
+does not claim the 5% sweeper target as a ratification, a drift/grip parity
+result, a lap, or a mixed-course benchmark. The drift schedule drives the
+committed `DriftPhaseModel` through entry, sustained drift, recovery and grip
+restore. The authored `yaw_gain.drift` and `lateral_damping.drift_per_s`
+coefficients are mapped through `HandlingRecipeMapper`/`HandlingDefinition` into
 `ArcadeMotor.MotorTuning`, so the recorded blend changes the motor response;
 each drift cell also repeats the identical scripted schedule with a
 grip-copied-tuning control to isolate that response from the steering
-schedule. The lab tunes no car coefficient.
+schedule. The lab tunes no car coefficient. The surge leg runs the same
+scripted drift schedule with the DriveLab surge episode set to deltas
+0.0/0.5/1.0/1.5 m/s and records the BENCHMARKS exit-speed and next-100 m
+metrics.
 
 ## What runs
 
@@ -55,6 +58,14 @@ schedule. The lab tunes no car coefficient.
 - The drift/grip elapsed-time ratio must differ from 1.0 by more than one
   60 Hz tick of noise for at least one car on each fixture; per-car deviations
   and tick-noise bounds are recorded as measurements.
+- The surge leg repeats the same scripted drift schedule with
+  `lab.surge_tuning.delta_m_s` set to 0.0 (off), the laboratory default 1.0
+  (on) and the other authored candidates 0.5/1.5. Each run records the clean
+  drift-exit tick from the laboratory drift/surge telemetry, the committed
+  speed at exactly 0.5/1/2 s after that exit, and the elapsed time over the
+  next 100 m of travel since the exit position (sub-tick interpolated inside
+  the crossing tick). Ten clean paired runs per car per fixture are required
+  for the off/on legs and for each candidate.
 - Each run starts at the authored spawn marker with the fixture's authored
   rolling entry speed (sweeper 30 m/s, hairpin 18 m/s) and heading 0, and is
   measured from station 0 to the authored finish station.
@@ -97,6 +108,30 @@ resulting full-magnitude alternating lock keeps `|steer|` above the model's
 applying one continuous lock. Outside the window the ordinary calibration
 command returns, its steer falls below the unwind threshold, and the model
 records the steering-unwind recovery and grip-restored transition.
+
+### Surge measurement
+
+The surge case uses the drift schedule unchanged and varies only
+`DriveLab.SurgeTuning.delta_m_s` (duration 0.5 s and retrigger cooldown 2.0 s
+stay at the laboratory defaults). A clean steering-unwind exit starts one
+surge episode; the lab records the trigger count and the pure curve's
+cumulative grant, and the case asserts the grant reaches the configured delta
+by two seconds.
+
+Both compact authored fixtures end before 100 m past the drift exit (the
+sweeper drift exits near station 253 m with the path ending at 288.4956 m;
+the hairpin exits near station 137 m with the path ending at 154.2478 m). To
+measure the BENCHMARKS post-exit distance on real physics, a surge-measurement
+run appends a temporary lab-owned straight asphalt runoff (160 m long, 2 m
+overlap, 16 m wide) along the authored exit tangent and extends the
+`CalibrationPath` with matching straight samples. At the drift exit the lab
+also re-bases its straight axis/start baseline on that tangent so its course
+envelope follows the continuation instead of the spawn heading. The runoff
+carries no bay or section metadata, is freed with the laboratory, changes no
+car or motor coefficient, and the authored fixture segment still produces the
+entire drift and the trigger. The 100 m distance is accumulated from committed
+road-plane positions because the hairpin exit reverses direction relative to
+the spawn axis.
 
 ## Command
 
@@ -168,6 +203,23 @@ exits 0/1. The summary JSON contains, per fixture and per car:
   `<fixture>_<car>_steering_velocity_delta_m_s`,
   `<fixture>_<car>_total_corner_heading_delta_rad` and
   `<fixture>_<car>_total_corner_velocity_delta_m_s`.
+- Surge (`surge_fixtures`): the window plan, `runs_per_cell`,
+  `deltas_m_s`, `measurement_distance_m`, `sample_offsets_s`, the runoff
+  description, `surge_on_stock_spread`, and per car one leg per delta with
+  `median_exit_tick`, `median_next_100m_time_s`,
+  `median_next_100m_time_values_s`, `median_speed_at_0_5_s_m_s`,
+  `median_speed_at_1_0_s_m_s`, `median_speed_at_2_0_s_m_s`,
+  `median_cumulative_grant_at_*`, `min_surge_triggers`,
+  `worst_surge_triggers`, `worst_drift_refusals`,
+  `worst_repeat_time_diff_s` and `all_runs_clean`. Measurements also record
+  `<fixture>_<car>_surge_off_next_100m_time_s`,
+  `<fixture>_<car>_surge_on_next_100m_time_s`,
+  `<fixture>_<car>_surge_next_100m_time_gain_s`,
+  `<fixture>_<car>_surge_{off,on}_speed_at_{0_5,1_0,2_0}_s_m_s`,
+  `<fixture>_<car>_surge_speed_gain_at_{0_5,1_0,2_0}_s_m_s`,
+  `<fixture>_<car>_surge_candidate_{0_5,1_5}_next_100m_time_s`,
+  `<fixture>_<car>_surge_candidate_{0_5,1_5}_next_100m_time_gain_s` and
+  `<fixture>_surge_on_stock_spread`.
 
 The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 `"pass":false` and exits 3.
@@ -181,6 +233,8 @@ The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 | `hairpin_grip_comparison` | ten clean real runs per car over the authored hairpin, repeat comparison, stock spread |
 | `sweeper_drift_comparison` | ten clean drift-schedule runs per car, SUSTAINED reached with peak blend at the sustained value, a half-second minimum sustain per run, handbrake entry, recovery plus grip restore, zero drift refusals, repeat comparison, a disabled-schedule control with no SUSTAINED tick, a grip-copied-tuning control whose committed corner-exit heading/velocity and sub-tick crossing time differ from the authored-tuning run beyond deterministic noise, an elapsed-ratio report for the finish line, and ten clean grip/drift pairs |
 | `hairpin_drift_comparison` | the same drift coverage over the authored hairpin |
+| `sweeper_surge_comparison` | ten clean paired surge-off and surge-on drift runs per car plus 0.5/1.5 m/s candidate legs, exit tick from the drift/surge telemetry, exit speed at 0.5/1/2 s, elapsed time over the next 100 m, zero-delta trigger control, cumulative-grant check, repeat comparison, on-minus-off deltas and the surge-on stock spread |
+| `hairpin_surge_comparison` | the same surge coverage over the authored hairpin |
 | `stock_spread_report` | per-fixture grip spread and the equal-weight mean-of-medians mixed grip spread, with the documented 5% flag |
 | `mapping_refusal_control` | a corrupted 1.0.0 recipe is refused by the committed mapper with diagnostics |
 
@@ -271,6 +325,60 @@ width).
 | Hairpin | 0.0000% |
 | Combined equal-weight mean of medians | 0.0934% |
 
+### Fourth run (surge measurement added; frozen source archive `91247cc` plus the owned `tools/handling_comparison/` overlay)
+
+Command (private `TMPDIR` under the ignored `work/` tree, pinned editor,
+ten runs per cell):
+
+```sh
+env TMPDIR=<job-dir>/scratch/tmp timeout 1500 \
+  sh tools/handling_comparison/run_validation.sh \
+  --godot /opt/homebrew/bin/godot --timeout 1200 --outer-timeout 1400 \
+  --log <job-dir>/handling_comparison.log \
+  --summary-out <job-dir>/handling_comparison_summary.json --runs 10
+```
+
+The validator ran **ten cases with 457 checks, 0 failed**, exit 0, and the
+deliberate failure probe exited 3 with `"pass":false` and one deliberate
+failure. Per case: `authored_car_mapping` 68,
+`motor_drift_coefficient_probe` 33, `sweeper_grip_comparison` 20,
+`hairpin_grip_comparison` 20, `sweeper_drift_comparison` 63,
+`hairpin_drift_comparison` 63, `sweeper_surge_comparison` 89,
+`hairpin_surge_comparison` 89, `stock_spread_report` 9,
+`mapping_refusal_control` 3. The eight pre-surge cases keep exactly their
+previous check counts. Wall time was about 211-247 s on this host across two
+repetitions; a second process reproduced every surge number exactly.
+
+Every surge run was clean (no contacts, no wall contacts, every tick
+grounded, lateral error within the runoff half width) with a worst repeat
+difference of 0.0 s. Every off leg recorded zero surge triggers; every
+on/candidate leg recorded exactly one trigger and its cumulative grant reached
+the configured delta by two seconds.
+
+Sweeper (drift exit tick 506/506/507 for Comet/Sparrow/Slidewinder):
+
+| Car | Off 100 m (s) | On 100 m (s) | On-off gain (s) | 0.5 m/s gain (s) | 1.5 m/s gain (s) | Speed off/on at 0.5 s (m/s) | Speed off/on at 2.0 s (m/s) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet | 3.363828 | 3.349328 | 0.014500 | 0.005966 | 0.016693 | 29.7280 / 30.2248 | 29.7279 / 29.7365 |
+| Sparrow | 3.361748 | 3.346196 | 0.015552 | 0.006923 | 0.017349 | 29.7464 / 30.2317 | 29.7464 / 29.7471 |
+| Slidewinder | 3.367545 | 3.352408 | 0.015137 | 0.005953 | 0.018064 | 29.6953 / 30.2300 | 29.6953 / 29.7096 |
+
+Hairpin (drift exit tick 435 for all three cars):
+
+| Car | Off 100 m (s) | On 100 m (s) | On-off gain (s) | 0.5 m/s gain (s) | 1.5 m/s gain (s) | Speed off/on at 0.5 s (m/s) | Speed off/on at 2.0 s (m/s) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet | 5.633218 | 5.585642 | 0.047577 | 0.032086 | 0.049115 | 17.7536 / 18.2486 | 17.7488 / 17.9720 |
+| Sparrow | 5.633144 | 5.579529 | 0.053614 | 0.039472 | 0.055997 | 17.7489 / 18.2379 | 17.7492 / 18.0084 |
+| Slidewinder | 5.633383 | 5.591147 | 0.042236 | 0.026293 | 0.045748 | 17.7534 / 18.2465 | 17.7474 / 17.9253 |
+
+Surge-on stock spread over the 100 m medians: **0.1856% sweeper** and
+**0.2082% hairpin**. All six on/off pairs are faster with the surge on, so
+the acceptance direction holds for every car on both fixtures. The candidate
+gains rise monotonically from 0.5 to 1.5 m/s with diminishing returns; M1 can
+choose the smallest useful candidate from these numbers. Read the controller
+caveat in Limits: the calibration follower's constant target speed brakes
+above the target, which suppresses part of the added surge speed.
+
 The sweeper drift schedule matched the grip median exactly for all three cars
 to the recorded tick; the hairpin drift schedule was about 0.2% faster. Both
 are far inside the documented 5% aim, but read the Limits before treating
@@ -313,6 +421,24 @@ run that passes.
   The remaining times are controller-limited, not drag-limited.
 - The measured section is station 0 to the authored finish station. It is not
   a lap, a race, or a mixed-course benchmark.
+- The surge leg cannot fit inside either compact authored fixture: both end
+  before 100 m past the drift exit. Its 100 m record uses real DriveLab physics
+  on a temporary lab-owned straight asphalt runoff appended along the authored
+  exit tangent, plus a matching straight extension of the calibration path and
+  a re-based laboratory course axis at the exit. That runoff is test
+  scaffolding, not authored fixture content, and no `src/`, fixture, car or
+  motor file changes with it. A release-relevant surge measurement should be
+  repeated on a course whose authored exit straight is at least 100 m long.
+- The surge 100 m time is accumulated committed road-plane travel since the
+  exit position, interpolated inside the crossing tick; it is not the
+  DriveLab straight-axis station, because the hairpin exit reverses direction
+  relative to its spawn axis. Exit speeds are exact committed samples at
+  0.5/1/2 s after the exit tick.
+- The calibration follower holds the fixture entry speed as its constant
+  target. When the surge pushes the car above that target it brakes, so the
+  recorded post-exit speed and 100 m gains understate the raw kernel grant
+  (the cumulative grant reaches the full configured delta). This is a
+  controller-limited comparison, not an open-throttle acceleration measure.
 - The stock spread here is a two-fixture equal-weight mean of medians, not the
   full BENCHMARKS mixed-course benchmark.
 - No `src/` file is modified by this lab.
