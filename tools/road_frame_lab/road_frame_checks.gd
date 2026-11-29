@@ -1,9 +1,8 @@
 class_name RoadFrameLabChecks
 extends RefCounted
-## Focused checks for the bounded open-course RoadTransportFrame slice. The
-## fixtures are original lab data. These checks exercise transported frames
-## only; they do not bake geometry, validate course quality, or claim M2.1
-## acceptance.
+## Focused checks for the bounded RoadTransportFrame slice. The fixtures are
+## original lab data. These checks exercise transported frames only; they do
+## not bake geometry, validate course quality, or claim M2.1 acceptance.
 
 const RoadSourceDocument := preload("res://src/course/road_source.gd")
 const RoadArcSampler := preload("res://src/course/road_arc_sampler.gd")
@@ -14,11 +13,13 @@ const OPEN_STRAIGHT_PATH := FIXTURE_DIR + "/road_frame_open_straight.json"
 const OPEN_BANKED_BEND_PATH := FIXTURE_DIR + "/road_frame_open_banked_bend.json"
 const OPEN_RAPID_GRADE_PATH := FIXTURE_DIR + "/road_frame_open_rapid_grade.json"
 const CLOSED_LOOP_PATH := FIXTURE_DIR + "/road_frame_closed_loop.json"
+const CLOSED_ROUNDED_PATH := FIXTURE_DIR + "/road_frame_closed_loop_rounded.json"
 
 const FRAME_UNIT_TOLERANCE := 0.00002
 const FRAME_DOT_TOLERANCE := 0.00002
 const EXACT_STRAIGHT_TOLERANCE := 0.000001
 const BANK_EFFECT_TOLERANCE := 0.0002
+const CLOSED_SAMPLE_TOLERANCE := 0.0000001
 
 
 class Case extends RefCounted:
@@ -149,6 +150,7 @@ func run_all() -> Dictionary:
 		Callable(self, "_case_deterministic_repeat_and_copy_safety"),
 		Callable(self, "_case_malformed_input_refusals"),
 		Callable(self, "_case_closed_loop_explicit_refusal"),
+		Callable(self, "_case_closed_loop_residual_roll_closure"),
 	]:
 		var result: Dictionary = call.call()
 		case_results.append(result)
@@ -176,6 +178,7 @@ func run_all() -> Dictionary:
 			OPEN_BANKED_BEND_PATH,
 			OPEN_RAPID_GRADE_PATH,
 			CLOSED_LOOP_PATH,
+			CLOSED_ROUNDED_PATH,
 		],
 		"case_results": case_results.duplicate(),
 	}
@@ -350,6 +353,23 @@ static func fresh_straight_arc_table(c: Case, label: String) -> RoadArcSampler.T
 	if document == null:
 		return null
 	return build_arc_table(c, document, 5.0, label + " arc table builds")
+
+
+static func fresh_arc_table(
+	c: Case,
+	path: String,
+	spacing: float,
+	label: String
+) -> RoadArcSampler.Table:
+	var document := parse_fixture_document(c, path, label)
+	if document == null:
+		return null
+	return build_arc_table(c, document, spacing, label + " arc table builds")
+
+
+static func angle_between(p_first: Vector3, p_second: Vector3) -> float:
+	var dot := clampf(p_first.dot(p_second), -1.0, 1.0)
+	return atan2(p_first.cross(p_second).length(), dot)
 
 
 # --- Shared frame assertions ---------------------------------------------------
@@ -757,4 +777,200 @@ func _case_closed_loop_explicit_refusal() -> Dictionary:
 		str((result.get("diagnostic", {}) as Dictionary).get("closed_loop_policy", "")).contains("later separate slice"),
 		"closed refusal diagnostic names the later closure slice"
 	)
+	return c.result()
+
+
+func _case_closed_loop_residual_roll_closure() -> Dictionary:
+	var c := Case.new()
+	c.name = "closed_loop_residual_roll_closure"
+
+	# --- rounded closed fixture builds and closes ---
+	var document := parse_fixture_document(c, CLOSED_ROUNDED_PATH, "rounded closed loop")
+	if document == null:
+		return c.result()
+	var arc_table := build_arc_table(c, document, 8.0, "rounded closed loop arc table builds")
+	if arc_table == null:
+		return c.result()
+	c.check(arc_table.closed, "rounded closed loop arc table is closed")
+	var result := RoadTransportFrame.build_closed_frame_table(arc_table)
+	var frame_table := c.accepts_frame_table(result, "rounded closed loop frame table builds")
+	if frame_table == null:
+		return c.result()
+	c.check(frame_table.closed, "rounded closed loop frame table is closed")
+	var frames := frame_table.frames
+	var samples := arc_table.samples
+	c.equal(frames.size(), samples.size(), "rounded closed frame count matches sample count")
+	var seam: Dictionary = frame_table.closed_seam
+	c.equal(int(seam.get("start_index", -1)), 0, "closed seam start index is the first sample")
+	c.equal(int(seam.get("end_index", -1)), frames.size() - 1, "closed seam end index is the last sample")
+	c.equal(float(seam.get("start_s", -1.0)), 0.0, "closed seam start station is zero")
+	c.close(float(seam.get("end_s", -1.0)), arc_table.total_length_m, 0.0, "closed seam end station is the total length")
+	c.equal(str((frames[0] as Dictionary)["sample_role"]), "closed_seam_start", "first closed frame carries the seam start role")
+	c.equal(
+		str((frames[frames.size() - 1] as Dictionary)["sample_role"]),
+		"closed_seam_end",
+		"last closed frame carries the seam end role"
+	)
+
+	# Independent closure from the authored seam knot and the ordered samples.
+	var seam_knot: RoadSourceDocument.Knot = document.knot(0)
+	var seam_position: Vector3 = seam_knot.anchor
+	var seam_tangent: Vector3 = (seam_knot.handle_out - seam_knot.anchor).normalized()
+	var first: Dictionary = frames[0]
+	var last: Dictionary = frames[frames.size() - 1]
+	var authored_position_error: float = maxf(
+		(first["position"] as Vector3).distance_to(seam_position),
+		(last["position"] as Vector3).distance_to(seam_position)
+	)
+	var authored_tangent_error: float = maxf(
+		angle_between(first["forward"] as Vector3, seam_tangent),
+		angle_between(last["forward"] as Vector3, seam_tangent)
+	)
+	c.close(
+		authored_position_error,
+		0.0,
+		RoadTransportFrame.CLOSURE_POSITION_TOLERANCE_M,
+		"independent authored seam position error is within tolerance"
+	)
+	c.close(
+		authored_tangent_error,
+		0.0,
+		RoadTransportFrame.CLOSURE_TANGENT_TOLERANCE_RAD,
+		"independent authored seam tangent error is within tolerance"
+	)
+
+	var sample_position_error: float = (samples[0]["position"] as Vector3).distance_to(
+		(samples[samples.size() - 1]["position"] as Vector3)
+	)
+	var sample_tangent_error: float = angle_between(
+		(samples[0]["forward_tangent"] as Vector3).normalized(),
+		(samples[samples.size() - 1]["forward_tangent"] as Vector3).normalized()
+	)
+	c.close(
+		float(seam["position_error_m"]),
+		sample_position_error,
+		CLOSED_SAMPLE_TOLERANCE,
+		"reported seam position error matches the independent sample computation"
+	)
+	c.close(
+		float(seam["tangent_error_rad"]),
+		sample_tangent_error,
+		CLOSED_SAMPLE_TOLERANCE,
+		"reported seam tangent error matches the independent sample computation"
+	)
+
+	c.close(
+		(first["position"] as Vector3).distance_to(last["position"] as Vector3),
+		0.0,
+		RoadTransportFrame.CLOSURE_POSITION_TOLERANCE_M,
+		"seam frame positions coincide"
+	)
+	c.close(
+		angle_between(first["forward"] as Vector3, last["forward"] as Vector3),
+		0.0,
+		RoadTransportFrame.CLOSURE_TANGENT_TOLERANCE_RAD,
+		"seam frame tangents coincide"
+	)
+	c.vector_close(
+		first["right"],
+		last["right"],
+		RoadTransportFrame.CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD,
+		"seam frame right vectors coincide after residual-roll correction"
+	)
+	c.vector_close(
+		first["up"],
+		last["up"],
+		RoadTransportFrame.CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD,
+		"seam frame up vectors coincide after residual-roll correction"
+	)
+
+	# The rounded loop is non-planar, so the transported frame carries a
+	# measurable residual roll; the correction must be active and must leave
+	# the seam roll error within tolerance.
+	var residual_roll_deg := absf(float(seam["residual_roll_deg"]))
+	c.check(residual_roll_deg > 0.1, "rounded closed loop has a measurable residual roll to distribute")
+	c.close(
+		float(seam["post_correction_roll_error_rad"]),
+		0.0,
+		RoadTransportFrame.CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD,
+		"post-correction residual roll is within tolerance"
+	)
+
+	check_unit_orthogonal_frames(c, frames, "rounded closed")
+	check_frame_input_preservation(c, arc_table, frame_table, "rounded closed")
+
+	# --- the old sharp-cornered source cannot close ---
+	var sharp_document := parse_fixture_document(c, CLOSED_LOOP_PATH, "sharp closed loop")
+	if sharp_document == null:
+		return c.result()
+	var sharp_arc := build_arc_table(c, sharp_document, 8.0, "sharp closed loop arc table builds")
+	if sharp_arc == null:
+		return c.result()
+	c.check(sharp_arc.closed, "sharp closed loop arc table is closed")
+	var sharp_result := RoadTransportFrame.build_closed_frame_table(sharp_arc)
+	c.refuses_frame(
+		sharp_result,
+		RoadTransportFrame.Refusal.CLOSED_TANGENT_MISMATCH,
+		"sharp closed loop geometric refusal",
+		"tangent"
+	)
+	var sharp_samples := sharp_arc.samples
+	var sharp_tangent_error := angle_between(
+		(sharp_samples[0]["forward_tangent"] as Vector3).normalized(),
+		(sharp_samples[sharp_samples.size() - 1]["forward_tangent"] as Vector3).normalized()
+	)
+	c.check(
+		sharp_tangent_error > RoadTransportFrame.CLOSURE_TANGENT_TOLERANCE_RAD,
+		"independent sharp seam tangent error exceeds the closure tolerance"
+	)
+	c.close(
+		float((sharp_result["diagnostic"] as Dictionary).get("tangent_error_rad", 0.0)),
+		sharp_tangent_error,
+		CLOSED_SAMPLE_TOLERANCE,
+		"sharp refusal diagnostic reports the independent tangent error"
+	)
+
+	# --- invalid closed input keeps the refusal contract ---
+	c.refuses_frame(
+		RoadTransportFrame.build_closed_frame_table(null),
+		RoadTransportFrame.Refusal.BAD_TABLE,
+		"closed null input"
+	)
+	c.refuses_frame(
+		RoadTransportFrame.build_closed_frame_table(RefCounted.new()),
+		RoadTransportFrame.Refusal.BAD_TABLE,
+		"closed wrong object input"
+	)
+	var open_control := fresh_arc_table(c, OPEN_STRAIGHT_PATH, 5.0, "open control")
+	if open_control != null:
+		c.refuses_frame(
+			RoadTransportFrame.build_closed_frame_table(open_control),
+			RoadTransportFrame.Refusal.NOT_CLOSED,
+			"closed builder refuses an open table"
+	)
+
+	var nonfinite_control := fresh_arc_table(c, CLOSED_ROUNDED_PATH, 8.0, "closed nonfinite control")
+	if nonfinite_control != null:
+		var control_samples := nonfinite_control.samples
+		(control_samples[1] as Dictionary)["forward_tangent"] = Vector3(NAN, 0.0, -1.0)
+		c.refuses_frame(
+			RoadTransportFrame.build_closed_frame_table(replace_samples(nonfinite_control, control_samples)),
+			RoadTransportFrame.Refusal.NONFINITE_DERIVED_STATE,
+			"closed nonfinite tangent input"
+	)
+
+	var missing_control := fresh_arc_table(c, CLOSED_ROUNDED_PATH, 8.0, "closed missing key control")
+	if missing_control != null:
+		var control_samples := missing_control.samples
+		(control_samples[0] as Dictionary).erase("surface_id")
+		c.refuses_frame(
+			RoadTransportFrame.build_closed_frame_table(replace_samples(missing_control, control_samples)),
+			RoadTransportFrame.Refusal.BAD_SAMPLE,
+			"closed missing required sample key"
+	)
+
+	c.measurements["closed_seam_position_error_m"] = float(seam["position_error_m"])
+	c.measurements["closed_seam_tangent_error_rad"] = float(seam["tangent_error_rad"])
+	c.measurements["closed_residual_roll_deg"] = residual_roll_deg
+	c.measurements["closed_frame_count"] = frame_table.frame_count
 	return c.result()

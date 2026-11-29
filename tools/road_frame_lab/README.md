@@ -1,17 +1,19 @@
-# Open-road transported-frame laboratory
+# Transported-frame laboratory
 
-This directory is the standalone validation laboratory for the first M2
-open-course transported-frame slice. It checks
-`RoadTransportFrame.build_open_frame_table()` in
-`src/course/road_transport_frame.gd` against four original lab fixtures and
+This directory is the standalone validation laboratory for the M2
+open-course and closed-loop transported-frame slice. It checks
+`RoadTransportFrame.build_open_frame_table()` and
+`RoadTransportFrame.build_closed_frame_table()` in
+`src/course/road_transport_frame.gd` against original lab fixtures and
 meaningful in-memory refusals. It consumes an already validated
 `roadstorm.road_arc_table.v1` table from `RoadArcSampler` and produces
-right-handed transported frames. It does not bake geometry, close a loop,
-validate course quality, or certify drivability.
+right-handed transported frames. It does not bake geometry, measure a strip
+seam, validate course quality, or certify drivability.
 
-This is provisional M2 frame-transport work. It does not implement mesh,
+This is provisional M2 frame-transport work. It implements open transport and
+closed-loop residual-roll frame closure only. It does not implement mesh,
 collision, shoulders, barriers, gates, grid, sectors, AI hints, minimap,
-closed-loop residual-roll closure, course authoring, drivability or
+chunked strip baking, seam measurement, course authoring, drivability or
 course-quality gates, and it does not claim M2.1 or milestone acceptance.
 
 ## Files
@@ -21,8 +23,9 @@ course-quality gates, and it does not claim M2.1 or milestone acceptance.
 | `fixtures/road_frame_open_straight.json` | original two-knot level straight, zero bank |
 | `fixtures/road_frame_open_banked_bend.json` | original two-knot climb with negative-to-positive authored bank |
 | `fixtures/road_frame_open_rapid_grade.json` | original two-knot near-vertical rapid grade |
-| `fixtures/road_frame_closed_loop.json` | original closed fixture used only to prove explicit refusal |
-| `road_frame_checks.gd` | positive, transport, bank-sign, metadata-preservation, determinism, copy-safety and refusal checks |
+| `fixtures/road_frame_closed_loop.json` | original sharp-cornered closed fixture used to prove the open refusal and the closed geometric refusal |
+| `fixtures/road_frame_closed_loop_rounded.json` | original rounded non-planar closed fixture with a measurable residual roll |
+| `road_frame_checks.gd` | positive, transport, bank-sign, metadata-preservation, determinism, copy-safety, closed-loop closure and refusal checks |
 | `validate_road_frame_lab.gd` | headless `SceneTree` validator entry point |
 | `failure_probe.gd` | deliberate failing-check control; exits 3 when detection works |
 | `run_validation.sh` | frozen-source, private-cache, shared-lock runner |
@@ -31,11 +34,13 @@ course-quality gates, and it does not claim M2.1 or milestone acceptance.
 
 The frame builder consumes the public `RoadArcSampler.Table` shape
 (`src/course/road_arc_sampler.gd`) and its ordered samples. It requires an
-already built open table; it never parses JSON, rebuilds or mutates the arc
-table, or reads the authored source. `build_open_frame_table()` refuses a
-non-table object, a closed table, a header or sample that violates the
+already built table; it never parses JSON, rebuilds or mutates the arc table,
+or reads the authored source. `build_open_frame_table()` refuses a non-table
+object, a closed table, a header or sample that violates the
 `roadstorm.road_arc_table.v1` contract, and any derived nonfinite or
-inconsistent state.
+inconsistent state. `build_closed_frame_table()` accepts a closed table,
+refuses a non-table or open table, and applies the same header/sample checks
+plus the closed-seam geometric checks below.
 
 `src/course/road_source.gd` supplies the authored document parsed by the
 sampler. The frame layer treats section and surface metadata as opaque strings
@@ -47,7 +52,8 @@ and preserves them unchanged per station.
 
 ```gdscript
 static func build_open_frame_table(p_table: Variant) -> Dictionary
-static func build_frame_table(p_table: Variant) -> Dictionary   # compatible alias
+static func build_closed_frame_table(p_table: Variant) -> Dictionary
+static func build_frame_table(p_table: Variant) -> Dictionary   # open alias; closed tables use build_closed_frame_table()
 ```
 
 On success:
@@ -66,13 +72,17 @@ On failure, a structured refusal with no partial table:
 `RoadTransportFrame.refusal_name(code)` maps a code to its stable name.
 
 `FrameTable` exposes read-only `schema` (`roadstorm.road_frame_table.v1`),
-`source_table_schema`, `course_id`, `revision`, `closed` (always `false` for a
-returned open table), `sample_spacing_m`, `total_length_m`, `frame_count`,
-`sample_count`, `frames`, `source_summary`, the five policy strings, indexed
-`frame(i)`, `summary()` and `to_dictionary()`. Container accessors return deep
-mutable copies, so altering them cannot rewrite the stored result. GDScript
-cannot fully hide a private member from `Object.set`; wholesale replacement
-remains the documented residual mutation path.
+`source_table_schema`, `course_id`, `revision`, `closed` (`false` for an open
+table, `true` for a closed one), `closed_seam` (empty for an open table; the
+identified seam pair and measured closure errors for a closed one),
+`closure_policy`, `closure_position_tolerance_m`,
+`closure_tangent_tolerance_rad`, `closure_residual_roll_tolerance_rad`,
+`sample_spacing_m`, `total_length_m`, `frame_count`, `sample_count`, `frames`,
+`source_summary`, the policy strings, indexed `frame(i)`, `summary()` and
+`to_dictionary()`. Container accessors return deep mutable copies, so altering
+them cannot rewrite the stored result. GDScript cannot fully hide a private
+member from `Object.set`; wholesale replacement remains the documented residual
+mutation path.
 
 Each frame records:
 
@@ -102,18 +112,36 @@ previous right/up pair by the minimal rotation taking the previous tangent to
 the current tangent, then re-orthonormalize in float32 engine vectors. Exact or
 near-exact tangent reversal has no unique minimal rotation axis and is refused.
 
-Closed courses are deliberately out of scope. A closed table receives an
-explicit `closed_loop_unsupported` refusal because residual-roll closure
-distribution and a matching seam are a later separate slice.
+Closed-loop closure. `build_closed_frame_table()` transports the same
+unbanked frames as the open path, then checks the ordered seam pair: the first
+sample is `closed_seam_start` and the last is `closed_seam_end`. The seam
+positions must coincide within `CLOSURE_POSITION_TOLERANCE_M` (0.001 m), the
+seam tangents within `CLOSURE_TANGENT_TOLERANCE_RAD` (0.001 rad), and the seam
+width and bank within `CLOSURE_WIDTH_TOLERANCE_M` (0.0001 m) and
+`CLOSURE_BANK_TOLERANCE_DEG` (0.0001 deg). The residual roll of the last
+transported frame relative to the first is measured about the last forward
+tangent, distributed linearly by arc length (`correction(s) = residual * s /
+total_length`), and applied as a roll about each station's own forward before
+authored bank. The post-correction residual roll must be within
+`CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD` (0.002 rad). The emitted `FrameTable` is
+closed and `closed_seam` identifies the seam indices, stations, measured
+errors, residual roll and tolerances. The correction distributes roll only; it
+never moves positions or changes tangents, so a table whose seam position or
+tangent cannot close is refused with a specific geometric code rather than
+silently patched. Because the correction is a roll about each station's
+forward, a small accepted seam tangent error leaves a correspondingly small
+right/up seam disagreement; the documented tangent tolerance bounds it.
 
 Stable refusal codes: `bad_table`, `closed_loop_unsupported`,
 `table_inconsistent`, `bad_sample`, `nonmonotonic_stations`,
 `degenerate_tangent`, `reversing_tangent`, `nonfinite_derived_state`,
-`frame_numerics_inconsistent`.
+`frame_numerics_inconsistent`, `not_closed`, `closed_position_mismatch`,
+`closed_tangent_mismatch`, `closed_metadata_mismatch`,
+`closed_residual_roll_unresolved`.
 
 ## Validation coverage
 
-The validator runs 7 cases and 1773 checks in one pinned-engine cohort:
+The validator runs 8 cases and 2191 checks in one pinned-engine cohort:
 
 - `open_straight_zero_bank_basis`: analytic 40 m length, exact spacing frame
   count, canonical zero-bank axes, unit/orthogonal frames and full metadata
@@ -133,9 +161,17 @@ The validator runs 7 cases and 1773 checks in one pinned-engine cohort:
   stations, missing key, zero-length tangent, exact reversing tangent,
   nonfinite tangent/width, and grade inconsistent with the tangent;
 - `closed_loop_explicit_refusal`: the closed fixture really is closed, the
-  builder refuses with `closed_loop_unsupported`, the stable code name and the
-  closed diagnostic are present, and the refusal names the later closure
-  slice.
+  open builder refuses with `closed_loop_unsupported`, the stable code name and
+  the closed diagnostic are present, and the refusal names the later closure
+  slice;
+- `closed_loop_residual_roll_closure`: the rounded non-planar closed fixture
+  builds through `build_closed_frame_table()`, the seam pair is identified, the
+  closure position and tangent errors are asserted against the authored seam
+  knot and the ordered samples, the 1.19 degree residual roll is distributed
+  and the seam right/up vectors coincide, the old sharp-cornered source is
+  refused with `closed_tangent_mismatch` against an independent tangent error,
+  and invalid closed input keeps the `bad_table`, `not_closed`, `bad_sample`
+  and `nonfinite_derived_state` refusals.
 
 The deliberate failure probe prints `ROAD_FRAME_FAILURE_PROBE` with two checks
 and one intentional failure, then exits the distinctive rc 3. A zero exit would
@@ -218,11 +254,12 @@ Runner exit codes:
 
 ## Limits
 
-This laboratory evaluates the pure transported-frame table only. It does not
-measure mesh or collision baking, seams or discontinuities, closed-loop
-residual-roll closure, clearance, intersections, overpasses, gates, grid space,
-safe anchors, recovery legality, scenery, render or collision normals,
-performance, gameplay feel or release readiness. It does not enforce the
-design's grade, bank, width or road-rhythm targets, and it makes no
-cross-host, cross-version or rendered determinism claim. The fixtures are
-original lab data, not the Riviera Run route.
+This laboratory evaluates the pure transported-frame table only. It
+implements open transport and closed-loop residual-roll frame closure, but it
+does not measure mesh or collision baking, strip seams or discontinuities,
+clearance, intersections, overpasses, gates, grid space, safe anchors,
+recovery legality, scenery, render or collision normals, performance, gameplay
+feel or release readiness. It does not enforce the design's grade, bank, width
+or road-rhythm targets, and it makes no cross-host, cross-version or rendered
+determinism claim. The fixtures are original lab data, not the Riviera Run
+route.

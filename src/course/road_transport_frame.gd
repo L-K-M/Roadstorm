@@ -3,14 +3,16 @@ extends RefCounted
 
 const RoadArcSampler := preload("res://src/course/road_arc_sampler.gd")
 
-## Bounded open-course transported road frames for `roadstorm.road_arc_table.v1`.
+## Bounded transported road frames for `roadstorm.road_arc_table.v1`, open
+## and closed.
 ##
-## This is the first M2 frame-transport slice only. It consumes an already
-## validated `RoadArcSampler.Table`, transports a right-handed road frame by
-## the minimal rotation from each ordered tangent to the next, and applies the
-## sample's authored bank after that transport. It does not mutate or
-## revalidate the authored road source, bake meshes or collision, correct
-## closed-loop residual roll, inspect course quality, or certify drivability.
+## This is the M2 frame-transport slice. It consumes an already validated
+## `RoadArcSampler.Table`, transports a right-handed road frame by the minimal
+## rotation from each ordered tangent to the next, and applies the sample's
+## authored bank after that transport. For a closed table it also measures and
+## distributes the residual-roll closure correction before that bank. It does
+## not mutate or revalidate the authored road source, bake meshes or collision,
+## inspect course quality, or certify drivability.
 ##
 ## Coordinate and orientation contract. Positions and tangents use Godot world
 ## units with +Y up and world forward -Z. Each emitted frame is right-handed in
@@ -34,9 +36,17 @@ const RoadArcSampler := preload("res://src/course/road_arc_sampler.gd")
 ## engine vectors. Exact or near-exact tangent reversal has no unique minimal
 ## rotation axis and is refused.
 ##
-## Closed courses are deliberately out of scope here. A closed table receives
-## an explicit `closed_loop_unsupported` refusal because residual-roll closure
-## distribution and a matching seam are a later separate slice.
+## Closed-loop closure. `build_closed_frame_table()` accepts a closed
+## `roadstorm.road_arc_table.v1` table, transports the same unbanked frames,
+## checks the ordered seam pair's position and tangent closure, measures the
+## residual roll of the transported frame at the seam, distributes the
+## correction linearly by arc length, and only then applies authored bank. The
+## emitted `FrameTable` is closed and identifies the seam pair. A closed table
+## whose seam cannot close within the documented tolerances is refused with a
+## specific geometric code rather than emitting a mismatched seam.
+## `build_open_frame_table()` remains the open-only entry point and still
+## refuses a closed table with `closed_loop_unsupported`; the compatibility
+## alias `build_frame_table()` keeps that exact open behavior.
 ##
 ## Output policy. Success returns an immutable-ish `FrameTable`; container
 ## accessors return deep mutable copies so callers cannot rewrite stored frame
@@ -67,9 +77,24 @@ const TRANSPORT_POLICY := (
 	+ "rebuild the frame from a world-up cross product at every station"
 )
 const CLOSED_LOOP_POLICY := (
-	"closed tables are explicitly refused in this slice; residual-roll "
-	+ "closure correction and seam matching are a later separate slice"
+	"closed tables are refused by the open entry point; closed support is a "
+	+ "separate slice: build_closed_frame_table() measures residual roll at "
+	+ "the seam pair, distributes the correction by arc length, then applies "
+	+ "authored bank; the open refusal names that later separate slice"
 )
+const CLOSURE_POLICY := (
+	"closed transport: seed and minimally transport unbanked frames, check "
+	+ "seam position/tangent closure, measure residual roll about the seam "
+	+ "tangent, distribute the correction linearly by arc length, then apply "
+	+ "authored bank"
+)
+## Float32 frame tolerances for a closed seam. They bound the transported frame
+## table only; course-quality, curvature and drivability gates are separate.
+const CLOSURE_POSITION_TOLERANCE_M := 0.001
+const CLOSURE_TANGENT_TOLERANCE_RAD := 0.001
+const CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD := 0.002
+const CLOSURE_WIDTH_TOLERANCE_M := 0.0001
+const CLOSURE_BANK_TOLERANCE_DEG := 0.0001
 
 const WORLD_UP_SEED_ALIGNMENT_LIMIT := 0.999999
 const TANGENT_UNIT_TOLERANCE := 0.0001
@@ -109,6 +134,11 @@ enum Refusal {
 	REVERSING_TANGENT,
 	NONFINITE_DERIVED_STATE,
 	FRAME_NUMERICS_INCONSISTENT,
+	NOT_CLOSED,
+	CLOSED_POSITION_MISMATCH,
+	CLOSED_TANGENT_MISMATCH,
+	CLOSED_METADATA_MISMATCH,
+	CLOSED_RESIDUAL_ROLL_UNRESOLVED,
 }
 
 const REFUSAL_NAMES := {
@@ -122,6 +152,11 @@ const REFUSAL_NAMES := {
 	Refusal.REVERSING_TANGENT: "reversing_tangent",
 	Refusal.NONFINITE_DERIVED_STATE: "nonfinite_derived_state",
 	Refusal.FRAME_NUMERICS_INCONSISTENT: "frame_numerics_inconsistent",
+	Refusal.NOT_CLOSED: "not_closed",
+	Refusal.CLOSED_POSITION_MISMATCH: "closed_position_mismatch",
+	Refusal.CLOSED_TANGENT_MISMATCH: "closed_tangent_mismatch",
+	Refusal.CLOSED_METADATA_MISMATCH: "closed_metadata_mismatch",
+	Refusal.CLOSED_RESIDUAL_ROLL_UNRESOLVED: "closed_residual_roll_unresolved",
 }
 
 
@@ -137,12 +172,19 @@ class FrameTable extends RefCounted:
 	var _total_length_m := 0.0
 	var _source_summary: Dictionary = {}
 	var _frames: Array = []
+	var _closed := false
+	var _closed_seam: Dictionary = {}
 
 	var schema: String: get = _get_schema
 	var source_table_schema: String: get = _get_source_table_schema
 	var course_id: String: get = _get_course_id
 	var revision: String: get = _get_revision
 	var closed: bool: get = _get_closed
+	var closed_seam: Dictionary: get = _get_closed_seam
+	var closure_policy: String: get = _get_closure_policy
+	var closure_position_tolerance_m: float: get = _get_closure_position_tolerance_m
+	var closure_tangent_tolerance_rad: float: get = _get_closure_tangent_tolerance_rad
+	var closure_residual_roll_tolerance_rad: float: get = _get_closure_residual_roll_tolerance_rad
 	var sample_spacing_m: float: get = _get_sample_spacing_m
 	var total_length_m: float: get = _get_total_length_m
 	var frame_count: int: get = _get_frame_count
@@ -162,7 +204,9 @@ class FrameTable extends RefCounted:
 		p_sample_spacing_m: float,
 		p_total_length_m: float,
 		p_source_summary: Dictionary,
-		p_frames: Array
+		p_frames: Array,
+		p_closed: bool = false,
+		p_closed_seam: Dictionary = {}
 	) -> FrameTable:
 		var table := FrameTable.new()
 		table._course_id = p_course_id
@@ -171,6 +215,8 @@ class FrameTable extends RefCounted:
 		table._total_length_m = p_total_length_m
 		table._source_summary = p_source_summary.duplicate(true)
 		table._frames = p_frames.duplicate(true)
+		table._closed = p_closed
+		table._closed_seam = p_closed_seam.duplicate(true)
 		return table
 
 
@@ -191,7 +237,22 @@ class FrameTable extends RefCounted:
 
 
 	func _get_closed() -> bool:
-		return false
+		return _closed
+
+	func _get_closed_seam() -> Dictionary:
+		return _closed_seam.duplicate(true)
+
+	func _get_closure_policy() -> String:
+		return CLOSURE_POLICY
+
+	func _get_closure_position_tolerance_m() -> float:
+		return CLOSURE_POSITION_TOLERANCE_M
+
+	func _get_closure_tangent_tolerance_rad() -> float:
+		return CLOSURE_TANGENT_TOLERANCE_RAD
+
+	func _get_closure_residual_roll_tolerance_rad() -> float:
+		return CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD
 
 
 	func _get_sample_spacing_m() -> float:
@@ -241,12 +302,12 @@ class FrameTable extends RefCounted:
 
 
 	func summary() -> Dictionary:
-		return {
+		var out := {
 			"schema": RESULT_SCHEMA,
 			"source_table_schema": SOURCE_TABLE_SCHEMA,
 			"course_id": _course_id,
 			"revision": _revision,
-			"closed": false,
+			"closed": _closed,
 			"frame_count": _frames.size(),
 			"sample_count": _frames.size(),
 			"sample_spacing_m": _sample_spacing_m,
@@ -257,15 +318,22 @@ class FrameTable extends RefCounted:
 			"transport_policy": TRANSPORT_POLICY,
 			"closed_loop_policy": CLOSED_LOOP_POLICY,
 		}
+		if _closed:
+			out["closed_seam"] = _closed_seam.duplicate(true)
+			out["closure_policy"] = CLOSURE_POLICY
+			out["closure_position_tolerance_m"] = CLOSURE_POSITION_TOLERANCE_M
+			out["closure_tangent_tolerance_rad"] = CLOSURE_TANGENT_TOLERANCE_RAD
+			out["closure_residual_roll_tolerance_rad"] = CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD
+		return out
 
 
 	func to_dictionary() -> Dictionary:
-		return {
+		var out := {
 			"schema": RESULT_SCHEMA,
 			"source_table_schema": SOURCE_TABLE_SCHEMA,
 			"course_id": _course_id,
 			"revision": _revision,
-			"closed": false,
+			"closed": _closed,
 			"sample_spacing_m": _sample_spacing_m,
 			"total_length_m": _total_length_m,
 			"coordinate_frame_policy": COORDINATE_FRAME_POLICY,
@@ -276,6 +344,13 @@ class FrameTable extends RefCounted:
 			"source_summary": _source_summary.duplicate(true),
 			"frames": _frames.duplicate(true),
 		}
+		if _closed:
+			out["closed_seam"] = _closed_seam.duplicate(true)
+			out["closure_policy"] = CLOSURE_POLICY
+			out["closure_position_tolerance_m"] = CLOSURE_POSITION_TOLERANCE_M
+			out["closure_tangent_tolerance_rad"] = CLOSURE_TANGENT_TOLERANCE_RAD
+			out["closure_residual_roll_tolerance_rad"] = CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD
+		return out
 
 
 # --- Public construction -----------------------------------------------------
@@ -297,7 +372,7 @@ static func build_open_frame_table(p_table: Variant) -> Dictionary:
 	if table.closed:
 		return _refuse(
 			Refusal.CLOSED_LOOP_UNSUPPORTED,
-			"closed loop frame transport is not supported in this slice: residual-roll closure correction and seam matching are a later slice",
+			"closed loop frame transport is not supported by the open entry point: residual-roll closure correction and seam matching are provided by build_closed_frame_table() in a later separate slice",
 			{
 				"course_id": table.course_id,
 				"closed": true,
@@ -305,12 +380,12 @@ static func build_open_frame_table(p_table: Variant) -> Dictionary:
 			}
 		)
 
-	var header_error := _validate_table_header(table)
+	var header_error := _validate_table_header(table, false)
 	if not header_error.is_empty():
 		return header_error
 
 	var samples := table.samples
-	var sample_error := _validate_samples(table, samples)
+	var sample_error := _validate_samples(table, samples, false)
 	if not sample_error.is_empty():
 		return sample_error
 
@@ -411,8 +486,222 @@ static func build_open_frame_table(p_table: Variant) -> Dictionary:
 	}
 
 
+## Builds transported frames for a closed validated arc table. On success
+## returns the same structured result shape as the open entry point, with a
+## closed `FrameTable` whose `closed_seam` identifies the ordered seam pair.
+## The unbanked frames are transported exactly as in the open path; the seam
+## position and tangent must close within the documented tolerances, the
+## residual roll at the seam is distributed linearly by arc length, and only
+## then is authored bank applied. On failure no partial frame table is
+## returned.
+static func build_closed_frame_table(p_table: Variant) -> Dictionary:
+	if typeof(p_table) != TYPE_OBJECT or not (p_table is RoadArcSampler.Table):
+		return _refuse(
+			Refusal.BAD_TABLE,
+			"input must be a RoadArcSampler.Table",
+			{"received_type": type_string(typeof(p_table))}
+		)
+	var table: RoadArcSampler.Table = p_table
+
+	if not table.closed:
+		return _refuse(
+			Refusal.NOT_CLOSED,
+			"closed frame transport requires a closed arc table",
+			{"course_id": table.course_id, "closed": false}
+		)
+
+	var header_error := _validate_table_header(table, true)
+	if not header_error.is_empty():
+		return header_error
+
+	var samples := table.samples
+	var sample_error := _validate_samples(table, samples, true)
+	if not sample_error.is_empty():
+		return sample_error
+
+	var base_frames: Array = []
+	var previous_forward := Vector3.ZERO
+	var previous_right := Vector3.ZERO
+	var previous_up := Vector3.ZERO
+
+	for index in range(samples.size()):
+		var sample: Dictionary = samples[index]
+		var forward: Vector3 = (sample["forward_tangent"] as Vector3).normalized()
+		if not _finite_vector3(forward):
+			return _refuse(
+				Refusal.NONFINITE_DERIVED_STATE,
+				"normalized forward tangent became nonfinite",
+				{"sample_index": index}
+			)
+
+		var base_frame: Dictionary
+		if index == 0:
+			base_frame = _initial_frame(forward, index)
+		else:
+			base_frame = _transport_frame(
+				previous_forward,
+				previous_right,
+				previous_up,
+				forward,
+				index
+			)
+		if not bool(base_frame["ok"]):
+			return base_frame
+
+		var coherent_error := _validate_frame_coherence(
+			base_frame["forward"],
+			base_frame["right"],
+			base_frame["up"],
+			index
+		)
+		if not coherent_error.is_empty():
+			return coherent_error
+
+		base_frames.append(base_frame)
+		previous_forward = base_frame["forward"]
+		previous_right = base_frame["right"]
+		previous_up = base_frame["up"]
+
+	var closure := _measure_closed_seam(samples, base_frames)
+	if not bool(closure["ok"]):
+		return closure["refusal"]
+
+	var residual := _measure_residual_roll(
+		base_frames[0] as Dictionary,
+		base_frames[base_frames.size() - 1] as Dictionary
+	)
+	if not bool(residual["ok"]):
+		return residual["refusal"]
+	var residual_roll_rad := float(residual["roll_rad"])
+
+	var corrected_frames: Array = []
+	for index in range(base_frames.size()):
+		var base: Dictionary = base_frames[index]
+		var station := float(samples[index]["s"])
+		var fraction := station / table.total_length_m
+		if not is_finite(fraction) or fraction < 0.0 or fraction > 1.0:
+			return _refuse(
+				Refusal.NONFINITE_DERIVED_STATE,
+				"closure correction fraction is nonfinite or outside [0,1]",
+				{"sample_index": index, "station_s": station, "fraction": fraction}
+			)
+		var correction := residual_roll_rad * fraction
+		var forward: Vector3 = base["forward"]
+		var right := _rotate_around_unit_axis(base["right"], forward, correction)
+		var up := _rotate_around_unit_axis(base["up"], forward, correction)
+		var corrected := _orthonormalize_frame(forward, right, index, "closed_roll_closure")
+		if not bool(corrected["ok"]):
+			return corrected
+		corrected_frames.append(corrected)
+
+	var post := _measure_residual_roll(
+		base_frames[0] as Dictionary,
+		corrected_frames[corrected_frames.size() - 1] as Dictionary
+	)
+	if not bool(post["ok"]):
+		return post["refusal"]
+	var post_roll_rad := absf(float(post["roll_rad"]))
+	if not is_finite(post_roll_rad):
+		return _refuse(
+			Refusal.NONFINITE_DERIVED_STATE,
+			"post-correction residual roll became nonfinite",
+			{}
+		)
+	if post_roll_rad > CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD:
+		return _refuse(
+			Refusal.CLOSED_RESIDUAL_ROLL_UNRESOLVED,
+			"residual-roll closure correction did not bring the seam frames together within tolerance",
+			{
+				"post_correction_roll_rad": post_roll_rad,
+				"tolerance_rad": CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD,
+			}
+		)
+
+	var frames: Array = []
+	for index in range(samples.size()):
+		var sample: Dictionary = samples[index]
+		var corrected: Dictionary = corrected_frames[index]
+		var banked_frame := _apply_bank(
+			corrected["forward"],
+			corrected["right"],
+			corrected["up"],
+			float(sample["bank_deg"]),
+			index
+		)
+		if not bool(banked_frame["ok"]):
+			return banked_frame
+
+		var banked_coherent_error := _validate_frame_coherence(
+			banked_frame["forward"],
+			banked_frame["right"],
+			banked_frame["up"],
+			index
+		)
+		if not banked_coherent_error.is_empty():
+			return banked_coherent_error
+
+		var frame_basis := Basis(
+			banked_frame["right"],
+			banked_frame["up"],
+			-banked_frame["forward"]
+		)
+		frames.append({
+			"index": index,
+			"s": float(sample["s"]),
+			"position": sample["position"],
+			"forward": banked_frame["forward"],
+			"right": banked_frame["right"],
+			"up": banked_frame["up"],
+			"basis": frame_basis,
+			"width_m": float(sample["width_m"]),
+			"bank_deg": float(sample["bank_deg"]),
+			"grade_dy_ds": float(sample["grade_dy_ds"]),
+			"span_index": int(sample["span_index"]),
+			"span_t": float(sample["span_t"]),
+			"section_id": str(sample["section_id"]),
+			"surface_id": str(sample["surface_id"]),
+			"sample_role": str(sample["sample_role"]),
+		})
+
+	var seam := {
+		"closed": true,
+		"start_index": 0,
+		"end_index": frames.size() - 1,
+		"start_s": float(samples[0]["s"]),
+		"end_s": float(samples[samples.size() - 1]["s"]),
+		"position_error_m": float(closure["position_error_m"]),
+		"tangent_error_rad": float(closure["tangent_error_rad"]),
+		"width_error_m": float(closure["width_error_m"]),
+		"bank_error_deg": float(closure["bank_error_deg"]),
+		"residual_roll_deg": rad_to_deg(residual_roll_rad),
+		"post_correction_roll_error_rad": post_roll_rad,
+		"position_tolerance_m": CLOSURE_POSITION_TOLERANCE_M,
+		"tangent_tolerance_rad": CLOSURE_TANGENT_TOLERANCE_RAD,
+		"residual_roll_tolerance_rad": CLOSURE_RESIDUAL_ROLL_TOLERANCE_RAD,
+	}
+	var frame_table := FrameTable.make(
+		table.course_id,
+		table.revision,
+		table.sample_spacing_m,
+		table.total_length_m,
+		table.summary(),
+		frames,
+		true,
+		seam
+	)
+	return {
+		"ok": true,
+		"code": Refusal.NONE,
+		"code_name": refusal_name(Refusal.NONE),
+		"error": "",
+		"diagnostic": {},
+		"frame_table": frame_table,
+	}
+
+
 ## Compatibility spelling for callers that naturally name the result a frame
-## table. It has exactly the canonical open-course behavior above.
+## table. It has exactly the canonical open-course behavior above, including
+## the closed-table refusal; closed tables use `build_closed_frame_table()`.
 static func build_frame_table(p_table: Variant) -> Dictionary:
 	return build_open_frame_table(p_table)
 
@@ -426,7 +715,10 @@ static func refusal_name(p_code: int) -> String:
 # --- Validation --------------------------------------------------------------
 
 
-static func _validate_table_header(p_table: RoadArcSampler.Table) -> Dictionary:
+static func _validate_table_header(
+	p_table: RoadArcSampler.Table,
+	p_closed: bool
+) -> Dictionary:
 	if p_table.schema != SOURCE_TABLE_SCHEMA:
 		return _refuse(
 			Refusal.TABLE_INCONSISTENT,
@@ -457,13 +749,19 @@ static func _validate_table_header(p_table: RoadArcSampler.Table) -> Dictionary:
 	if p_table.sample_count < 2:
 		return _refuse(
 			Refusal.TABLE_INCONSISTENT,
-			"open frame transport requires at least start and end samples",
+			"open frame transport requires at least start and end samples"
+			if not p_closed
+			else "closed frame transport requires at least start and end samples",
 			{"sample_count": p_table.sample_count}
 		)
 	return {}
 
 
-static func _validate_samples(p_table: RoadArcSampler.Table, p_samples: Array) -> Dictionary:
+static func _validate_samples(
+	p_table: RoadArcSampler.Table,
+	p_samples: Array,
+	p_closed: bool
+) -> Dictionary:
 	var previous_station := -INF
 	for index in range(p_samples.size()):
 		if typeof(p_samples[index]) != TYPE_DICTIONARY:
@@ -670,9 +968,9 @@ static func _validate_samples(p_table: RoadArcSampler.Table, p_samples: Array) -
 			)
 		var expected_role := "interior"
 		if index == 0:
-			expected_role = "open_start"
+			expected_role = "closed_seam_start" if p_closed else "open_start"
 		elif index == p_samples.size() - 1:
-			expected_role = "open_end"
+			expected_role = "closed_seam_end" if p_closed else "open_end"
 		if str(sample["sample_role"]) != expected_role:
 			return _refuse(
 				Refusal.TABLE_INCONSISTENT,
@@ -703,6 +1001,180 @@ static func _validate_samples(p_table: RoadArcSampler.Table, p_samples: Array) -
 
 
 # --- Frame construction ------------------------------------------------------
+
+
+## Measures the ordered seam pair of a closed table from its samples and
+## unbanked transported frames. Position and tangent closure are required;
+## width and bank at the seam must also agree because the sampler derives both
+## from the shared seam knot. Returns a success dictionary with the measured
+## errors, or a structured refusal dictionary under `refusal`.
+static func _measure_closed_seam(p_samples: Array, p_base_frames: Array) -> Dictionary:
+	var first_sample: Dictionary = p_samples[0]
+	var last_sample: Dictionary = p_samples[p_samples.size() - 1]
+	var first_position: Vector3 = first_sample["position"]
+	var last_position: Vector3 = last_sample["position"]
+
+	var position_error := first_position.distance_to(last_position)
+	if not is_finite(position_error):
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.NONFINITE_DERIVED_STATE,
+				"closed seam position error became nonfinite",
+				{"start_s": float(first_sample["s"]), "end_s": float(last_sample["s"])}
+			),
+		}
+	if position_error > CLOSURE_POSITION_TOLERANCE_M:
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.CLOSED_POSITION_MISMATCH,
+				"closed seam positions do not coincide within the documented tolerance",
+				{
+					"position_error_m": position_error,
+					"tolerance_m": CLOSURE_POSITION_TOLERANCE_M,
+					"start_s": float(first_sample["s"]),
+					"end_s": float(last_sample["s"]),
+				}
+			),
+		}
+
+	var first_forward: Vector3 = (p_base_frames[0] as Dictionary)["forward"]
+	var last_forward: Vector3 = (p_base_frames[p_base_frames.size() - 1] as Dictionary)["forward"]
+	var tangent_dot := clampf(first_forward.dot(last_forward), -1.0, 1.0)
+	var tangent_error := atan2(first_forward.cross(last_forward).length(), tangent_dot)
+	if not is_finite(tangent_error):
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.NONFINITE_DERIVED_STATE,
+				"closed seam tangent error became nonfinite",
+				{}
+			),
+		}
+	if tangent_error > CLOSURE_TANGENT_TOLERANCE_RAD:
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.CLOSED_TANGENT_MISMATCH,
+				"closed seam tangents do not coincide within the documented tolerance",
+				{
+					"tangent_error_rad": tangent_error,
+					"tolerance_rad": CLOSURE_TANGENT_TOLERANCE_RAD,
+					"start_s": float(first_sample["s"]),
+					"end_s": float(last_sample["s"]),
+				}
+			),
+		}
+
+	var width_error := absf(float(first_sample["width_m"]) - float(last_sample["width_m"]))
+	if not is_finite(width_error):
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.NONFINITE_DERIVED_STATE,
+				"closed seam width error became nonfinite",
+				{}
+			),
+		}
+	if width_error > CLOSURE_WIDTH_TOLERANCE_M:
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.CLOSED_METADATA_MISMATCH,
+				"closed seam widths do not agree within the documented tolerance",
+				{
+					"width_error_m": width_error,
+					"tolerance_m": CLOSURE_WIDTH_TOLERANCE_M,
+				}
+			),
+		}
+
+	var bank_error := absf(float(first_sample["bank_deg"]) - float(last_sample["bank_deg"]))
+	if not is_finite(bank_error):
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.NONFINITE_DERIVED_STATE,
+				"closed seam bank error became nonfinite",
+				{}
+			),
+		}
+	if bank_error > CLOSURE_BANK_TOLERANCE_DEG:
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.CLOSED_METADATA_MISMATCH,
+				"closed seam banks do not agree within the documented tolerance",
+				{
+					"bank_error_deg": bank_error,
+					"tolerance_deg": CLOSURE_BANK_TOLERANCE_DEG,
+				}
+			),
+		}
+
+	return {
+		"ok": true,
+		"position_error_m": position_error,
+		"tangent_error_rad": tangent_error,
+		"width_error_m": width_error,
+		"bank_error_deg": bank_error,
+	}
+
+
+## Measures the residual roll of the last transported frame relative to the
+## first, about the last forward tangent. The first right vector is projected
+## onto the plane perpendicular to the last forward so the result is a pure
+## roll angle even when the seam tangent error is small but nonzero.
+static func _measure_residual_roll(p_first: Dictionary, p_last: Dictionary) -> Dictionary:
+	var first_right: Vector3 = p_first["right"]
+	var last_forward: Vector3 = p_last["forward"]
+	var last_right: Vector3 = p_last["right"]
+
+	var target_right := first_right - last_forward * first_right.dot(last_forward)
+	if not _finite_vector3(target_right):
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.NONFINITE_DERIVED_STATE,
+				"residual-roll target right vector became nonfinite",
+				{}
+			),
+		}
+	var target_length_sq := target_right.length_squared()
+	if not is_finite(target_length_sq) or target_length_sq <= MIN_RIGHT_LENGTH_SQ:
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.DEGENERATE_TANGENT,
+				"residual-roll target right vector is degenerate",
+				{"target_length_squared": target_length_sq}
+			),
+		}
+	target_right = target_right / sqrt(target_length_sq)
+
+	var sine := last_forward.cross(last_right).dot(target_right)
+	var cosine := last_right.dot(target_right)
+	if not is_finite(sine) or not is_finite(cosine):
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.NONFINITE_DERIVED_STATE,
+				"residual-roll angle became nonfinite",
+				{}
+			),
+		}
+	var roll := atan2(sine, cosine)
+	if not is_finite(roll):
+		return {
+			"ok": false,
+			"refusal": _refuse(
+				Refusal.NONFINITE_DERIVED_STATE,
+				"residual-roll angle became nonfinite",
+				{}
+			),
+		}
+	return {"ok": true, "roll_rad": roll}
 
 
 static func _initial_frame(p_forward: Vector3, p_sample_index: int) -> Dictionary:

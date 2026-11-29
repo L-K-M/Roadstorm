@@ -1,0 +1,58 @@
+{
+  "schema": "roadstorm.road_source.v1",
+  "course_id": "lab.frame.closed_loop_rounded",
+  "revision": "0.1.0",
+  "closed": true,
+  "knots": [
+    {
+      "anchor": [20.0, 0.0, 0.0],
+      "handle_in": [20.0, -4.18879020478639, -10.471975511966],
+      "handle_out": [20.0, 4.18879020478639, 10.471975511966],
+      "width_m": 11.0,
+      "bank_deg": 4.0
+    },
+    {
+      "anchor": [0.0, 8.0, 20.0],
+      "handle_in": [10.471975511966, 12.18879020478639, 20.0],
+      "handle_out": [-10.471975511966, 3.81120979521361, 20.0],
+      "width_m": 11.0,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [-20.0, 0.0, 0.0],
+      "handle_in": [-20.0, -4.18879020478639, 10.471975511966],
+      "handle_out": [-20.0, 4.18879020478639, -10.471975511966],
+      "width_m": 11.0,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [0.0, -8.0, -20.0],
+      "handle_in": [-10.471975511966, -3.81120979521361, -20.0],
+      "handle_out": [10.471975511966, -12.18879020478639, -20.0],
+      "width_m": 11.0,
+      "bank_deg": -2.0
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "lab.frame.closed_rounded.east",
+      "surface_id": "asphalt",
+      "feature_tags": ["closed_control", "rounded"]
+    },
+    {
+      "section_id": "lab.frame.closed_rounded.north",
+      "surface_id": "asphalt",
+      "feature_tags": ["closed_control", "rounded"]
+    },
+    {
+      "section_id": "lab.frame.closed_rounded.west",
+      "surface_id": "concrete",
+      "feature_tags": ["closed_control", "rounded"]
+    },
+    {
+      "section_id": "lab.frame.closed_rounded.south",
+      "surface_id": "asphalt",
+      "feature_tags": ["closed_control", "rounded"]
+    }
+  ]
+}
