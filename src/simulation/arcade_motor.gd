@@ -21,7 +21,18 @@ extends RefCounted
 ##     tuning values, with throttle taking deterministic priority over brake;
 ##   * grip yaw proportional to post-force signed longitudinal speed (forward
 ##     travel steers normally, reverse inverts the yaw, zero longitudinal
-##     projection gives no yaw) and exponential lateral damping.
+##     projection gives no yaw) and exponential lateral damping;
+##   * an optional drift influence seam: `drift_blend` in [0, 1] interpolates
+##     yaw gain and lateral damping between the grip and drift tuning values.
+##
+## The drift seam is a pure input mapping. Blend 0 reproduces the legacy grip
+## result exactly, blend 1 uses `yaw_gain_drift`/`lateral_damping_drift_per_s`,
+## and intermediate blends interpolate linearly under the same
+## `max_yaw_rate_rad_s` clamp. Nonfinite or out-of-range blend/stability values
+## are refused, never clamped. `stability_factor` is advisory: applying it to
+## additional rotation above the provisional stability slip angle belongs to
+## the DriveLab/adapter integration, so this kernel validates and carries it
+## without interpreting it.
 ##
 ## Deferred seams are documented on `CarState`: drift, surface modifiers,
 ## transmission/gear selection, surge, drafting, contact immunity and route
@@ -69,8 +80,13 @@ class SpeedAccelerationPoint extends RefCounted:
 ##   * `drag_aerodynamic`: deceleration contribution `k * |v|^2`;
 ##   * `drag_rolling`: constant deceleration contribution;
 ##   * `yaw_gain_grip`: yaw rate per unit steer per m/s of signed forward speed;
+##   * `yaw_gain_drift`: yaw gain at full drift influence; `make()` copies
+##     `yaw_gain_grip` when the drift value is omitted, so grip-only tuning is
+##     unchanged;
 ##   * `max_yaw_rate_rad_s`: absolute yaw-rate cap (`INF` disables the cap);
 ##   * `lateral_damping_grip_per_s`: exponential lateral-velocity decay rate;
+##   * `lateral_damping_drift_per_s`: lateral damping at full drift influence;
+##     `make()` copies `lateral_damping_grip_per_s` when omitted.
 ##   * `reverse_trigger_speed_m_s`: brake becomes reverse strictly below this
 ##     speed; bounded to [0, 1] by docs/GAME_DESIGN.md:11;
 ##   * `reverse_hold_time_s`: required brake hold below the trigger speed;
@@ -83,8 +99,10 @@ class MotorTuning extends RefCounted:
 	var drag_aerodynamic := 0.0
 	var drag_rolling := 0.0
 	var yaw_gain_grip := 0.0
+	var yaw_gain_drift := 0.0
 	var max_yaw_rate_rad_s := INF
 	var lateral_damping_grip_per_s := 0.0
+	var lateral_damping_drift_per_s := 0.0
 	var reverse_trigger_speed_m_s := 1.0
 	var reverse_hold_time_s := 0.3
 	var reverse_acceleration_m_s2 := 0.0
@@ -102,7 +120,9 @@ class MotorTuning extends RefCounted:
 		p_reverse_trigger_speed_m_s := 1.0,
 		p_reverse_hold_time_s := 0.3,
 		p_reverse_acceleration_m_s2 := 0.0,
-		p_reverse_top_speed_m_s := 0.0
+		p_reverse_top_speed_m_s := 0.0,
+		p_yaw_gain_drift := NAN,
+		p_lateral_damping_drift_per_s := NAN
 	) -> MotorTuning:
 		var tuning := MotorTuning.new()
 		var typed_curve: Array[SpeedAccelerationPoint] = []
@@ -118,8 +138,16 @@ class MotorTuning extends RefCounted:
 		tuning.drag_aerodynamic = p_drag_aerodynamic
 		tuning.drag_rolling = p_drag_rolling
 		tuning.yaw_gain_grip = p_yaw_gain_grip
+		tuning.yaw_gain_drift = (
+			p_yaw_gain_grip if is_nan(p_yaw_gain_drift) else p_yaw_gain_drift
+		)
 		tuning.max_yaw_rate_rad_s = p_max_yaw_rate_rad_s
 		tuning.lateral_damping_grip_per_s = p_lateral_damping_grip_per_s
+		tuning.lateral_damping_drift_per_s = (
+			p_lateral_damping_grip_per_s
+			if is_nan(p_lateral_damping_drift_per_s)
+			else p_lateral_damping_drift_per_s
+		)
 		tuning.reverse_trigger_speed_m_s = p_reverse_trigger_speed_m_s
 		tuning.reverse_hold_time_s = p_reverse_hold_time_s
 		tuning.reverse_acceleration_m_s2 = p_reverse_acceleration_m_s2
@@ -149,9 +177,13 @@ class MotorTuning extends RefCounted:
 			return false
 		if not _non_negative_finite(yaw_gain_grip):
 			return false
+		if not _non_negative_finite(yaw_gain_drift):
+			return false
 		if not _positive_finite_or_inf(max_yaw_rate_rad_s):
 			return false
 		if not _non_negative_finite(lateral_damping_grip_per_s):
+			return false
+		if not _non_negative_finite(lateral_damping_drift_per_s):
 			return false
 		if not _finite(reverse_trigger_speed_m_s):
 			return false
@@ -218,20 +250,31 @@ class MotorProposal extends RefCounted:
 
 ## Evaluate one fixed 60 Hz motor step. Returns `null` for invalid input:
 ## nonfinite state/command/tuning/dt, a tuning curve that is empty, unsorted or
-## out of range, a step size that is not the declared 60 Hz tick, or a
-## proposed state/displacement/yaw delta that is not finite even though the
-## accepted inputs were.
+## out of range, a step size that is not the declared 60 Hz tick, a
+## nonfinite or out-of-range `drift_blend`/`stability_factor`, or a proposed
+## state/displacement/yaw delta that is not finite even though the accepted
+## inputs were.
+##
+## `drift_blend` interpolates yaw gain and lateral damping between their grip
+## and drift tuning values; `stability_factor` is validated as advisory input
+## for the later DriveLab/adapter integration and is not interpreted here.
 static func propose(
 	state_in: CarState,
 	command: DriverCommand,
 	tuning: MotorTuning,
-	dt: float = DT
+	dt: float = DT,
+	drift_blend: float = 0.0,
+	stability_factor: float = 1.0
 ) -> MotorProposal:
 	if state_in == null or command == null or tuning == null:
 		return null
 	if not state_in.is_finite() or not command.is_normalized() or not tuning.is_valid():
 		return null
 	if not _finite(dt) or dt <= 0.0 or absf(dt - DT) > DT_TOLERANCE_S:
+		return null
+	if not _unit_interval(drift_blend):
+		return null
+	if not _unit_interval(stability_factor):
 		return null
 
 	var proposed := state_in.copy()
@@ -317,6 +360,18 @@ static func propose(
 			forward_speed = velocity_pre_drag.dot(forward)
 			lateral_speed = velocity_pre_drag.dot(right)
 
+	# Drift influence selects the yaw gain and lateral damping. Endpoint
+	# blends return the exact grip/drift coefficient so blend 0 is bit-for-bit
+	# the legacy grip result.
+	var yaw_gain := _blend_coefficient(
+		tuning.yaw_gain_grip, tuning.yaw_gain_drift, drift_blend
+	)
+	var lateral_damping := _blend_coefficient(
+		tuning.lateral_damping_grip_per_s,
+		tuning.lateral_damping_drift_per_s,
+		drift_blend
+	)
+
 	# Basic grip yaw on the post-force signed longitudinal speed: steer
 	# authority follows the travel direction, so right steer turns the nose
 	# right while moving forward and left while reversing. The value is the
@@ -326,7 +381,7 @@ static func propose(
 	# slice; momentum is preserved.
 	var yaw_rate := 0.0
 	if state_in.grounded:
-		yaw_rate = command.steer * tuning.yaw_gain_grip * forward_speed
+		yaw_rate = command.steer * yaw_gain * forward_speed
 		if not is_inf(tuning.max_yaw_rate_rad_s):
 			yaw_rate = clampf(
 				yaw_rate, -tuning.max_yaw_rate_rad_s, tuning.max_yaw_rate_rad_s
@@ -334,8 +389,8 @@ static func propose(
 
 	# Exponential lateral damping in the current frame. Zero damping disables
 	# the decay; no surface modifier is applied yet (deferred seam).
-	if state_in.grounded and tuning.lateral_damping_grip_per_s > 0.0:
-		lateral_speed *= exp(-tuning.lateral_damping_grip_per_s * dt)
+	if state_in.grounded and lateral_damping > 0.0:
+		lateral_speed *= exp(-lateral_damping * dt)
 
 	var heading_new := state_in.heading_rad + yaw_rate * dt
 	var forward_new := Vector2(sin(heading_new), cos(heading_new))
@@ -366,6 +421,18 @@ static func propose(
 	return proposal
 
 
+## Linear coefficient blend with exact endpoints. `blend <= 0` returns `grip`
+## and `blend >= 1` returns `drift` without intermediate rounding, so the
+## legacy grip result is preserved exactly at blend 0 and the drift tuning is
+## used exactly at blend 1.
+static func _blend_coefficient(grip: float, drift: float, blend: float) -> float:
+	if blend <= 0.0:
+		return grip
+	if blend >= 1.0:
+		return drift
+	return lerpf(grip, drift, blend)
+
+
 ## Add `opposing_delta` to `value` without crossing zero this step.
 static func _apply_opposing_delta(value: float, opposing_delta: float) -> float:
 	var result := value + opposing_delta
@@ -378,6 +445,10 @@ static func _apply_opposing_delta(value: float, opposing_delta: float) -> float:
 
 static func _finite(value: float) -> bool:
 	return not is_nan(value) and not is_inf(value)
+
+
+static func _unit_interval(value: float) -> bool:
+	return _finite(value) and value >= 0.0 and value <= 1.0
 
 
 static func _vector2_finite(value: Vector2) -> bool:

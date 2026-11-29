@@ -86,7 +86,10 @@ func make_tuning(
 	reverse_trigger_speed_m_s: float,
 	reverse_hold_time_s: float,
 	reverse_acceleration_m_s2: float,
-	reverse_top_speed_m_s: float
+	reverse_top_speed_m_s: float,
+	# Omitted (NaN) drift values copy the grip values, matching MotorTuning.make.
+	yaw_gain_drift := NAN,
+	lateral_damping_drift_per_s := NAN
 ):
 	return ArcadeMotorScript.MotorTuning.make(
 		make_curve(curve_pairs),
@@ -99,7 +102,9 @@ func make_tuning(
 		reverse_trigger_speed_m_s,
 		reverse_hold_time_s,
 		reverse_acceleration_m_s2,
-		reverse_top_speed_m_s
+		reverse_top_speed_m_s,
+		yaw_gain_drift,
+		lateral_damping_drift_per_s
 	)
 
 
@@ -119,6 +124,18 @@ func make_state(
 
 func advance(state, command, tuning):
 	return ArcadeMotorScript.propose(state, command, tuning, ArcadeMotorScript.DT)
+
+
+## Advance with the optional drift influence seam.
+func advance_drift(state, command, tuning, drift_blend: float, stability_factor: float = 1.0):
+	return ArcadeMotorScript.propose(
+		state,
+		command,
+		tuning,
+		ArcadeMotorScript.DT,
+		drift_blend,
+		stability_factor
+	)
 
 
 ## Apply one command for `ticks` steps, returning every proposed state.
@@ -149,13 +166,23 @@ func trace_schedule(initial_state, schedule: Array, tuning, ticks_each: int) -> 
 
 
 ## Same schedule as `trace_schedule`, retaining every proposal (state,
-## displacement and yaw delta) for exact replay comparison.
-func trace_schedule_proposals(initial_state, schedule: Array, tuning, ticks_each: int) -> Array:
+## displacement and yaw delta) for exact replay comparison. The optional drift
+## influence is held constant across the schedule.
+func trace_schedule_proposals(
+	initial_state,
+	schedule: Array,
+	tuning,
+	ticks_each: int,
+	drift_blend: float = 0.0,
+	stability_factor: float = 1.0
+) -> Array:
 	var proposals := []
 	var current = initial_state
 	for command in schedule:
 		for _tick in ticks_each:
-			var proposal = advance(current, command, tuning)
+			var proposal = advance_drift(
+				current, command, tuning, drift_blend, stability_factor
+			)
 			if proposal == null:
 				return proposals
 			proposals.append(proposal)

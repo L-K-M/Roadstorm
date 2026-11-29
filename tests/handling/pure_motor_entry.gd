@@ -1,5 +1,6 @@
 extends SceneTree
-## Headless black-box runner for the M1.1 pure-motor slice.
+## Headless black-box runner for the M1.1 pure-motor slice and the M1.3
+## drift influence kernel seam.
 ##
 ## Run with the pinned Godot 4.7.2 from an isolated scratch project copy. A
 ## headless import must run first so global script classes are registered:
@@ -47,6 +48,10 @@ const CASE_IDS := [
 	"input_immutability",
 	"deterministic_replay",
 	"nonfinite_refusal",
+	"drift_blend_endpoints",
+	"drift_immutability",
+	"drift_deterministic_replay",
+	"drift_invalid_refusal",
 ]
 
 var d := PureMotorDriverScript.new()
@@ -146,6 +151,14 @@ func _run_case(case_id: String) -> Dictionary:
 			_case_deterministic_replay()
 		"nonfinite_refusal":
 			_case_nonfinite_refusal()
+		"drift_blend_endpoints":
+			_case_drift_blend_endpoints()
+		"drift_immutability":
+			_case_drift_immutability()
+		"drift_deterministic_replay":
+			_case_drift_deterministic_replay()
+		"drift_invalid_refusal":
+			_case_drift_invalid_refusal()
 	var result := {
 		"case": case_id,
 		"pass": d.failures.is_empty(),
@@ -1263,3 +1276,255 @@ func _case_nonfinite_refusal() -> void:
 	d.check(normal != null and normal.state.is_finite(), "ordinary proposal remains available")
 	measurements["overflow_refused"] = overflow == null
 	measurements["curve_overflow_refused"] = curve_overflow == null
+
+
+func _case_drift_blend_endpoints() -> void:
+	# Explicit yaw-only/damping tuning: no force or drag, so one tick isolates
+	# the yaw gain and lateral damping selected by the drift blend.
+	var tuning = d.make_tuning(
+		[[0.0, 9.0], [20.0, 0.0]],
+		0.0, 0.0, 0.0,
+		0.12, INF, 4.0,
+		1.0, 0.3, 0.0, 0.0,
+		0.30, 1.0
+	)
+	var steer_right = DriverCommandScript.create(1.0, 0.0, 0.0, 0.0)
+	var idle = DriverCommandScript.create()
+
+	# Blend 0 must be byte-for-byte the legacy four-argument grip result.
+	var legacy_state = d.make_state(Vector2(0.0, 0.0), Vector2(5.0, 10.0), 0.25)
+	var legacy = ArcadeMotorScript.propose(
+		legacy_state, steer_right, tuning, ArcadeMotorScript.DT
+	)
+	var neutral = d.advance_drift(legacy_state, steer_right, tuning, 0.0, 1.0)
+	d.check(legacy != null and neutral != null, "blend endpoint proposals exist")
+	if legacy != null and neutral != null:
+		d.check(neutral.state.position_m == legacy.state.position_m, "blend 0 position exact")
+		d.check(neutral.state.velocity_m_s == legacy.state.velocity_m_s, "blend 0 velocity exact")
+		d.check(neutral.state.heading_rad == legacy.state.heading_rad, "blend 0 heading exact")
+		d.check(
+			neutral.state.reverse_engaged == legacy.state.reverse_engaged,
+			"blend 0 reverse flag exact"
+		)
+		d.check(
+			neutral.state.reverse_hold_s == legacy.state.reverse_hold_s,
+			"blend 0 reverse hold exact"
+		)
+		d.check(neutral.displacement_m == legacy.displacement_m, "blend 0 displacement exact")
+		d.check(neutral.yaw_delta_rad == legacy.yaw_delta_rad, "blend 0 yaw delta exact")
+		var defaulted = d.advance(legacy_state, steer_right, tuning)
+		d.check(defaulted != null, "default-argument proposal exists")
+		if defaulted != null:
+			d.check(
+				defaulted.yaw_delta_rad == neutral.yaw_delta_rad,
+				"default drift arguments match explicit neutral"
+			)
+			d.check(
+				defaulted.displacement_m == neutral.displacement_m,
+				"default drift arguments match neutral displacement"
+			)
+
+	# Yaw gain: steer 1 at 10 m/s forward gives yaw_delta = gain * 10 * DT.
+	var forward = d.make_state(Vector2.ZERO, Vector2(0.0, 10.0))
+	var grip_yaw = d.advance_drift(forward, steer_right, tuning, 0.0)
+	var drift_yaw = d.advance_drift(forward, steer_right, tuning, 1.0)
+	var quarter_yaw = d.advance_drift(forward, steer_right, tuning, 0.25)
+	d.check(grip_yaw != null and drift_yaw != null and quarter_yaw != null, "yaw blend proposals exist")
+	if grip_yaw != null and drift_yaw != null and quarter_yaw != null:
+		var expected_grip := 0.12 * 10.0 * ArcadeMotorScript.DT
+		var expected_drift := 0.30 * 10.0 * ArcadeMotorScript.DT
+		var expected_quarter := lerpf(0.12, 0.30, 0.25) * 10.0 * ArcadeMotorScript.DT
+		d.check_close(grip_yaw.yaw_delta_rad, expected_grip, 1e-12, "blend 0 yaw uses grip gain")
+		d.check_close(drift_yaw.yaw_delta_rad, expected_drift, 1e-12, "blend 1 yaw uses drift gain")
+		d.check_close(
+			quarter_yaw.yaw_delta_rad,
+			expected_quarter,
+			1e-12,
+			"intermediate yaw interpolates"
+		)
+		# Exact endpoint identity: a tuning whose grip and drift values are equal
+		# gives the same yaw at blend 0 and blend 1.
+		var symmetric = d.make_tuning(
+			[[0.0, 9.0], [20.0, 0.0]],
+			0.0, 0.0, 0.0,
+			0.2, INF, 3.0,
+			1.0, 0.3, 0.0, 0.0,
+			0.2, 3.0
+		)
+		var sym_zero = d.advance_drift(forward, steer_right, symmetric, 0.0)
+		var sym_one = d.advance_drift(forward, steer_right, symmetric, 1.0)
+		if sym_zero != null and sym_one != null:
+			d.check(
+				sym_zero.yaw_delta_rad == sym_one.yaw_delta_rad,
+				"equal grip/drift tuning yaw is blend-independent"
+			)
+			d.check(
+				sym_zero.state.velocity_m_s == sym_one.state.velocity_m_s,
+				"equal grip/drift tuning velocity is blend-independent"
+			)
+
+	# Lateral damping: 5 m/s lateral decays by exp(-damping * DT) in one tick.
+	var sliding = d.make_state(Vector2.ZERO, Vector2(5.0, 10.0))
+	var grip_damp = d.advance_drift(sliding, idle, tuning, 0.0)
+	var drift_damp = d.advance_drift(sliding, idle, tuning, 1.0)
+	var half_damp = d.advance_drift(sliding, idle, tuning, 0.5)
+	d.check(grip_damp != null and drift_damp != null and half_damp != null, "damping blend proposals exist")
+	if grip_damp != null and drift_damp != null and half_damp != null:
+		var expected_grip_lat := 5.0 * exp(-4.0 * ArcadeMotorScript.DT)
+		var expected_drift_lat := 5.0 * exp(-1.0 * ArcadeMotorScript.DT)
+		var expected_half_lat := 5.0 * exp(-lerpf(4.0, 1.0, 0.5) * ArcadeMotorScript.DT)
+		# CarState stores Vector2 components in 32-bit floats, so the measured
+		# lateral component carries that quantization; 1e-5 is far tighter than
+		# the damping separation being asserted.
+		d.check_close(
+			grip_damp.state.lateral_speed_m_s(),
+			expected_grip_lat,
+			1e-5,
+			"blend 0 damping uses grip value"
+		)
+		d.check_close(
+			drift_damp.state.lateral_speed_m_s(),
+			expected_drift_lat,
+			1e-5,
+			"blend 1 damping uses drift value"
+		)
+		d.check_close(
+			half_damp.state.lateral_speed_m_s(),
+			expected_half_lat,
+			1e-5,
+			"intermediate damping interpolates"
+		)
+		d.check_close(
+			grip_damp.state.forward_speed_m_s(),
+			10.0,
+			1e-12,
+			"damping leaves forward speed unchanged"
+		)
+		d.check(
+			drift_damp.state.lateral_speed_m_s() > grip_damp.state.lateral_speed_m_s(),
+			"drift damping is weaker than grip"
+		)
+		measurements["blend0_yaw_delta_rad"] = grip_yaw.yaw_delta_rad
+		measurements["blend1_yaw_delta_rad"] = drift_yaw.yaw_delta_rad
+		measurements["blend0_lateral_mps"] = grip_damp.state.lateral_speed_m_s()
+		measurements["blend1_lateral_mps"] = drift_damp.state.lateral_speed_m_s()
+
+
+func _case_drift_immutability() -> void:
+	var tuning = d.make_tuning(
+		[[0.0, 9.0], [20.0, 6.0], [45.0, 3.0], [60.0, 0.0]],
+		12.0, 0.0009, 0.25, 0.12, 1.6, 4.0,
+		1.0, 0.3, 4.0, 8.0,
+		0.28, 1.5
+	)
+	var tuning_snapshot := {
+		"yaw_gain_grip": tuning.yaw_gain_grip,
+		"yaw_gain_drift": tuning.yaw_gain_drift,
+		"max_yaw_rate_rad_s": tuning.max_yaw_rate_rad_s,
+		"lateral_damping_grip_per_s": tuning.lateral_damping_grip_per_s,
+		"lateral_damping_drift_per_s": tuning.lateral_damping_drift_per_s,
+	}
+	var state = d.make_state(Vector2(1.5, 2.5), Vector2(5.0, 12.0), 0.3)
+	var state_snapshot := {
+		"position_m": state.position_m,
+		"velocity_m_s": state.velocity_m_s,
+		"heading_rad": state.heading_rad,
+		"grounded": state.grounded,
+	}
+	var command = DriverCommandScript.create(0.6, 0.4, 0.0, 0.0)
+	var proposal = d.advance_drift(state, command, tuning, 0.5, 0.75)
+	d.check(proposal != null, "drift immutability proposal exists")
+	if proposal != null:
+		d.check(proposal.state != state, "drift proposal returns a new state object")
+		d.check(state.position_m == state_snapshot["position_m"], "drift input position unchanged")
+		d.check(state.velocity_m_s == state_snapshot["velocity_m_s"], "drift input velocity unchanged")
+		d.check(state.heading_rad == state_snapshot["heading_rad"], "drift input heading unchanged")
+		d.check(state.grounded == state_snapshot["grounded"], "drift input grounded unchanged")
+	d.check(tuning.yaw_gain_grip == tuning_snapshot["yaw_gain_grip"], "tuning grip yaw unchanged")
+	d.check(tuning.yaw_gain_drift == tuning_snapshot["yaw_gain_drift"], "tuning drift yaw unchanged")
+	d.check(
+		tuning.max_yaw_rate_rad_s == tuning_snapshot["max_yaw_rate_rad_s"],
+		"tuning yaw clamp unchanged"
+	)
+	d.check(
+		tuning.lateral_damping_grip_per_s == tuning_snapshot["lateral_damping_grip_per_s"],
+		"tuning grip damping unchanged"
+	)
+	d.check(
+		tuning.lateral_damping_drift_per_s == tuning_snapshot["lateral_damping_drift_per_s"],
+		"tuning drift damping unchanged"
+	)
+	# A refused drift input must also leave every input untouched.
+	var refused = d.advance_drift(state, command, tuning, 2.0, 1.0)
+	d.check(refused == null, "out-of-range drift input refused")
+	d.check(
+		tuning.yaw_gain_drift == tuning_snapshot["yaw_gain_drift"],
+		"refused drift input leaves tuning unchanged"
+	)
+	measurements["drift_yaw_gain_grip"] = tuning.yaw_gain_grip
+	measurements["drift_yaw_gain_drift"] = tuning.yaw_gain_drift
+
+
+func _case_drift_deterministic_replay() -> void:
+	var tuning = d.make_tuning(
+		[[0.0, 9.0], [20.0, 6.0], [45.0, 3.0], [60.0, 0.0]],
+		12.0, 0.0009, 0.25, 0.12, 1.6, 4.0,
+		1.0, 0.3, 4.0, 8.0,
+		0.30, 1.0
+	)
+	var initial = d.make_state(Vector2(0.0, 0.0), Vector2(4.0, 15.0), 0.1)
+	var schedule := [
+		DriverCommandScript.create(0.0, 1.0, 0.0, 0.0),
+		DriverCommandScript.create(0.6, 1.0, 0.0, 0.0),
+		DriverCommandScript.create(-0.4, 0.0, 0.8, 0.0),
+	]
+	var first = d.trace_schedule_proposals(initial, schedule, tuning, 60, 0.5, 0.8)
+	var second = d.trace_schedule_proposals(initial, schedule, tuning, 60, 0.5, 0.8)
+	var third = d.trace_schedule_proposals(initial, schedule, tuning, 60, 0.5, 0.8)
+	d.check(first.size() == 180 and second.size() == 180 and third.size() == 180, "drift replay traces complete")
+	var mismatches := 0
+	var first_mismatch := ""
+	for index in range(first.size()):
+		var a = first[index]
+		var b = second[index]
+		var same = (
+			a.displacement_m == b.displacement_m
+			and a.yaw_delta_rad == b.yaw_delta_rad
+			and a.state.position_m == b.state.position_m
+			and a.state.velocity_m_s == b.state.velocity_m_s
+			and a.state.heading_rad == b.state.heading_rad
+			and a.state.reverse_engaged == b.state.reverse_engaged
+			and a.state.reverse_hold_s == b.state.reverse_hold_s
+		)
+		if not same:
+			mismatches += 1
+			if first_mismatch == "":
+				first_mismatch = "tick %d differs" % (index + 1)
+	d.check(mismatches == 0, "drift replay is bit-identical (%s)" % first_mismatch)
+	var third_matches := true
+	for index in range(first.size()):
+		if first[index].state.velocity_m_s != third[index].state.velocity_m_s:
+			third_matches = false
+			break
+	d.check(third_matches, "later drift replay still matches")
+	measurements["drift_replay_ticks"] = first.size()
+	measurements["drift_replay_mismatches"] = mismatches
+	measurements["drift_final_position_m"] = [first[-1].state.position_m.x, first[-1].state.position_m.y]
+
+
+func _case_drift_invalid_refusal() -> void:
+	var tuning = d.handling_tuning()
+	var state = d.make_state(Vector2(0.0, 0.0), Vector2(5.0, 12.0))
+	var command = DriverCommandScript.create(0.4, 0.6, 0.0, 0.0)
+	d.check(d.advance_drift(state, command, tuning, -0.01, 1.0) == null, "negative drift blend refused")
+	d.check(d.advance_drift(state, command, tuning, 1.01, 1.0) == null, "drift blend above 1 refused")
+	d.check(d.advance_drift(state, command, tuning, NAN, 1.0) == null, "NaN drift blend refused")
+	d.check(d.advance_drift(state, command, tuning, INF, 1.0) == null, "Inf drift blend refused")
+	d.check(d.advance_drift(state, command, tuning, 0.5, -0.01) == null, "negative stability factor refused")
+	d.check(d.advance_drift(state, command, tuning, 0.5, 1.01) == null, "stability factor above 1 refused")
+	d.check(d.advance_drift(state, command, tuning, 0.5, NAN) == null, "NaN stability factor refused")
+	d.check(d.advance_drift(state, command, tuning, 0.5, INF) == null, "Inf stability factor refused")
+	d.check(d.advance_drift(state, command, tuning, 0.0, 0.0) != null, "lower stability boundary accepted")
+	d.check(d.advance_drift(state, command, tuning, 1.0, 1.0) != null, "upper drift/stability boundary accepted")
+	d.check(d.advance_drift(state, command, tuning, 0.5, 0.5) != null, "interior drift/stability accepted")
+	measurements["drift_refusals"] = 8
