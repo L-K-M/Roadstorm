@@ -224,8 +224,14 @@ func assert_handling_content_matches(
 	assert_same_float("drag_aerodynamic", actual.drag_aerodynamic, expected.drag_aerodynamic)
 	assert_same_float("drag_rolling", actual.drag_rolling, expected.drag_rolling)
 	assert_same_float("yaw_gain_grip", actual.yaw_gain_grip, expected.yaw_gain_grip)
+	assert_same_float("yaw_gain_drift", actual.yaw_gain_drift, expected.yaw_gain_drift)
 	assert_same_float("max_yaw_rate_rad_s", actual.max_yaw_rate_rad_s, expected.max_yaw_rate_rad_s)
 	assert_same_float("lateral_damping_grip_per_s", actual.lateral_damping_grip_per_s, expected.lateral_damping_grip_per_s)
+	assert_same_float(
+		"lateral_damping_drift_per_s",
+		actual.lateral_damping_drift_per_s,
+		expected.lateral_damping_drift_per_s
+	)
 	assert_same_float("reverse_trigger_speed_m_s", actual.reverse_trigger_speed_m_s, expected.reverse_trigger_speed_m_s)
 	assert_same_float("reverse_hold_time_s", actual.reverse_hold_time_s, expected.reverse_hold_time_s)
 	assert_same_float("reverse_acceleration_m_s2", actual.reverse_acceleration_m_s2, expected.reverse_acceleration_m_s2)
@@ -362,6 +368,24 @@ func _case_positive_fixture_mapping() -> void:
 	check_eq(car.revision, "0.1.0", "copied car revision")
 	check_eq(car.status, IdentityScript.Status.EXAMPLE, "mapped car lifecycle status")
 	check_eq(result.source_schema_version, "1.1.0", "source contract version recorded")
+
+	# The mapped drift coefficients must equal the authored source values
+	# exactly, not the grip values or a default.
+	var recipe_handling: Dictionary = recipe["handling"]
+	var recipe_yaw_gain: Dictionary = recipe_handling["yaw_gain"]
+	var recipe_lateral_damping: Dictionary = recipe_handling["lateral_damping"]
+	check_float_eq(
+		handling.yaw_gain_drift,
+		float(recipe_yaw_gain["drift"]),
+		0.0,
+		"mapped drift yaw gain equals the authored value"
+	)
+	check_float_eq(
+		handling.lateral_damping_drift_per_s,
+		float(recipe_lateral_damping["drift_per_s"]),
+		0.0,
+		"mapped drift lateral damping equals the authored value"
+	)
 
 	check(
 		car.handling != handling,

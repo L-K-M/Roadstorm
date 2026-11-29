@@ -5,11 +5,13 @@ extends DefinitionIdentity
 ## The fields are exactly the core physical values the committed pure motor
 ## kernel (`src/simulation/arcade_motor.gd`) accepts through
 ## `ArcadeMotor.MotorTuning`: a piecewise-linear acceleration curve, braking,
-## aerodynamic/rolling drag, grip yaw, lateral damping and the reverse
-## transition bounds. Names match that tuning contract; the overlapping
-## JSON fields are `handling.acceleration_curve`, `braking_acceleration_m_s2`,
-## `drag.aerodynamic`, `drag.rolling`, `yaw_gain.grip`,
-## `lateral_damping.grip_per_s` from schemas/handling_config.schema.json.
+## aerodynamic/rolling drag, grip yaw and lateral damping with their
+## full-drift counterparts, and the reverse transition bounds. Names match that
+## tuning contract; the overlapping JSON fields are
+## `handling.acceleration_curve`, `braking_acceleration_m_s2`,
+## `drag.aerodynamic`, `drag.rolling`, `yaw_gain.grip`, `yaw_gain.drift`,
+## `lateral_damping.grip_per_s`, `lateral_damping.drift_per_s` from
+## schemas/handling_config.schema.json.
 ##
 ## Defaults are deliberately inert zeros plus the two control-semantic
 ## constants documented in docs/GAME_DESIGN.md:11 (reverse only strictly
@@ -59,10 +61,16 @@ const BOUND_TOLERANCE := 1e-9
 @export var drag_aerodynamic := 0.0
 @export var drag_rolling := 0.0
 @export var yaw_gain_grip := 0.0
+## Yaw gain at full drift influence; `MotorTuning.make()` copies
+## `yaw_gain_grip` when this is omitted.
+@export var yaw_gain_drift := 0.0
 ## Absolute yaw-rate cap in rad/s; `INF` disables the cap, matching
 ## `ArcadeMotor.MotorTuning.max_yaw_rate_rad_s`.
 @export var max_yaw_rate_rad_s := INF
 @export var lateral_damping_grip_per_s := 0.0
+## Lateral damping at full drift influence; `MotorTuning.make()` copies
+## `lateral_damping_grip_per_s` when this is omitted.
+@export var lateral_damping_drift_per_s := 0.0
 @export var reverse_trigger_speed_m_s := DESIGN_REVERSE_TRIGGER_SPEED_MAX_M_S
 @export var reverse_hold_time_s := DESIGN_REVERSE_HOLD_TIME_MIN_S
 @export var reverse_acceleration_m_s2 := 0.0
@@ -76,9 +84,15 @@ func validate_handling() -> Array[String]:
 	_validate_non_negative("handling.drag_aerodynamic", drag_aerodynamic, diagnostics)
 	_validate_non_negative("handling.drag_rolling", drag_rolling, diagnostics)
 	_validate_non_negative("handling.yaw_gain_grip", yaw_gain_grip, diagnostics)
+	_validate_non_negative("handling.yaw_gain_drift", yaw_gain_drift, diagnostics)
 	_validate_max_yaw_rate(diagnostics)
 	_validate_non_negative(
 		"handling.lateral_damping_grip_per_s", lateral_damping_grip_per_s, diagnostics
+	)
+	_validate_non_negative(
+		"handling.lateral_damping_drift_per_s",
+		lateral_damping_drift_per_s,
+		diagnostics
 	)
 	_validate_reverse_bounds(diagnostics)
 	return diagnostics
@@ -143,8 +157,10 @@ func to_motor_tuning_fields() -> Dictionary:
 		"drag_aerodynamic": drag_aerodynamic,
 		"drag_rolling": drag_rolling,
 		"yaw_gain_grip": yaw_gain_grip,
+		"yaw_gain_drift": yaw_gain_drift,
 		"max_yaw_rate_rad_s": max_yaw_rate_rad_s,
 		"lateral_damping_grip_per_s": lateral_damping_grip_per_s,
+		"lateral_damping_drift_per_s": lateral_damping_drift_per_s,
 		"reverse_trigger_speed_m_s": reverse_trigger_speed_m_s,
 		"reverse_hold_time_s": reverse_hold_time_s,
 		"reverse_acceleration_m_s2": reverse_acceleration_m_s2,

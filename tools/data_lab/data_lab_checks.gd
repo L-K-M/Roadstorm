@@ -89,8 +89,10 @@ func valid_handling() -> HandlingDefinition:
 	handling.drag_aerodynamic = 0.002
 	handling.drag_rolling = 0.4
 	handling.yaw_gain_grip = 0.35
+	handling.yaw_gain_drift = 0.6
 	handling.max_yaw_rate_rad_s = 2.5
 	handling.lateral_damping_grip_per_s = 8.0
+	handling.lateral_damping_drift_per_s = 2.75
 	handling.reverse_trigger_speed_m_s = 1.0
 	handling.reverse_hold_time_s = 0.3
 	handling.reverse_acceleration_m_s2 = 3.0

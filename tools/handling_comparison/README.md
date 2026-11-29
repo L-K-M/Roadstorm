@@ -10,11 +10,13 @@ drift schedule.
 This is a **first grip-and-drift measurement, not M1.7 acceptance**. It does
 not claim the 5% sweeper target as a ratification, a drift/grip parity result,
 a lap, or a mixed-course benchmark. The drift schedule drives the committed
-`DriftPhaseModel` through entry, sustained drift, recovery and grip restore,
-but the comparison does not map the authored optional drift yaw/damping
-coefficients into `ArcadeMotor.MotorTuning` (see Limits), so the measured
-blend does not alter the motor response here. The lab tunes no car
-coefficient.
+`DriftPhaseModel` through entry, sustained drift, recovery and grip restore.
+The authored `yaw_gain.drift` and `lateral_damping.drift_per_s` coefficients are
+mapped through `HandlingRecipeMapper`/`HandlingDefinition` into
+`ArcadeMotor.MotorTuning`, so the recorded blend changes the motor response;
+each drift cell also repeats the identical scripted schedule with a
+grip-copied-tuning control to isolate that response from the steering
+schedule. The lab tunes no car coefficient.
 
 ## What runs
 
@@ -25,9 +27,10 @@ coefficient.
   is mapped to a typed `HandlingDefinition` by the committed
   `HandlingRecipeMapper`, then to `ArcadeMotor.MotorTuning` with the authored
   acceleration curve, braking, aerodynamic/rolling drag, `yaw_gain_grip`,
-  `lateral_damping_grip_per_s`, `max_yaw_rate_rad_s` and all four reverse
-  bounds. The lab asserts exact field equality; it does not tune, scale or
-  substitute a coefficient.
+  `yaw_gain_drift`, `lateral_damping_grip_per_s`,
+  `lateral_damping_drift_per_s`, `max_yaw_rate_rad_s` and all four reverse
+  bounds. The lab asserts exact field equality against both the typed handling
+  and the source recipe; it does not tune, scale or substitute a coefficient.
 - The grip schedule uses the ordinary `CalibrationDriver` (the only controller
   the existing calibration bridges supply) over the authored fixture geometry
   from `tools/calibration_path_lab` and `tools/calibration_hairpin_path_lab`.
@@ -43,6 +46,15 @@ coefficient.
 - A disabled-schedule control uses the ordinary calibration follower with the
   same start and path. It must stay in `GRIP` with zero peak blend and no
   SUSTAINED tick.
+- A grip-copied-tuning control repeats the same scripted drift schedule with a
+  `MotorTuning` whose drift slots equal the grip slots, reproducing the old
+  `MotorTuning.make()` default. Its committed final heading/velocity must
+  differ from the authored-tuning drift run by more than the deterministic
+  repeat tolerance, proving the authored drift coefficients reach the motor
+  rather than only changing the steering schedule.
+- The drift/grip elapsed-time ratio must differ from 1.0 by more than one
+  60 Hz tick of noise for at least one car on each fixture; per-car deviations
+  and tick-noise bounds are recorded as measurements.
 - Each run starts at the authored spawn marker with the fixture's authored
   rolling entry speed (sweeper 30 m/s, hairpin 18 m/s) and heading 0, and is
   measured from station 0 to the authored finish station.
@@ -137,9 +149,25 @@ exits 0/1. The summary JSON contains, per fixture and per car:
   `sustained_runs`, `median_peak_blend`, `min_sustained_ticks`,
   `median_sustained_ticks`, `median_entry_tick`, `median_exit_tick`,
   `events_seen`, `max_peak_abs_slip_deg`, `drift_grip_elapsed_ratio`,
+  `coefficient_heading_delta_rad`, `coefficient_velocity_delta_m_s`,
+  `coefficient_corner_heading_delta_rad`,
+  `coefficient_corner_velocity_delta_m_s`, `coefficient_corner_elapsed_ratio`,
+  `coefficient_corner_time_ratio`, `coefficient_corner_time_ratio_deviation`,
   `worst_repeat_time_diff_s`, `drift_refusals_worst`, and the
   `control_clean`/`control_sustained_reached`/`control_peak_blend`/
-  `control_final_phase` negative-control fields.
+  `control_final_phase` negative-control fields. Measurements also record
+  `<fixture>_<car>_elapsed_ratio_deviation`,
+  `<fixture>_<car>_elapsed_ratio_tick_noise`,
+  `<fixture>_<car>_coefficient_corner_exit_ticks`,
+  `<fixture>_<car>_coefficient_corner_time_ratio_noise`,
+  `<fixture>_<car>_coefficient_heading_delta_rad`,
+  `<fixture>_<car>_coefficient_velocity_delta_m_s`,
+  `<fixture>_<car>_coefficient_corner_heading_delta_rad`,
+  `<fixture>_<car>_coefficient_corner_velocity_delta_m_s`,
+  `<fixture>_<car>_steering_heading_delta_rad`,
+  `<fixture>_<car>_steering_velocity_delta_m_s`,
+  `<fixture>_<car>_total_corner_heading_delta_rad` and
+  `<fixture>_<car>_total_corner_velocity_delta_m_s`.
 
 The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 `"pass":false` and exits 3.
@@ -151,7 +179,7 @@ The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 | `authored_car_mapping` | three starter recipes parse, map through `HandlingRecipeMapper`, and produce a valid `MotorTuning` whose fields equal the authored values exactly |
 | `sweeper_grip_comparison` | ten clean real runs per car over the authored sweeper, repeat comparison, stock spread |
 | `hairpin_grip_comparison` | ten clean real runs per car over the authored hairpin, repeat comparison, stock spread |
-| `sweeper_drift_comparison` | ten clean drift-schedule runs per car, SUSTAINED reached with peak blend at the sustained value, a half-second minimum sustain per run, handbrake entry, recovery plus grip restore, zero drift refusals, repeat comparison, a disabled-schedule control with no SUSTAINED tick, and ten clean grip/drift pairs |
+| `sweeper_drift_comparison` | ten clean drift-schedule runs per car, SUSTAINED reached with peak blend at the sustained value, a half-second minimum sustain per run, handbrake entry, recovery plus grip restore, zero drift refusals, repeat comparison, a disabled-schedule control with no SUSTAINED tick, a grip-copied-tuning control whose committed corner-exit heading/velocity and sub-tick crossing time differ from the authored-tuning run beyond deterministic noise, an elapsed-ratio report for the finish line, and ten clean grip/drift pairs |
 | `hairpin_drift_comparison` | the same drift coverage over the authored hairpin |
 | `stock_spread_report` | per-fixture grip spread and the equal-weight mean-of-medians mixed grip spread, with the documented 5% flag |
 | `mapping_refusal_control` | a corrupted 1.0.0 recipe is refused by the committed mapper with diagnostics |
@@ -260,14 +288,11 @@ run that passes.
 
 - One pinned local engine and backend; no cross-host or cross-version claim.
 - The motor kernel carries the optional `yaw_gain_drift` and
-  `lateral_damping_drift_per_s` fields and DriveLab forwards the phase blend
-  and stability factor, but this comparison maps `ArcadeMotor.MotorTuning`
-  through the committed mapper's authored grip fields only.
-  `MotorTuning.make()` therefore copies the grip yaw gain and lateral damping
-  into the drift slots, so the measured drift blend is inert in this lab: the
-  drift and grip elapsed times differ only through the steering schedule.
-  Mapping the authored drift coefficients would require a source/mapping
-  decision this task did not make; this is the remaining physical-drift gap.
+  `lateral_damping_drift_per_s` fields, DriveLab forwards the phase blend and
+  stability factor, and this comparison maps the authored drift coefficients
+  into those slots. The scripted steering law still tracks the path rather
+  than holding a real slip angle; see the remaining physical-drift limits
+  below.
 - The scripted schedule lives in `tools/handling_comparison/`; there is still
   no production `scripted_drift` controller in `src/`. The schedule reaches
   the phase model's entry, sustained, recovery and grip-restored transitions,

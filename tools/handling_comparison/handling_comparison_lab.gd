@@ -12,12 +12,12 @@ extends Node
 ## It is a first grip-and-drift measurement, not M1.7 acceptance. DriveLab owns
 ## one DriftPhaseModel state and forwards its blend/stability factor to the
 ## motor; this lab records the resulting phase, blend, slip and transition
-## telemetry. The optional authored drift yaw/damping coefficients are not
-## mapped here (the committed mapper exposes only the grip values), so the
-## motor's drift coefficients default to their grip values and the measured
-## blend does not change the motor response in this comparison. No car
-## coefficient is tuned. The documented 5% sweeper aim remains a target, not a
-## result claimed by this lab.
+## telemetry. The authored drift yaw/damping coefficients are mapped through
+## HandlingDefinition into MotorTuning, and each drift cell also runs the same
+## scripted schedule with a grip-copied-tuning control whose drift slots equal
+## the grip slots, isolating the motor response from the steering schedule. No
+## car coefficient is tuned. The documented 5% sweeper aim remains a target,
+## not a result claimed by this lab.
 ##
 ## The existing calibration path sources carry provisional constant target
 ## speeds (12 m/s sweeper, 18 m/s hairpin). The authored fixtures specify a
@@ -42,6 +42,8 @@ const HairpinSourceScript := preload(
 	"res://tools/calibration_hairpin_path_lab/calibration_hairpin_path_source.gd"
 )
 const DriftPhaseModelScript := preload("res://src/simulation/drift_phase_model.gd")
+const CarStateScript := preload("res://src/simulation/car_state.gd")
+const DriverCommandScript := preload("res://src/simulation/driver_command.gd")
 const DriftScheduleScript := preload(
 	"res://tools/handling_comparison/drift_schedule.gd"
 )
@@ -84,12 +86,22 @@ const FIXTURES := {
 	},
 }
 
-## One real run uses either the ordinary calibration follower (grip and the
-## drift-disabled control) or the scripted drift schedule.
-enum RunMode { GRIP, DRIFT, DRIFT_CONTROL }
+## One real run uses the ordinary calibration follower (grip and the
+## drift-disabled control), the scripted drift schedule with the authored
+## tuning, or the same schedule with a grip-copied-tuning control.
+enum RunMode { GRIP, DRIFT, DRIFT_CONTROL, DRIFT_GRIP_TUNING }
 const FIXTURE_ORDER: Array = ["sweeper", "hairpin"]
 
 const DEFAULT_RUNS_PER_CELL := 10
+## Motor-level coefficient probe operating point. The real fixtures run far
+## above the authored yaw-rate caps, where both grip and drift gains saturate;
+## this low-speed, laterally moving state keeps the yaw demand below every
+## stock cap so the authored coefficients can act.
+const MOTOR_PROBE_FORWARD_SPEED_M_S := 1.5
+const MOTOR_PROBE_LATERAL_SPEED_M_S := 1.0
+const MOTOR_PROBE_STEER := 0.6
+const MOTOR_PROBE_YAW_TARGET_RAD := 0.5
+const MOTOR_PROBE_MAX_TICKS := 600
 const SETTLE_FRAMES := 10
 const CLEANUP_FRAMES := 8
 ## Ordered-progress search half-window. The hairpin approach and exit legs are
@@ -144,6 +156,11 @@ func _run() -> void:
 	cars_case.name = "authored_car_mapping"
 	_cars = _case_authored_car_mapping(cars_case)
 	_record_case(cars_case)
+
+	var motor_probe_case := ChecksScript.Case.new()
+	motor_probe_case.name = "motor_drift_coefficient_probe"
+	_case_motor_drift_coefficient_probe(motor_probe_case)
+	_record_case(motor_probe_case)
 
 	for fixture_id in FIXTURE_ORDER:
 		var fixture_case := ChecksScript.Case.new()
@@ -279,6 +296,23 @@ func _case_authored_car_mapping(c) -> Array:
 		c.equal(String(handling.definition_id), String(CAR_IDS[index]) + ".handling", label + ".definition_id")
 		c.equal(int(handling.status), 0, label + ".status_provisional")
 		c.check(String(handling.revision) == String(recipe.get("revision", "")), label + ".revision_matches_recipe")
+		# The mapper copies the authored drift coefficients unchanged; check the
+		# typed values against the source recipe, not only against the mapping.
+		var recipe_handling: Dictionary = recipe["handling"]
+		var recipe_yaw_gain: Dictionary = recipe_handling["yaw_gain"]
+		var recipe_lateral_damping: Dictionary = recipe_handling["lateral_damping"]
+		c.close(
+			float(handling.yaw_gain_drift),
+			float(recipe_yaw_gain["drift"]),
+			0.0,
+			label + ".yaw_gain_drift_matches_recipe"
+		)
+		c.close(
+			float(handling.lateral_damping_drift_per_s),
+			float(recipe_lateral_damping["drift_per_s"]),
+			0.0,
+			label + ".lateral_damping_drift_matches_recipe"
+		)
 
 		var curve: Array = []
 		for point in handling.get_acceleration_points():
@@ -299,6 +333,8 @@ func _case_authored_car_mapping(c) -> Array:
 			float(handling.reverse_hold_time_s),
 			float(handling.reverse_acceleration_m_s2),
 			float(handling.reverse_top_speed_m_s),
+			float(handling.yaw_gain_drift),
+			float(handling.lateral_damping_drift_per_s),
 		)
 		c.check(tuning != null and tuning.is_valid(), label + ".motor_tuning_valid")
 		if tuning == null or not tuning.is_valid():
@@ -324,6 +360,13 @@ func _case_authored_car_mapping(c) -> Array:
 		c.close(float(tuning.yaw_gain_grip), float(handling.yaw_gain_grip), 0.0, label + ".yaw_gain_grip_exact")
 		c.close(float(tuning.max_yaw_rate_rad_s), float(handling.max_yaw_rate_rad_s), 0.0, label + ".max_yaw_rate_exact")
 		c.close(float(tuning.lateral_damping_grip_per_s), float(handling.lateral_damping_grip_per_s), 0.0, label + ".lateral_damping_exact")
+		c.close(float(tuning.yaw_gain_drift), float(handling.yaw_gain_drift), 0.0, label + ".yaw_gain_drift_exact")
+		c.close(
+			float(tuning.lateral_damping_drift_per_s),
+			float(handling.lateral_damping_drift_per_s),
+			0.0,
+			label + ".lateral_damping_drift_exact"
+		)
 		c.close(float(tuning.reverse_trigger_speed_m_s), float(handling.reverse_trigger_speed_m_s), 0.0, label + ".reverse_trigger_exact")
 		c.close(float(tuning.reverse_hold_time_s), float(handling.reverse_hold_time_s), 0.0, label + ".reverse_hold_exact")
 		c.close(float(tuning.reverse_acceleration_m_s2), float(handling.reverse_acceleration_m_s2), 0.0, label + ".reverse_accel_exact")
@@ -344,8 +387,10 @@ func _case_authored_car_mapping(c) -> Array:
 				"drag_aerodynamic": float(handling.drag_aerodynamic),
 				"drag_rolling": float(handling.drag_rolling),
 				"yaw_gain_grip": float(handling.yaw_gain_grip),
+				"yaw_gain_drift": float(handling.yaw_gain_drift),
 				"max_yaw_rate_rad_s": float(handling.max_yaw_rate_rad_s),
 				"lateral_damping_grip_per_s": float(handling.lateral_damping_grip_per_s),
+				"lateral_damping_drift_per_s": float(handling.lateral_damping_drift_per_s),
 				"reverse_trigger_speed_m_s": float(handling.reverse_trigger_speed_m_s),
 				"reverse_hold_time_s": float(handling.reverse_hold_time_s),
 				"reverse_acceleration_m_s2": float(handling.reverse_acceleration_m_s2),
@@ -356,6 +401,148 @@ func _case_authored_car_mapping(c) -> Array:
 		cars.append(car)
 	c.equal(cars.size(), 3, "mapping.three_cars_mapped")
 	return cars
+
+
+# --- Motor-level drift coefficient probe ----------------------------------
+
+
+## Direct kernel probe that the authored drift slots change motor response.
+## The full-speed fixture schedules stay above the authored yaw-rate caps (and
+## the kernel preserves body-frame velocity, so no lateral speed is generated),
+## which masks the coefficients there. This probe uses the real mapped car
+## tunings at a low-speed state below every stock cap, with an initial lateral
+## speed so both yaw gain and lateral damping act, and measures the resulting
+## heading/velocity and time-to-yaw difference between the authored tuning and
+## a grip-copied control.
+func _case_motor_drift_coefficient_probe(c) -> void:
+	for car in _cars:
+		var car_id := String(car["car_id"])
+		var label := "motor_probe." + car_id
+		var authored: MotorScript.MotorTuning = car["tuning"]
+		var grip_copy: MotorScript.MotorTuning = _mode_tuning(car, RunMode.DRIFT_GRIP_TUNING)
+		c.check(authored != null and grip_copy != null, label + ".tunings_present")
+		if authored == null or grip_copy == null:
+			continue
+		c.close(
+			float(grip_copy.yaw_gain_drift),
+			float(authored.yaw_gain_grip),
+			0.0,
+			label + ".grip_copy_yaw_slot_equals_grip"
+		)
+		c.close(
+			float(grip_copy.lateral_damping_drift_per_s),
+			float(authored.lateral_damping_grip_per_s),
+			0.0,
+			label + ".grip_copy_damping_slot_equals_grip"
+		)
+
+		var forward := Vector2(0.0, 1.0)
+		var right := Vector2(1.0, 0.0)
+		var state := CarStateScript.new()
+		state.heading_rad = 0.0
+		state.grounded = true
+		state.velocity_m_s = (
+			forward * MOTOR_PROBE_FORWARD_SPEED_M_S
+			+ right * MOTOR_PROBE_LATERAL_SPEED_M_S
+		)
+		var command := DriverCommandScript.create(MOTOR_PROBE_STEER, 0.0, 0.0, 0.0)
+		c.check(command != null, label + ".command_valid")
+		if command == null:
+			continue
+
+		var drift_proposal := MotorScript.propose(
+			state, command, authored, MotorScript.DT, 1.0, 1.0
+		)
+		var copy_proposal := MotorScript.propose(
+			state, command, grip_copy, MotorScript.DT, 1.0, 1.0
+		)
+		var blend_zero := MotorScript.propose(
+			state, command, authored, MotorScript.DT, 0.0, 1.0
+		)
+		c.check(
+			drift_proposal != null and copy_proposal != null and blend_zero != null,
+			label + ".proposals_present"
+		)
+		if drift_proposal == null or copy_proposal == null or blend_zero == null:
+			continue
+
+		# Blend 0 on the authored tuning must reproduce the grip-copied result
+		# exactly; only blend 1 exposes the authored drift slots.
+		c.check(
+			blend_zero.yaw_delta_rad == copy_proposal.yaw_delta_rad
+			and blend_zero.state.velocity_m_s == copy_proposal.state.velocity_m_s,
+			label + ".blend_zero_equals_grip_copy"
+		)
+		var yaw_reduction := absf(copy_proposal.yaw_delta_rad) - absf(
+			drift_proposal.yaw_delta_rad
+		)
+		c.check(yaw_reduction > 1e-6, label + ".authored_drift_yaw_gain_reduces_yaw")
+		c.close(
+			absf(drift_proposal.yaw_delta_rad)
+			/ absf(copy_proposal.yaw_delta_rad),
+			float(authored.yaw_gain_drift) / float(authored.yaw_gain_grip),
+			1e-9,
+			label + ".yaw_delta_ratio_matches_authored_gain_ratio"
+		)
+		c.check(
+			drift_proposal.state.lateral_speed_m_s()
+			> copy_proposal.state.lateral_speed_m_s(),
+			label + ".authored_drift_damping_retains_lateral_speed"
+		)
+
+		var drift_ticks := _ticks_to_heading_change(
+			authored, state, command, MOTOR_PROBE_YAW_TARGET_RAD
+		)
+		var copy_ticks := _ticks_to_heading_change(
+			grip_copy, state, command, MOTOR_PROBE_YAW_TARGET_RAD
+		)
+		c.check(
+			drift_ticks > 0 and copy_ticks > 0,
+			label + ".time_to_yaw_reached_for_both_tunings"
+		)
+		if drift_ticks > 0 and copy_ticks > 0:
+			var time_ratio := float(drift_ticks) / float(copy_ticks)
+			var tick_noise := 1.0 / float(copy_ticks)
+			c.check(
+			absf(time_ratio - 1.0) > tick_noise,
+			label + ".elapsed_ratio_beyond_tick_noise"
+			)
+			c.measurements[label + "_drift_ticks"] = drift_ticks
+			c.measurements[label + "_grip_copy_ticks"] = copy_ticks
+			c.measurements[label + "_drift_grip_time_ratio"] = time_ratio
+			c.measurements[label + "_tick_noise"] = tick_noise
+
+		c.measurements[label + "_yaw_reduction_rad"] = yaw_reduction
+		c.measurements[label + "_lateral_speed_drift_m_s"] = drift_proposal.state.lateral_speed_m_s()
+		c.measurements[label + "_lateral_speed_grip_copy_m_s"] = (
+			copy_proposal.state.lateral_speed_m_s()
+		)
+
+
+## Count committed pure-motor ticks until the wrapped absolute heading change
+## from `state` reaches `target_rad`. Returns -1 if the target is never reached
+## or a proposal is refused.
+func _ticks_to_heading_change(
+	tuning: MotorScript.MotorTuning,
+	state,
+	command,
+	target_rad: float
+) -> int:
+	var current: CarStateScript = state.copy()
+	var start_heading: float = current.heading_rad
+	for tick in range(MOTOR_PROBE_MAX_TICKS):
+		var proposal := MotorScript.propose(
+			current, command, tuning, MotorScript.DT, 1.0, 1.0
+		)
+		if proposal == null:
+			return -1
+		current = proposal.state
+		var delta := absf(
+			fposmod(current.heading_rad - start_heading + PI, TAU) - PI
+		)
+		if delta >= target_rad:
+			return tick + 1
+	return -1
 
 
 # --- Case 2/3: fixture comparison -----------------------------------------
@@ -573,6 +760,15 @@ func _case_fixture_drift_comparison(c, fixture_id: String) -> void:
 			0, RunMode.DRIFT_CONTROL
 		)
 		await _settle()
+		# Same scripted drift schedule with a grip-copied tuning isolates the
+		# motor response from the steering schedule: the commands, path, start,
+		# phase model and blend trace are identical except that the drift slots
+		# equal the grip values.
+		var grip_tuning_run: Dictionary = await _run_one(
+			fixture_id, car, path, float(fixture["entry_speed_m_s"]),
+			0, RunMode.DRIFT_GRIP_TUNING
+		)
+		await _settle()
 		var aggregate := _aggregate_drift_runs(c, runs, control, fixture_id, car_id)
 		per_car[car_id] = aggregate["report"]
 		per_car[car_id]["display_name"] = car["display_name"]
@@ -591,12 +787,184 @@ func _case_fixture_drift_comparison(c, fixture_id: String) -> void:
 			c.check(is_finite(ratio) and ratio > 0.0, fixture_id + "." + car_id + ".drift.elapsed_ratio_finite")
 			c.measurements[fixture_id + "_" + car_id + "_drift_grip_elapsed_ratio"] = ratio
 			aggregate["report"]["drift_grip_elapsed_ratio"] = ratio
+			# One 60 Hz tick in either median is the tick-level time noise; a
+			# mapped drift response must move the ratio beyond it.
+			var tick_noise := (1.0 / 60.0) / maxf(grip_median, drift_median)
+			c.measurements[
+				fixture_id + "_" + car_id + "_elapsed_ratio_tick_noise"
+			] = tick_noise
+			c.measurements[
+				fixture_id + "_" + car_id + "_elapsed_ratio_deviation"
+			] = absf(ratio - 1.0)
 		else:
 			c.check(false, fixture_id + "." + car_id + ".drift.elapsed_ratio_finite")
+
+		var coefficient_deltas := _final_state_deltas(runs[0], grip_tuning_run)
+		var coefficient_heading := float(coefficient_deltas["heading_delta_rad"])
+		var coefficient_velocity := float(coefficient_deltas["velocity_delta_m_s"])
+		c.check(
+			bool(grip_tuning_run.get("clean", false)),
+			fixture_id + "." + car_id + ".drift.grip_tuning_control_clean"
+		)
+		var grip_tuning_drift: Dictionary = grip_tuning_run.get("drift", {})
+		c.measurements[
+			fixture_id + "_" + car_id + "_grip_tuning_control_peak_blend"
+		] = float(grip_tuning_drift.get("peak_blend", NAN))
+		c.measurements[
+			fixture_id + "_" + car_id + "_grip_tuning_control_sustained_ticks"
+		] = int(grip_tuning_drift.get("sustained_ticks", -1))
+		# The grip-copied control must be a real drift run, not an accidental
+		# follower: it has to reach sustained full blend under the same schedule.
+		c.check(
+			float(grip_tuning_drift.get("peak_blend", 0.0)) >= 0.99,
+			fixture_id + "." + car_id + ".drift.grip_tuning_control_reaches_sustained_blend"
+		)
+		c.check(
+			is_finite(coefficient_heading) and is_finite(coefficient_velocity)
+			and (
+				coefficient_heading > REPEAT_TOLERANCE
+				or coefficient_velocity > REPEAT_TOLERANCE
+			),
+			fixture_id + "." + car_id + ".drift.coefficient_response_beyond_schedule"
+		)
+		c.measurements[
+			fixture_id + "_" + car_id + "_coefficient_heading_delta_rad"
+		] = coefficient_heading
+		c.measurements[
+			fixture_id + "_" + car_id + "_coefficient_velocity_delta_m_s"
+		] = coefficient_velocity
+		# Steering-schedule-only difference: grip tuning under the scripted drift
+		# schedule versus grip tuning under the ordinary follower.
+		var grip_runs: Array = grip_car.get("runs", [])
+		if not grip_runs.is_empty():
+			var steering_deltas := _final_state_deltas(
+				grip_tuning_run, grip_runs[0]
+			)
+			c.measurements[
+				fixture_id + "_" + car_id + "_steering_heading_delta_rad"
+			] = float(steering_deltas["heading_delta_rad"])
+			c.measurements[
+				fixture_id + "_" + car_id + "_steering_velocity_delta_m_s"
+			] = float(steering_deltas["velocity_delta_m_s"])
+			# Total committed-state difference at the end of the drift window
+			# between the authored-tuning drift schedule and the ordinary grip
+			# schedule; it combines the steering schedule and the coefficients.
+			var total_corner := _corner_exit_state_deltas(runs[0], grip_runs[0])
+			c.measurements[
+				fixture_id + "_" + car_id + "_total_corner_heading_delta_rad"
+			] = float(total_corner["heading_delta_rad"])
+			c.measurements[
+				fixture_id + "_" + car_id + "_total_corner_velocity_delta_m_s"
+			] = float(total_corner["velocity_delta_m_s"])
+			# Steering-schedule-only difference at the corner exit: the scripted
+			# schedule with grip-copied slots versus the ordinary follower, both
+			# effectively on grip coefficients.
+			var steering_corner := _corner_exit_state_deltas(
+				grip_tuning_run, grip_runs[0]
+			)
+			c.measurements[
+				fixture_id + "_" + car_id + "_steering_corner_heading_delta_rad"
+			] = float(steering_corner["heading_delta_rad"])
+			c.measurements[
+				fixture_id + "_" + car_id + "_steering_corner_velocity_delta_m_s"
+			] = float(steering_corner["velocity_delta_m_s"])
+		aggregate["report"]["coefficient_heading_delta_rad"] = coefficient_heading
+		aggregate["report"]["coefficient_velocity_delta_m_s"] = coefficient_velocity
+
+		# The finish-line state reconverges after grip restore; the end of the
+		# drift window is where the motor coefficients are still acting on the
+		# committed trajectory. The recorded deltas are small because the yaw-rate
+		# cap binds throughout the high-speed drift and the kernel preserves
+		# body-frame velocity (no lateral velocity is generated); they are
+		# evidence that the two tunings differ, not a claimed large effect.
+		var corner_deltas := _corner_exit_state_deltas(runs[0], grip_tuning_run)
+		var corner_heading := float(corner_deltas["heading_delta_rad"])
+		var corner_velocity := float(corner_deltas["velocity_delta_m_s"])
+		c.measurements[
+			fixture_id + "_" + car_id + "_coefficient_corner_heading_delta_rad"
+		] = corner_heading
+		c.measurements[
+			fixture_id + "_" + car_id + "_coefficient_corner_velocity_delta_m_s"
+		] = corner_velocity
+		aggregate["report"]["coefficient_corner_heading_delta_rad"] = corner_heading
+		aggregate["report"]["coefficient_corner_velocity_delta_m_s"] = corner_velocity
+
+		var drift_exit_tick := int(runs[0].get("corner_exit_tick", -1))
+		var control_exit_tick := int(grip_tuning_run.get("corner_exit_tick", -1))
+		c.measurements[
+			fixture_id + "_" + car_id + "_coefficient_corner_exit_ticks"
+		] = [drift_exit_tick, control_exit_tick]
+		if drift_exit_tick > 0 and control_exit_tick > 0:
+			var corner_ratio := float(drift_exit_tick) / float(control_exit_tick)
+			c.measurements[
+				fixture_id + "_" + car_id + "_coefficient_corner_elapsed_ratio"
+			] = corner_ratio
+			aggregate["report"]["coefficient_corner_elapsed_ratio"] = corner_ratio
+
+		# Sub-tick comparison of the same scripted schedule with authored versus
+		# grip-copied drift slots. Both runs are bit-deterministic (worst repeat
+		# difference 0.0), so the noise floor is the lab's repeat tolerance;
+		# interpolating inside the crossing tick resolves the response below one
+		# tick.
+		var target_station := float(fixture["corner_exit_station_m"])
+		var drift_corner_time := _interpolated_crossing_time_s(
+			runs[0], "corner_exit", target_station
+		)
+		var control_corner_time := _interpolated_crossing_time_s(
+			grip_tuning_run, "corner_exit", target_station
+		)
+		if (
+			is_finite(drift_corner_time)
+			and is_finite(control_corner_time)
+			and drift_corner_time > 0.0
+			and control_corner_time > 0.0
+		):
+			var corner_time_ratio := drift_corner_time / control_corner_time
+			var corner_time_noise := REPEAT_TOLERANCE / maxf(
+				drift_corner_time, control_corner_time
+			)
+			c.measurements[
+				fixture_id + "_" + car_id + "_coefficient_corner_time_ratio"
+			] = corner_time_ratio
+			c.measurements[
+				fixture_id + "_" + car_id + "_coefficient_corner_time_ratio_deviation"
+			] = absf(corner_time_ratio - 1.0)
+			c.measurements[
+				fixture_id + "_" + car_id + "_coefficient_corner_time_ratio_noise"
+			] = corner_time_noise
+			aggregate["report"]["coefficient_corner_time_ratio"] = corner_time_ratio
+			aggregate["report"]["coefficient_corner_time_ratio_deviation"] = absf(
+				corner_time_ratio - 1.0
+			)
+
+		# Additional committed checkpoints across the drift/recovery phase.
+		for checkpoint in ["corner_exit", "window_exit", "recovery_onset"]:
+			var checkpoint_deltas := _state_deltas(
+				runs[0], grip_tuning_run, checkpoint
+			)
+			c.measurements[
+				fixture_id + "_" + car_id + "_coefficient_" + checkpoint + "_heading_delta_rad"
+			] = float(checkpoint_deltas["heading_delta_rad"])
+			c.measurements[
+				fixture_id + "_" + car_id + "_coefficient_" + checkpoint + "_velocity_delta_m_s"
+			] = float(checkpoint_deltas["velocity_delta_m_s"])
+			c.measurements[
+				fixture_id + "_" + car_id + "_coefficient_" + checkpoint + "_ticks"
+			] = [
+				int(runs[0].get(checkpoint + "_tick", -1)),
+				int(grip_tuning_run.get(checkpoint + "_tick", -1)),
+			]
+			aggregate["report"]["coefficient_" + checkpoint + "_heading_delta_rad"] = float(
+				checkpoint_deltas["heading_delta_rad"]
+			)
+			aggregate["report"]["coefficient_" + checkpoint + "_velocity_delta_m_s"] = float(
+				checkpoint_deltas["velocity_delta_m_s"]
+			)
 
 	var spread := _spread(per_car)
 	c.measurements[fixture_id + "_drift_stock_spread"] = spread
 	c.check(is_finite(float(spread)), fixture_id + ".drift.stock_spread_finite")
+
 	var paired_completed := _runs_per_cell
 	for car in _cars:
 		var car_id := String(car["car_id"])
@@ -772,6 +1140,30 @@ func _run_one(
 		"max_speed_m_s": 0.0,
 		"final_station_m": NAN,
 		"final_speed_m_s": NAN,
+		"final_heading_rad": NAN,
+		"final_velocity_x_m_s": NAN,
+		"final_velocity_y_m_s": NAN,
+		"corner_exit_tick": -1,
+		"corner_exit_station_m": NAN,
+		"corner_exit_prev_station_m": NAN,
+		"corner_exit_heading_rad": NAN,
+		"corner_exit_velocity_x_m_s": NAN,
+		"corner_exit_velocity_y_m_s": NAN,
+		"corner_exit_speed_m_s": NAN,
+		"window_exit_tick": -1,
+		"window_exit_station_m": NAN,
+		"window_exit_prev_station_m": NAN,
+		"window_exit_heading_rad": NAN,
+		"window_exit_velocity_x_m_s": NAN,
+		"window_exit_velocity_y_m_s": NAN,
+		"window_exit_speed_m_s": NAN,
+		"recovery_onset_tick": -1,
+		"recovery_onset_station_m": NAN,
+		"recovery_onset_prev_station_m": NAN,
+		"recovery_onset_heading_rad": NAN,
+		"recovery_onset_velocity_x_m_s": NAN,
+		"recovery_onset_velocity_y_m_s": NAN,
+		"recovery_onset_speed_m_s": NAN,
 		"entry_speed_m_s": entry_speed_m_s,
 		"start_ground": {},
 		"final_ground": {},
@@ -782,7 +1174,7 @@ func _run_one(
 		fixture_id + "_" + String(car["car_id"]) + "_"
 		+ _run_mode_name(mode) + "_run" + str(run_index)
 	)
-	var lab = _make_lab(car, label)
+	var lab = _make_lab(car, label, _mode_tuning(car, mode))
 	if lab == null:
 		out["stop_reason"] = "lab_construction_failed"
 		return out
@@ -794,13 +1186,15 @@ func _run_one(
 		return out
 	out["start_ground"] = _probe_ground(lab)
 	var schedule = null
-	if mode == RunMode.DRIFT:
+	var drift_exit_station := NAN
+	if mode == RunMode.DRIFT or mode == RunMode.DRIFT_GRIP_TUNING:
 		var plan: Dictionary = DriftScheduleScript.make_plan(
 			path,
 			float(fixture["corner_entry_station_m"]),
 			float(fixture["corner_exit_station_m"])
 		)
 		schedule = DriftScheduleScript.new(plan)
+		drift_exit_station = float(plan.get("exit_station_m", NAN))
 
 	var station := 0.0
 	var finish_station := float(path.last_s_m())
@@ -848,7 +1242,7 @@ func _run_one(
 			stop_reason = "driver_refused"
 			break
 		var command = decision.command
-		if mode == RunMode.DRIFT and schedule != null:
+		if (mode == RunMode.DRIFT or mode == RunMode.DRIFT_GRIP_TUNING) and schedule != null:
 			var scheduled = schedule.command_from_decision(decision, station)
 			if scheduled == null:
 				stop_reason = "drift_schedule_refused"
@@ -892,6 +1286,22 @@ func _run_one(
 		var gear := int(post.gear_index)
 		if not gear_indices.has(gear):
 			gear_indices.append(gear)
+		if (
+			int(out["corner_exit_tick"]) < 0
+			and after_station >= float(fixture["corner_exit_station_m"])
+		):
+			_record_checkpoint(out, "corner_exit", ticks, station, after_station, post)
+		if (
+			is_finite(drift_exit_station)
+			and int(out["window_exit_tick"]) < 0
+			and after_station >= drift_exit_station
+		):
+			_record_checkpoint(out, "window_exit", ticks, station, after_station, post)
+		if (
+			int(out["recovery_onset_tick"]) < 0
+			and int(lab.drift_phase) == DriftPhaseModelScript.Phase.RECOVERY
+		):
+			_record_checkpoint(out, "recovery_onset", ticks, station, after_station, post)
 		station = after_station
 		if not crossed and after_station >= finish_station:
 			crossed = true
@@ -938,6 +1348,10 @@ func _run_one(
 	out["max_speed_m_s"] = max_speed
 	out["final_station_m"] = station
 	out["final_speed_m_s"] = lab.state.speed_m_s() if lab.state != null else NAN
+	out["final_heading_rad"] = lab.state.heading_rad if lab.state != null else NAN
+	if lab.state != null:
+		out["final_velocity_x_m_s"] = lab.state.velocity_m_s.x
+		out["final_velocity_y_m_s"] = lab.state.velocity_m_s.y
 	out["gear_indices_seen"] = gear_indices.duplicate()
 	out["lab_failed"] = bool(lab.failed)
 	out["lab_halted"] = bool(lab.halted)
@@ -950,15 +1364,16 @@ func _run_one(
 # --- Placement and construction --------------------------------------------
 
 
-func _make_lab(car: Dictionary, label: String):
+func _make_lab(car: Dictionary, label: String, tuning_override = null):
 	var packed: PackedScene = load(DRIVE_LAB_SCENE_PATH)
 	if packed == null:
 		return null
 	var lab = packed.instantiate()
 	if lab == null:
 		return null
+	var tuning = car["tuning"] if tuning_override == null else tuning_override
 	var configured: bool = lab.configure(
-		car["tuning"], lab.make_laboratory_config(), []
+		tuning, lab.make_laboratory_config(), []
 	)
 	if not configured:
 		lab.free()
@@ -1139,7 +1554,33 @@ func _run_mode_name(mode: int) -> String:
 			return "drift"
 		RunMode.DRIFT_CONTROL:
 			return "drift_control"
+		RunMode.DRIFT_GRIP_TUNING:
+			return "drift_grip_tuning"
 	return "unknown"
+
+
+## Tuning used for one run mode. The authored drift tuning runs unchanged; the
+## grip-copied control rebuilds an equivalent MotorTuning with its drift slots
+## set to the grip values, reproducing the pre-mapping `MotorTuning.make()`
+## default. Same scripted schedule plus a different tuning isolates the motor
+## response from the steering schedule.
+func _mode_tuning(car: Dictionary, mode: int):
+	if mode != RunMode.DRIFT_GRIP_TUNING:
+		return null
+	var base: MotorScript.MotorTuning = car["tuning"]
+	return MotorScript.MotorTuning.make(
+		base.acceleration_curve,
+		base.braking_acceleration_m_s2,
+		base.drag_aerodynamic,
+		base.drag_rolling,
+		base.yaw_gain_grip,
+		base.max_yaw_rate_rad_s,
+		base.lateral_damping_grip_per_s,
+		base.reverse_trigger_speed_m_s,
+		base.reverse_hold_time_s,
+		base.reverse_acceleration_m_s2,
+		base.reverse_top_speed_m_s,
+	)
 
 
 func _drift_phase_name(phase: int) -> String:
@@ -1251,6 +1692,72 @@ func _summarize_drift_log(lab) -> Dictionary:
 			result["events_seen_names"].append(_drift_event_name(event))
 	result["log_entries"] = int(lab.drift_log.size())
 	return result
+
+
+## Wrapped absolute heading difference and velocity-vector length between two
+## run reports' committed states at a named checkpoint (`final` or
+## `corner_exit`). Nonfinite members yield NaN so callers can fail closed
+## rather than compare a missing state.
+func _state_deltas(a: Dictionary, b: Dictionary, prefix: String) -> Dictionary:
+	var heading_a := float(a.get(prefix + "_heading_rad", NAN))
+	var heading_b := float(b.get(prefix + "_heading_rad", NAN))
+	var heading_delta := NAN
+	if is_finite(heading_a) and is_finite(heading_b):
+		heading_delta = absf(fposmod(heading_a - heading_b + PI, TAU) - PI)
+	var ax := float(a.get(prefix + "_velocity_x_m_s", NAN))
+	var ay := float(a.get(prefix + "_velocity_y_m_s", NAN))
+	var bx := float(b.get(prefix + "_velocity_x_m_s", NAN))
+	var by := float(b.get(prefix + "_velocity_y_m_s", NAN))
+	var velocity_delta := NAN
+	if is_finite(ax) and is_finite(ay) and is_finite(bx) and is_finite(by):
+		velocity_delta = Vector2(ax - bx, ay - by).length()
+	return {
+		"heading_delta_rad": heading_delta,
+		"velocity_delta_m_s": velocity_delta,
+	}
+
+
+## Store one committed-state checkpoint under `prefix` in a run report.
+func _record_checkpoint(
+	run: Dictionary,
+	prefix: String,
+	tick: int,
+	previous_station_m: float,
+	after_station_m: float,
+	state
+) -> void:
+	run[prefix + "_tick"] = tick
+	run[prefix + "_prev_station_m"] = previous_station_m
+	run[prefix + "_station_m"] = after_station_m
+	run[prefix + "_heading_rad"] = state.heading_rad
+	run[prefix + "_velocity_x_m_s"] = state.velocity_m_s.x
+	run[prefix + "_velocity_y_m_s"] = state.velocity_m_s.y
+	run[prefix + "_speed_m_s"] = state.speed_m_s()
+
+
+## Sub-tick crossing time for one checkpoint, linearly interpolating between
+## the pre-step and post-step ordered stations inside the crossing 60 Hz tick.
+## The commits themselves stay discrete; this only estimates where inside the
+## tick the authored station was reached, so two deterministic runs can be
+## compared below the tick granularity.
+func _interpolated_crossing_time_s(
+	run: Dictionary, prefix: String, target_station_m: float
+) -> float:
+	var tick := int(run.get(prefix + "_tick", -1))
+	var previous := float(run.get(prefix + "_prev_station_m", NAN))
+	var after := float(run.get(prefix + "_station_m", NAN))
+	if tick <= 0 or not is_finite(previous) or not is_finite(after) or after <= previous:
+		return NAN
+	var blend := clampf((target_station_m - previous) / (after - previous), 0.0, 1.0)
+	return (float(tick - 1) + blend) / 60.0
+
+
+func _final_state_deltas(a: Dictionary, b: Dictionary) -> Dictionary:
+	return _state_deltas(a, b, "final")
+
+
+func _corner_exit_state_deltas(a: Dictionary, b: Dictionary) -> Dictionary:
+	return _state_deltas(a, b, "corner_exit")
 
 
 func _median(values: Array) -> float:

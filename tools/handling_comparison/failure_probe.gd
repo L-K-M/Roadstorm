@@ -54,9 +54,19 @@ func _initialize() -> void:
 					float(handling.reverse_hold_time_s),
 					float(handling.reverse_acceleration_m_s2),
 					float(handling.reverse_top_speed_m_s),
+					float(handling.yaw_gain_drift),
+					float(handling.lateral_damping_drift_per_s),
 				)
 				measurements["authored_yaw_gain_grip"] = float(handling.yaw_gain_grip)
 				measurements["mapped_yaw_gain_grip"] = float(tuning.yaw_gain_grip)
+				measurements["authored_yaw_gain_drift"] = float(handling.yaw_gain_drift)
+				measurements["mapped_yaw_gain_drift"] = float(tuning.yaw_gain_drift)
+				measurements["authored_lateral_damping_drift_per_s"] = float(
+					handling.lateral_damping_drift_per_s
+				)
+				measurements["mapped_lateral_damping_drift_per_s"] = float(
+					tuning.lateral_damping_drift_per_s
+				)
 				# Deliberate false assertion: Comet's authored grip yaw gain is
 				# 2.4, never 0.0. This proves the harness detects a failing
 				# check instead of trusting a green exit code.

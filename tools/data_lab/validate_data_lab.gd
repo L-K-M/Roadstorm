@@ -249,8 +249,10 @@ func _case_valid_in_memory_definition(driver: DataLabDriver) -> void:
 		"drag_aerodynamic",
 		"drag_rolling",
 		"yaw_gain_grip",
+		"yaw_gain_drift",
 		"max_yaw_rate_rad_s",
 		"lateral_damping_grip_per_s",
+		"lateral_damping_drift_per_s",
 		"reverse_trigger_speed_m_s",
 		"reverse_hold_time_s",
 		"reverse_acceleration_m_s2",
@@ -481,6 +483,9 @@ func _assert_same_handling(driver, expected: HandlingDefinition, actual: Handlin
 	driver.check_float_eq(
 		actual.yaw_gain_grip, expected.yaw_gain_grip, 1e-9, "round trip grip yaw gain"
 	)
+	driver.check_float_eq(
+		actual.yaw_gain_drift, expected.yaw_gain_drift, 1e-9, "round trip drift yaw gain"
+	)
 	driver.check_eq(
 		actual.max_yaw_rate_rad_s, expected.max_yaw_rate_rad_s, "round trip yaw-rate cap"
 	)
@@ -489,6 +494,12 @@ func _assert_same_handling(driver, expected: HandlingDefinition, actual: Handlin
 		expected.lateral_damping_grip_per_s,
 		1e-9,
 		"round trip lateral damping"
+	)
+	driver.check_float_eq(
+		actual.lateral_damping_drift_per_s,
+		expected.lateral_damping_drift_per_s,
+		1e-9,
+		"round trip drift lateral damping"
 	)
 	driver.check_float_eq(
 		actual.reverse_trigger_speed_m_s,
@@ -1040,6 +1051,12 @@ func _case_negative_and_nonfinite_physical_controls(driver: DataLabDriver) -> vo
 		"handling.yaw_gain_grip: negative", yaw.validate(), "negative grip yaw gain"
 	)
 
+	var drift_yaw := driver.valid_handling()
+	drift_yaw.yaw_gain_drift = -0.1
+	driver.expect_diagnostic(
+		"handling.yaw_gain_drift: negative", drift_yaw.validate(), "negative drift yaw gain"
+	)
+
 	var yaw_cap := driver.valid_handling()
 	yaw_cap.max_yaw_rate_rad_s = -INF
 	driver.expect_diagnostic(
@@ -1054,6 +1071,14 @@ func _case_negative_and_nonfinite_physical_controls(driver: DataLabDriver) -> vo
 		"handling.lateral_damping_grip_per_s: negative",
 		damping.validate(),
 		"negative lateral damping"
+	)
+
+	var drift_damping := driver.valid_handling()
+	drift_damping.lateral_damping_drift_per_s = NAN
+	driver.expect_diagnostic(
+		"handling.lateral_damping_drift_per_s: nonfinite",
+		drift_damping.validate(),
+		"nonfinite drift lateral damping"
 	)
 
 	var trigger := driver.valid_handling()
@@ -2153,7 +2178,16 @@ func _case_source_handling_mapping_finite(driver: DataLabDriver) -> void:
 		handling.yaw_gain_grip, 1.5, 0.0, "grip yaw gain copied as authored"
 	)
 	driver.check_float_eq(
+		handling.yaw_gain_drift, 0.9, 0.0, "drift yaw gain copied as authored"
+	)
+	driver.check_float_eq(
 		handling.lateral_damping_grip_per_s, 5.0, 0.0, "lateral damping copied as authored"
+	)
+	driver.check_float_eq(
+		handling.lateral_damping_drift_per_s,
+		1.5,
+		0.0,
+		"drift lateral damping copied as authored"
 	)
 	# units.angle is degrees in the source, but this field is the documented
 	# rad/s exception: copy it without any degree-to-radian conversion.
@@ -2338,6 +2372,36 @@ func _case_source_handling_mapping_refusals(driver: DataLabDriver) -> void:
 		MapperScript.map_handling(ancestor_unknown),
 		"handling.braking_acceleration_m_s2: motor-input-unknown",
 		"unknown ancestor covering a required input"
+	)
+
+	# The two authored drift coefficients are required motor inputs too.
+	var missing_drift_yaw := driver.source_handling_recipe()
+	missing_drift_yaw["handling"]["yaw_gain"].erase("drift")
+	_assert_refused_with(
+		driver,
+		MapperScript.map_handling(missing_drift_yaw),
+		"handling.yaw_gain.drift: missing-field",
+		"missing drift yaw input"
+	)
+
+	var null_drift_damping := driver.source_handling_recipe()
+	null_drift_damping["handling"]["lateral_damping"]["drift_per_s"] = null
+	_assert_refused_with(
+		driver,
+		MapperScript.map_handling(null_drift_damping),
+		"handling.lateral_damping.drift_per_s: motor-input-unresolved",
+		"null drift damping input"
+	)
+
+	var unknown_drift_yaw := driver.source_handling_recipe()
+	unknown_drift_yaw["unknowns"].append(
+		{"path": "handling.yaw_gain.drift", "reason": "listed by the test"}
+	)
+	_assert_refused_with(
+		driver,
+		MapperScript.map_handling(unknown_drift_yaw),
+		"handling.yaw_gain.drift: motor-input-unknown",
+		"resolved drift yaw listed in unknowns"
 	)
 
 	var missing_parent := driver.source_handling_recipe()
@@ -2538,6 +2602,14 @@ func _case_source_handling_mapping_numeric_honesty(driver: DataLabDriver) -> voi
 		MapperScript.map_handling(negative_braking),
 		"handling.braking_acceleration_m_s2: bad-number: -1.0 is below the minimum 0.0",
 		"negative braking input"
+	)
+	var negative_drift_yaw := driver.source_handling_recipe()
+	negative_drift_yaw["handling"]["yaw_gain"]["drift"] = -0.5
+	_assert_refused_with(
+		driver,
+		MapperScript.map_handling(negative_drift_yaw),
+		"handling.yaw_gain.drift: bad-number: -0.5 is below the minimum 0.0",
+		"negative drift yaw input"
 	)
 	var high_trigger := driver.source_handling_recipe()
 	high_trigger["handling"]["reverse_trigger_speed_m_s"] = 1.5

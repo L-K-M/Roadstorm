@@ -77,14 +77,16 @@ const V1_0_0_MISSING_PATHS: Array[String] = [
 ]
 
 ## Every source motor input the typed core subset needs, as dotted paths. All
-## eleven must be present, non-null and absent from `unknowns`.
+## thirteen must be present, non-null and absent from `unknowns`.
 const MOTOR_INPUT_PATHS: Array[String] = [
 	"handling.acceleration_curve",
 	"handling.braking_acceleration_m_s2",
 	"handling.drag.aerodynamic",
 	"handling.drag.rolling",
 	"handling.yaw_gain.grip",
+	"handling.yaw_gain.drift",
 	"handling.lateral_damping.grip_per_s",
+	"handling.lateral_damping.drift_per_s",
 	"handling.max_yaw_rate_rad_s",
 	"handling.reverse_trigger_speed_m_s",
 	"handling.reverse_hold_time_s",
@@ -111,8 +113,10 @@ class _MappedFields extends RefCounted:
 	var drag_aerodynamic := 0.0
 	var drag_rolling := 0.0
 	var yaw_gain_grip := 0.0
+	var yaw_gain_drift := 0.0
 	var max_yaw_rate_rad_s := 0.0
 	var lateral_damping_grip_per_s := 0.0
+	var lateral_damping_drift_per_s := 0.0
 	var reverse_trigger_speed_m_s := 0.0
 	var reverse_hold_time_s := 0.0
 	var reverse_acceleration_m_s2 := 0.0
@@ -187,8 +191,10 @@ static func map_handling(recipe: Dictionary) -> Result:
 	handling.drag_aerodynamic = fields.drag_aerodynamic
 	handling.drag_rolling = fields.drag_rolling
 	handling.yaw_gain_grip = fields.yaw_gain_grip
+	handling.yaw_gain_drift = fields.yaw_gain_drift
 	handling.max_yaw_rate_rad_s = fields.max_yaw_rate_rad_s
 	handling.lateral_damping_grip_per_s = fields.lateral_damping_grip_per_s
+	handling.lateral_damping_drift_per_s = fields.lateral_damping_drift_per_s
 	handling.reverse_trigger_speed_m_s = fields.reverse_trigger_speed_m_s
 	handling.reverse_hold_time_s = fields.reverse_hold_time_s
 	handling.reverse_acceleration_m_s2 = fields.reverse_acceleration_m_s2
@@ -340,9 +346,17 @@ static func _read_motor_fields(
 		handling_dict, "yaw_gain", "grip",
 		"handling.yaw_gain.grip", 0.0, INF, unknown_paths, diagnostics
 	)
+	fields.yaw_gain_drift = _read_child_required_float(
+		handling_dict, "yaw_gain", "drift",
+		"handling.yaw_gain.drift", 0.0, INF, unknown_paths, diagnostics
+	)
 	fields.lateral_damping_grip_per_s = _read_child_required_float(
 		handling_dict, "lateral_damping", "grip_per_s",
 		"handling.lateral_damping.grip_per_s", 0.0, INF, unknown_paths, diagnostics
+	)
+	fields.lateral_damping_drift_per_s = _read_child_required_float(
+		handling_dict, "lateral_damping", "drift_per_s",
+		"handling.lateral_damping.drift_per_s", 0.0, INF, unknown_paths, diagnostics
 	)
 
 	_read_max_yaw_rate(handling_dict, unknown_paths, fields, diagnostics)
