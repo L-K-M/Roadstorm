@@ -838,23 +838,23 @@ func _case_stock_spread(c) -> void:
 
 
 func _case_drift_gap(c) -> void:
-	# The real motor slice exposes only grip yaw/damping. Record that fact and
-	# the absence of any scripted drift controller, so the missing drift leg is
-	# an explicit measured gap rather than a silent omission.
+	# The motor kernel now carries drift yaw/damping fields (M1.3 kernel slice),
+	# but no scripted drift controller is wired into the DriveLab. Record both
+	# facts so the missing drift leg stays an explicit measured gap.
 	var tuning := MotorScript.MotorTuning.make()
 	var property_names := []
 	for property in tuning.get_property_list():
 		property_names.append(String(property.get("name", "")))
-	c.check(not property_names.has("yaw_gain_drift"), "drift_gap.no_drift_yaw_field_on_motor_tuning")
-	c.check(not property_names.has("lateral_damping_drift_per_s"), "drift_gap.no_drift_damping_field_on_motor_tuning")
+	c.check(property_names.has("yaw_gain_drift"), "drift_gap.drift_yaw_field_on_motor_tuning")
+	c.check(property_names.has("lateral_damping_drift_per_s"), "drift_gap.drift_damping_field_on_motor_tuning")
 	c.check(String(DriverScript.DRIVER_ID) == "calibration_driver", "drift_gap.only_grip_controller_available")
 	c.measurements["drift_controller_available"] = false
 	c.measurements["drift_controller_reason"] = (
 		"No scripted drift controller exists in this repository. The fixtures "
 		+ "name controller_id scripted_drift, but src/ has no drift controller, "
-		+ "and ArcadeMotor.MotorTuning has no drift yaw/damping fields to "
-		+ "receive one; DriveLab does not integrate DriftPhaseModel. A real "
-		+ "drift line would require a src/ change, which this task forbids."
+		+ "and DriveLab does not integrate DriftPhaseModel even though "
+		+ "ArcadeMotor.MotorTuning now carries drift yaw/damping fields. A real "
+		+ "drift line still requires the DriveLab wiring, which this task forbids."
 	)
 	c.measurements["motor_tuning_properties"] = property_names.duplicate()
 

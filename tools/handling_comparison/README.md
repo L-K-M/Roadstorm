@@ -9,9 +9,10 @@ lateral error and the stock spread.
 This is a **first grip-line measurement, not M1.7 acceptance**. It does not
 claim the 5% sweeper target, a drift/grip parity result, a lap, or a
 mixed-course benchmark. The scripted drift controller named by the fixtures is
-not implemented in this repository, and the real motor slice has no drift yaw
-or lateral-damping fields to receive one, so the drift leg is reported as an
-explicit gap rather than fabricated.
+not implemented in this repository, and DriveLab does not integrate
+`DriftPhaseModel` even though `ArcadeMotor.MotorTuning` now carries drift yaw
+and lateral-damping fields, so the drift leg is reported as an explicit gap
+rather than fabricated.
 
 ## What runs
 
@@ -104,7 +105,7 @@ The deliberate probe prints `HANDLING_COMPARISON_FAILURE_PROBE {...}` with
 | `sweeper_grip_comparison` | ten clean real runs per car over the authored sweeper, repeat comparison, stock spread |
 | `hairpin_grip_comparison` | ten clean real runs per car over the authored hairpin, repeat comparison, stock spread |
 | `stock_spread_report` | per-fixture spread and the equal-weight mean-of-medians mixed spread, with the documented 5% flag |
-| `drift_controller_gap` | records that `ArcadeMotor.MotorTuning` has no drift yaw/damping fields and that no scripted drift controller exists |
+| `drift_controller_gap` | records that `ArcadeMotor.MotorTuning` has drift yaw/damping fields but no scripted drift controller is wired into DriveLab |
 | `mapping_refusal_control` | a corrupted 1.0.0 recipe is refused by the committed mapper with diagnostics |
 
 ## Measured results
@@ -164,9 +165,9 @@ performance envelopes.
 
 - One pinned local engine and backend; no cross-host or cross-version claim.
 - The drift leg is unavailable: no `scripted_drift` controller exists, and the
-  real motor slice has no drift yaw/damping fields. `paired_runs_completed` is
-  0 with the reason recorded; the ten grip runs per car are repeat evidence,
-  not grip/drift pairs.
+  motor kernel has drift fields but DriveLab does not integrate them.
+  `paired_runs_completed` is 0 with the reason recorded; the ten grip runs per
+  car are repeat evidence, not grip/drift pairs.
 - `grounded_ticks` is the committed `CarState.grounded` flag, which the M1.1
   motor slice carries unchanged; the lab also probes the authored terrain
   collider at the start and after the finish, but it does not re-evaluate
