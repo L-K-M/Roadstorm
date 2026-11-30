@@ -1,0 +1,112 @@
+class_name SeededRaceLab
+extends RefCounted
+## Headless bounded seeded matrix over the committed Riviera Run route.
+
+const RoadSource := preload("res://src/course/road_source.gd")
+const RoadSampler := preload("res://src/course/road_arc_sampler.gd")
+const RoadFrames := preload("res://src/course/road_transport_frame.gd")
+const CourseProgress := preload("res://src/course/course_progress.gd")
+const ArcadeMotor := preload("res://src/simulation/arcade_motor.gd")
+const RaceSimulation := preload("res://src/race/race_simulation.gd")
+
+const CAR_IDS := ["car.sparrow", "car.comet", "car.slidewinder"]
+const DIFFICULTIES := ["rookie", "racer", "expert"]
+
+
+static func load_course(p_spacing_m: float = 4.0, p_slice_length_m: float = 1000.0) -> Dictionary:
+	var parsed: Dictionary = RoadSource.parse_json(FileAccess.get_file_as_string("res://content/courses/riviera_run.json"))
+	if not bool(parsed.get("ok", false)):
+		return {"ok": false, "error": "committed route parse failed"}
+	var sampled := RoadSampler.build_uniform_table(parsed["document"], p_spacing_m)
+	if not bool(sampled.get("ok", false)):
+		return sampled
+	var closed := RoadFrames.build_closed_frame_table(sampled["table"])
+	if not bool(closed.get("ok", false)):
+		return closed
+	var source: RoadFrames.FrameTable = closed["frame_table"]
+	var frames: Array = []
+	for frame in source.frames:
+		if float(frame["s"]) > p_slice_length_m:
+			break
+		frames.append(frame.duplicate(true))
+	if frames.is_empty() or absf(float(frames.back()["s"]) - p_slice_length_m) > 1.0e-6:
+		return {"ok": false, "error": "slice endpoint is not a committed frame station"}
+	var slice := RoadFrames.FrameTable.make(
+		source.course_id, "seeded_race_lab.riviera_slice_1000m",
+		source.sample_spacing_m, p_slice_length_m, source.source_summary, frames, false
+	)
+	# Frames already carry committed transported poses; CourseProgress validates
+	# the open slice table and derives its own samples, gates and grid.
+	var course := CourseProgress.build_progress(slice, {"gate_spacing_m": 100.0})
+	if not bool(course.get("ok", false)):
+		return course
+	return {"ok": true, "progress": course["progress"], "table": slice}
+
+
+static func load_recipes() -> Dictionary:
+	var recipes: Dictionary = {}
+	var tuning: Dictionary = {}
+	for id in CAR_IDS:
+		var recipe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/cars/starter/%s.json" % id.trim_prefix("car.")))
+		if typeof(recipe) != TYPE_DICTIONARY or not str(recipe.get("car_id", "")).begins_with("car.") or not recipe.has("handling"):
+			return {"ok": false, "error": "invalid committed recipe %s" % id}
+		recipes[id] = recipe
+		var handling: Dictionary = recipe["handling"]
+		var curve: Array = []
+		for point in handling["acceleration_curve"]:
+			curve.append(ArcadeMotor.SpeedAccelerationPoint.make(float(point["speed_m_s"]), float(point["acceleration_m_s2"])))
+		tuning[id] = ArcadeMotor.MotorTuning.make(
+			curve,
+			float(handling["braking_acceleration_m_s2"]),
+			float(handling["drag"]["aerodynamic"]),
+			float(handling["drag"]["rolling"]),
+			float(handling["yaw_gain"]["grip"]),
+			float(handling["max_yaw_rate_rad_s"]),
+			float(handling["lateral_damping"]["grip_per_s"]),
+			float(handling["reverse_trigger_speed_m_s"]),
+			float(handling["reverse_hold_time_s"]),
+			float(handling["reverse_acceleration_m_s2"]),
+			float(handling["reverse_top_speed_m_s"]),
+			float(handling["yaw_gain"]["drift"]),
+			float(handling["lateral_damping"]["drift_per_s"])
+		)
+	var field_tuning: Dictionary = {}
+	for slot in range(8):
+		var id: String = CAR_IDS[slot % CAR_IDS.size()]
+		field_tuning["%s.%d" % [id.trim_prefix("car."), slot / CAR_IDS.size()]] = tuning[id]
+	return {"ok": true, "recipes": recipes, "tuning": field_tuning}
+
+
+static func participants() -> Array:
+	var out: Array = []
+	for slot in range(8):
+		var id: String = CAR_IDS[slot % CAR_IDS.size()]
+		out.append({"participant_id": "%s.%d" % [id.trim_prefix("car."), slot / CAR_IDS.size()], "display_name": id.trim_prefix("car."), "is_human": false, "grid_slot": slot})
+	return out
+
+
+static func run_batch(p_progress: CourseProgress.Progress, p_tuning: Dictionary, p_seeds: int) -> Dictionary:
+	var by_difficulty: Array = []
+	for difficulty in DIFFICULTIES:
+		var counts := {"difficulty": difficulty, "seeds": p_seeds, "completed": 0, "deadlocks": 0, "dnf_races": 0, "dnf_cars": 0, "finishers": 0, "finish_rate": 0.0}
+		var deadlock_seeds: Array = []
+		for seed in range(p_seeds):
+			var built := RaceSimulation.build(p_progress, participants(), p_tuning, {"seed": seed, "difficulty": difficulty, "laps": 1, "max_ticks": 6000})
+			if not bool(built["ok"]):
+				return {"ok": false, "error": str(built.get("error", "build failed"))}
+			var result: Dictionary = built["simulation"].run()
+			if not bool(result["ok"]):
+				return result
+			if result["completed"]:
+				counts["completed"] += 1
+			else:
+				counts["deadlocks"] += 1
+				deadlock_seeds.append(seed)
+			if int(result["dnf_count"]) > 0:
+				counts["dnf_races"] += 1
+			counts["dnf_cars"] += int(result["dnf_count"])
+			counts["finishers"] += int(result["finish_count"])
+		counts["finish_rate"] = float(counts["finishers"]) / float(p_seeds * 8)
+		counts["deadlock_seeds"] = deadlock_seeds
+		by_difficulty.append(counts)
+	return {"ok": true, "difficulties": by_difficulty}
