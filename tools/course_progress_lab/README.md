@@ -27,6 +27,11 @@ course-quality gates, and it does not claim milestone acceptance.
 | `failure_probe.gd` | deliberate failing-check control; exits 3 when detection works |
 | `run_validation.sh` | frozen-source, private-cache, shared-lock runner |
 
+The closed fixture uses the same original rounded non-planar loop geometry as
+`tools/road_frame_lab/fixtures/road_frame_closed_loop_rounded.json`, with a
+progress-lab `course_id`, so the closure behaviour is shared evidence rather
+than a second unrelated loop.
+
 ## Source dependencies
 
 The progress builder consumes the public `RoadTransportFrame.FrameTable` shape
