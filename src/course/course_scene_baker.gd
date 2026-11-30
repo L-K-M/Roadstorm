@@ -33,7 +33,9 @@ const CourseProgress := preload("res://src/course/course_progress.gd")
 ## returned element references unchanged; it never regenerates, mutates or
 ## re-derives a generator's meshes or instance transforms. The only geometry it
 ## derives itself is the shoulder ribbon, which no committed generator owns.
-## The same table and options always produce the same description and digest.
+## The same table and options always produce the same description and digest;
+## the digest covers the road strip mesh, every referenced element, node,
+## marker, owner, bound and policy.
 ##
 ## Collision ownership. Every drivable/blocking node declares exactly one owner
 ## category: `road` (strip chunks), `shoulder` (the derived ribbon), `barrier`
@@ -339,6 +341,7 @@ class SceneDescription extends RefCounted:
 	var elements: Dictionary: get = _get_elements
 	var shapes: Dictionary: get = _get_shapes
 	var strip_bake: CourseSceneBaker.RoadStripBaker.Bake: get = _get_strip_bake
+	var strip_digest: String: get = _get_strip_digest
 	var progress: CourseSceneBaker.CourseProgress.Progress: get = _get_progress
 	var generator_results: Dictionary: get = _get_generator_results
 	var digest: String: get = _get_digest
@@ -423,6 +426,11 @@ class SceneDescription extends RefCounted:
 	func _get_strip_bake() -> CourseSceneBaker.RoadStripBaker.Bake:
 		return _strip_bake
 
+	func _get_strip_digest() -> String:
+		if _strip_bake == null:
+			return ""
+		return CourseSceneBaker.strip_digest(_strip_bake)
+
 	func _get_progress() -> CourseSceneBaker.CourseProgress.Progress:
 		return _progress
 
@@ -446,9 +454,9 @@ class SceneDescription extends RefCounted:
 		return (_markers.get("counts", {}) as Dictionary).duplicate(true)
 
 	## The deterministic scene digest: SHA-256 over the canonical JSON form of
-	## `to_dictionary()`. It covers every node, marker, collision owner, bound,
-	## element digest and policy, so a rebuild with different geometry or
-	## transforms produces a different digest.
+	## `to_dictionary()`. It covers the road strip digest, every node, marker,
+	## collision owner, bound, element digest and policy, so a rebuild with
+	## different geometry or transforms produces a different digest.
 	func _get_digest() -> String:
 		if _digest.is_empty():
 			_digest = CourseSceneBaker.sha256_hex(JSON.stringify(to_dictionary()))
@@ -1060,8 +1068,13 @@ class _SceneBuilder extends RefCounted:
 					{"owner": owner, "owners_present": _nodes_by_owner.keys().duplicate()}
 				)
 				return
+		var present_owners: Array[String] = []
+		for owner in CourseSceneBaker.COLLISION_OWNER_KEYS:
+			if not (_nodes_by_owner[owner] as Array).is_empty():
+				present_owners.append(owner)
 		collision = {
-			"owners": _owners.duplicate(),
+			"owners": present_owners,
+			"required_owners": _owners.duplicate(),
 			"nodes_by_owner": _nodes_by_owner.duplicate(true),
 			"policy": CourseSceneBaker.COLLISION_POLICY,
 		}

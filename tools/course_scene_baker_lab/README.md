@@ -70,11 +70,11 @@ The `SceneDescription` carries:
   descriptor and an explicit `collision` owner/shape reference. Road strip
   chunks are one node per `RoadStripBaker` chunk; generator elements are one
   node per element; grid slots, gates and anchors are marker nodes.
-- `collision`: the declared owners, the node names grouped by owner and the
-  ownership policy. `road` owns the strip chunk shapes, `shoulder` the derived
-  ribbon, `barrier` the wall shape and instanced post mesh, and `terrain` the
-  terrain ribbon shape. Tunnel shells, bridge decks/piers and scenery are
-  visual-only.
+- `collision`: the present owners, the caller's required owner list, the node
+  names grouped by owner and the ownership policy. `road` owns the strip chunk
+  shapes, `shoulder` the derived ribbon, `barrier` the wall shape and instanced
+  post mesh, and `terrain` the terrain ribbon shape. Tunnel shells, bridge
+  decks/piers and scenery are visual-only.
 - `markers`: the `CourseProgress` start grid, ordered gates, sectors and reset
   anchors, with their transported poses.
 - `bounds`: the finite world-space union of the route frames, every referenced
@@ -83,24 +83,25 @@ The `SceneDescription` carries:
   references to the committed component outputs, so an integrator can build
   the tree without re-deriving geometry.
 - `digest`: SHA-256 over the canonical JSON form of the description, covering
-  every node, marker, owner, bound, element digest and policy.
+  the road strip digest, every node, marker, owner, bound, element digest and
+  policy.
 
 The baker derives only the shoulder ribbon itself. Every other mesh and
 instance transform is the committed generator's output, referenced unchanged.
 
 ## Validation coverage
 
-The validator runs 4 cases and 1703 checks in one pinned-engine cohort:
+The validator runs 4 cases and 1704 checks in one pinned-engine cohort:
 
-- `riviera_closed_primary`: 1443 checks. Closed Riviera identity, node-tree
+- `riviera_closed_primary`: 1444 checks. Closed Riviera identity, node-tree
   uniqueness and parent links, 57 road chunks with per-chunk vertex/triangle
   and collision counts, the derived shoulder ribbon's exact cross-section,
   surface names and collision shape, terrain/tunnel/barrier/bridge/tree/cliff
   element counts, LOD metadata and sampled instance transforms against fresh
   generator runs, the 601-station/1202-instance barrier, the 38 gates, 74 reset
   anchors, 8 grid slots and 4 sectors from `CourseProgress`, four collision
-  owners with shape references, finite bounds containing the route, and a
-  deterministic rebuild with an identical digest.
+  owners with shape references, a road-strip geometry digest, finite bounds
+  containing the route, and a deterministic rebuild with an identical digest.
 - `open_straight`: 225 checks. The open path's identity, node tree, road
   chunks, terrain, null tunnel, barrier, progress markers, collision ownership,
   bounds and deterministic rebuild.
