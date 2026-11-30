@@ -171,6 +171,20 @@ func trace_states(state, command, tuning, ticks: int) -> Array:
 	return states
 
 
+## Apply one command for `ticks` steps at a fixed drift influence, returning
+## every proposed state.
+func trace_states_drift(state, command, tuning, ticks: int, drift_blend: float) -> Array:
+	var states := []
+	var current = state
+	for _index in ticks:
+		var proposal = advance_drift(current, command, tuning, drift_blend)
+		if proposal == null:
+			return states
+		states.append(proposal.state)
+		current = proposal.state
+	return states
+
+
 ## Apply a repeating command schedule, holding each command for `ticks_each`.
 func trace_schedule(initial_state, schedule: Array, tuning, ticks_each: int) -> Array:
 	var states := []

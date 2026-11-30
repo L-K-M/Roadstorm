@@ -21,17 +21,23 @@ extends RefCounted
 ##     tuning values, with throttle taking deterministic priority over brake;
 ##   * grip yaw proportional to post-force signed longitudinal speed (forward
 ##     travel steers normally, reverse inverts the yaw, zero longitudinal
-##     projection gives no yaw) and exponential lateral damping;
+##     projection gives no yaw);
+##   * a tire-grip lateral model: the heading rotates independently of the
+##     momentum velocity, and the tires rotate the velocity toward the new
+##     nose by at most `grip_rate_rad_s * dt` per tick. `grip_rate_rad_s` is
+##     the drift-blended lateral damping coefficient in rad/s, so a steer
+##     input can create and sustain a slip angle instead of the velocity being
+##     rigidly rebuilt in the post-yaw nose frame;
 ##   * an optional drift influence seam: `drift_blend` in [0, 1] interpolates
-##     yaw gain and lateral damping between the grip and drift tuning values;
+##     yaw gain and the grip rate between the grip and drift tuning values;
 ##   * a provisional surge seam: `surge_grant_m_s` adds a finite non-negative
-##     forward-speed grant before drag and yaw, and the pure
+##     forward-speed grant before yaw, grip and drag, and the pure
 ##     `surge_grant_m_s(delta, duration, cooldown, since_trigger)` helper
 ##     documents the smooth grant curve.
 ##
-## The drift seam is a pure input mapping. Blend 0 reproduces the legacy grip
-## result exactly, blend 1 uses `yaw_gain_drift`/`lateral_damping_drift_per_s`,
-## and intermediate blends interpolate linearly under the same
+## The drift seam is a pure input mapping. Blend 0 uses the grip coefficients
+## exactly, blend 1 uses `yaw_gain_drift`/`lateral_damping_drift_per_s`, and
+## intermediate blends interpolate linearly under the same
 ## `max_yaw_rate_rad_s` clamp. Nonfinite or out-of-range blend/stability values
 ## are refused, never clamped. `stability_factor` is advisory: applying it to
 ## additional rotation above the provisional stability slip angle belongs to
@@ -97,8 +103,10 @@ class SpeedAccelerationPoint extends RefCounted:
 ##     `yaw_gain_grip` when the drift value is omitted, so grip-only tuning is
 ##     unchanged;
 ##   * `max_yaw_rate_rad_s`: absolute yaw-rate cap (`INF` disables the cap);
-##   * `lateral_damping_grip_per_s`: exponential lateral-velocity decay rate;
-##   * `lateral_damping_drift_per_s`: lateral damping at full drift influence;
+##   * `lateral_damping_grip_per_s`: tire grip rate at grip influence, rad/s;
+##     the tires rotate the momentum velocity toward the nose by at most this
+##     angle rate per second (a rate, not a velocity decay);
+##   * `lateral_damping_drift_per_s`: grip rate at full drift influence, rad/s;
 ##     `make()` copies `lateral_damping_grip_per_s` when omitted.
 ##   * `reverse_trigger_speed_m_s`: brake becomes reverse strictly below this
 ##     speed; bounded to [0, 1] by docs/GAME_DESIGN.md:11;
@@ -331,12 +339,29 @@ static func surge_grant_m_s(
 ## nonfinite `surge_grant_m_s`, or a proposed state/displacement/yaw delta that
 ## is not finite even though the accepted inputs were.
 ##
-## `drift_blend` interpolates yaw gain and lateral damping between their grip
+## `drift_blend` interpolates yaw gain and the grip rate between their grip
 ## and drift tuning values; `stability_factor` is validated as advisory input
 ## for the later DriveLab/adapter integration and is not interpreted here.
 ## `surge_grant_m_s` is a finite non-negative per-tick forward-speed increment
-## applied before drag and yaw; the default 0.0 is a no-op, so the legacy
-## result is preserved exactly.
+## applied before yaw, grip and drag; the default 0.0 is a no-op, so the
+## default-argument result is preserved exactly.
+##
+## Lateral grip model (M1.3): after the longitudinal forces and surge, the yaw
+## uses the post-force signed longitudinal speed with the same formula and
+## clamp as before. The momentum velocity is not rotated by the yaw. With
+## `heading_new` as the new nose, `slip = atan2(v . right_new, v . forward_new)`
+## is the signed angle from the new nose to the momentum velocity in radians
+## (positive: velocity right of the nose). The tires rotate the velocity
+## toward the nose by at most `grip_rate_rad_s * dt`, where `grip_rate_rad_s`
+## is `_blend_coefficient(lateral_damping_grip_per_s, lateral_damping_drift_per_s,
+## drift_blend)` in rad/s. The correction is capped at `absf(slip)` so it never
+## overshoots the nose. The correction acts only in the forward hemisphere
+## (post-force signed longitudinal speed nonnegative, i.e. |slip| <= 90
+## degrees), so a reversing car's 180-degree slip is a rolling direction rather
+## than a lateral slide and the reverse transition and top speed are preserved.
+## The velocity is rebuilt in the new nose frame from the corrected slip and
+## the momentum speed, then the existing drag is applied along the velocity
+## direction. Airborne cars skip yaw, grip and drag and keep their momentum.
 static func propose(
 	state_in: CarState,
 	command: DriverCommand,
@@ -367,12 +392,16 @@ static func propose(
 
 	var reverse_engaged := state_in.reverse_engaged
 	var reverse_hold_s := state_in.reverse_hold_s
+	var yaw_rate := 0.0
+	var heading_new := state_in.heading_rad
+	var velocity_new := state_in.velocity_m_s
 
 	if not state_in.grounded:
-		# Airborne cars receive no braking, reverse drive or yaw in this slice,
-		# and new engagement needs ground contact. A released brake or applied
-		# throttle still clears a partial hold so it cannot survive airtime and
-		# complete on landing; a continuous brake hold carries across the hop.
+		# Airborne cars receive no braking, reverse drive, yaw, grip or drag in
+		# this slice, and new engagement needs ground contact. A released brake
+		# or applied throttle still clears a partial hold so it cannot survive
+		# airtime and complete on landing; a continuous brake hold carries
+		# across the hop. Momentum is preserved exactly.
 		if command.brake <= 0.0 or command.throttle > 0.0:
 			reverse_hold_s = 0.0
 	else:
@@ -428,64 +457,80 @@ static func propose(
 					forward_speed = maxf(forward_speed, -tuning.reverse_top_speed_m_s)
 
 		# Provisional surge: a finite non-negative per-tick forward-speed grant
-		# added after the ordinary longitudinal forces and before drag and yaw.
-		# Zero is a no-op, so the default path is byte-for-byte the legacy
-		# result. Airborne cars receive no surge, like every other longitudinal
-		# force in this slice.
+		# added after the ordinary longitudinal forces and before yaw, grip and
+		# drag. Zero is a no-op, so the default path is byte-for-byte the
+		# default-argument result. Airborne cars receive no surge, like every
+		# other longitudinal force in this slice.
 		if surge_grant_m_s > 0.0:
 			forward_speed += surge_grant_m_s
 
-		# Aerodynamic (k*|v|^2) and rolling drag oppose the full road-plane
-		# velocity, not only its longitudinal component. Scale the vector along
-		# its own direction, then decompose it back into the old nose frame.
-		var velocity_pre_drag := forward * forward_speed + right * lateral_speed
-		var speed_pre_drag := velocity_pre_drag.length()
-		if speed_pre_drag > 0.0:
-			var drag := (
-				tuning.drag_rolling
-				+ tuning.drag_aerodynamic * speed_pre_drag * speed_pre_drag
-			)
-			var reduced_speed := _apply_opposing_delta(speed_pre_drag, -drag * dt)
-			velocity_pre_drag *= reduced_speed / speed_pre_drag
-			forward_speed = velocity_pre_drag.dot(forward)
-			lateral_speed = velocity_pre_drag.dot(right)
+		# Drift influence selects the yaw gain and the grip rate. Endpoint
+		# blends return the exact grip/drift coefficient.
+		var yaw_gain := _blend_coefficient(
+			tuning.yaw_gain_grip, tuning.yaw_gain_drift, drift_blend
+		)
+		var grip_rate := _blend_coefficient(
+			tuning.lateral_damping_grip_per_s,
+			tuning.lateral_damping_drift_per_s,
+			drift_blend
+		)
 
-	# Drift influence selects the yaw gain and lateral damping. Endpoint
-	# blends return the exact grip/drift coefficient so blend 0 is bit-for-bit
-	# the legacy grip result.
-	var yaw_gain := _blend_coefficient(
-		tuning.yaw_gain_grip, tuning.yaw_gain_drift, drift_blend
-	)
-	var lateral_damping := _blend_coefficient(
-		tuning.lateral_damping_grip_per_s,
-		tuning.lateral_damping_drift_per_s,
-		drift_blend
-	)
-
-	# Basic grip yaw on the post-force signed longitudinal speed: steer
-	# authority follows the travel direction, so right steer turns the nose
-	# right while moving forward and left while reversing. The value is the
-	# signed forward component in the pre-rotation nose frame, not a projection
-	# of the rotated world velocity. A zero forward projection supplies no yaw
-	# even when lateral speed is nonzero. Airborne cars receive no yaw in this
-	# slice; momentum is preserved.
-	var yaw_rate := 0.0
-	if state_in.grounded:
+		# Basic grip yaw on the post-force signed longitudinal speed: steer
+		# authority follows the travel direction, so right steer turns the nose
+		# right while moving forward and left while reversing. The value is the
+		# signed forward component in the pre-rotation nose frame, not a
+		# projection of the rotated world velocity. A zero forward projection
+		# supplies no yaw even when lateral speed is nonzero.
 		yaw_rate = command.steer * yaw_gain * forward_speed
 		if not is_inf(tuning.max_yaw_rate_rad_s):
 			yaw_rate = clampf(
 				yaw_rate, -tuning.max_yaw_rate_rad_s, tuning.max_yaw_rate_rad_s
 			)
+		heading_new = state_in.heading_rad + yaw_rate * dt
+		var forward_new := Vector2(sin(heading_new), cos(heading_new))
+		var right_new := Vector2(forward_new.y, -forward_new.x)
 
-	# Exponential lateral damping in the current frame. Zero damping disables
-	# the decay; no surface modifier is applied yet (deferred seam).
-	if state_in.grounded and lateral_damping > 0.0:
-		lateral_speed *= exp(-lateral_damping * dt)
+		# Tire grip: the momentum velocity is carried in the world road plane
+		# and is not rotated by the yaw. `slip` is the signed angle from the new
+		# nose to the momentum velocity (positive: velocity right of the nose).
+		# The tires rotate the velocity toward the nose by at most
+		# `grip_rate * dt`, capped at `absf(slip)` so the correction never
+		# overshoots the nose. The correction acts only in the forward
+		# hemisphere (`forward_speed >= 0`, i.e. |slip| <= 90 degrees): a
+		# reversing car's 180-degree slip is a rolling direction, not a lateral
+		# slide, so the reverse transition and reverse top speed are preserved.
+		# The velocity is rebuilt in the new nose frame from the corrected slip
+		# and the momentum speed.
+		var velocity_momentum := forward * forward_speed + right * lateral_speed
+		var speed_momentum := velocity_momentum.length()
+		var slip := 0.0
+		if speed_momentum > 0.0:
+			slip = atan2(
+				velocity_momentum.dot(right_new), velocity_momentum.dot(forward_new)
+			)
+		var grip_correction := 0.0
+		if forward_speed >= 0.0:
+			grip_correction = grip_rate * dt
+			if grip_correction > absf(slip):
+				grip_correction = absf(slip)
+		var slip_corrected := slip - signf(slip) * grip_correction
+		velocity_new = (
+			forward_new * (speed_momentum * cos(slip_corrected))
+			+ right_new * (speed_momentum * sin(slip_corrected))
+		)
 
-	var heading_new := state_in.heading_rad + yaw_rate * dt
-	var forward_new := Vector2(sin(heading_new), cos(heading_new))
-	var right_new := Vector2(forward_new.y, -forward_new.x)
-	var velocity_new := forward_new * forward_speed + right_new * lateral_speed
+		# Aerodynamic (k*|v|^2) and rolling drag oppose the full road-plane
+		# velocity along its own direction. Applied after the grip rebuild, the
+		# drag scales the corrected velocity without changing its direction.
+		var speed_new := velocity_new.length()
+		if speed_new > 0.0:
+			var drag := (
+				tuning.drag_rolling
+				+ tuning.drag_aerodynamic * speed_new * speed_new
+			)
+			var reduced_speed := _apply_opposing_delta(speed_new, -drag * dt)
+			velocity_new *= reduced_speed / speed_new
+
 	var displacement := (state_in.velocity_m_s + velocity_new) * 0.5 * dt
 
 	proposed.position_m = state_in.position_m + displacement
@@ -512,9 +557,9 @@ static func propose(
 
 
 ## Linear coefficient blend with exact endpoints. `blend <= 0` returns `grip`
-## and `blend >= 1` returns `drift` without intermediate rounding, so the
-## legacy grip result is preserved exactly at blend 0 and the drift tuning is
-## used exactly at blend 1.
+## and `blend >= 1` returns `drift` without intermediate rounding, so blend 0
+## uses the grip coefficient exactly and blend 1 uses the drift coefficient
+## exactly.
 static func _blend_coefficient(grip: float, drift: float, blend: float) -> float:
 	if blend <= 0.0:
 		return grip

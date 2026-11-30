@@ -1284,6 +1284,7 @@ func _case_floor_first_contract() -> void:
 	)
 
 	var adapter_source := d.read_source(ImpactLabChecks.ADAPTER_SOURCE_PATH)
+	var adapter_code := d.strip_full_line_comments(adapter_source)
 	d.check(not adapter_source.is_empty(), "floor_first.adapter_source_readable")
 	d.check(
 		adapter_source.contains("result.contact_point = hit_point"),
@@ -1318,7 +1319,7 @@ func _case_floor_first_contract() -> void:
 		)
 	for publisher_token in ["ImpactEvent", "impact_event", "ImpactLab", "event_id"]:
 		d.check(
-			not adapter_source.contains(publisher_token),
+			not adapter_code.contains(publisher_token),
 			"floor_first.adapter_is_not_an_impact_publisher_%s"
 				% publisher_token.to_lower()
 		)

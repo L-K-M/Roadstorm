@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless black-box runner for the M1.1 pure-motor slice and the M1.3
-## drift influence kernel seam.
+## drift-influence/lateral-grip kernel seam.
 ##
 ## Run with the pinned Godot 4.7.2 from an isolated scratch project copy. A
 ## headless import must run first so global script classes are registered:
@@ -52,6 +52,8 @@ const CASE_IDS := [
 	"drift_immutability",
 	"drift_deterministic_replay",
 	"drift_invalid_refusal",
+	"lateral_grip_slip",
+	"lateral_grip_immutability_replay",
 	"surge_grant_curve",
 	"surge_grant_applied",
 	"surge_invalid_refusal",
@@ -165,6 +167,10 @@ func _run_case(case_id: String) -> Dictionary:
 			_case_drift_deterministic_replay()
 		"drift_invalid_refusal":
 			_case_drift_invalid_refusal()
+		"lateral_grip_slip":
+			_case_lateral_grip_slip()
+		"lateral_grip_immutability_replay":
+			_case_lateral_grip_immutability_replay()
 		"surge_grant_curve":
 			_case_surge_grant_curve()
 		"surge_grant_applied":
@@ -562,35 +568,74 @@ func _case_signed_longitudinal_steering() -> void:
 
 
 func _case_lateral_damping() -> void:
+	# M1.3 replaced the exponential lateral-velocity decay with a bounded
+	# tire-grip rotation: the tires rotate the momentum velocity toward the
+	# nose by at most `grip_rate * dt` per tick and preserve speed. The old
+	# invariant (`lateral *= exp(-damping * dt)` with forward speed unchanged)
+	# no longer holds and is intentionally not asserted.
 	var curve_pairs := [[0.0, 9.0], [20.0, 6.0], [45.0, 3.0], [60.0, 0.0]]
 	var damped = d.make_tuning(
 		curve_pairs, 12.0, 0.0, 0.0, 0.12, 1.6, 4.0, 1.0, 0.3, 4.0, 8.0
+	)
+	var drift_damped = d.make_tuning(
+		curve_pairs, 12.0, 0.0, 0.0, 0.12, 1.6, 4.0, 1.0, 0.3, 4.0, 8.0,
+		0.12, 1.0
 	)
 	var undamped = d.make_tuning(
 		curve_pairs, 12.0, 0.0, 0.0, 0.12, 1.6, 0.0, 1.0, 0.3, 4.0, 8.0
 	)
 	var initial = d.make_state(Vector2(0.0, 0.0), Vector2(5.0, 10.0))
 	var command = DriverCommandScript.create()
-	var states = d.trace_states(initial, command, damped, 60)
-	d.check(states.size() == 60, "lateral damping trace complete")
+	var states = d.trace_states(initial, command, damped, 10)
+	d.check(states.size() == 10, "lateral damping trace complete")
+	var initial_slip_deg := absf(initial.slip_deg())
+	var expected_first_slip_deg := initial_slip_deg - rad_to_deg(4.0 * ArcadeMotorScript.DT)
 	var previous_lateral := 5.0
 	for index in range(states.size()):
 		var state = states[index]
 		var lateral = state.lateral_speed_m_s()
 		d.check_finite(lateral, "finite lateral speed at tick %d" % (index + 1))
 		d.check(lateral <= previous_lateral + 1e-12, "lateral speed does not grow")
-		d.check(lateral > 0.0, "lateral sign is preserved while damping")
-		d.check_close(state.forward_speed_m_s(), 10.0, 1e-9, "damping does not change the forward component")
+		d.check(lateral >= 0.0, "lateral sign is preserved while gripping")
+		d.check_close(
+			state.speed_m_s(),
+			initial.speed_m_s(),
+			1e-5,
+			"grip rotation preserves speed at tick %d" % (index + 1)
+		)
+		d.check(
+			absf(state.slip_deg()) <= initial_slip_deg + 1e-6,
+			"slip magnitude does not grow at tick %d" % (index + 1)
+		)
 		previous_lateral = lateral
+	d.check_close(
+		absf(states[0].slip_deg()),
+		expected_first_slip_deg,
+		1e-3,
+		"first-tick grip rotation equals grip_rate * dt"
+	)
 	d.check(previous_lateral < 0.5, "lateral velocity decays substantially")
+	d.check(
+		states[-1].forward_speed_m_s() > 10.0,
+		"grip rotation moves velocity toward the nose"
+	)
+	# The drift blend lowers the grip rate, so the same slide retains more
+	# lateral velocity over the same window.
+	var drift_states = d.trace_states_drift(initial, command, drift_damped, 10, 1.0)
+	d.check(drift_states.size() == 10, "drift damping trace complete")
+	d.check(
+		drift_states[-1].lateral_speed_m_s() > previous_lateral + 1e-6,
+		"drift blend retains more lateral velocity than grip"
+	)
 	var undamped_states = d.trace_states(initial, command, undamped, 60)
 	d.check_close(
 		undamped_states[-1].lateral_speed_m_s(),
 		5.0,
 		1e-9,
-		"zero-damping control preserves lateral velocity"
+		"zero-grip control preserves lateral velocity"
 	)
 	measurements["final_lateral_damped_mps"] = previous_lateral
+	measurements["final_lateral_drift_mps"] = drift_states[-1].lateral_speed_m_s()
 	measurements["final_lateral_undamped_mps"] = undamped_states[-1].lateral_speed_m_s()
 
 
@@ -1381,51 +1426,60 @@ func _case_drift_blend_endpoints() -> void:
 				"equal grip/drift tuning velocity is blend-independent"
 			)
 
-	# Lateral damping: 5 m/s lateral decays by exp(-damping * DT) in one tick.
+	# Lateral grip (M1.3): the tires rotate the momentum velocity toward the
+	# nose by exactly `grip_rate * dt` on the first tick, preserving speed. The
+	# old exponential-decay invariant was replaced by this bounded rotation.
 	var sliding = d.make_state(Vector2.ZERO, Vector2(5.0, 10.0))
+	var initial_slip_deg := absf(sliding.slip_deg())
 	var grip_damp = d.advance_drift(sliding, idle, tuning, 0.0)
 	var drift_damp = d.advance_drift(sliding, idle, tuning, 1.0)
 	var half_damp = d.advance_drift(sliding, idle, tuning, 0.5)
 	d.check(grip_damp != null and drift_damp != null and half_damp != null, "damping blend proposals exist")
 	if grip_damp != null and drift_damp != null and half_damp != null:
-		var expected_grip_lat := 5.0 * exp(-4.0 * ArcadeMotorScript.DT)
-		var expected_drift_lat := 5.0 * exp(-1.0 * ArcadeMotorScript.DT)
-		var expected_half_lat := 5.0 * exp(-lerpf(4.0, 1.0, 0.5) * ArcadeMotorScript.DT)
+		var expected_grip_slip := initial_slip_deg - rad_to_deg(4.0 * ArcadeMotorScript.DT)
+		var expected_drift_slip := initial_slip_deg - rad_to_deg(1.0 * ArcadeMotorScript.DT)
+		var expected_half_slip := initial_slip_deg - rad_to_deg(
+			lerpf(4.0, 1.0, 0.5) * ArcadeMotorScript.DT
+		)
 		# CarState stores Vector2 components in 32-bit floats, so the measured
-		# lateral component carries that quantization; 1e-5 is far tighter than
-		# the damping separation being asserted.
+		# slip carries that quantization; 1e-3 is far tighter than the grip-rate
+		# separation being asserted.
 		d.check_close(
-			grip_damp.state.lateral_speed_m_s(),
-			expected_grip_lat,
-			1e-5,
-			"blend 0 damping uses grip value"
+			absf(grip_damp.state.slip_deg()),
+			expected_grip_slip,
+			1e-3,
+			"blend 0 grip rotates by the grip rate"
 		)
 		d.check_close(
-			drift_damp.state.lateral_speed_m_s(),
-			expected_drift_lat,
-			1e-5,
-			"blend 1 damping uses drift value"
+			absf(drift_damp.state.slip_deg()),
+			expected_drift_slip,
+			1e-3,
+			"blend 1 grip rotates by the drift rate"
 		)
 		d.check_close(
-			half_damp.state.lateral_speed_m_s(),
-			expected_half_lat,
-			1e-5,
-			"intermediate damping interpolates"
+			absf(half_damp.state.slip_deg()),
+			expected_half_slip,
+			1e-3,
+			"intermediate grip rate interpolates"
 		)
 		d.check_close(
-			grip_damp.state.forward_speed_m_s(),
-			10.0,
-			1e-12,
-			"damping leaves forward speed unchanged"
+			grip_damp.state.speed_m_s(),
+			sliding.speed_m_s(),
+			1e-5,
+			"grip rotation preserves speed"
 		)
 		d.check(
-			drift_damp.state.lateral_speed_m_s() > grip_damp.state.lateral_speed_m_s(),
-			"drift damping is weaker than grip"
+			absf(drift_damp.state.slip_deg()) > absf(grip_damp.state.slip_deg()),
+			"drift grip rate is weaker than grip"
+		)
+		d.check(
+			grip_damp.state.forward_speed_m_s() > sliding.forward_speed_m_s(),
+			"grip rotation moves velocity toward the nose"
 		)
 		measurements["blend0_yaw_delta_rad"] = grip_yaw.yaw_delta_rad
 		measurements["blend1_yaw_delta_rad"] = drift_yaw.yaw_delta_rad
-		measurements["blend0_lateral_mps"] = grip_damp.state.lateral_speed_m_s()
-		measurements["blend1_lateral_mps"] = drift_damp.state.lateral_speed_m_s()
+		measurements["blend0_slip_deg"] = absf(grip_damp.state.slip_deg())
+		measurements["blend1_slip_deg"] = absf(drift_damp.state.slip_deg())
 
 
 func _case_drift_immutability() -> void:
@@ -1546,6 +1600,131 @@ func _case_drift_invalid_refusal() -> void:
 	d.check(d.advance_drift(state, command, tuning, 1.0, 1.0) != null, "upper drift/stability boundary accepted")
 	d.check(d.advance_drift(state, command, tuning, 0.5, 0.5) != null, "interior drift/stability accepted")
 	measurements["drift_refusals"] = 8
+
+
+# ---------------------------------------------------------------------------
+# Lateral grip (M1.3) cases
+# ---------------------------------------------------------------------------
+
+
+func _case_lateral_grip_slip() -> void:
+	# Explicit slip-demonstration tuning: no drag and no longitudinal force, so
+	# the speed stays constant and the slip dynamics are isolated. The grip and
+	# drift yaw gains are equal; only the grip rate changes with the blend.
+	var tuning = d.make_tuning(
+		[[0.0, 0.0], [60.0, 0.0]],
+		0.0, 0.0, 0.0,
+		0.12, INF, 4.0,
+		1.0, 0.3, 0.0, 0.0,
+		0.12, 1.0
+	)
+	var initial = d.make_state(Vector2.ZERO, Vector2(0.0, 10.0))
+	var steer_right = DriverCommandScript.create(1.0, 0.0, 0.0, 0.0)
+	d.check(steer_right.handbrake == 0.0, "slip demonstration uses no handbrake")
+
+	var grip_states = d.trace_states_drift(initial, steer_right, tuning, 120, 0.0)
+	var drift_states = d.trace_states_drift(initial, steer_right, tuning, 120, 1.0)
+	d.check(grip_states.size() == 120 and drift_states.size() == 120, "slip traces complete")
+
+	var drift_slips := []
+	for state in drift_states:
+		var slip = state.slip_deg()
+		drift_slips.append(slip)
+		d.check_finite(slip, "finite drift slip")
+		d.check(absf(slip) < 45.0, "drift slip stays bounded below 45 degrees")
+		d.check_close(state.speed_m_s(), 10.0, 1e-4, "slip demonstration preserves speed")
+	var sustained := 0
+	for index in range(60, drift_slips.size()):
+		if absf(drift_slips[index]) > 5.0:
+			sustained += 1
+	d.check(sustained == 60, "drift blend holds a slip above 5 degrees for 1 s")
+	d.check(drift_slips[-1] < -5.0, "right steer puts the velocity left of the nose")
+
+	var grip_slips := []
+	for state in grip_states:
+		grip_slips.append(state.slip_deg())
+	d.check(
+		absf(grip_slips[-1]) < absf(drift_slips[-1]) - 5.0,
+		"grip blend slip is smaller than drift blend slip"
+	)
+	d.check(absf(grip_slips[-1]) < 1.0, "grip blend corrects the slip")
+
+	# Unwinding the steer removes the yaw input; the grip rotates the velocity
+	# back to the nose and the slip recovers to zero.
+	var unwind = DriverCommandScript.create()
+	var recovered = d.trace_states_drift(drift_states[-1], unwind, tuning, 60, 1.0)
+	d.check(recovered.size() == 60, "recovery trace complete")
+	d.check(absf(recovered[-1].slip_deg()) < 0.01, "slip recovers after the steer unwinds")
+	d.check(
+		absf(recovered[-1].slip_deg()) < absf(drift_slips[-1]),
+		"recovery reduces the slip"
+	)
+	measurements["drift_final_slip_deg"] = drift_slips[-1]
+	measurements["grip_final_slip_deg"] = grip_slips[-1]
+	measurements["recovered_slip_deg"] = recovered[-1].slip_deg()
+	measurements["sustained_slip_ticks"] = sustained
+
+
+func _case_lateral_grip_immutability_replay() -> void:
+	var tuning = d.make_tuning(
+		[[0.0, 0.0], [60.0, 0.0]],
+		0.0, 0.0, 0.0,
+		0.12, INF, 4.0,
+		1.0, 0.3, 0.0, 0.0,
+		0.12, 1.0
+	)
+	var state = d.make_state(Vector2(1.5, 2.5), Vector2(2.0, 10.0), 0.3)
+	var state_snapshot := {
+		"position_m": state.position_m,
+		"velocity_m_s": state.velocity_m_s,
+		"heading_rad": state.heading_rad,
+		"grounded": state.grounded,
+	}
+	var command = DriverCommandScript.create(0.8, 0.0, 0.0, 0.0)
+	var schedule := [
+		DriverCommandScript.create(0.8, 0.0, 0.0, 0.0),
+		DriverCommandScript.create(-0.5, 0.0, 0.0, 0.0),
+		DriverCommandScript.create(0.0, 0.0, 0.0, 0.0),
+	]
+	var first = d.trace_schedule_proposals(state, schedule, tuning, 40, 1.0, 1.0)
+	var second = d.trace_schedule_proposals(state, schedule, tuning, 40, 1.0, 1.0)
+	d.check(first.size() == 120 and second.size() == 120, "grip replay traces complete")
+	var mismatches := 0
+	for index in range(first.size()):
+		var a = first[index]
+		var b = second[index]
+		if (
+			a.displacement_m != b.displacement_m
+			or a.yaw_delta_rad != b.yaw_delta_rad
+			or a.state.position_m != b.state.position_m
+			or a.state.velocity_m_s != b.state.velocity_m_s
+			or a.state.heading_rad != b.state.heading_rad
+		):
+			mismatches += 1
+	d.check(mismatches == 0, "grip replay is bit-identical")
+	d.check(state.position_m == state_snapshot["position_m"], "grip input position unchanged")
+	d.check(state.velocity_m_s == state_snapshot["velocity_m_s"], "grip input velocity unchanged")
+	d.check(state.heading_rad == state_snapshot["heading_rad"], "grip input heading unchanged")
+	d.check(state.grounded == state_snapshot["grounded"], "grip input grounded unchanged")
+	d.check(command.steer == 0.8, "grip input command unchanged")
+	# The default four-argument call uses the grip coefficients. Copying the
+	# drift coefficients into the grip slots must match an explicit blend-1
+	# call, so the slip path is not hidden behind the drift seam.
+	var copied = d.make_tuning(
+		[[0.0, 0.0], [60.0, 0.0]],
+		0.0, 0.0, 0.0,
+		0.12, INF, 1.0,
+		1.0, 0.3, 0.0, 0.0
+	)
+	var default_path = d.advance(state, command, copied)
+	var explicit_path = d.advance_drift(state, command, tuning, 1.0)
+	d.check(default_path != null and explicit_path != null, "default/explicit slip proposals exist")
+	if default_path != null and explicit_path != null:
+		d.check(
+			default_path.state.velocity_m_s == explicit_path.state.velocity_m_s,
+			"default-argument grip tuning matches explicit drift tuning"
+		)
+	measurements["grip_replay_mismatches"] = mismatches
 
 
 # ---------------------------------------------------------------------------
