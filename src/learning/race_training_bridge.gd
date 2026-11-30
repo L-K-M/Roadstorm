@@ -1,0 +1,469 @@
+class_name RaceTrainingBridge
+extends RefCounted
+## Local-only, synchronous training seam over the committed RaceSimulation.
+##
+## The caller owns progress, tuning and initial participants. reset() rebuilds
+## the simulation from its exact initial-state capture, so it restores cars,
+## gates, timers, planner/rules history, contact/recovery, events and counters.
+## No frame, timer, thread or process advances state between step() calls.
+
+const RaceSimulation := preload("res://src/race/race_simulation.gd")
+const RaceState := preload("res://src/race/race_state.gd")
+const RaceRules := preload("res://src/race/race_rules.gd")
+const DriverCommand := preload("res://src/simulation/driver_command.gd")
+const CourseProgress := preload("res://src/course/course_progress.gd")
+
+const PROTOCOL_VERSION := "roadstorm.training_bridge.v1"
+const OBSERVATION_SCHEMA := "1.0.0"
+const OBSERVATION_LAYOUT := "ai_shared_v1"
+const NORMALIZATION_REVISION := "ai_shared_v1_norm"
+const REWARD_REVISION := "roadstorm.reward.m4b2_spike.v1"
+const ACTION_NAMES := ["steer", "throttle", "brake", "handbrake"]
+const TICK_RATE_HZ := 60.0
+const DECISION_TICKS := 12
+const MAX_EPISODE_TICKS := 1000000
+const TRAFFIC_AGES := {"rookie": 18, "racer": 12, "expert": 7}
+
+## M4B.2 feasibility reward, deliberately limited to committed signals.
+## Positive valid progress /10 m, clipped to [-1,1.5]; one clean realized pass
+## +0.5; proximity is diagnostic and pays zero; off-road decision -0.2;
+## each recovery -3; terminal valid finish +2. Heavy contacts, lane reversals
+## and style bonuses are unavailable in this route-local simulation and pay 0.
+const REWARD_COEFFICIENTS := {
+	"progress_per_m": 0.1,
+	"progress_min": -1.0,
+	"progress_max": 1.5,
+	"clean_pass": 0.5,
+	"proximity_contact": -1.0,
+	"off_road_decision": -0.2,
+	"recovery": -3.0,
+	"valid_finish": 2.0,
+}
+
+var progress: CourseProgress.Progress
+var tuning_by_id: Dictionary
+var base_participants: Array
+var base_options: Dictionary = {}
+var training_id := ""
+var simulation: RaceSimulation
+var initial_capture: Dictionary = {}
+var episode_steps := 0
+var elapsed_ticks := 0
+var terminal := false
+var truncated := false
+var termination_reason := ""
+var last_error := ""
+var _traffic_history: Array[Dictionary] = []
+var _last_reward: Dictionary = {}
+var _last_observation: Dictionary = {}
+var _last_command: DriverCommand
+var _paid_passes: Dictionary = {}
+var _off_road_paid := false
+
+
+static func configure(
+	p_progress: CourseProgress.Progress,
+	p_participants: Array,
+	p_tuning_by_id: Dictionary,
+	p_training_id: String,
+	p_options: Dictionary = {}
+) -> Dictionary:
+	if p_progress == null or typeof(p_participants) != TYPE_ARRAY or p_participants.is_empty():
+		return _error("invalid_course_or_participants", "course and non-empty participants are required")
+	if p_training_id.is_empty():
+		return _error("invalid_participant", "training_id is required")
+	var found_training_id := false
+	for record in p_participants:
+		if str(record.get("participant_id", "")) == p_training_id:
+			found_training_id = true
+			break
+	if not found_training_id:
+		return _error("unknown_participant", "training_id is not in the roster")
+	var bridge: RefCounted = load("res://src/learning/race_training_bridge.gd").new()
+	bridge.progress = p_progress
+	bridge.base_participants = p_participants.duplicate(true)
+	bridge.tuning_by_id = p_tuning_by_id.duplicate()
+	bridge.training_id = p_training_id
+	bridge.base_options = p_options.duplicate()
+	var reset_result: Dictionary = bridge.reset(0)
+	if not bool(reset_result["ok"]):
+		return reset_result
+	return {"ok": true, "bridge": bridge}
+
+
+func reset(p_seed: int = 0) -> Dictionary:
+	var options := base_options.duplicate()
+	options["seed"] = p_seed
+	var restored := RaceSimulation.restore_initial(initial_capture, progress, tuning_by_id) if not initial_capture.is_empty() else {}
+	if restored.is_empty():
+		var built := RaceSimulation.build(progress, base_participants, tuning_by_id, options)
+		if not bool(built["ok"]):
+			return _error("reset_build_failed", str(built.get("error", "simulation build failed")))
+		simulation = built["simulation"]
+		initial_capture = simulation.initial_state()
+	elif bool(restored.get("ok", false)):
+		if int(initial_capture["seed"]) != p_seed:
+			# A new seed is a new deterministic initial scenario, not a mid-race
+			# restore. Rebuild all participants and capture the new baseline.
+			var seeded := RaceSimulation.build(progress, base_participants, tuning_by_id, options)
+			if not bool(seeded.get("ok", false)):
+				return _error("reset_build_failed", str(seeded.get("error", "seed build failed")))
+			simulation = seeded["simulation"]
+			initial_capture = simulation.initial_state()
+		else:
+			simulation = restored["simulation"]
+	else:
+		return _error("reset_restore_failed", str(restored.get("error", "restore failed")))
+	episode_steps = 0
+	elapsed_ticks = 0
+	terminal = false
+	truncated = false
+	termination_reason = ""
+	last_error = ""
+	_traffic_history.clear()
+	_paid_passes.clear()
+	_off_road_paid = false
+	_last_reward = {}
+	_last_observation = observation()
+	return {"ok": true, "observation": _last_observation.duplicate(true), "reward": 0.0,
+		"terminated": false, "truncated": false, "elapsed_ticks": 0, "episode_steps": 0,
+		"termination_reason": "", "state_digest": state_digest(), "initial_digest": RaceSimulation.digest(initial_capture)}
+
+
+## Applies one continuous four-value command for exactly twelve logical ticks,
+## or stops on the first terminal/capped tick. Terminal observations are
+## assembled after the ending tick has been committed.
+func step(p_action: Array) -> Dictionary:
+	if simulation == null:
+		return _error("not_reset", "reset must succeed before step")
+	if terminal:
+		return _error("episode_done", "terminal episode requires reset")
+	if not _valid_action(p_action):
+		return _error("invalid_action", "action must be four finite numbers in [-1,1]")
+	# Steer is bipolar. Throttle/brake/handbrake use a documented bipolar
+	# transport encoding and decode to DriverCommand's [0,1] channels.
+	var command := DriverCommand.create(p_action[0], (p_action[1] + 1.0) * 0.5,
+		(p_action[2] + 1.0) * 0.5, (p_action[3] + 1.0) * 0.5)
+	if command == null:
+		return _error("invalid_action", "DriverCommand refused the action")
+	_last_command = command
+	if simulation.state.phase == RaceState.Phase.GRID:
+		var started := simulation.state.begin_countdown()
+		if not bool(started["ok"]):
+			return _error("countdown_failed", str(started.get("error", "countdown failed")))
+	var telemetry_start := simulation.telemetry.size()
+	var before := _training_record(simulation._logical_ticks())
+	var start_ticks := simulation._logical_ticks()
+	var target_ticks := start_ticks + DECISION_TICKS
+	var cap := int(simulation.max_ticks)
+	var consumed := 0
+	var tick_failure := ""
+	while simulation._logical_ticks() < target_ticks:
+		if simulation.state.is_finished or simulation._logical_ticks() >= cap:
+			break
+		var result := simulation._step_tick({training_id: {
+			"steer": command.steer, "throttle": command.throttle,
+			"brake": command.brake, "handbrake": command.handbrake,
+		}})
+		if not bool(result["ok"]):
+			tick_failure = str(result.get("error", "tick failed"))
+			last_error = tick_failure
+			break
+		consumed += 1
+	elapsed_ticks = simulation._logical_ticks() - start_ticks
+	episode_steps += 1
+	var ticks: Array = simulation.telemetry.slice(telemetry_start)
+	_record_traffic(ticks)
+	_last_observation = observation()
+	_last_reward = reward_for(ticks, before)
+	truncated = simulation._logical_ticks() >= cap and not simulation.state.is_finished
+	terminal = simulation.state.is_finished or truncated or not tick_failure.is_empty()
+	if not tick_failure.is_empty():
+		termination_reason = "environment_error"
+	elif simulation.state.is_finished:
+		termination_reason = str(simulation.state.end_reason)
+	elif truncated:
+		termination_reason = "tick_limit"
+	else:
+		termination_reason = ""
+	var response := _response()
+	response["consumed_ticks"] = consumed
+	if not tick_failure.is_empty():
+		response["ok"] = false
+		response["error"] = "environment_error"
+		response["detail"] = tick_failure
+	return response
+
+
+func observation() -> Dictionary:
+	if simulation == null:
+		return {}
+	var runtime: RaceSimulation.CarRuntime = simulation.cars[training_id]
+	var participant := simulation.state.participant(training_id)
+	var sampled_tick := simulation.state.race_ticks
+	var age := mini(int(TRAFFIC_AGES.get(simulation.difficulty, 18)), sampled_tick)
+	var snapshot := _snapshot_at(sampled_tick - age)
+	var current := _ego_snapshot(runtime)
+	var road_width := float(simulation._frame_at(runtime.station_m)["width_m"])
+	var top_speed := float(simulation.tuning_by_id[training_id].acceleration_curve.back().speed_m_s)
+	var usable_half_width := road_width * 0.5
+	var features: Array[float] = []
+	features.resize(64)
+	features[0] = _clip(current.get("speed", 0.0) / maxf(top_speed, 0.001))
+	features[1] = _clip(current.get("lateral_speed", 0.0) / 20.0)
+	features[2] = _clip(current.get("heading", 0.0) / PI)
+	features[3] = _clip(current.get("slip", 0.0) / PI)
+	features[4] = _clip(runtime.lateral_m / maxf(usable_half_width, 0.001))
+	features[5] = 0.0 # yaw rate is not retained by the committed simulation
+	features[6] = float(runtime.car.grounded)
+	features[7] = float(runtime.car.drift_active)
+	features[8] = float(simulation.rules.is_immune(training_id))
+	features[9] = _clip(runtime.car.surge_cooldown_s / 2.0)
+	features[10] = _clip(1.0)
+	features[11] = 1.0
+	for lookahead in [20.0, 50.0, 100.0]:
+		var base := 12 + int(lookahead / 20.0 - 1.0) * 5
+		var frame := simulation._frame_at(runtime.station_m + lookahead)
+		features[base] = _clip(simulation._curvature_at(runtime.station_m + lookahead))
+		features[base + 1] = 0.0 # grade unavailable in the committed progress samples
+		features[base + 2] = _clip(float(frame["width_m"]) / 20.0)
+		features[base + 3] = 0.0 # bank unavailable
+		features[base + 4] = _clip(0.5)
+	var neighbor_ids: Array = []
+	var masks: Array = []
+	var candidates: Array = []
+	for id in snapshot:
+		if id == training_id:
+			continue
+		var record: Dictionary = snapshot[id]
+		var gap := float(record["distance"]) - float(current["distance"])
+		if gap > 70.0 or gap < -35.0:
+			continue
+		candidates.append({"id": id, "record": record, "gap": gap})
+	candidates.sort_custom(func(a, b):
+		if absf(float(a["gap"])) == absf(float(b["gap"])):
+			return str(a["id"]) < str(b["id"])
+		return absf(float(a["gap"])) < absf(float(b["gap"]))
+	)
+	for slot in range(4):
+		var feature_base := 27 + slot * 6
+		if slot >= candidates.size():
+			masks.append(0.0)
+			continue
+		var candidate: Dictionary = candidates[slot]
+		var other: Dictionary = candidate["record"]
+		features[feature_base] = _clip(float(candidate["gap"]) / 70.0)
+		features[feature_base + 1] = _clip((float(other["lateral"]) - runtime.lateral_m) / 10.0)
+		features[feature_base + 2] = _clip((float(other["speed"]) - float(current["speed"])) / 40.0)
+		features[feature_base + 3] = _clip((float(other["lateral_speed"]) - float(current["lateral_speed"])) / 20.0)
+		features[feature_base + 4] = _clip(1.8 / 3.0)
+		features[feature_base + 5] = 1.0
+		masks.append(1.0)
+		neighbor_ids.append(str(candidate["id"]))
+	features[51] = _clip(float(runtime.command.steer))
+	features[52] = 0.0 # no 0.6 s command ring is retained by RaceSimulation
+	features[53] = float(runtime.planner.state.previous_pass_side)
+	var decision_age := sampled_tick - runtime.planner.state.last_decision_tick
+	features[54] = _clip(maxf(0.0, float(decision_age) / TICK_RATE_HZ) / 3.0)
+	features[55] = _clip(maxf(0.0, runtime.distance_m - float(snapshot.get(training_id, current)["distance"])) / 195.0)
+	features[56] = float(runtime.proximity_ticks > 0)
+	features[57 + ["rookie", "racer", "expert"].find(simulation.difficulty)] = 1.0
+	features[60] = 0.0
+	features[61] = 0.0
+	features[62] = _occupancy(candidates, runtime.lateral_m, -1.0, road_width)
+	features[63] = _occupancy(candidates, runtime.lateral_m, 1.0, road_width)
+	var history_valid := runtime.recovery_count == 0
+	if not history_valid:
+		for index in range(51, 57):
+			features[index] = 0.0
+	var raw_inputs := {
+		"0": float(current["speed"]), "1": float(current["lateral_speed"]),
+		"2": float(current["heading"]), "3": float(current["slip"]), "4": runtime.lateral_m,
+		"14": float(simulation._frame_at(runtime.station_m + 20.0)["width_m"]),
+		"17": simulation._curvature_at(runtime.station_m + 50.0),
+		"19": float(simulation._frame_at(runtime.station_m + 50.0)["width_m"]),
+		"24": float(simulation._frame_at(runtime.station_m + 100.0)["width_m"]),
+	}
+	return {
+		"schema_version": OBSERVATION_SCHEMA, "observation_layout_revision": OBSERVATION_LAYOUT,
+		"feature_count": 64, "observation_id": "%s.t%06d" % [training_id, sampled_tick],
+		"participant_id": training_id, "difficulty": simulation.difficulty, "style": "none",
+		"road_frame": {"forward": "route_forward_tangent", "right": "route_right_lateral", "up": "route_up_normal"},
+		"sampling": {"tactical_rate_hz": 5, "period_ticks": DECISION_TICKS, "period_s": 0.2},
+		"sampled_tick": sampled_tick, "traffic_snapshot_tick": maxi(0, sampled_tick - age),
+		"traffic_age_ticks": age, "feature_vector": features, "raw_inputs": raw_inputs,
+		"neighbor_ids": neighbor_ids,
+		"masks": {"neighbor_slots": masks, "history_valid": int(history_valid)},
+		"reset": {"reset_generation": runtime.recovery_count,
+			"post_reset_defaults_applied": not history_valid,
+			"defaults_applied": [] if history_valid else ["history"]},
+		"normalization": {"clip_min": -1, "clip_max": 1, "coefficients_revision": NORMALIZATION_REVISION},
+		"fallback": {"active": false},
+		"occupancy_encounter_gap_m": null,
+	}
+
+
+func reward_for(p_ticks: Array, p_before: Dictionary) -> Dictionary:
+	var components := {"progress": 0.0, "clean_pass": 0.0, "proximity_contact": 0.0,
+		"off_road_decision": 0.0, "recovery": 0.0, "valid_finish": 0.0}
+	var before_distance := float(p_before.get("distance", 0.0))
+	var after_distance := float(_training_record(simulation._logical_ticks()).get("distance", before_distance))
+	components["progress"] = clampf((after_distance - before_distance) * 0.1, -1.0, 1.5)
+	for id in simulation.cars:
+		if id == training_id:
+			continue
+		var key := "%s|%s" % [training_id, id]
+		var old_gap := float(p_before["field_distances"].get(training_id, before_distance)) - float(p_before["field_distances"].get(id, 0.0))
+		var new_gap := after_distance - float(_training_record(simulation._logical_ticks())["field_distances"].get(id, 0.0))
+		if old_gap <= 0.0 and new_gap > 0.0 and not bool(_paid_passes.get(key, false)):
+			components["clean_pass"] += 0.5
+			_paid_passes[key] = true
+	for tick in p_ticks:
+		if float((tick["cars"].get(training_id, {})).get("recovery_count", 0.0)) > float(p_before.get("recovery_count", 0.0)):
+			components["recovery"] -= 3.0
+			p_before["recovery_count"] = int((tick["cars"][training_id])["recovery_count"])
+		if not bool((tick["cars"].get(training_id, {})).get("rules", {}).get("on_corridor", true)):
+			_off_road_paid = true
+	if _off_road_paid:
+		components["off_road_decision"] = -0.2
+		_off_road_paid = false
+	for tick in p_ticks:
+		for event in tick["events"]:
+			if str(event.get("type", "")) == "proximity":
+				components["proximity_contact"] -= 1.0
+	# Proximity is diagnostic, not a committed physical contact. This
+	# route-local simulation has no contact impulse/severity channel, so the
+	# contact component stays zero rather than farming penalties from grid
+	# neighbours that never touched.
+	components["proximity_contact"] = 0.0
+	if simulation.state.participant(training_id).status == RaceState.ParticipantStatus.FINISHED:
+		components["valid_finish"] = 2.0
+	var total := 0.0
+	for value in components.values():
+		total += float(value)
+	return {"total": total, "components": components, "revision": REWARD_REVISION,
+		"unavailable": ["contact", "heavy_contact", "lane_reversal", "style_bonus"]}
+
+
+func state_digest() -> String:
+	if simulation == null:
+		return ""
+	var runtimes := {}
+	for id in simulation.cars:
+		var runtime: RaceSimulation.CarRuntime = simulation.cars[id]
+		runtimes[id] = {
+			"car": _car_digest(runtime.car), "station": runtime.station_m, "lateral": runtime.lateral_m,
+			"distance": runtime.distance_m, "recovery": runtime.recovery_count,
+			"proximity": runtime.proximity_ticks, "planner": _planner_digest(runtime.planner.state),
+			"command": [runtime.command.steer, runtime.command.throttle, runtime.command.brake, runtime.command.handbrake],
+			"rules": runtime.last_rules, "telemetry": runtime.last_planner_telemetry,
+		}
+	return RaceSimulation.digest({"initial": initial_capture, "race": simulation.state.snapshot(),
+		"runtimes": runtimes, "telemetry_count": simulation.telemetry.size(), "steps": episode_steps,
+		"elapsed": elapsed_ticks})
+
+
+func _response() -> Dictionary:
+	return {"ok": true, "observation": _last_observation.duplicate(true), "reward": float(_last_reward.get("total", 0.0)),
+		"reward_details": _last_reward.duplicate(true), "reward_revision": REWARD_REVISION,
+		"terminated": simulation.state.is_finished, "truncated": truncated,
+		"elapsed_ticks": elapsed_ticks, "episode_steps": episode_steps,
+		"termination_reason": termination_reason, "state_digest": state_digest(),
+		"logical_ticks": simulation._logical_ticks(), "race_ticks": simulation.state.race_ticks,
+		"phase": simulation.state.phase_name,
+		"command": _command_dictionary(_last_command)}
+
+
+func _command_dictionary(p_command) -> Dictionary:
+	if p_command == null:
+		return {}
+	return {"steer": p_command.steer, "throttle": p_command.throttle,
+		"brake": p_command.brake, "handbrake": p_command.handbrake}
+
+
+func _training_record(_p_ticks: int) -> Dictionary:
+	var runtime: RaceSimulation.CarRuntime = simulation.cars[training_id]
+	var distances := {}
+	for id in simulation.cars:
+		distances[id] = float(simulation.cars[id].distance_m)
+	return {"distance": runtime.distance_m, "recovery_count": runtime.recovery_count, "field_distances": distances}
+
+
+func _record_traffic(p_ticks: Array) -> void:
+	if _traffic_history.is_empty():
+		_traffic_history.append(_snapshot_at(0))
+	for tick in p_ticks:
+		_traffic_history.append(_snapshot_at(int(tick["tick"])))
+	while _traffic_history.size() > 180:
+		_traffic_history.pop_front()
+
+
+func _snapshot_at(p_tick: int) -> Dictionary:
+	if simulation == null:
+		return {}
+	var target := clampi(p_tick, 0, simulation.state.race_ticks)
+	if _traffic_history.is_empty():
+		return _snapshot_now()
+	var index := mini(target, _traffic_history.size() - 1)
+	return _traffic_history[index]
+
+
+func _snapshot_now() -> Dictionary:
+	var snapshot := {}
+	for id in simulation.cars:
+		var runtime: RaceSimulation.CarRuntime = simulation.cars[id]
+		snapshot[id] = {"distance": runtime.distance_m, "lateral": runtime.lateral_m,
+			"speed": runtime.car.forward_speed_m_s(), "lateral_speed": runtime.car.lateral_speed_m_s(),
+			"proximity": runtime.proximity_ticks}
+	return snapshot
+
+
+func _ego_snapshot(p_runtime: RaceSimulation.CarRuntime) -> Dictionary:
+	return {"distance": p_runtime.distance_m, "lateral": p_runtime.lateral_m,
+		"speed": p_runtime.car.forward_speed_m_s(), "lateral_speed": p_runtime.car.lateral_speed_m_s(),
+		"heading": p_runtime.car.heading_rad, "slip": deg_to_rad(p_runtime.car.slip_deg())}
+
+
+func _occupancy(p_candidates: Array, p_lateral: float, p_side: float, p_road_width: float) -> float:
+	if p_candidates.is_empty():
+		return 0.0
+	var blocked := 0
+	for candidate in p_candidates:
+		var offset := float(candidate["record"]["lateral"])
+		if (offset - p_lateral) * p_side < 0.0 and absf(offset) <= p_road_width * 0.5:
+			blocked += 1
+	return _clip(float(blocked) / float(p_candidates.size()))
+
+
+func _car_digest(p_car) -> String:
+	var values := [p_car.position_m.x, p_car.position_m.y, p_car.velocity_m_s.x, p_car.velocity_m_s.y,
+		p_car.heading_rad, p_car.reverse_hold_s, p_car.drift_timer_s, p_car.drift_slip_deg,
+		p_car.surge_cooldown_s, p_car.contact_immunity_s, p_car.valid_progress_m, p_car.gear_index,
+		float(p_car.grounded), float(p_car.drift_active), float(p_car.reverse_engaged)]
+	return RaceSimulation.digest(values)
+
+
+func _planner_digest(p_state) -> String:
+	return RaceSimulation.digest([p_state.reset_generation, p_state.history_valid, p_state.post_reset_defaults_applied,
+		p_state.executed_drift_preference, p_state.executed_label, p_state.commit_started_tick,
+		p_state.interrupted, p_state.interruption_reason, p_state.pass_opportunity_decisions,
+		p_state.last_decision_tick, p_state.previous_pass_side])
+
+
+static func _valid_action(p_action: Array) -> bool:
+	if p_action.size() != 4:
+		return false
+	for value in p_action:
+		if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+			return false
+		if not is_finite(float(value)) or float(value) < -1.0 or float(value) > 1.0:
+			return false
+	return true
+
+
+static func _clip(p_value: float) -> float:
+	return clampf(p_value, -1.0, 1.0)
+
+
+static func _error(p_code: String, p_detail: String) -> Dictionary:
+	return {"ok": false, "error": p_code, "detail": p_detail}
