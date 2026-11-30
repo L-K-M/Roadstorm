@@ -21,7 +21,7 @@ is not a driving test and does not claim M4.2 acceptance.
 | Path | Role |
 | --- | --- |
 | `src/race/classic_planner.gd` | owned component: observation decoding, tactical decisions, safety layer, follower seam, demonstration telemetry |
-| `tools/classic_planner_lab/classic_planner_lab_checks.gd` | 18 lab cases and shared assertions |
+| `tools/classic_planner_lab/classic_planner_lab_checks.gd` | 20 lab cases and shared assertions |
 | `tools/classic_planner_lab/validate_classic_planner_lab.gd` | headless `SceneTree` validation entry point |
 | `tools/classic_planner_lab/failure_probe.gd` | deliberate failing-check control, exit 3 |
 | `tools/classic_planner_lab/run_validation.sh` | frozen-source, private-cache, shared-lock runner |
@@ -73,19 +73,31 @@ speed through the follower's fixed law.
 
 ### Difficulty and personality inputs
 
-Per-difficulty values are provisional laboratory inputs, **not** M4.3
-calibration references:
+Difficulty and personality construction reads `ClassicCalibration` as its
+single source of truth. The lab compares both public difficulty constructors
+and all three personality presets field-by-field against those references.
 
-| Difficulty | Traffic age | Reaction delay | Pass window | Speed interval (fraction of top speed) |
-| --- | --- | --- | --- | --- |
-| Rookie | 18 ticks | 2 decisions | 20 m | 0.70-0.82 |
-| Racer | 12 ticks | 1 decision | 28 m | 0.80-0.90 |
-| Expert | 7 ticks | 0 decisions | 36 m | 0.88-0.98 |
+| Difficulty | Perception age | Reaction delay | Pass / defend gap | Desired reference-profile interval | Planner pace envelope (fraction of top speed) |
+| --- | --- | --- | --- | --- | --- |
+| Rookie | 18 ticks | 2 decisions | 20 / 16 m | 0.85-0.90 | 0.70-0.82 |
+| Racer | 12 ticks | 1 decision | 28 / 20 m | 0.93-0.98 | 0.80-0.90 |
+| Expert | 7 ticks | 0 decisions | 36 / 24 m | 0.98-1.00 | 0.88-0.98 |
 
 Personality changes reaction and pace within the same physical limits:
-`cautious` (+1 reaction decision, 0.90 pace scale), `balanced` (baseline),
-`assertive` (-1 reaction decision, 1.08 pace scale). The final four Classic
-personalities and the measured m/s speed-profile intervals are tuned at M4.3.
+`cautious` (+1 reaction decision, 0.90 pace scale, 0.85 pass-gap scale),
+`balanced` (baseline), `assertive` (-1 reaction decision, 1.08 pace scale,
+1.15 pass-gap scale). The calibration's fourth `reserved` slot remains
+provisional and outside the planner enum.
+
+The desired interval is a fraction of the CalibrationDriver reference profile.
+The planner's 5 Hz pace envelope is a distinct, provisional fraction of top
+speed. The pure planner observes neither the reference path/profile nor a
+station, so applying the desired interval would require guessing an invalid
+conversion. It is therefore carried and reported only; its effect on the 5 Hz
+pace target is zero. `pace_envelope_fraction` and
+`desired_interval_application` make that separation explicit in telemetry.
+The physical-limit case confirms the committed starter limits are identical
+across difficulties and the planner clamps to the same top speed.
 
 ### Demonstration telemetry
 
@@ -93,7 +105,8 @@ personalities and the measured m/s speed-profile intervals are tuned at M4.3.
 personality, traffic age and reaction delay, corridor half-width, the proposed
 decode, the safety outcome (refusal, emergency, corrections, intervention
 ticks), the executed commitment/drift state, the follower telemetry and the
-final command. The proposed intent, ordinary decode, safety changes and final
+final command. It also reports the desired reference-profile interval, the
+separate planner pace envelope and the `reported_only` application status. The proposed intent, ordinary decode, safety changes and final
 command are therefore visible separately.
 
 ## Run
@@ -153,6 +166,8 @@ exits 3.
 | `no_ram_negative_control` | close blocked leader is refused, braked and never steered into |
 | `follower_seam_matches_intent` | steer/throttle laws, target speed and lookahead match the corrected intent |
 | `source_observation_record_roundtrip` | observation record to intent source/participant/difficulty/style/tick agreement |
+| `calibration_reference_agreement` | every decoded difficulty/personality profile field equals `ClassicCalibration`; desired intervals increase with difficulty; fourth slot stays provisional |
+| `physical_limits_identical_across_difficulties` | committed starter limits and fingerprints match across difficulties; planner top-speed clamps match |
 
 ## Missing gates this lab does not close
 
@@ -162,9 +177,11 @@ exits 3.
 - **60 Hz per-tick safety:** safety runs at the 5 Hz decision cadence here;
   `safety.interventions.ticks` records the decision tick that applied a
   correction. The per-tick override loop is not integrated.
-- **M4.3 calibration:** the speed-profile intervals, reaction delays, pass
-  windows and personality scales are provisional lab values. No five-run
-  reference, measured pace or difficulty tuning is claimed.
+- **M4.3 calibration:** profile wiring is checked, but the planner pace
+  envelope remains provisional and the desired reference-profile interval is
+  reported only. The calibration reference runs in the physical-limit case are
+  longitudinal laboratory measurements, not integrated gameplay or M4.3
+  difficulty tuning.
 - **Seeded race harness:** no race state, grid, contacts, resets, lap
   completion or pacing telemetry is exercised.
 - **Learned styles:** Surge/Switch style inputs are recorded but Classic rules

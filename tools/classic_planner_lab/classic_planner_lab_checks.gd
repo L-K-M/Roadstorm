@@ -10,6 +10,7 @@ extends RefCounted
 ## acceptance. See README.md for the missing gates.
 
 const PlannerScript = preload("res://src/race/classic_planner.gd")
+const CalibrationScript = preload("res://src/race/classic_calibration.gd")
 const DriverCommandScript = preload("res://src/simulation/driver_command.gd")
 const CalibrationDriverScript = preload("res://src/calibration/calibration_driver.gd")
 
@@ -93,6 +94,8 @@ func run_all() -> Dictionary:
 		Callable(self, "_case_no_ram_negative_control"),
 		Callable(self, "_case_follower_seam_matches_intent"),
 		Callable(self, "_case_source_observation_record_roundtrip"),
+		Callable(self, "_case_calibration_reference_agreement"),
+		Callable(self, "_case_physical_limits_identical_across_difficulties"),
 	]
 	for call in calls:
 		var result: Dictionary = call.call()
@@ -325,6 +328,17 @@ static func commands_equal(first, second) -> bool:
 
 static func intent_json(intent: Dictionary) -> String:
 	return JSON.stringify(intent)
+
+
+static func read_json(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var parsed = JSON.parse_string(file.get_as_text())
+	file.close()
+	if parsed is Dictionary:
+		return parsed
+	return {}
 
 
 # --- Cases --------------------------------------------------------------------
@@ -810,6 +824,16 @@ func _case_difficulty_ordering() -> Dictionary:
 		and profiles[1].speed_interval_fraction.y < profiles[2].speed_interval_fraction.y,
 		"speed interval ceiling increases with difficulty"
 	)
+	case.check(
+		profiles[0].desired_speed_profile_interval.x < profiles[1].desired_speed_profile_interval.x
+		and profiles[1].desired_speed_profile_interval.x < profiles[2].desired_speed_profile_interval.x,
+		"desired speed-profile floor increases with difficulty"
+	)
+	case.check(
+		profiles[0].desired_speed_profile_interval.y < profiles[1].desired_speed_profile_interval.y
+		and profiles[1].desired_speed_profile_interval.y < profiles[2].desired_speed_profile_interval.y,
+		"desired speed-profile ceiling increases with difficulty"
+	)
 
 	var targets: Array[float] = []
 	for profile in profiles:
@@ -829,6 +853,11 @@ func _case_difficulty_ordering() -> Dictionary:
 			profile.speed_interval_fraction.y * obs.top_speed_m_s,
 			SPEED_TOLERANCE,
 			"%s interval ceiling decode" % profile.label
+		)
+		case.equal(
+			result.telemetry.desired_speed_profile_interval,
+			[profile.desired_speed_profile_interval.x, profile.desired_speed_profile_interval.y],
+			"%s telemetry reports the committed desired interval" % profile.label
 		)
 		targets.append(result.intent.pace.target_speed_m_s)
 	case.check(
@@ -1239,6 +1268,225 @@ func _case_intent_record_contract_shape() -> Dictionary:
 	for intent_id in ids:
 		case.check(not unique_ids.has(intent_id), "intent id unique within the lab sequence")
 		unique_ids[intent_id] = true
+	return case.result()
+
+
+func _case_calibration_reference_agreement() -> Dictionary:
+	var case := Case.new()
+	case.name = "calibration_reference_agreement"
+	var labels := ["rookie", "racer", "expert"]
+	var desired: Array[Vector2] = []
+	for index in labels.size():
+		var calibration: ClassicCalibration.DifficultyCalibration = (
+			CalibrationScript.build_difficulty_calibration(index)
+		)
+		var profile := ClassicPlanner.DifficultyProfile.preset(index)
+		var by_label := ClassicPlanner.DifficultyProfile.from_label(labels[index])
+		case.equal(profile.difficulty, calibration.difficulty, "%s difficulty id" % labels[index])
+		case.equal(profile.label, calibration.label, "%s label" % labels[index])
+		case.equal(
+			profile.traffic_age_ticks,
+			calibration.traffic_age_ticks,
+			"%s traffic age equals calibration" % labels[index]
+		)
+		case.equal(
+			profile.traffic_age_ticks,
+			calibration.perception_age_ticks,
+			"%s perception age equals calibration" % labels[index]
+		)
+		case.equal(
+			profile.reaction_delay_decisions,
+			calibration.reaction_delay_decisions,
+			"%s reaction delay equals calibration" % labels[index]
+		)
+		case.close(
+			profile.pass_gap_m,
+			calibration.pass_gap_m,
+			FLOAT_TOLERANCE,
+			"%s pass gap equals calibration" % labels[index]
+		)
+		case.close(
+			profile.defend_gap_m,
+			calibration.defend_gap_m,
+			FLOAT_TOLERANCE,
+			"%s defend gap equals calibration" % labels[index]
+		)
+		case.equal(
+			profile.desired_speed_profile_interval,
+			calibration.desired_speed_fraction,
+			"%s desired speed-profile interval equals calibration" % labels[index]
+		)
+		# The planner's pace envelope is a distinct top-speed-fraction
+		# parameterization; it is pinned to its documented local constant rather
+		# than to the reference-profile interval.
+		case.equal(
+			profile.speed_interval_fraction,
+			ClassicPlanner.PACE_ENVELOPE_FRACTION[profile.label],
+			"%s pace envelope stays the documented local value" % labels[index]
+		)
+		# Both public constructors must decode every profile field identically.
+		case.equal(by_label.difficulty, profile.difficulty, "%s from_label difficulty id" % labels[index])
+		case.equal(by_label.label, profile.label, "%s from_label label" % labels[index])
+		case.equal(by_label.traffic_age_ticks, profile.traffic_age_ticks, "%s from_label traffic age" % labels[index])
+		case.equal(by_label.reaction_delay_decisions, profile.reaction_delay_decisions, "%s from_label reaction delay" % labels[index])
+		case.close(by_label.pass_gap_m, profile.pass_gap_m, FLOAT_TOLERANCE, "%s from_label pass gap" % labels[index])
+		case.close(by_label.defend_gap_m, profile.defend_gap_m, FLOAT_TOLERANCE, "%s from_label defend gap" % labels[index])
+		case.equal(by_label.desired_speed_profile_interval, profile.desired_speed_profile_interval, "%s from_label desired interval" % labels[index])
+		case.equal(by_label.speed_interval_fraction, profile.speed_interval_fraction, "%s from_label pace envelope" % labels[index])
+		case.measurements["%s_decoded_profile" % labels[index]] = {
+			"difficulty": profile.difficulty,
+			"traffic_age_ticks": profile.traffic_age_ticks,
+			"perception_age_ticks": calibration.perception_age_ticks,
+			"reaction_delay_decisions": profile.reaction_delay_decisions,
+			"pass_gap_m": profile.pass_gap_m,
+			"defend_gap_m": profile.defend_gap_m,
+			"desired_speed_profile_interval": [
+				profile.desired_speed_profile_interval.x,
+				profile.desired_speed_profile_interval.y,
+			],
+		}
+		desired.append(profile.desired_speed_profile_interval)
+
+	case.check(
+		desired[0].x < desired[1].x and desired[1].x < desired[2].x,
+		"desired speed-profile floor increases with difficulty"
+	)
+	case.check(
+		desired[0].y < desired[1].y and desired[1].y < desired[2].y,
+		"desired speed-profile ceiling increases with difficulty"
+	)
+	case.check(
+		desired[0].x > 0.0 and desired[2].y <= 1.0,
+		"desired speed-profile intervals stay within (0, 1]"
+	)
+
+	# The three planner personality presets are field-by-field calibration
+	# slots.
+	var personality_pairs := [
+		[ClassicPlanner.Personality.CAUTIOUS, 0, "cautious"],
+		[ClassicPlanner.Personality.BALANCED, 1, "balanced"],
+		[ClassicPlanner.Personality.ASSERTIVE, 2, "assertive"],
+	]
+	for pair in personality_pairs:
+		var preset: ClassicPlanner.PersonalityProfile = (
+			ClassicPlanner.PersonalityProfile.preset(pair[0])
+		)
+		var calibration: ClassicCalibration.PersonalityCalibration = (
+			CalibrationScript.build_personality_calibration(pair[1])
+		)
+		case.equal(preset.personality, calibration.personality, "%s personality id" % pair[2])
+		case.equal(preset.label, calibration.label, "%s personality label" % pair[2])
+		case.equal(
+			preset.reaction_delay_offset,
+			calibration.reaction_delay_offset,
+			"%s reaction offset equals calibration" % pair[2]
+		)
+		case.close(
+			preset.pace_scale,
+			calibration.pace_scale,
+			FLOAT_TOLERANCE,
+			"%s pace scale equals calibration" % pair[2]
+		)
+		case.close(
+			preset.pass_gap_scale,
+			calibration.pass_gap_scale,
+			FLOAT_TOLERANCE,
+			"%s pass-gap scale equals calibration" % pair[2]
+		)
+		case.measurements["%s_decoded_profile" % pair[2]] = {
+			"personality": preset.personality,
+			"reaction_delay_offset": preset.reaction_delay_offset,
+			"pace_scale": preset.pace_scale,
+			"pass_gap_scale": preset.pass_gap_scale,
+		}
+
+	# The fourth calibration slot stays provisional and outside the planner enum.
+	var reserved: ClassicCalibration.PersonalityCalibration = (
+		CalibrationScript.build_personality_calibration(CalibrationScript.PERSONALITY_RESERVED)
+	)
+	case.equal(reserved.label, "reserved", "fourth slot keeps its provisional label")
+	case.check(not reserved.planner_preset, "fourth slot is not a planner preset")
+	case.check(
+		not reserved.final_personality,
+		"fourth slot is not finalized"
+	)
+	case.measurements["desired_intervals"] = desired
+	return case.result()
+
+
+func _case_physical_limits_identical_across_difficulties() -> Dictionary:
+	var case := Case.new()
+	case.name = "physical_limits_identical_across_difficulties"
+	var recipe := read_json("res://content/cars/starter/comet.json")
+	case.check(not recipe.is_empty(), "committed starter recipe exists")
+	if recipe.is_empty():
+		return case.result()
+	var built: Dictionary = CalibrationScript.build_physical_limits(recipe)
+	case.check(bool(built["ok"]), "starter recipe maps to physical limits")
+	if not bool(built["ok"]):
+		return case.result()
+	var limits: ClassicCalibration.PhysicalLimits = built["limits"]
+	case.close(limits.top_speed_m_s, 222.0 / 3.6, FLOAT_TOLERANCE, "committed top speed")
+
+	var path := CalibrationScript.build_reference_path()
+	case.check(path.is_valid(), "committed reference path is valid")
+	var fingerprints: Array[String] = []
+	var lap_times: Array[float] = []
+	for index in range(3):
+		var cell := CalibrationScript.calibrate_cell(
+			path, limits, index, ClassicPlanner.Personality.BALANCED
+		)
+		case.equal(
+			cell.difficulty_label,
+			ClassicPlanner.DifficultyProfile.preset(index).label,
+			"cell %d difficulty label" % index
+		)
+		case.equal(
+			cell.runs.size(),
+			CalibrationScript.RUNS_PER_CELL,
+			"cell %d run count" % index
+		)
+		case.check(cell.physical_limits != null, "cell %d carries physical limits" % index)
+		if cell.physical_limits != null:
+			case.check(
+				cell.physical_limits.same_as(limits),
+				"cell %d physical limits identical to the committed record" % index
+			)
+			fingerprints.append(cell.physical_limits.fingerprint())
+		for run in cell.runs:
+			case.check(run.completed, "cell %d run completes" % index)
+			case.check(run.refusal.is_empty(), "cell %d run has no refusal" % index)
+			case.check(
+				run.target_profile_max_m_s <= limits.top_speed_m_s + SPEED_TOLERANCE,
+				"cell %d target profile within top speed" % index
+			)
+		lap_times.append(cell.median_lap_time_s)
+	case.equal(fingerprints.size(), 3, "three cell fingerprints collected")
+	if fingerprints.size() == 3:
+		case.equal(fingerprints[0], fingerprints[1], "rookie/racer physical limits match")
+		case.equal(fingerprints[1], fingerprints[2], "racer/expert physical limits match")
+
+	# The planner itself must not gain per-difficulty physical coefficients: the
+	# same observation clamps to the same physical top speed for every
+	# difficulty.
+	var labels := ["rookie", "racer", "expert"]
+	for label in labels:
+		var obs := free_observation(600, label)
+		var result := ClassicPlanner.new().plan(obs, ClassicPlanner.Personality.BALANCED)
+		case.check(result.accepted, "%s plan accepted for the limit probe" % label)
+		case.check(
+			result.intent.pace.target_speed_m_s <= obs.top_speed_m_s + INTENT_TOLERANCE,
+			"%s target speed respects the physical top speed" % label
+		)
+
+	var rebuilt: Dictionary = CalibrationScript.build_physical_limits(recipe)
+	case.check(bool(rebuilt["ok"]), "physical-limit build is repeatable")
+	if bool(rebuilt["ok"]):
+		var copy: ClassicCalibration.PhysicalLimits = rebuilt["limits"]
+		case.check(copy.same_as(limits), "repeated build is byte-identical")
+	case.measurements["physical_top_speed_m_s"] = limits.top_speed_m_s
+	case.measurements["physical_fingerprints"] = fingerprints
+	case.measurements["median_lap_times_s"] = lap_times
 	return case.result()
 
 

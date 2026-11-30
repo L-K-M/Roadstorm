@@ -16,9 +16,13 @@ extends RefCounted
 ## It owns no scene, body, clock, RNG, file or network. The same observation
 ## sequence and planner state always produce the same intent and command.
 ## Difficulty changes the delayed traffic age, the reaction delay and the
-## desired speed-profile interval; personality changes reaction and pace within
-## the same physical limits. The per-difficulty intervals and personality
-## scales are provisional laboratory values, not M4.3 calibration references.
+## committed desired speed-profile interval; personality changes reaction and
+## pace within the same physical limits. Difficulty and personality profile
+## construction reads `ClassicCalibration`, so the committed references are the
+## single source of truth. The planner's own top-speed-fraction pace envelope
+## (`PACE_ENVELOPE_FRACTION`) is a distinct provisional parameterization; see
+## that constant for why the desired interval is carried and reported rather
+## than decoded into the 5 Hz pace target.
 ##
 ## Deliberately not integrated here: DriveLab, a scene, the 60 Hz per-tick
 ## safety loop, motor/drift execution and the seeded race harness. Safety
@@ -50,6 +54,20 @@ const MAX_DEFERRAL_TICKS := 0
 
 # Fixed export latency used by this slice so `intent_age_ticks` is exercised.
 const EXPORT_LATENCY_TICKS := 4
+
+# Provisional top-speed-fraction pace envelope. This is the planner's own
+# pacing parameterization, deliberately distinct from the committed desired
+# speed-profile interval, which is a fraction of the CalibrationDriver
+# reference profile (docs/GAME_DESIGN.md; ClassicCalibration). Converting one
+# into the other needs the reference path/profile and a station, which the
+# pure 5 Hz planner does not observe; reconciling them is an M4.3 integration
+# decision. Until then the planner reports the committed desired interval in
+# its telemetry instead of guessing a scaling onto this envelope.
+const PACE_ENVELOPE_FRACTION := {
+	"rookie": Vector2(0.70, 0.82),
+	"racer": Vector2(0.80, 0.90),
+	"expert": Vector2(0.88, 0.98),
+}
 
 # Traffic/decision windows. Provisional laboratory values, not M4.3 tuning.
 const NEIGHBOR_AHEAD_M := 70.0
@@ -98,8 +116,12 @@ enum Refusal {
 }
 
 
-## Provisional per-difficulty inputs. The speed interval is a fraction of the
-## car's top speed; M4.3 ratifies measured m/s intervals separately.
+## Per-difficulty inputs built from `ClassicCalibration`'s committed
+## references. `desired_speed_profile_interval` is the calibration's desired
+## fraction of the CalibrationDriver reference profile; `speed_interval_fraction`
+## is the planner's provisional top-speed-fraction pace envelope used by the
+## 5 Hz pace decode (`PACE_ENVELOPE_FRACTION`). The two are not the same
+## parameterization and are not silently equated.
 class DifficultyProfile extends RefCounted:
 	var difficulty := Difficulty.ROOKIE
 	var label := "rookie"
@@ -107,36 +129,23 @@ class DifficultyProfile extends RefCounted:
 	var reaction_delay_decisions := 2
 	var pass_gap_m := 20.0
 	var defend_gap_m := 16.0
+	var desired_speed_profile_interval := Vector2(0.85, 0.90)
 	var speed_interval_fraction := Vector2(0.70, 0.82)
 
 
 	static func preset(p_difficulty: int) -> DifficultyProfile:
+		var calibration: ClassicCalibration.DifficultyCalibration = (
+			ClassicCalibration.build_difficulty_calibration(p_difficulty)
+		)
 		var profile := DifficultyProfile.new()
-		match p_difficulty:
-			Difficulty.RACER:
-				profile.difficulty = Difficulty.RACER
-				profile.label = "racer"
-				profile.traffic_age_ticks = 12
-				profile.reaction_delay_decisions = 1
-				profile.pass_gap_m = 28.0
-				profile.defend_gap_m = 20.0
-				profile.speed_interval_fraction = Vector2(0.80, 0.90)
-			Difficulty.EXPERT:
-				profile.difficulty = Difficulty.EXPERT
-				profile.label = "expert"
-				profile.traffic_age_ticks = 7
-				profile.reaction_delay_decisions = 0
-				profile.pass_gap_m = 36.0
-				profile.defend_gap_m = 24.0
-				profile.speed_interval_fraction = Vector2(0.88, 0.98)
-			_:
-				profile.difficulty = Difficulty.ROOKIE
-				profile.label = "rookie"
-				profile.traffic_age_ticks = 18
-				profile.reaction_delay_decisions = 2
-				profile.pass_gap_m = 20.0
-				profile.defend_gap_m = 16.0
-				profile.speed_interval_fraction = Vector2(0.70, 0.82)
+		profile.difficulty = calibration.difficulty
+		profile.label = calibration.label
+		profile.traffic_age_ticks = calibration.traffic_age_ticks
+		profile.reaction_delay_decisions = calibration.reaction_delay_decisions
+		profile.pass_gap_m = calibration.pass_gap_m
+		profile.defend_gap_m = calibration.defend_gap_m
+		profile.desired_speed_profile_interval = calibration.desired_speed_fraction
+		profile.speed_interval_fraction = PACE_ENVELOPE_FRACTION[profile.label]
 		return profile
 
 
@@ -150,8 +159,10 @@ class DifficultyProfile extends RefCounted:
 				return preset(Difficulty.ROOKIE)
 
 
-## Provisional personality inputs. The final four Classic personalities are
-## tuned at M4.3; these three demonstrate the input seam.
+## Personality inputs built from `ClassicCalibration`'s committed slots. The
+## calibration also carries a provisional fourth `reserved` slot; the planner
+## enum defines only cautious/balanced/assertive, so `reserved` remains
+## provisional and is never selected by the planner's own `Personality` enum.
 class PersonalityProfile extends RefCounted:
 	var personality := Personality.BALANCED
 	var label := "balanced"
@@ -161,26 +172,22 @@ class PersonalityProfile extends RefCounted:
 
 
 	static func preset(p_personality: int) -> PersonalityProfile:
+		var calibration_index := p_personality
+		if (
+			p_personality != Personality.CAUTIOUS
+			and p_personality != Personality.ASSERTIVE
+			and p_personality != ClassicCalibration.PERSONALITY_RESERVED
+		):
+			calibration_index = Personality.BALANCED
+		var calibration: ClassicCalibration.PersonalityCalibration = (
+			ClassicCalibration.build_personality_calibration(calibration_index)
+		)
 		var profile := PersonalityProfile.new()
-		match p_personality:
-			Personality.CAUTIOUS:
-				profile.personality = Personality.CAUTIOUS
-				profile.label = "cautious"
-				profile.reaction_delay_offset = 1
-				profile.pace_scale = 0.90
-				profile.pass_gap_scale = 0.85
-			Personality.ASSERTIVE:
-				profile.personality = Personality.ASSERTIVE
-				profile.label = "assertive"
-				profile.reaction_delay_offset = -1
-				profile.pace_scale = 1.08
-				profile.pass_gap_scale = 1.15
-			_:
-				profile.personality = Personality.BALANCED
-				profile.label = "balanced"
-				profile.reaction_delay_offset = 0
-				profile.pace_scale = 1.0
-				profile.pass_gap_scale = 1.0
+		profile.personality = calibration.personality
+		profile.label = calibration.label
+		profile.reaction_delay_offset = calibration.reaction_delay_offset
+		profile.pace_scale = calibration.pace_scale
+		profile.pass_gap_scale = calibration.pass_gap_scale
 		return profile
 
 
@@ -946,8 +953,18 @@ func _build_intent(
 				"max": interval_max,
 			},
 			"target_speed_m_s": target_speed,
-			"note": "difficulty %s, personality %s, pace_norm %.4f"
-			% [diff.label, pers.label, pace_norm],
+			"note": (
+				"difficulty %s, personality %s, pace_norm %.4f; "
+				+ "committed desired interval %s of the reference profile, "
+				+ "reported pending M4.3 reconciliation (planner pace envelope %s "
+				+ "of top speed)"
+			) % [
+				diff.label,
+				pers.label,
+				pace_norm,
+				diff.desired_speed_profile_interval,
+				diff.speed_interval_fraction,
+			],
 		},
 		"commitment": {
 			"commitment_raw": decision.commitment_raw,
@@ -1411,6 +1428,18 @@ func _telemetry(
 		"traffic_age_ticks": intent.traffic_age_ticks,
 		"reaction_delay_decisions": maxi(
 			0, diff.reaction_delay_decisions + pers.reaction_delay_offset
+		),
+		"desired_speed_profile_interval": [
+			diff.desired_speed_profile_interval.x,
+			diff.desired_speed_profile_interval.y,
+		],
+		"pace_envelope_fraction": [
+			diff.speed_interval_fraction.x,
+			diff.speed_interval_fraction.y,
+		],
+		"desired_interval_application": (
+			"reported_only: reference-profile parameterization is not decoded "
+			+ "without M4.3 reconciliation"
 		),
 		"pass_opportunity_decisions": state.pass_opportunity_decisions,
 		"corridor_half_width_m": obs.corridor_half_width_m(),
