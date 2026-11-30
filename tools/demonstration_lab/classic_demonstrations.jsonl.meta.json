@@ -1,0 +1,39 @@
+{
+	"committed_corpus_sha256": "",
+	"corpus_bytes": 11266329,
+	"corpus_sha256": "0d8454b825482021f09856e53c51c1a06e48d5d416e75b9a36d2f17bb21ee0a3",
+	"coverage": {
+		"expert/assertive": 360,
+		"expert/balanced": 360,
+		"expert/cautious": 360,
+		"racer/assertive": 360,
+		"racer/balanced": 360,
+		"racer/cautious": 360,
+		"rookie/assertive": 360,
+		"rookie/balanced": 360,
+		"rookie/cautious": 360
+	},
+	"decisions": {
+		"follow_line": 3171,
+		"recover": 69
+	},
+	"endings": {},
+	"godot": {
+		"build": "official",
+		"hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
+		"hex": 263938,
+		"major": 4,
+		"minor": 7,
+		"patch": 2,
+		"status": "stable",
+		"string": "4.7.2-stable (official)",
+		"timestamp": 0
+	},
+	"output": "res://tools/demonstration_lab/classic_demonstrations.jsonl",
+	"rejected_steps": 0,
+	"scenario_count": 27,
+	"schema": "roadstorm.demonstrations.classic.v1",
+	"steps_per_scenario_cap": 120,
+	"teacher_refusals": 0,
+	"transitions": 3240
+}

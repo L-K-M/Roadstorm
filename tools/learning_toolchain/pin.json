@@ -1,0 +1,49 @@
+{
+  "schema": "roadstorm.learning_toolchain.pin.v1",
+  "status": "intended_development_only_not_installed",
+  "python_requirement": ">=3.11,<3.12",
+  "platform_scope": "development workstation; resolve platform wheels before installation",
+  "packages": [
+    {
+      "name": "Python",
+      "version": "3.11.9",
+      "artifact": "CPython source release",
+      "url": "https://www.python.org/ftp/python/3.11.9/Python-3.11.9.tgz",
+      "license": "PSF-2.0",
+      "license_url": "https://docs.python.org/3.11/license.html"
+    },
+    {
+      "name": "PyTorch",
+      "version": "2.5.1",
+      "artifact": "platform wheel selected from this release",
+      "url": "https://pypi.org/project/torch/2.5.1/#files",
+      "license": "BSD-3-Clause",
+      "license_url": "https://github.com/pytorch/pytorch/blob/v2.5.1/LICENSE"
+    },
+    {
+      "name": "stable-baselines3",
+      "version": "2.4.0",
+      "artifact": "stable_baselines3-2.4.0-py3-none-any.whl",
+      "url": "https://pypi.org/project/stable-baselines3/2.4.0/#files",
+      "license": "MIT",
+      "license_url": "https://github.com/DLR-RM/stable-baselines3/blob/v2.4.0/LICENSE.md"
+    },
+    {
+      "name": "gymnasium",
+      "version": "0.29.1",
+      "artifact": "gymnasium-0.29.1-py3-none-any.whl",
+      "url": "https://pypi.org/project/gymnasium/0.29.1/#files",
+      "license": "MIT",
+      "license_url": "https://github.com/Farama-Foundation/Gymnasium/blob/v0.29.1/LICENSE"
+    },
+    {
+      "name": "numpy",
+      "version": "1.26.4",
+      "artifact": "platform wheel selected from this release",
+      "url": "https://pypi.org/project/numpy/1.26.4/#files",
+      "license": "BSD-3-Clause",
+      "license_url": "https://github.com/numpy/numpy/blob/v1.26.4/LICENSE.txt"
+    }
+  ],
+  "install_policy": "Never install in the game environment or CI. After verify.sh --remote and artifact digest review, a future operator may create a private development venv and resolve the complete transitive lock with hashes. No training package is required to generate demonstrations."
+}
