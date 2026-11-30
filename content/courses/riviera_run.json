@@ -1,0 +1,566 @@
+{
+  "schema": "roadstorm.road_source.v1",
+  "course_id": "course.riviera_run",
+  "revision": "0.1.0",
+  "closed": true,
+  "knots": [
+    {
+      "anchor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "handle_in": [
+        0.0,
+        0.0,
+        76.321488698
+      ],
+      "handle_out": [
+        0.0,
+        0.0,
+        -116.666666667
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        0.0,
+        0.0,
+        -350.0
+      ],
+      "handle_in": [
+        0.0,
+        0.0,
+        -233.333333333
+      ],
+      "handle_out": [
+        0.0,
+        0.0,
+        -421.797017478
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        130.0,
+        0.0,
+        -480.0
+      ],
+      "handle_in": [
+        58.202982522,
+        0.0,
+        -480.0
+      ],
+      "handle_out": [
+        170.0,
+        0.0,
+        -480.0
+      ],
+      "width_m": 15.0,
+      "bank_deg": 6.0
+    },
+    {
+      "anchor": [
+        250.0,
+        0.0,
+        -480.0
+      ],
+      "handle_in": [
+        210.0,
+        0.0,
+        -480.0
+      ],
+      "handle_out": [
+        265.91298939,
+        0.0,
+        -480.0
+      ],
+      "width_m": 14.0,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        292.426406871,
+        0.0,
+        -462.426406871
+      ],
+      "handle_in": [
+        281.174224164,
+        0.0,
+        -473.678589578
+      ],
+      "handle_out": [
+        306.094757082,
+        0.0,
+        -448.75805666
+      ],
+      "width_m": 12.0,
+      "bank_deg": 6.0
+    },
+    {
+      "anchor": [
+        341.923881554,
+        0.0,
+        -462.426406871
+      ],
+      "handle_in": [
+        328.255531343,
+        0.0,
+        -448.75805666
+      ],
+      "handle_out": [
+        352.238382369,
+        0.0,
+        -472.740907686
+      ],
+      "width_m": 10.0,
+      "bank_deg": -5.0
+    },
+    {
+      "anchor": [
+        380.81475452,
+        0.0,
+        -478.535533906
+      ],
+      "handle_in": [
+        366.227847578,
+        0.0,
+        -478.535533906
+      ],
+      "handle_out": [
+        568.648087853,
+        0.0,
+        -478.535533906
+      ],
+      "width_m": 13.0,
+      "bank_deg": 3.0
+    },
+    {
+      "anchor": [
+        944.31475452,
+        0.0,
+        -478.535533906
+      ],
+      "handle_in": [
+        756.481421186,
+        0.0,
+        -478.535533906
+      ],
+      "handle_out": [
+        1005.066077001,
+        0.0,
+        -478.535533906
+      ],
+      "width_m": 14.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        1054.31475452,
+        2.591813939,
+        -368.535533906
+      ],
+      "handle_in": [
+        1054.31475452,
+        0.769274265,
+        -429.286856387
+      ],
+      "handle_out": [
+        1054.31475452,
+        7.598553328,
+        -201.644220955
+      ],
+      "width_m": 13.0,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        1054.31475452,
+        32.591813939,
+        131.464466094
+      ],
+      "handle_in": [
+        1054.31475452,
+        17.625330205,
+        -34.829797615
+      ],
+      "handle_out": [
+        1054.31475452,
+        34.983228003,
+        158.035733469
+      ],
+      "width_m": 12.0,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        1054.31475452,
+        34.991813939,
+        211.464466094
+      ],
+      "handle_in": [
+        1054.31475452,
+        35.791813939,
+        184.797799427
+      ],
+      "handle_out": [
+        1054.31475452,
+        32.67221799,
+        288.78433107
+      ],
+      "width_m": 12.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        914.31475452,
+        26.875133964,
+        351.464466094
+      ],
+      "handle_in": [
+        991.634619496,
+        30.263112565,
+        351.464466094
+      ],
+      "handle_out": [
+        754.31475452,
+        19.864302058,
+        351.464466094
+      ],
+      "width_m": 12.0,
+      "bank_deg": -6.0
+    },
+    {
+      "anchor": [
+        434.31475452,
+        5.842638248,
+        351.464466094
+      ],
+      "handle_in": [
+        594.31475452,
+        12.853470153,
+        351.464466094
+      ],
+      "handle_out": [
+        416.451475024,
+        5.059910437,
+        351.464466094
+      ],
+      "width_m": 11.0,
+      "bank_deg": -2.0
+    },
+    {
+      "anchor": [
+        391.01348433,
+        4.171894785,
+        376.464466094
+      ],
+      "handle_in": [
+        399.945124078,
+        4.529160375,
+        360.994412256
+      ],
+      "handle_out": [
+        378.696678588,
+        3.679222555,
+        397.797799427
+      ],
+      "width_m": 11.0,
+      "bank_deg": 3.0
+    },
+    {
+      "anchor": [
+        335.587858488,
+        2.831481919,
+        376.464466094
+      ],
+      "handle_in": [
+        347.904664231,
+        3.324154149,
+        397.797799427
+      ],
+      "handle_out": [
+        325.763054766,
+        2.43848977,
+        359.447406872
+      ],
+      "width_m": 11.0,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        287.95646128,
+        1.679564613,
+        348.964466094
+      ],
+      "handle_in": [
+        307.606068725,
+        2.072556762,
+        348.964466094
+      ],
+      "handle_out": [
+        231.979369281,
+        0.560022773,
+        348.964466094
+      ],
+      "width_m": 13.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        120.0,
+        0.0,
+        348.964466094
+      ],
+      "handle_in": [
+        175.988286298,
+        0.0,
+        348.964466094
+      ],
+      "handle_out": [
+        53.72583002,
+        0.0,
+        348.964466094
+      ],
+      "width_m": 14.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        0.0,
+        0.0,
+        228.964466094
+      ],
+      "handle_in": [
+        -0.0,
+        0.0,
+        295.238636074
+      ],
+      "handle_out": [
+        0.0,
+        0.0,
+        152.642977396
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "riviera.01_start",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_start",
+        "beach_marina",
+        "landmark_beach_marina",
+        "scenery_beach",
+        "scenery_marina",
+        "racing_line",
+        "speed_straight",
+        "recovery"
+      ]
+    },
+    {
+      "section_id": "riviera.02_coast_sweeper_west",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "coastal",
+        "beach_marina",
+        "landmark_beach_marina",
+        "scenery_beach",
+        "racing_line"
+      ]
+    },
+    {
+      "section_id": "riviera.03_village_approach",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "village",
+        "scenery_village",
+        "racing_line"
+      ]
+    },
+    {
+      "section_id": "riviera.04_village_right",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "village",
+        "width_transition",
+        "squeeze",
+        "scenery_village"
+      ]
+    },
+    {
+      "section_id": "riviera.05_village_tight_left",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_corner",
+        "village",
+        "width_transition",
+        "squeeze",
+        "scenery_village"
+      ]
+    },
+    {
+      "section_id": "riviera.06_village_right_exit",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "village",
+        "width_transition",
+        "scenery_village"
+      ]
+    },
+    {
+      "section_id": "riviera.07_acceleration_straight",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "acceleration_straight",
+        "aircraft_crossing",
+        "landmark_aircraft_crossing",
+        "scenery_marina",
+        "racing_line",
+        "speed_straight",
+        "recovery"
+      ]
+    },
+    {
+      "section_id": "riviera.08_cliff_sweeper_south",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "cliff",
+        "climb",
+        "scenery_cliff",
+        "racing_line"
+      ]
+    },
+    {
+      "section_id": "riviera.09_cliff_climb",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "sustained_climb",
+        "climb",
+        "cliff",
+        "racing_line",
+        "speed_climb",
+        "scenery_cliff"
+      ]
+    },
+    {
+      "section_id": "riviera.10_cliff_crest",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "crest",
+        "compression",
+        "cliff",
+        "scenery_cliff"
+      ]
+    },
+    {
+      "section_id": "riviera.11_cliff_sweeper_north",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "crest",
+        "downhill",
+        "cliff",
+        "scenery_cliff",
+        "racing_line"
+      ]
+    },
+    {
+      "section_id": "riviera.12_cliff_tunnel",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "tunnel",
+        "cliff_tunnel",
+        "landmark_cliff_tunnel",
+        "compression",
+        "scenery_tunnel",
+        "racing_line"
+      ]
+    },
+    {
+      "section_id": "riviera.13_cliffside_left",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_medium_sequence",
+        "cliffside",
+        "sea_view",
+        "scenery_cliff",
+        "scenery_sea"
+      ]
+    },
+    {
+      "section_id": "riviera.14_cliffside_tight_right",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_corner",
+        "tight_medium_sequence",
+        "cliffside",
+        "sea_view",
+        "scenery_cliff",
+        "scenery_sea"
+      ]
+    },
+    {
+      "section_id": "riviera.15_cliffside_right_exit",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "tight_medium_sequence",
+        "cliffside",
+        "sea_view",
+        "width_transition",
+        "scenery_cliff",
+        "scenery_sea"
+      ]
+    },
+    {
+      "section_id": "riviera.16_sea_view_straight",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "downhill",
+        "speed_straight",
+        "sea_view",
+        "scenery_sea",
+        "scenery_cliff",
+        "racing_line",
+        "recovery"
+      ]
+    },
+    {
+      "section_id": "riviera.17_return_sweeper_north",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "downhill",
+        "return",
+        "sea_view",
+        "scenery_sea",
+        "racing_line"
+      ]
+    },
+    {
+      "section_id": "riviera.18_start_return",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_finish",
+        "start_approach",
+        "beach_marina",
+        "landmark_beach_marina",
+        "scenery_marina",
+        "racing_line",
+        "speed_straight",
+        "recovery"
+      ]
+    }
+  ]
+}
