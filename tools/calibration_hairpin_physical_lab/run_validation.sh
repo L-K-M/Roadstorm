@@ -1,5 +1,5 @@
 #!/bin/sh
-# Roadstorm Racer! - provisional M1.7 hairpin physical first-tick laboratory.
+# Roadstorm Racer! - provisional M1.7 hairpin physical laboratory.
 #
 # Usage:
 #   run_validation.sh [--source DIR] [--sha SHA] [--expect-sha SHA]
@@ -9,9 +9,9 @@
 # Freezes tracked source with `git archive <sha>` (default: current HEAD of
 # --source), overlays only this owned tools/calibration_hairpin_physical_lab
 # directory, stages a private project/cache/config/data/home/tmp tree, imports
-# it, then runs the hairpin physical first-tick probe scene and a deliberate
-# failing-check probe under pinned Godot. The live working tree is never
-# imported.
+# it, then runs the committed hairpin physical first-tick probe scene, the
+# sustained drift/grip physical run, and two deliberate failing-check probes
+# under pinned Godot. The live working tree is never imported.
 #
 # Engine invocations are serialized on the coordinator lock. Each invocation
 # is bounded by `timeout -k 5 SECONDS` (default 120, maximum 120). The
@@ -45,7 +45,8 @@ Usage: run_validation.sh [--source DIR] [--sha SHA] [--expect-sha SHA]
 
 Freezes tracked source with git archive, overlays this owned lab directory,
 stages a private project/cache/tmp tree, then runs the hairpin physical
-first-tick probe scene and deliberate failure probe under pinned Godot.
+first-tick probe scene, the sustained drift/grip run, and the deliberate
+failure probes under pinned Godot.
 USAGE
 }
 
@@ -125,6 +126,18 @@ esac
 }
 [ -f "$SCRIPT_DIR/failure_probe.gd" ] || {
 	echo "run_calibration_hairpin_physical_lab: owned failure probe is incomplete" >&2
+	exit 2
+}
+[ -f "$SCRIPT_DIR/hairpin_sustained_run_probe.gd" ] || {
+	echo "run_calibration_hairpin_physical_lab: owned sustained probe is incomplete" >&2
+	exit 2
+}
+[ -f "$SCRIPT_DIR/hairpin_sustained_run_probe.tscn" ] || {
+	echo "run_calibration_hairpin_physical_lab: owned sustained scene is incomplete" >&2
+	exit 2
+}
+[ -f "$SCRIPT_DIR/sustained_failure_probe.gd" ] || {
+	echo "run_calibration_hairpin_physical_lab: owned sustained failure probe is incomplete" >&2
 	exit 2
 }
 if [ ! -x "$GODOT_BIN" ] && ! command -v "$GODOT_BIN" >/dev/null 2>&1; then
@@ -435,6 +448,42 @@ probe_total=$(sed -n 's/.*CHECKS_TOTAL=//p' "$probe_log" | tail -n 1)
 echo "[run-calibration-hairpin-physical] probe rc=$probe_rc checks_total=${probe_total:-?} checks_failed=${probe_failed:-?}"
 grep -v '^M17_HAIRPIN_FIRST_TICK ' "$probe_log" | tail -n 40
 
+sustained_log="$stage/sustained_probe.log"
+: >"$sustained_log"
+echo "[run-calibration-hairpin-physical] running hairpin sustained drift/grip physical run"
+run_godot "$sustained_log" "$GODOT_BIN" --headless --fixed-fps 60 \
+	--path "$PROJECT_STAGE" \
+	--scene "res://tools/calibration_hairpin_physical_lab/hairpin_sustained_run_probe.tscn" \
+	--quit-after 12000
+sustained_rc=$?
+[ "$sustained_rc" -eq 0 ] || {
+	status=1
+}
+if grep -nE "$error_re" "$sustained_log"; then
+	echo "run_calibration_hairpin_physical_lab: sustained probe log reported engine errors" >&2
+	status=1
+fi
+sustained_summary=$(grep '^M17_HAIRPIN_SUSTAINED_RUN ' "$sustained_log" | tail -n 1)
+if [ -z "$sustained_summary" ]; then
+	echo "run_calibration_hairpin_physical_lab: sustained probe produced no M17_HAIRPIN_SUSTAINED_RUN summary" >&2
+	status=1
+fi
+case "$sustained_summary" in
+*'"pass":true'*) ;;
+*)
+	echo "run_calibration_hairpin_physical_lab: sustained probe did not report pass=true" >&2
+	status=1
+;;
+esac
+sustained_failed=$(sed -n 's/.*CHECKS_FAILED=//p' "$sustained_log" | tail -n 1)
+if [ "$sustained_failed" != "0" ]; then
+	echo "run_calibration_hairpin_physical_lab: sustained probe reported CHECKS_FAILED=${sustained_failed:-?}" >&2
+	status=1
+fi
+sustained_total=$(sed -n 's/.*CHECKS_TOTAL=//p' "$sustained_log" | tail -n 1)
+echo "[run-calibration-hairpin-physical] sustained probe rc=$sustained_rc checks_total=${sustained_total:-?} checks_failed=${sustained_failed:-?}"
+grep -v '^M17_HAIRPIN_SUSTAINED_RUN ' "$sustained_log" | tail -n 30
+
 if [ "$probe_allowed" -eq 1 ]; then
 	failure_log="$stage/failure_probe.log"
 	: >"$failure_log"
@@ -470,9 +519,44 @@ else
 	echo "[run-calibration-hairpin-physical] skipping deliberate failure probe: probe did not pass" >&2
 fi
 
+sustained_failure_log="$stage/sustained_failure_probe.log"
+: >"$sustained_failure_log"
+echo "[run-calibration-hairpin-physical] running deliberate sustained-run failure probe (nonzero exit expected)"
+run_godot "$sustained_failure_log" "$GODOT_BIN" --headless --fixed-fps 60 \
+	--path "$PROJECT_STAGE" \
+	--script "res://tools/calibration_hairpin_physical_lab/sustained_failure_probe.gd"
+sustained_failure_rc=$?
+if [ "$sustained_failure_rc" -eq 0 ]; then
+	echo "run_calibration_hairpin_physical_lab: sustained failure probe exited 0; failing checks are not detectable" >&2
+	status=1
+fi
+if grep -nE "$error_re" "$sustained_failure_log"; then
+	echo "run_calibration_hairpin_physical_lab: sustained failure probe log reported engine errors" >&2
+	status=1
+fi
+sustained_failure_summary=$(grep '^CALIBRATION_HAIRPIN_PHYSICAL_SUSTAINED_FAILURE_PROBE ' "$sustained_failure_log" | tail -n 1)
+case "$sustained_failure_summary" in
+*'"pass":false'*) ;;
+*)
+	echo "run_calibration_hairpin_physical_lab: sustained failure probe did not report pass=false" >&2
+	status=1
+	;;
+esac
+sustained_failure_failed=$(sed -n 's/.*CHECKS_FAILED=//p' "$sustained_failure_log" | tail -n 1)
+if [ "${sustained_failure_failed:-0}" = "0" ]; then
+	echo "run_calibration_hairpin_physical_lab: sustained failure probe did not report a failing check" >&2
+	status=1
+fi
+echo "[run-calibration-hairpin-physical] sustained failure probe rc=$sustained_failure_rc checks_failed=${sustained_failure_failed:-?}"
+tail -n 20 "$sustained_failure_log"
+
 if [ -n "$LOG_FILE" ]; then
 	tail -c 2097152 "$probe_log" >"$LOG_FILE" || status=1
 	echo "[run-calibration-hairpin-physical] probe log copied to $LOG_FILE (bounded to 2 MiB)"
+	if [ -f "$sustained_log" ]; then
+		tail -c 2097152 "$sustained_log" >"${LOG_FILE}.sustained" || status=1
+		echo "[run-calibration-hairpin-physical] sustained log copied to ${LOG_FILE}.sustained (bounded to 2 MiB)"
+	fi
 fi
 
 if [ "$KEEP_SCRATCH" -eq 1 ]; then

@@ -1,26 +1,87 @@
-# Provisional M1.7 hairpin physical first-tick laboratory
+# Provisional M1.7 hairpin physical laboratory
 
-This directory contains a bounded, provisional physical diagnostic for the M1.2
-HandlingLab `hairpin` bay. It instantiates the committed
-`scenes/laboratory/drive_lab.tscn`, installs the car at the authored hairpin
-start using the same public-field bridge as the sweeper lab, writes the authored
-18 m/s entry speed, issues one `CalibrationDriver` command at caller-ordered
-station 0.0, and executes exactly one real committed 60 Hz physical tick. It
-then checks pose reconciliation, ground contact, and the committed state.
+This directory contains bounded, provisional physical diagnostics for the M1.2
+HandlingLab `hairpin` bay. Both cases instantiate the committed
+`scenes/laboratory/drive_lab.tscn`, install the car at the authored hairpin
+start using the same public-field bridge as the sweeper lab, and execute real
+committed 60 Hz physical ticks through the ordinary
+`ArcadeMotor`/`AutomaticGearbox`/`MotorBodyAdapter` commit path.
 
-This is only a first-tick diagnostic. It is not a turn, handling, lap-time,
-grip, drift, pace, fixture-performance, or M1.7 acceptance test.
+- `hairpin_first_tick_probe.gd` / `.tscn` prove exactly one physical tick at the
+  authored hairpin entry with initial forward speed 18 m/s, and check pose
+  reconciliation, ground contact and the committed state.
+- `hairpin_sustained_run_probe.gd` / `.tscn` drive the whole manoeuvre: a
+  sustained drift line through the 180-degree corner and a matched grip line,
+  each followed onto the authored exit straight, with per-tick telemetry.
+
+Neither case is a turn, handling, lap-time, pace, fixture-performance, drift/grip
+parity or M1.7 acceptance test. The handling comparison and the
+capability-labelled motion/control review remain separate work.
+
+## Files
+
+| Path | Role |
+| --- | --- |
+| `hairpin_first_tick_probe.gd` / `.tscn` | committed one-tick first-tick diagnostic |
+| `hairpin_sustained_run_probe.gd` / `.tscn` | sustained drift/grip physical run and measurement |
+| `failure_probe.gd` | deliberate failing-check control for the first-tick reporting path |
+| `sustained_failure_probe.gd` | deliberate failing-check control for the sustained reporting path |
+| `run_validation.sh` | isolated frozen-source runner, engine gate and output gate |
+
+Helper logic lives under `tools/calibration_hairpin_path_lab/` and
+`tools/handling_comparison/`; those directories are read-only inputs here and
+are never modified by this lab.
 
 ## Authored input
 
-The physical case uses the committed authored hairpin bay and the provisional
+The physical cases use the committed authored hairpin bay and the provisional
 18 m/s benchmark entry speed from `fixtures/handling/hairpin.json` and
 `docs/BENCHMARKS.md` "Handling fixtures". The authored bay places the centerline
 at world origin `(240, 0, 60)` with yaw 0. The conversion-only hairpin path
 laboratory in `tools/calibration_hairpin_path_lab/` remains the owner of path
-geometry and ordering semantics.
+geometry and ordering semantics. The committed hairpin source refuses a
+nearest-point route lookup because the exit leg runs back parallel to the
+approach; the sustained case therefore tracks ordered progress by searching
+only a bounded window around the previous station.
 
-## What the probe checks
+## Sustained case
+
+The sustained case maps `content/cars/starter/comet.json`
+(`car.balanced_starter`) through the committed `HandlingRecipeMapper` into an
+`ArcadeMotor.MotorTuning` and installs it through `DriveLab.configure()`. Every
+motor field asserted against the recipe is copied unchanged; this lab tunes,
+scales or substitutes no coefficient. The committed `DriftPhaseModel` and its
+laboratory tuning remain the committed DriveLab ownership described in
+`src/laboratory/drive_lab.gd`.
+
+Two matched lines share one spawn pose, one committed `CalibrationDriver`, one
+ordered station stream and one real 60 Hz tick loop:
+
+- **drift**: `HandlingSlipSchedule` requests one true handbrake rising edge and
+  holds a signed 20 degree slip target inside the authored 12-40 degree useful
+  band. Its sustained cornering setpoint is the authored drift lateral damping
+  times the authored 30 m corner radius (`0.28 rad/s * 30 m = 8.4 m/s`),
+  because the committed motor rotates the travel direction at exactly the drift
+  damping rate once the slip exceeds the one-tick correction cap. The 18 m/s
+  authored speed is the rolling start at station 0; the schedule manages speed
+  down to the sustainable cornering point before the corner.
+- **grip**: the ordinary calibration follower only. No handbrake tap reaches
+  the committed drift model, so it stays in `GRIP` with zero peak blend.
+
+Per committed tick the case records station, speed, forward speed, slip angle,
+drift phase and phase name, drift blend, advisory stability factor, transition
+event, yaw rate from the wrapped committed-heading delta, grounded flag, contact
+and wall-contact flags, ground-support collider identity/role, lateral and
+nearest path error, position, heading, command channels and gear index.
+
+Reported measurements include the authored 18 m/s rolling start, corner-entry,
+apex/minimum and corner-exit speeds, peak and median absolute sustained slip,
+sustained useful-band fraction, drift-phase tick counts, contact/wall tick
+counts, maximum lateral/nearest path error, whether the car stayed on the
+road, whether grip was restored, and the drift-versus-grip elapsed-time and
+speed deltas.
+
+## What the first-tick probe checks
 
 - the committed hairpin path builds and reports bay id `hairpin`;
 - the ordinary committed DriveLab scene configures, settles, and makes no
@@ -34,11 +95,13 @@ geometry and ordering semantics.
 - exactly one adapter step and one committed tick occur;
 - the final state, body pose, telemetry, and post-tick ground remain valid.
 
-## Deliberate failure probe
+## Deliberate failure probes
 
-`failure_probe.gd` is a harness control. It builds the committed hairpin path,
-then records one deliberate failing check so a green runner cannot hide a red
-check. It is expected to exit nonzero with `"pass":false`.
+`failure_probe.gd` and `sustained_failure_probe.gd` are harness controls. Each
+touches real committed identities (the hairpin path conversion and, for the
+sustained control, the balanced-starter product coefficients), then records one
+deliberate failing check so a green runner cannot hide a red check. Both are
+expected to exit nonzero with `"pass":false`; the exit code is 3.
 
 ## Prerequisites
 
@@ -47,8 +110,8 @@ check. It is expected to exit nonzero with `"pass":false`.
   printing `4.7.2.stable.official.ed1daf0bf`.
 - POSIX shell, `git`, `tar`, `lockf`, `mktemp`, `timeout`, and the shared
   coordinator lock.
-- A git checkout containing `src/`, `scenes/`, `fixtures/`, `project.godot`,
-  and this directory.
+- A git checkout containing `src/`, `scenes/`, `fixtures/`, `content/`,
+  `project.godot`, and this directory.
 
 ## Run
 
@@ -65,6 +128,9 @@ sh tools/calibration_hairpin_physical_lab/run_validation.sh \
   --timeout 120 \
   --log <job-dir>/calibration_hairpin_physical_lab.log
 ```
+
+With `--log FILE`, the first-tick log is copied to `FILE` and the sustained log
+to `FILE.sustained`, each bounded to 2 MiB.
 
 Options: `--source DIR` (git checkout to freeze; default repository root),
 `--sha SHA` (default `HEAD` of `--source`), `--expect-sha SHA` (refuse a
@@ -90,8 +156,8 @@ reaped, so a recycled PID belonging to another process is never signalled.
 
 Exit codes:
 
-- `0`: probe scene reported `"pass":true` with `CHECKS_FAILED=0`, its exit
-  code was 0, and the deliberate failure probe exited nonzero with
+- `0`: both probe scenes reported `"pass":true` with `CHECKS_FAILED=0`, their
+  exit codes were 0, and both deliberate failure probes exited nonzero with
   `"pass":false`;
 - `1`: a probe check, output gate, or probe expectation failed;
 - `2`: unsafe arguments, a SHA mismatch, an unusable or mismatched engine, or
@@ -101,19 +167,26 @@ Exit codes:
 
 ## Output contract
 
-The probe prints one `M17_HAIRPIN_FIRST_TICK {...}` line and
+The first-tick probe prints one `M17_HAIRPIN_FIRST_TICK {...}` line and
 `CHECKS_TOTAL=n CHECKS_FAILED=n`, then exits 0 when all checks pass. The
-deliberate probe prints `CALIBRATION_HAIRPIN_PHYSICAL_FAILURE_PROBE {...}` with
+sustained probe prints one `M17_HAIRPIN_SUSTAINED_CASE {...}` line per case,
+then one `M17_HAIRPIN_SUSTAINED_RUN {...}` summary carrying the full per-tick
+traces, and finally `CHECKS_TOTAL=n CHECKS_FAILED=n`. The first failure probe
+prints `CALIBRATION_HAIRPIN_PHYSICAL_FAILURE_PROBE {...}` with `"pass":false`
+and exits 3; the sustained one prints
+`CALIBRATION_HAIRPIN_PHYSICAL_SUSTAINED_FAILURE_PROBE {...}` with
 `"pass":false` and exits 3. The runner gates `ERROR`, `SCRIPT ERROR`, `FATAL`,
 `USER ERROR`, `Failed to load script`, and `Parse Error` lines in every log,
 including successful runs.
 
 ## Limits
 
-- One real committed tick only. No turn, handling, grip, drift, lap-time,
-  pace, fixture-performance, or M1.7 acceptance claim.
+- Two bounded local physical cases: one committed tick, and two complete
+  scripted lines at one stock car recipe. No turn-quality, handling, grip/drift
+  parity, lap-time, pace, fixture-performance or M1.7 acceptance claim.
+- The 18 m/s profile is the authored rolling start; the sustained drift
+  operating point follows the authored drift lateral damping and corner radius.
 - One pinned local engine; no cross-version or cross-host determinism claim.
-- The private `_sample_bay` / spawn-field bridge is a labelled provisional
-  seam, not a stable production API.
-- The 18 m/s profile is provisional and untuned.
+- The private `_sample_bay` / spawn-field bridge and the ordered-station tracker
+  are labelled provisional seams, not stable production APIs.
 - No source or game files are modified by this lab.
