@@ -5,14 +5,15 @@
 #   run_validation.sh [--project DIR] [--godot BIN] [--lock FILE]
 #       [--source-sha COMMIT] [--work-root DIR] [--lock-wait SECONDS]
 #       [--outer-timeout SECONDS] [--log FILE] [--summary-out FILE]
-#       [--evidence-out FILE] [--keep-scratch]
+#       [--evidence-out FILE] [--reference-summary-out FILE] [--keep-scratch]
 #
 # The runner exports a plain frozen `git archive` of the selected checkout's
 # current committed HEAD by default, or of the exact commit named by
 # --source-sha / ROADSTORM_RIVIERA_SOURCE_SHA for a historical candidate.
 # It overlays only content/courses/riviera_run.json and
 # tools/riviera_lab/** from the selected checkout, imports that private copy,
-# runs the Riviera laboratory and the deliberate failure probe, and never
+# runs the Riviera laboratory, the physical reference lap and the deliberate
+# failure probe, and never
 # imports or writes the live checkout's .godot cache.  Every engine call is
 # bounded by `timeout -k 5` and by the runner's own outer watchdog.
 #
@@ -58,6 +59,7 @@ fi
 LOG_FILE=""
 SUMMARY_OUT=""
 EVIDENCE_OUT=""
+REFERENCE_SUMMARY_OUT=""
 KEEP_SCRATCH=0
 
 RUN_DIR=""
@@ -71,7 +73,7 @@ usage() {
 Usage: run_validation.sh [--project DIR] [--godot BIN] [--lock FILE]
        [--source-sha COMMIT] [--work-root DIR] [--lock-wait SECONDS]
        [--outer-timeout SECONDS] [--log FILE] [--summary-out FILE]
-       [--evidence-out FILE] [--keep-scratch]
+       [--evidence-out FILE] [--reference-summary-out FILE] [--keep-scratch]
 
 Runs the Riviera Run graybox route laboratory against a frozen git archive of
 the selected checkout's current committed HEAD, overlaid only with
@@ -144,6 +146,11 @@ while [ $# -gt 0 ]; do
 		EVIDENCE_OUT=$2; shift 2 ;;
 	--evidence-out=*)
 		EVIDENCE_OUT=${1#*=}; shift ;;
+	--reference-summary-out)
+		[ $# -ge 2 ] || die_usage "--reference-summary-out needs a value"
+		REFERENCE_SUMMARY_OUT=$2; shift 2 ;;
+	--reference-summary-out=*)
+		REFERENCE_SUMMARY_OUT=${1#*=}; shift ;;
 	--keep-scratch)
 		KEEP_SCRATCH=1; shift ;;
 	-h | --help)
@@ -587,6 +594,80 @@ fi
 echo "[riviera-lab] validator rc=$VALIDATOR_RC cases=$SUMMARY_CASES/$SUMMARY_CASES_PASSED checks_total=$VALIDATOR_TOTAL checks_failed=$VALIDATOR_FAILED"
 tail -n 40 "$VALIDATOR_LOG"
 
+# Extended physical reference lap.  This stage is part of the Riviera
+# laboratory: it builds the committed route, maps the committed
+# balanced-starter recipe, and drives one full flying lap through the ordinary
+# DriveLab motor/gearbox/MotorBodyAdapter path.  Its cohort/band/limiting lines
+# are the runner's machine-readable gate; the full summary JSON is retained in
+# the evidence and optionally copied to --reference-summary-out.
+REFERENCE_LOG="$LOGS/riviera-reference-lap.log"
+: >"$REFERENCE_LOG"
+echo "[riviera-lab] running Riviera physical reference lap"
+run_godot "$RUN_DIR/reference-lap.pid" "$REFERENCE_LOG" \
+	"$GODOT_BIN" --headless --fixed-fps 60 --path "$STAGE" \
+	--script res://tools/riviera_lab/validate_riviera_reference_lap.gd \
+	-- --summary-out="$RUN_DIR/reference_lap_summary.json"
+REFERENCE_RC=$?
+echo "reference_lap_rc=$REFERENCE_RC" >>"$SUMMARY"
+if [ "$REFERENCE_RC" -ne 0 ]; then
+	echo "run_validation: reference lap exited $REFERENCE_RC" >&2
+	status=1
+fi
+if ! engine_log_clean "$REFERENCE_LOG"; then
+	echo "run_validation: reference lap log reported engine errors" >&2
+	status=1
+fi
+REFERENCE_SUMMARY=$(grep '^RIVIERA_REFERENCE_LAP_SUMMARY ' "$REFERENCE_LOG" | tail -n 1)
+if [ -z "$REFERENCE_SUMMARY" ]; then
+	echo "run_validation: reference lap produced no RIVIERA_REFERENCE_LAP_SUMMARY" >&2
+	status=1
+fi
+REFERENCE_JSON_TEXT=${REFERENCE_SUMMARY#RIVIERA_REFERENCE_LAP_SUMMARY }
+printf '%s\n' "$REFERENCE_JSON_TEXT" >>"$SUMMARY"
+case "$REFERENCE_JSON_TEXT" in
+*'"schema":"roadstorm.riviera_reference_lap.summary.v1"'* | *'"schema": "roadstorm.riviera_reference_lap.summary.v1"'*) ;;
+*)
+	echo "run_validation: reference lap summary has the wrong schema" >&2
+	status=1
+	;;
+esac
+REFERENCE_COHORT=$(grep '^RIVIERA_REFERENCE_LAP_COHORT ' "$REFERENCE_LOG" | tail -n 1)
+REFERENCE_CASES=$(printf '%s\n' "$REFERENCE_COHORT" | sed -n 's/.*cases=\([0-9][0-9]*\).*/\1/p' | head -n 1)
+REFERENCE_CASES_PASSED=$(printf '%s\n' "$REFERENCE_COHORT" | sed -n 's/.*cases_passed=\([0-9][0-9]*\).*/\1/p' | head -n 1)
+REFERENCE_CHECKS=$(printf '%s\n' "$REFERENCE_COHORT" | sed -n 's/.*checks=\([0-9][0-9]*\).*/\1/p' | head -n 1)
+REFERENCE_CHECKS_FAILED=$(printf '%s\n' "$REFERENCE_COHORT" | sed -n 's/.*checks_failed=\([0-9][0-9]*\).*/\1/p' | head -n 1)
+REFERENCE_BAND=$(grep '^RIVIERA_REFERENCE_LAP_BAND ' "$REFERENCE_LOG" | tail -n 1)
+REFERENCE_LIMITING=$(grep '^RIVIERA_REFERENCE_LAP_LIMITING ' "$REFERENCE_LOG" | tail -n 1)
+echo "reference_lap_cases=$REFERENCE_CASES" >>"$SUMMARY"
+echo "reference_lap_cases_passed=$REFERENCE_CASES_PASSED" >>"$SUMMARY"
+echo "reference_lap_checks=$REFERENCE_CHECKS" >>"$SUMMARY"
+echo "reference_lap_checks_failed=$REFERENCE_CHECKS_FAILED" >>"$SUMMARY"
+echo "reference_lap_band=$REFERENCE_BAND" >>"$SUMMARY"
+echo "reference_lap_limiting=$REFERENCE_LIMITING" >>"$SUMMARY"
+positive_integer "$REFERENCE_CASES" || {
+	echo "run_validation: reference lap reported no positive case count" >&2
+	status=1
+}
+if [ "$REFERENCE_CASES_PASSED" != "$REFERENCE_CASES" ]; then
+	echo "run_validation: reference lap cases_passed ($REFERENCE_CASES_PASSED) != cases ($REFERENCE_CASES)" >&2
+	status=1
+fi
+if [ "$REFERENCE_CHECKS_FAILED" != "0" ]; then
+	echo "run_validation: reference lap reported CHECKS_FAILED=$REFERENCE_CHECKS_FAILED" >&2
+	status=1
+fi
+if [ -n "$REFERENCE_SUMMARY_OUT" ]; then
+	if [ -r "$RUN_DIR/reference_lap_summary.json" ]; then
+		tail -c 8388608 "$RUN_DIR/reference_lap_summary.json" >"$REFERENCE_SUMMARY_OUT" || status=1
+		echo "[riviera-lab] reference lap summary written to $REFERENCE_SUMMARY_OUT"
+	else
+		echo "run_validation: reference lap wrote no structured summary" >&2
+		status=1
+	fi
+fi
+echo "[riviera-lab] reference lap rc=$REFERENCE_RC cases=$REFERENCE_CASES/$REFERENCE_CASES_PASSED checks=$REFERENCE_CHECKS checks_failed=$REFERENCE_CHECKS_FAILED"
+tail -n 8 "$REFERENCE_LOG"
+
 if [ "$probe_allowed" -eq 1 ]; then
 	PROBE_LOG="$LOGS/riviera-lab-failure-probe.log"
 	: >"$PROBE_LOG"
@@ -669,7 +750,7 @@ if [ "$status" -eq 0 ] && [ "$CLEANUP_OK" -ne 1 ]; then
 fi
 
 if [ "$status" -eq 0 ]; then
-	echo "[riviera-lab] PASS (frozen archive source: $SOURCE_BASE_SHA; cases=$SUMMARY_CASES checks=$VALIDATOR_TOTAL)"
+	echo "[riviera-lab] PASS (frozen archive source: $SOURCE_BASE_SHA; cases=$SUMMARY_CASES checks=$VALIDATOR_TOTAL; reference_lap_cases=$REFERENCE_CASES reference_lap_checks=$REFERENCE_CHECKS)"
 else
 	echo "[riviera-lab] FAIL (frozen archive source: $SOURCE_BASE_SHA)" >&2
 fi

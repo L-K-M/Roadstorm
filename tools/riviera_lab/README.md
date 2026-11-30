@@ -5,9 +5,11 @@ graybox route. It parses `content/courses/riviera_run.json`
 (`roadstorm.road_source.v1`), builds it through the committed
 `RoadSourceDocument -> RoadArcSampler -> RoadTransportFrame -> RoadStripBaker`
 pipeline, runs `CourseProgress` and `CourseValidator`, measures the route's
-road-rhythm features, and reports a deterministic stock reference lap band
-estimate. It builds no scene, runs no physics, times no measured reference lap,
-and claims neither M2.5 nor milestone acceptance.
+road-rhythm features, reports a deterministic stock reference lap band
+estimate, proves the overpass and blocked-anchor course fixtures, and drives a
+measured flying reference lap through the ordinary `DriveLab`
+motor/gearbox/`MotorBodyAdapter` path. It claims neither M2.5 nor milestone
+acceptance.
 
 ## Files
 
@@ -15,8 +17,12 @@ and claims neither M2.5 nor milestone acceptance.
 | --- | --- |
 | `content/courses/riviera_run.json` | authored closed graybox route, 18 knots/spans, 3.600 km measured |
 | `generate_riviera_run.py` | deterministic standard-library provenance generator for the route |
-| `riviera_lab_checks.gd` | source, pipeline, progress, validation, feature and lap-band checks |
-| `validate_riviera_lab.gd` | headless `SceneTree` entry point |
+| `riviera_lab_checks.gd` | source, pipeline, progress, validation, feature, lap-band and course-fixture checks |
+| `riviera_reference_lap_driver.gd` | physical reference-lap driver on the real `DriveLab` motor path |
+| `validate_riviera_lab.gd` | headless `SceneTree` entry point for the pure laboratory |
+| `validate_riviera_reference_lap.gd` | headless `SceneTree` entry point for the physical reference lap |
+| `fixtures/overpass_fixture.json` | bridge-span overhead-clearance fixture (clear and low spans) |
+| `fixtures/blocked_anchor_fixture.json` | reset-anchor occupancy fixture (occupied and clear proxy cars) |
 | `failure_probe.gd` | deliberate failing-check control; exits 3 when detection works |
 | `run_validation.sh` | frozen-source, private-cache, shared-lock runner |
 
@@ -64,7 +70,15 @@ results it reports:
 - measured broad-sweeper and tight/medium radii, acceleration-straight length,
   width-transition count, maximum and minimum grade, climb and descent run
   lengths, crest detection and the three landmark-zone station ranges;
-- the stock reference lap band estimate.
+- the stock reference lap band estimate;
+- the overpass fixture clearances and the blocked-anchor occupancy results.
+
+The physical reference-lap summary schema is
+`roadstorm.riviera_reference_lap.summary.v1`. It reports the measured lap time,
+four sector splits, every ordered gate crossing time, the minimum edge
+clearance (for the balanced-starter car and for the largest initial envelope),
+contact/wall tick counts and samples, the limiting section, and the measured
+band against the design's initial 75-95 s aim.
 
 ## Stock reference lap band estimate
 
@@ -82,7 +96,7 @@ reference record.
 
 ## Validation coverage
 
-The laboratory runs 9 cases and 327 checks in one pinned-engine cohort:
+The laboratory runs 11 cases and 363 checks in one pinned-engine cohort:
 
 - `source_contract` (36 checks): schema, identity, closure flag, knot/section/
   span counts, width and bank bands, required landmark/start/gate/recovery/
@@ -106,8 +120,29 @@ The laboratory runs 9 cases and 327 checks in one pinned-engine cohort:
   zones.
 - `lap_band_estimate` (5 checks): the estimate beats the physical lower bound,
   is ordered, and stays inside a plausible arcade band.
+- `overpass_fixture` (22 checks): a bridge span over the aircraft-crossing
+  straight; the clear span passes the documented clearance margin, the low
+  span is reported as a violation, and the pure validator's overhead contract
+  is shown to leave scene overhead obstructions unchecked.
+- `blocked_anchor_fixture` (14 checks): a committed reset anchor occupied by a
+  proxy car is reported blocked, a laterally clear proxy car passes, and the
+  pure validator's reset-anchor contract is shown to leave runtime occupancy
+  unchecked.
 - `determinism_and_copy_safety` (10 checks): repeated pipeline runs serialize
   identically and returned sample copies cannot rewrite the stored table.
+
+The physical reference-lap stage runs 4 cases and 62 checks:
+
+- `reference_pipeline` (1 check): the committed pipeline builds for the
+  physical driver;
+- `balanced_starter_mapping` (5 checks): the committed Comet recipe maps to a
+  valid motor tuning, adapter envelope and top speed;
+- `reference_path_and_profiles` (12 checks): the open road-plane path, the
+  closure row, the runoff and both target-speed profiles are valid;
+- `reference_lap_measurements` (44 checks): the conservative and aggressive
+  flying laps complete with every gate crossed, four sector splits, positive
+  edge clearance, zero contacts, a deterministic repeat, and the measured band
+  reported against the design aim.
 
 The deliberate failure probe prints `RIVIERA_FAILURE_PROBE` with two checks and
 one intentional failure, then exits the distinctive rc 3. A zero exit would
@@ -127,7 +162,8 @@ sh tools/riviera_lab/run_validation.sh \
   --lock-wait 300 --outer-timeout 120 \
   --log work/riviera_lab/validator.log \
   --summary-out work/riviera_lab/summary.json \
-  --evidence-out work/riviera_lab/evidence.txt
+  --evidence-out work/riviera_lab/evidence.txt \
+  --reference-summary-out work/riviera_lab/reference_lap_summary.json
 ```
 
 `--godot` and `ROADSTORM_GODOT` override the engine; the runner prefers
@@ -156,14 +192,15 @@ The runner:
 - verifies the engine prints the publisher-pinned
   `4.7.2.stable.official.ed1daf0bf` recorded in
   `tools/toolchain/pin/engine.txt`;
-- serializes the bounded import/laboratory/probe sequence on the shared
-  coordinator lock with `/usr/bin/lockf -k`, closing the lock fd in every child
-  and watchdog;
+- serializes the bounded import/laboratory/reference-lap/probe sequence on the
+  shared coordinator lock with `/usr/bin/lockf -k`, closing the lock fd in
+  every child and watchdog;
 - bounds every engine call with `timeout -k 5`, clamps the outer timeout to
   120 s, stops only the exact recorded child PID if a call times out, and fails
   rather than passing when that happens;
 - verifies the summary schema, case counts, per-case passes and zero failed
-  checks, then requires the probe's distinctive rc 3 and `pass:false`;
+  checks for both the pure laboratory and the physical reference lap, then
+  requires the probe's distinctive rc 3 and `pass:false`;
 - removes the scratch directory and verifies the removal before PASS.
 
 ## Output contract and exit codes
@@ -171,12 +208,15 @@ The runner:
 The laboratory prints one `RIVIERA_LAB_CASE` line per case, then
 `RIVIERA_LAB_SUMMARY` and `CHECKS_TOTAL=n CHECKS_FAILED=n`. With
 `--summary-out`, the full summary JSON is copied to that path when the
-laboratory passes. The probe prints `RIVIERA_FAILURE_PROBE`
-(`roadstorm.riviera_lab.failure_probe.v1`) and exits 3.
+laboratory passes. The physical reference-lap stage prints
+`RIVIERA_REFERENCE_LAP_CASE`, `RIVIERA_REFERENCE_LAP_SUMMARY` and the
+machine-readable `RIVIERA_REFERENCE_LAP_COHORT`, `RIVIERA_REFERENCE_LAP_BAND`
+and `RIVIERA_REFERENCE_LAP_LIMITING` lines. The probe prints
+`RIVIERA_FAILURE_PROBE` (`roadstorm.riviera_lab.failure_probe.v1`) and exits 3.
 
 Runner exit codes:
 
-- `0`: import succeeded, the summary and case gates held with zero failed
+- `0`: import succeeded, both summaries and case gates held with zero failed
   checks, the failure probe exited rc 3 with `pass:false`, and scratch cleanup
   verified (or `--keep-scratch` was given);
 - `1`: a validation, summary, probe or cleanup gate failed, or a child had to
@@ -199,10 +239,17 @@ not a runtime dependency of the laboratory.
 
 ## Limits
 
-This laboratory evaluates the authored source and the pure road/progress/
-validation contracts only. Scene integration, collision queries, actual car
-motion, runtime anchor occupancy, illegal intersections, scenery in driving
-space, barriers, jump landing space, curvature/stopping-distance/bank-and-grade
-limits and tagged course-rhythm gates beyond the measurements above are
-separate work. The lap band is an estimate, not a measured reference. No M2.5
-or milestone acceptance is claimed.
+The pure laboratory evaluates the authored source and the road/progress/
+validation contracts. The physical reference lap drives the committed plan-view
+centreline and width through the ordinary `DriveLab` motor/gearbox/
+`MotorBodyAdapter` integration; the committed adapter integrates a flat support
+plane, so route elevation and bank are not physically integrated and grade is
+represented in the controller's target-speed profile. The controller consumes
+only the committed balanced-starter recipe for car coefficients; the 7.5 and
+10.5 m/s^2 lateral values are documented controller assumptions bracketing the
+handling fixtures, not read car data. The lap is a measured reference of the
+route geometry and motor path, not a full 3D scene, elevation-physics, traffic,
+reset or M2.7 acceptance claim. Runtime anchor occupancy and scene overhead
+obstructions remain outside the pure `CourseValidator`; the fixture cases prove
+the validator reports those limitations and the laboratory reports the fixture
+outcome. No M2.5 or milestone acceptance is claimed.

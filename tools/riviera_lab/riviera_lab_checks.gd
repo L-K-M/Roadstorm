@@ -21,6 +21,12 @@ const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 const RoadStripBaker := preload("res://src/course/road_strip_baker.gd")
 const CourseProgress := preload("res://src/course/course_progress.gd")
 const CourseValidator := preload("res://src/course/course_validator.gd")
+const AdapterScript := preload("res://src/simulation/motor_body_adapter.gd")
+
+const OVERPASS_FIXTURE_PATH := "res://tools/riviera_lab/fixtures/overpass_fixture.json"
+const OVERPASS_FIXTURE_SCHEMA := "roadstorm.riviera_lab.overpass_fixture.v1"
+const BLOCKED_ANCHOR_FIXTURE_PATH := "res://tools/riviera_lab/fixtures/blocked_anchor_fixture.json"
+const BLOCKED_ANCHOR_FIXTURE_SCHEMA := "roadstorm.riviera_lab.blocked_anchor_fixture.v1"
 
 const SOURCE_PATH := "res://content/courses/riviera_run.json"
 const SAMPLE_SPACING_M := 2.0
@@ -115,6 +121,8 @@ func run_all() -> Dictionary:
 		Callable(self, "_case_course_validation"),
 		Callable(self, "_case_route_features"),
 		Callable(self, "_case_lap_band_estimate"),
+		Callable(self, "_case_overpass_fixture"),
+		Callable(self, "_case_blocked_anchor_fixture"),
 		Callable(self, "_case_determinism_and_copy_safety"),
 	]:
 		var result: Dictionary = call.call()
@@ -328,6 +336,43 @@ func _build_validation(
 
 
 # --- Cases --------------------------------------------------------------------
+
+## Build the committed Riviera pipeline once for a consumer that needs the
+## live objects (the reference-lap driver and the fixture cases).  The checks
+## recorded here are the same construction gates the case helpers apply; the
+## returned dictionary carries the built objects and the case result.
+func build_pipeline() -> Dictionary:
+	var c := Case.new()
+	c.name = "reference_pipeline"
+	var document := _parse_source(c)
+	if document == null:
+		return {"ok": false, "error": "source parse refused", "case": c.result()}
+	var arc_table := _build_arc_table(c, document)
+	if arc_table == null:
+		return {"ok": false, "error": "arc table build refused", "case": c.result()}
+	var frame_table := _build_frame_table(c, arc_table)
+	if frame_table == null:
+		return {"ok": false, "error": "frame table build refused", "case": c.result()}
+	var strip_bake := _build_bake(c, frame_table)
+	if strip_bake == null:
+		return {"ok": false, "error": "strip bake refused", "case": c.result()}
+	var course_progress := _build_progress(c, frame_table)
+	if course_progress == null:
+		return {"ok": false, "error": "course progress refused", "case": c.result()}
+	var course_validation := _build_validation(c, frame_table, strip_bake)
+	if course_validation == null:
+		return {"ok": false, "error": "course validation refused", "case": c.result()}
+	return {
+		"ok": true,
+		"error": "",
+		"document": document,
+		"arc_table": arc_table,
+		"frame_table": frame_table,
+		"bake": strip_bake,
+		"progress": course_progress,
+		"validation": course_validation,
+		"case": c.result(),
+	}
 
 
 func _case_source_contract() -> Dictionary:
@@ -818,6 +863,163 @@ func _case_lap_band_estimate() -> Dictionary:
 	return c.result()
 
 
+func _case_overpass_fixture() -> Dictionary:
+	var c := Case.new()
+	c.name = "overpass_fixture"
+	if frame_table == null or validation == null:
+		c.check(false, "frame table and validation are available")
+		return c.result()
+	var fixture := _load_json(OVERPASS_FIXTURE_PATH)
+	if fixture.is_empty():
+		c.check(false, "overpass fixture loads: " + OVERPASS_FIXTURE_PATH)
+		return c.result()
+	c.equal(String(fixture.get("schema", "")), OVERPASS_FIXTURE_SCHEMA, "overpass fixture schema")
+	c.equal(String(fixture.get("course_id", "")), source_dictionary.get("course_id", ""), "overpass fixture course id")
+	var car_envelope: Dictionary = fixture.get("car_envelope_m", {})
+	var car_height := float(car_envelope.get("height", 0.0))
+	var margin := float(fixture.get("clearance_margin_m", 0.0))
+	c.check(car_height > 0.0, "overpass fixture car height is positive")
+	c.check(margin >= 0.0, "overpass fixture clearance margin is non-negative")
+
+	# The pure validator can only report the frame up-vector/envelope sanity and
+	# must explicitly leave scene overhead obstructions unchecked.  Prove that
+	# limitation is reported rather than silently claimed.
+	var overhead: CourseValidator.ContractResult = validation.contract(
+		CourseValidator.CONTRACT_OVERHEAD_CLEARANCE
+	)
+	c.check(overhead != null and overhead.passed, "validator overhead contract passes the frame sanity checks")
+	var unchecked_text := " ".join(validation.unchecked)
+	c.check(unchecked_text.contains("overhead_obstructions"), "validator reports overhead obstructions as unchecked")
+	c.check(unchecked_text.contains("scene geometry"), "validator states the scene-geometry limitation")
+
+	var spans: Array = fixture.get("spans", [])
+	c.check(spans.size() >= 1, "overpass fixture carries at least one span")
+	var span_reports: Array = []
+	for span in spans:
+		var span_dict: Dictionary = span
+		var span_id := String(span_dict.get("span_id", ""))
+		var station := float(span_dict.get("station_s", NAN))
+		var soffit := float(span_dict.get("soffit_height_above_road_m", NAN))
+		var deck_width := float(span_dict.get("deck_width_m", NAN))
+		var expected_clearance := float(span_dict.get("expected_clearance_m", NAN))
+		var expected_pass := bool(span_dict.get("expected_pass", false))
+		var label := "overpass " + span_id
+		c.check(is_finite(station) and station >= 0.0 and station <= frame_table.total_length_m, label + " station lies on the route")
+		c.check(is_finite(soffit) and soffit > 0.0, label + " soffit height is positive")
+		c.check(is_finite(deck_width) and deck_width > 0.0, label + " deck width is positive")
+		if not (is_finite(station) and is_finite(soffit) and is_finite(deck_width)):
+			continue
+		var road_width := _frame_width_at_station(frame_table, station)
+		c.check(is_finite(road_width) and road_width > 0.0, label + " road width is measurable")
+		if not is_finite(road_width):
+			continue
+		c.check(deck_width >= road_width, label + " deck spans the road width")
+		var clearance := soffit - car_height - margin
+		c.close(clearance, expected_clearance, 1.0e-6, label + " clearance matches the fixture")
+		c.check((clearance >= 0.0) == expected_pass, label + " pass/fail matches the fixture")
+		span_reports.append({
+			"span_id": span_id,
+			"station_s": station,
+			"road_width_m": road_width,
+			"deck_width_m": deck_width,
+			"soffit_height_above_road_m": soffit,
+			"car_height_m": car_height,
+			"clearance_margin_m": margin,
+			"clearance_m": clearance,
+			"pass": clearance >= 0.0,
+		})
+		c.measure("overpass_" + span_id + "_clearance_m", clearance)
+		c.measure("overpass_" + span_id + "_pass", clearance >= 0.0)
+	c.measure("overpass_spans", span_reports)
+	c.measure("validator_overhead_unchecked_reported", unchecked_text.contains("overhead_obstructions"))
+	return c.result()
+
+
+func _case_blocked_anchor_fixture() -> Dictionary:
+	var c := Case.new()
+	c.name = "blocked_anchor_fixture"
+	if progress == null or frame_table == null or validation == null:
+		c.check(false, "progress, frame table and validation are available")
+		return c.result()
+	var fixture := _load_json(BLOCKED_ANCHOR_FIXTURE_PATH)
+	if fixture.is_empty():
+		c.check(false, "blocked-anchor fixture loads: " + BLOCKED_ANCHOR_FIXTURE_PATH)
+		return c.result()
+	c.equal(String(fixture.get("schema", "")), BLOCKED_ANCHOR_FIXTURE_SCHEMA, "blocked-anchor fixture schema")
+	c.equal(String(fixture.get("course_id", "")), source_dictionary.get("course_id", ""), "blocked-anchor fixture course id")
+	var anchors := progress.reset_anchors
+	var anchor_index := int(fixture.get("anchor_index", -1))
+	c.check(anchor_index >= 0 and anchor_index < anchors.size(), "fixture anchor index selects a committed reset anchor")
+	if anchor_index < 0 or anchor_index >= anchors.size():
+		return c.result()
+	var anchor: CourseProgress.ResetAnchor = anchors[anchor_index]
+	c.close(float(anchor.lateral_m), 0.0, 1.0e-6, "anchor is on the centreline")
+	c.equal(anchor.recovery_direction, "backward", "anchor recovery direction is backward")
+	c.check(float(anchor.edge_clearance_m) >= CourseProgress.MIN_ANCHOR_EDGE_CLEARANCE_M, "anchor carries the documented edge clearance")
+
+	var anchor_envelope: Dictionary = fixture.get("anchor_car_envelope_m", {})
+	var anchor_length := float(anchor_envelope.get("length", 0.0))
+	var anchor_width := float(anchor_envelope.get("width", 0.0))
+	c.check(anchor_length > 0.0 and anchor_width > 0.0, "anchor recovery envelope is positive")
+	var proxy: Dictionary = fixture.get("proxy_car", {})
+	var proxy_envelope: Dictionary = proxy.get("envelope_m", {})
+	var proxy_length := float(proxy_envelope.get("length", 0.0))
+	var proxy_width := float(proxy_envelope.get("width", 0.0))
+	c.check(proxy_length > 0.0 and proxy_width > 0.0, "proxy car envelope is positive")
+
+	var anchor_center := AdapterScript.world_vector_to_road(anchor.position)
+	var anchor_forward3: Vector3 = anchor.forward
+	var anchor_forward := Vector2(anchor_forward3.x, -anchor_forward3.z)
+	if anchor_forward.length_squared() < 1.0e-12:
+		c.check(false, "anchor forward is measurable")
+		return c.result()
+	anchor_forward = anchor_forward.normalized()
+
+	# The pure validator checks static anchor placement only; runtime occupancy
+	# must be reported as unchecked rather than silently passed.
+	var anchor_contract: CourseValidator.ContractResult = validation.contract(
+		CourseValidator.CONTRACT_RESET_ANCHORS
+	)
+	c.check(anchor_contract != null and anchor_contract.passed, "validator reset-anchor contract passes the static placement")
+	var unchecked_text := " ".join(validation.unchecked)
+	c.check(unchecked_text.contains("runtime_reset_anchor_occupancy"), "validator reports runtime anchor occupancy as unchecked")
+	c.check(unchecked_text.contains("live static and car occupancy"), "validator states the live-occupancy limitation")
+
+	var cases: Array = fixture.get("cases", [])
+	c.check(cases.size() >= 1, "blocked-anchor fixture carries at least one proxy case")
+	var case_reports: Array = []
+	for proxy_case in cases:
+		var case_dict: Dictionary = proxy_case
+		var label := String(case_dict.get("label", ""))
+		var lateral := float(case_dict.get("lateral_offset_m", 0.0))
+		var longitudinal := float(case_dict.get("longitudinal_offset_m", 0.0))
+		var heading_offset := deg_to_rad(float(case_dict.get("heading_offset_deg", 0.0)))
+		var expected_blocked := bool(case_dict.get("expected_blocked", false))
+		var right := Vector2(anchor_forward.y, -anchor_forward.x)
+		var proxy_center := anchor_center + right * lateral + anchor_forward * longitudinal
+		var proxy_heading := anchor_forward.rotated(heading_offset)
+		var blocked := _oriented_rects_overlap(
+			anchor_center, anchor_forward, anchor_length, anchor_width,
+			proxy_center, proxy_heading, proxy_length, proxy_width
+		)
+		c.equal(blocked, expected_blocked, "anchor '" + label + "' occupancy matches the fixture")
+		case_reports.append({
+			"label": label,
+			"lateral_offset_m": lateral,
+			"longitudinal_offset_m": longitudinal,
+			"heading_offset_deg": rad_to_deg(heading_offset),
+			"blocked": blocked,
+			"expected_blocked": expected_blocked,
+		})
+		c.measure("anchor_" + label + "_blocked", blocked)
+		c.measure("anchor_" + label + "_expected_blocked", expected_blocked)
+		c.measure("anchor_station_s", float(anchor.station_s))
+		c.measure("anchor_id", String(anchor.anchor_id))
+		c.measure("anchor_cases", case_reports)
+	c.measure("validator_anchor_occupancy_unchecked_reported", unchecked_text.contains("runtime_reset_anchor_occupancy"))
+	return c.result()
+
+
 func _case_determinism_and_copy_safety() -> Dictionary:
 	var c := Case.new()
 	c.name = "determinism_and_copy_safety"
@@ -862,6 +1064,75 @@ func _case_determinism_and_copy_safety() -> Dictionary:
 
 
 # --- Measurement helpers ------------------------------------------------------
+
+
+func _load_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		return {}
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	return parsed
+
+
+func _frame_width_at_station(table: RoadTransportFrame.FrameTable, station: float) -> float:
+	var frames := table.frames
+	if frames.is_empty():
+		return NAN
+	for index in range(frames.size() - 1):
+		var low: Dictionary = frames[index]
+		var high: Dictionary = frames[index + 1]
+		var low_s := float(low["s"])
+		var high_s := float(high["s"])
+		if station >= low_s and station <= high_s:
+			var blend := 0.0 if high_s <= low_s else (station - low_s) / (high_s - low_s)
+			return lerpf(float(low["width_m"]), float(high["width_m"]), blend)
+	return float((frames[frames.size() - 1] as Dictionary)["width_m"])
+
+
+static func _rect_corners(
+	center: Vector2, forward: Vector2, length: float, width: float
+) -> Array:
+	var right := Vector2(forward.y, -forward.x)
+	var half_length := length * 0.5
+	var half_width := width * 0.5
+	return [
+		center + forward * half_length + right * half_width,
+		center + forward * half_length - right * half_width,
+		center - forward * half_length - right * half_width,
+		center - forward * half_length + right * half_width,
+	]
+
+
+static func _project_rect(corners: Array, axis: Vector2) -> Array:
+	var minimum := INF
+	var maximum := -INF
+	for corner in corners:
+		var projection: float = (corner as Vector2).dot(axis)
+		minimum = minf(minimum, projection)
+		maximum = maxf(maximum, projection)
+	return [minimum, maximum]
+
+
+## Separating-axis overlap test for two oriented rectangles in the road plane.
+## `forward` must be a unit vector; the rectangle's length runs along it.
+static func _oriented_rects_overlap(
+	p_center: Vector2, p_forward: Vector2, p_length: float, p_width: float,
+	q_center: Vector2, q_forward: Vector2, q_length: float, q_width: float
+) -> bool:
+	var p_corners := _rect_corners(p_center, p_forward, p_length, p_width)
+	var q_corners := _rect_corners(q_center, q_forward, q_length, q_width)
+	var p_right := Vector2(p_forward.y, -p_forward.x)
+	var q_right := Vector2(q_forward.y, -q_forward.x)
+	for axis in [p_forward, p_right, q_forward, q_right]:
+		var p_projection := _project_rect(p_corners, axis)
+		var q_projection := _project_rect(q_corners, axis)
+		if p_projection[1] < q_projection[0] or q_projection[1] < p_projection[0]:
+			return false
+	return true
 
 
 func _frame_curvatures(frames: Array) -> Array:

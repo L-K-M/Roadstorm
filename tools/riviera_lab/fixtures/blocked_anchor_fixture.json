@@ -1,0 +1,35 @@
+{
+  "schema": "roadstorm.riviera_lab.blocked_anchor_fixture.v1",
+  "fixture_id": "lab.riviera.blocked_anchor",
+  "course_id": "course.riviera_run",
+  "anchor_index": 0,
+  "anchor_car_envelope_m": {
+    "length": 4.8,
+    "width": 2.2,
+    "height": 1.8
+  },
+  "proxy_car": {
+    "car_id": "car.balanced_starter",
+    "envelope_m": {
+      "length": 4.1,
+      "width": 1.85,
+      "height": 1.25
+    }
+  },
+  "cases": [
+    {
+      "label": "occupied",
+      "lateral_offset_m": 0.0,
+      "longitudinal_offset_m": 0.0,
+      "heading_offset_deg": 0.0,
+      "expected_blocked": true
+    },
+    {
+      "label": "clear",
+      "lateral_offset_m": 4.0,
+      "longitudinal_offset_m": 0.0,
+      "heading_offset_deg": 0.0,
+      "expected_blocked": false
+    }
+  ]
+}
