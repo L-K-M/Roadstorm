@@ -231,11 +231,31 @@ These scripts are not discovered by `tools/ci` (CI discovers `tests/` and
   basis, heading, finite state, exact reprojection of the proposal's scalars,
   preserved speed bound, nonzero lateral scalar, and that the removed
   rejected-yaw vector points into the wall and leaves the committed velocity
-  non-inward. Against the pre-policy `915ad48` adapter in an isolated control
-  project the same case fails on the first tick (0.534 m/s reprojection
-  error, full-proposal velocity published into the wall) and later ticks then
-  collide. A clean-ground control with identical steering asserts no
-  constraint and exact motor-velocity passthrough.
+  non-inward. With the lateral-grip motor change the momentum velocity lags
+  the nose, so the full proposal points away from the wall; the case asserts
+  that outward premise and that the reprojection removes the rejected yaw
+  fraction's inward contribution. Against the pre-policy `915ad48` adapter in
+  an isolated control project the same case failed on the first tick (0.534
+  m/s reprojection error, full-proposal velocity published into the wall under
+  the previous rigid rebuild) and later ticks then collided. A clean-ground
+  control with identical steering asserts no constraint and exact
+  motor-velocity passthrough.
+- Lateral-grip reconciliation: the M1.3 motor rotates the momentum velocity
+  toward the nose by at most `lateral_damping_grip_per_s * dt` per tick instead
+  of rebuilding it in the post-yaw nose frame, so a steer input creates and
+  sustains a slip angle. Three cases were reconciled to that invariant.
+  `coordinate_sign_conventions` now asserts that a pure lateral velocity keeps
+  its speed, keeps a positive lateral component, and gains a forward pull of
+  `speed * sin(grip_rate*dt)` (world -Z), with the accepted motion's world Z
+  component the averaged pull; the old "no world Z component" check encoded
+  the previous infinite-grip rebuild. `yaw_constrained_velocity_policy` now
+  asserts that the full proposal points away from the wall because the
+  momentum velocity lags the nose, while the rejected yaw fraction points into
+  it and the reprojection removes that inward fraction.
+  `wall_response_witness_telemetry`'s yaw-constrained wall scenario raises the
+  lateral approach speed to 3.0 m/s so the translation reaches the 5 cm gap in
+  the first tick; the old 0.5 m/s staging relied on the rigid rebuild and no
+  longer reaches the wall once the reprojection rotates the committed velocity.
 - Orientation probe limits: the probe checks only sampled orientations (tick
   start, proposed pose, and the bisection midpoints), never every intermediate
   rotation; contact along a yaw arc is not guaranteed monotonic, so the

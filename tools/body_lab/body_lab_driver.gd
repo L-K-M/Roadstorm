@@ -49,8 +49,13 @@ const YAW_VELOCITY_TICKS := 8
 ## Yaw-constrained wall-response witness layout: the same parallel wall and
 ## steering as `yaw_constrained_velocity_policy`, but with a lateral component
 ## that carries the car into the wall, so one tick has both a constrained yaw
-## and a real wall contact. The 5 cm gap closes in about two ticks.
-const YAW_WITNESS_LATERAL_SPEED_M_S := 0.5
+## and a real wall contact. The lateral-grip model no longer rotates the
+## momentum velocity with the yaw, so the gap closes at the raw lateral speed;
+## 3.0 m/s covers the 5 cm gap in the first 60 Hz tick, before the
+## yaw-constraint reprojection can rotate the committed velocity away from the
+## wall. The old 0.5 m/s staging relied on the previous rigid velocity rebuild
+## and no longer reaches the wall.
+const YAW_WITNESS_LATERAL_SPEED_M_S := 3.0
 const YAW_WITNESS_TICKS := 6
 ## Same slab used with its layer excluded from and included in the body mask.
 const MASK_CONSISTENCY_WALL_POINT := Vector3(0.0, 2.0, -10.0)
@@ -555,9 +560,51 @@ func _case_coordinate_sign_conventions() -> void:
 			lateral_result.accepted_motion_m.x > 0.0,
 			"lateral: CarState +x motion is world +X"
 		)
+		# Lateral-grip invariant: with an idle command the yaw is unchanged, but
+		# the tire grip rotates the pure lateral momentum toward the nose by at
+		# most `lateral_damping_grip_per_s * dt`. The speed magnitude is
+		# preserved, the lateral component stays positive, and the accepted
+		# motion gains the intended bounded forward (world -Z) pull. The old
+		# check encoded the previous infinite-grip velocity rebuild, which kept a
+		# pure lateral velocity purely lateral; that is no longer the semantics.
+		var grip_angle: float = tuning.lateral_damping_grip_per_s * DT
+		var lateral_speed: float = lateral_result.committed_state.velocity_m_s.x
+		var forward_speed: float = lateral_result.committed_state.velocity_m_s.y
 		d.check(
-			absf(lateral_result.accepted_motion_m.z) < 1e-9,
-			"lateral: pure CarState x motion has no world Z component"
+			lateral_speed > 0.0,
+			"lateral: grip rotation keeps the lateral component positive"
+		)
+		d.check(
+			forward_speed > 0.0,
+			"lateral: grip rotation pulls the velocity toward the nose"
+		)
+		d.check_close(
+			lateral_result.committed_state.speed_m_s(),
+			5.0,
+			1e-6,
+			"lateral: grip rotation preserves the speed magnitude"
+		)
+		d.check_close(
+			forward_speed,
+			5.0 * sin(grip_angle),
+			1e-6,
+			"lateral: forward pull is speed * sin(grip_rate*dt)"
+		)
+		d.check_close(
+			lateral_speed,
+			5.0 * cos(grip_angle),
+			1e-6,
+			"lateral: lateral component is speed * cos(grip_rate*dt)"
+		)
+		d.check(
+			lateral_result.accepted_motion_m.z < 0.0,
+			"lateral: accepted motion gains the intended world -Z nose pull"
+		)
+		d.check_close(
+			absf(lateral_result.accepted_motion_m.z),
+			0.5 * 5.0 * sin(grip_angle) * DT,
+			1e-9,
+			"lateral: accepted world Z motion is the averaged grip pull"
 		)
 
 	# Steering rotates the velocity and nose toward +X in world space.
@@ -2006,6 +2053,13 @@ func _case_yaw_constrained_velocity_policy() -> void:
 	# The old adapter commits the full proposal velocity and points into the
 	# wall; the committed-velocity policy reprojects the same longitudinal and
 	# lateral scalars into the applied heading before any wall response.
+	#
+	# Lateral-grip reconciliation: the motor no longer rebuilds the momentum
+	# velocity in the proposed nose frame, so the velocity lags the nose. The
+	# full proposal therefore points away from the wall here, and it is the
+	# rejected yaw fraction (the difference between the full proposal and the
+	# committed velocity) that points into the wall. The reprojection removes
+	# that inward fraction, so the committed velocity stays outward.
 	var config := d.make_config()
 	var tuning := d.make_tuning()
 	tuning.yaw_gain_grip = YAW_VELOCITY_STEER_GAIN_GRIP
@@ -2107,10 +2161,12 @@ func _case_yaw_constrained_velocity_policy() -> void:
 			"%s: lateral scalar preserved (%.6f m/s)" % [label, lateral_speed]
 		)
 
-		# No inward velocity created solely by the rejected yaw fraction. The
-		# rejected rotation is exactly the difference between the full proposal
-		# and the committed velocity; its wall-normal component must point into
-		# the wall, so removing it leaves the committed velocity less inward.
+		# The rejected rotation is exactly the difference between the full
+		# proposal and the committed velocity. Under the lateral-grip model the
+		# momentum velocity lags the nose, so the full proposal points away from
+		# the wall; the rejected yaw fraction points into it, and the
+		# reprojection removes that inward fraction, leaving the committed
+		# velocity at least as outward as the proposal.
 		var proposed_world: Vector3 = AdapterScript.road_vector_to_world(
 			proposed.velocity_m_s
 		)
@@ -2124,8 +2180,8 @@ func _case_yaw_constrained_velocity_policy() -> void:
 		)
 		rejected_inward_speed_sum += rejected_normal_speed
 		d.check(
-			proposed_normal_speed <= -1e-3,
-			"%s: full proposal points into the wall (%.6f m/s)"
+			proposed_normal_speed >= 1e-3,
+			"%s: full proposal points away from the wall, velocity lags the nose (%.6f m/s)"
 			% [label, proposed_normal_speed]
 		)
 		d.check(
@@ -3183,7 +3239,11 @@ func _case_wall_response_witness_telemetry() -> void:
 	# A parallel wall 5 cm from the hull's right side. The lateral component
 	# drives the car into the wall while full opposite lock swings the long
 	# hull's corner into it, so the installed-pose probe constrains the yaw on
-	# the same tick the translation reaches the wall.
+	# the same tick the translation reaches the wall. The lateral-grip model
+	# carries the momentum velocity in the world plane, so the lateral speed
+	# must close the gap in the first tick; the yaw-constraint reprojection
+	# applied after that sweep would otherwise rotate the committed velocity
+	# away from the wall before the translation ever arrives.
 	var yaw_world := await _build_world(config, {
 		"point": YAW_VELOCITY_WALL_POINT,
 		"yaw_deg": -90.0,
