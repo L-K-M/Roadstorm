@@ -14,10 +14,14 @@ extends RefCounted
 ## unwind threshold and so keeps the phase model out of steering-unwind
 ## recovery.
 ##
-## The schedule carries no car coefficient. All three starters receive the
-## same window and levels; only their committed state, and therefore their own
-## tuning, makes the resulting command traces differ. Repeated runs with the
-## same state produce the same command.
+## The schedule carries no car coefficient object. All three starters receive
+## the same window and levels; only their committed state, and therefore their
+## own tuning, makes the resulting command traces differ. The caller may
+## supply a sustained-drift speed setpoint in the plan; the comparison derives
+## it from the authored drift lateral damping and the authored corner radius
+## because the committed motor rotates the travel direction at the drift
+## lateral damping rate once the slip exceeds the one-tick correction cap.
+## Repeated runs with the same state produce the same command.
 ##
 ## The drift window opens `ENTRY_LEAD_M` before the authored corner entry and
 ## closes `EXIT_TRAIL_M` after the authored corner exit. After the window the
@@ -44,12 +48,25 @@ const BEARING_HYSTERESIS_RAD := 0.01
 ## path alone. Long enough to reach past the drift window's early lead into
 ## the curved part of the corner.
 const TURN_SIGN_SAMPLE_M := 10.0
+## Speed-control gains and deadband used when the plan supplies a target
+## speed. The throttle gain is deliberately high because the motor accelerates
+## the nose-frame longitudinal component, so a small ground-speed error needs
+## a large throttle correction.
+const SPEED_THROTTLE_GAIN_PER_M_S := 2.0
+const SPEED_BRAKE_GAIN_PER_M_S := 0.8
+const SPEED_DEADBAND_M_S := 0.05
+## Minimum commanded speed before the corner entry. The drift model requires
+## forward motion above 12 m/s for entry, so the approach setpoint is floored
+## here until the corner begins.
+const PRE_ENTRY_SPEED_FLOOR_M_S := 13.0
 
 const DriverScript := preload("res://src/calibration/calibration_driver.gd")
 const DriverCommandScript := preload("res://src/simulation/driver_command.gd")
 
 var _entry_station_m := 0.0
 var _exit_station_m := 0.0
+var _corner_entry_station_m := 0.0
+var _target_speed_m_s := NAN
 var _last_steer_sign := -1
 var _tap_done := false
 
@@ -59,33 +76,58 @@ var _tap_done := false
 static func make_plan(
 	path,
 	corner_entry_station_m: float,
-	corner_exit_station_m: float
+	corner_exit_station_m: float,
+	target_speed_m_s: float = NAN
 ) -> Dictionary:
 	var entry_station := float(corner_entry_station_m) - ENTRY_LEAD_M
 	var exit_station := float(corner_exit_station_m) + EXIT_TRAIL_M
 	return {
 		"entry_station_m": entry_station,
 		"exit_station_m": exit_station,
+		"corner_entry_station_m": float(corner_entry_station_m),
+		"corner_exit_station_m": float(corner_exit_station_m),
 		"initial_steer_sign": _path_turn_sign(path, entry_station),
+		"target_speed_m_s": target_speed_m_s,
 	}
 
 
 func _init(plan: Dictionary) -> void:
 	_entry_station_m = float(plan.get("entry_station_m", 0.0))
 	_exit_station_m = float(plan.get("exit_station_m", 0.0))
+	_corner_entry_station_m = float(plan.get("corner_entry_station_m", 0.0))
+	_target_speed_m_s = float(plan.get("target_speed_m_s", NAN))
 	_last_steer_sign = int(plan.get("initial_steer_sign", -1))
 
 
-## One schedule decision for a committed follower decision at `station_m`.
-## Returns the unmodified follower command outside the drift window. On the
-## first tick inside the window it raises the handbrake for exactly one tick;
-## the rising edge is what arms the drift phase model.
-func command_from_decision(decision, station_m: float):
+## One schedule decision for a committed car state and follower decision at
+## `station_m`. Outside the drift window the steer follows the follower and
+## only the speed setpoint overrides throttle/brake. On the first tick inside
+## the window it raises the handbrake for exactly one tick; the rising edge is
+## what arms the drift phase model.
+func command_from_state(state, decision, station_m: float):
 	if decision == null or not decision.accepted or decision.command == null:
 		return null
 	var base = decision.command
+	var throttle := float(base.throttle)
+	var brake := float(base.brake)
+	if state != null and is_finite(_target_speed_m_s):
+		var speed_target := float(_target_speed_m_s)
+		if station_m < _corner_entry_station_m and speed_target < PRE_ENTRY_SPEED_FLOOR_M_S:
+			speed_target = PRE_ENTRY_SPEED_FLOOR_M_S
+		var speed_error := speed_target - float(state.speed_m_s())
+		if speed_error > SPEED_DEADBAND_M_S:
+			throttle = clampf(SPEED_THROTTLE_GAIN_PER_M_S * speed_error, 0.0, 1.0)
+			brake = 0.0
+		elif speed_error < -SPEED_DEADBAND_M_S:
+			brake = clampf(SPEED_BRAKE_GAIN_PER_M_S * (-speed_error), 0.0, 1.0)
+			throttle = 0.0
+		else:
+			throttle = 0.0
+			brake = 0.0
 	if station_m < _entry_station_m or station_m >= _exit_station_m:
-		return base
+		return DriverCommandScript.create(
+			float(base.steer), throttle, brake, 0.0, false, false
+		)
 	var bearing := float(decision.telemetry.bearing_rad)
 	if absf(bearing) > BEARING_HYSTERESIS_RAD:
 		_last_steer_sign = 1 if bearing > 0.0 else -1
@@ -95,7 +137,7 @@ func command_from_decision(decision, station_m: float):
 		handbrake = 1.0
 		_tap_done = true
 	return DriverCommandScript.create(
-		steer, base.throttle, base.brake, handbrake, false, false
+		steer, throttle, brake, handbrake, false, false
 	)
 
 

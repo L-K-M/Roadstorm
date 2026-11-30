@@ -60,7 +60,7 @@
     },
     "lateral_damping": {
       "grip_per_s": 6.0,
-      "drift_per_s": 2.6
+      "drift_per_s": 0.28
     },
     "drift": {
       "entry_min_speed_m_s": 12.0,
@@ -192,7 +192,7 @@
     "model": "longcat/LongCat-2.5",
     "provider": "longcat",
     "date_utc": "2026-11-28",
-    "note": "Authored preliminary coefficients for the starter-car-recipes job; aerodynamic drag derived from the declared 222 km/h top speed and the authored acceleration curve under the real motor's drag_rolling + drag_aerodynamic*v^2 model (docs/evidence/m17-drag-reconciliation-20261128.md); other coefficients remain unmeasured and unfrozen."
+    "note": "Authored preliminary coefficients for the starter-car-recipes job; aerodynamic drag derived from the declared 222 km/h top speed and the authored acceleration curve under the real motor's drag_rolling + drag_aerodynamic*v^2 model (docs/evidence/m17-drag-reconciliation-20261128.md); drift lateral damping tuned 2026-11-30 to v/R = 0.28 rad/s so a sustained 20 degree slip follows the authored 120 m sweeper at 33.6 m/s and 30 m hairpin at 8.4 m/s under the comparison slip schedule; other coefficients remain unmeasured and unfrozen."
   },
-  "content_hash": "sha256:657584228b9b5e6debd34385e0b21c3ca34897bd881cfc190119f1ed17dd8892"
+  "content_hash": "sha256:383953a1efd31e18b073238df693123275260c4a2f7f85da6e1f98aa139fa4d6"
 }

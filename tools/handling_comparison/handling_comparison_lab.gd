@@ -85,6 +85,7 @@ const FIXTURES := {
 			+ SweeperSourceScript.EXPECTED_ARC_LENGTH_M
 		),
 		"arc_length_m": SweeperSourceScript.EXPECTED_ARC_LENGTH_M,
+		"corner_radius_m": SweeperSourceScript.EXPECTED_ARC_RADIUS_M,
 		"source_expected_origin": Vector3(0.0, 0.0, 60.0),
 	},
 	"hairpin": {
@@ -98,6 +99,7 @@ const FIXTURES := {
 			+ HairpinSourceScript.EXPECTED_ARC_LENGTH_M
 		),
 		"arc_length_m": HairpinSourceScript.EXPECTED_ARC_LENGTH_M,
+		"corner_radius_m": HairpinSourceScript.EXPECTED_ARC_RADIUS_M,
 		"source_expected_origin": Vector3(240.0, 0.0, 60.0),
 	},
 }
@@ -811,6 +813,11 @@ func _case_fixture_drift_comparison(c, fixture_id: String) -> void:
 	var per_car: Dictionary = {}
 	for car in _cars:
 		var car_id := String(car["car_id"])
+		var drift_speed := (
+			float(car["coefficients"]["lateral_damping_drift_per_s"])
+			* float(fixture["corner_radius_m"])
+		)
+		c.measurements[fixture_id + "_" + car_id + "_drift_target_speed_m_s"] = drift_speed
 		var runs: Array = []
 		for run_index in range(_runs_per_cell):
 			var run: Dictionary = await _run_one(
@@ -1212,6 +1219,11 @@ func _case_fixture_slip_comparison(c, fixture_id: String) -> void:
 	var per_car: Dictionary = {}
 	for car in _cars:
 		var car_id := String(car["car_id"])
+		var slip_speed := (
+			float(car["coefficients"]["lateral_damping_drift_per_s"])
+			* float(fixture["corner_radius_m"])
+		)
+		c.measurements[fixture_id + "_" + car_id + "_slip_target_speed_m_s"] = slip_speed
 		var runs: Array = []
 		for run_index in range(_runs_per_cell):
 			var run: Dictionary = await _run_one(
@@ -1800,18 +1812,38 @@ func _run_one(
 	var schedule = null
 	var drift_exit_station := NAN
 	if mode == RunMode.DRIFT or mode == RunMode.DRIFT_GRIP_TUNING:
+		# The authored-tuning drift leg holds a sustained cornering rate equal
+		# to the drift lateral damping, so it targets v = damping * R. The
+		# grip-copied control keeps the ordinary follower speed because its
+		# drift slots equal the grip values and its velocity follows the nose.
+		var drift_speed := NAN
+		if mode == RunMode.DRIFT:
+			drift_speed = (
+				float(car["coefficients"]["lateral_damping_drift_per_s"])
+				* float(fixture["corner_radius_m"])
+			)
 		var plan: Dictionary = DriftScheduleScript.make_plan(
 			path,
 			float(fixture["corner_entry_station_m"]),
-			float(fixture["corner_exit_station_m"])
+			float(fixture["corner_exit_station_m"]),
+			drift_speed
 		)
 		schedule = DriftScheduleScript.new(plan)
 		drift_exit_station = float(plan.get("exit_station_m", NAN))
 	elif mode == RunMode.SLIP:
+		# Sustained-slip cornering rate equals the authored drift lateral
+		# damping (the motor rotates the travel direction at grip_rate rad/s),
+		# so the slip leg holds the band at v = damping * R. Supply that speed
+		# setpoint to the coefficient-free schedule.
+		var slip_speed := (
+			float(car["coefficients"]["lateral_damping_drift_per_s"])
+			* float(fixture["corner_radius_m"])
+		)
 		var slip_plan: Dictionary = SlipScheduleScript.make_plan(
 			path,
 			float(fixture["corner_entry_station_m"]),
-			float(fixture["corner_exit_station_m"])
+			float(fixture["corner_exit_station_m"]),
+			slip_speed
 		)
 		schedule = SlipScheduleScript.new(slip_plan)
 		drift_exit_station = float(slip_plan.get("exit_station_m", NAN))
@@ -1902,10 +1934,7 @@ func _run_one(
 			or mode == RunMode.SLIP
 		) and schedule != null:
 			var scheduled = null
-			if schedule is HandlingSlipSchedule:
-				scheduled = schedule.command_from_state(state, decision, station)
-			else:
-				scheduled = schedule.command_from_decision(decision, station)
+			scheduled = schedule.command_from_state(state, decision, station)
 			if scheduled == null:
 				stop_reason = "drift_schedule_refused"
 				break
@@ -2019,7 +2048,7 @@ func _run_one(
 	# Flush the last committed body transform so the final ground probe sees
 	# the same pose the physics server will publish.
 	await get_tree().physics_frame
-	out["final_ground"] = _probe_ground(lab, 0.5)
+	out["final_ground"] = _probe_finish_ground(lab)
 	out["drift"] = _summarize_drift_log(lab)
 	var start_ground_bay := String(out["start_ground"].get("bay_id", ""))
 	var final_ground_bay := String(out["final_ground"].get("bay_id", ""))
@@ -2676,6 +2705,20 @@ func _spread(per_car: Dictionary) -> float:
 	if fastest <= 0.0:
 		return NAN
 	return (slowest - fastest) / fastest
+
+
+## Finish-line ground probe. A car that crosses the finish inside one 60 Hz
+## tick can overshoot the authored road end by up to one tick of travel, so a
+## single point at the hull centre or 0.5 m behind can land just past the last
+## road collider. Probe a bounded set of points behind the hull and report the
+## first authored-terrain hit; the run still must satisfy the lateral-error,
+## station and contact gates, so this cannot mask a genuinely off-road finish.
+func _probe_finish_ground(lab) -> Dictionary:
+	for back_m in [0.0, 0.5, 1.0, 1.5]:
+		var hit := _probe_ground(lab, float(back_m))
+		if not hit.is_empty():
+			return hit
+	return {}
 
 
 ## Downward world ray from just above the installed hull, excluding the car

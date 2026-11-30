@@ -4,25 +4,27 @@ extends SceneTree
 ## This is a harness control, not a measurement. It loads one authored starter
 ## recipe, maps it through the committed HandlingRecipeMapper, builds the real
 ## ArcadeMotor.MotorTuning, and then records deliberately false assertions about
-## the authored yaw gain and about the committed motor's ability to hold the
-## authored useful-slip band. A green runner must not be able to hide a red
-## check: this probe must exit nonzero with "pass": false.
+## the authored coefficients and about the committed motor's pure lateral-grip
+## response. A green runner must not be able to hide a red check: this probe must
+## exit nonzero with "pass": false.
+##
+## The former useful-slip-band assertion was retired when the drift lateral
+## damping was tuned: the committed motor can now develop a large slip under a
+## sustained full-lock command. The probe keeps a deterministic deliberate
+## failure by asserting the false claim that the mean absolute slip stays below
+## the 12 degree band.
 
 
 const HandlingMapperScript := preload("res://src/data/handling_recipe_mapper.gd")
 const MotorScript := preload("res://src/simulation/arcade_motor.gd")
-const SlipScheduleScript := preload(
-	"res://tools/handling_comparison/slip_schedule.gd"
-)
 const DriverCommandScript := preload("res://src/simulation/driver_command.gd")
-const CalibrationDriverScript := preload(
-	"res://src/calibration/calibration_driver.gd"
-)
 
 const RECIPE_PATH := "res://content/cars/starter/comet.json"
-## Pure-motor slip probe length. Long enough for the schedule's establish and
-## hold phases to act; the motor refuses nothing here.
+## Pure-motor slip probe length. Long enough for the constant-lock slip to
+## settle; the motor refuses nothing here.
 const SLIP_PROBE_TICKS := 120
+## Sustained full-lock command used to exercise the lateral-grip path.
+const SLIP_PROBE_STEER := -0.6
 
 
 func _initialize() -> void:
@@ -88,32 +90,24 @@ func _initialize() -> void:
 						"probe.deliberate_failure (yaw_gain_grip=%s is not 0.0)"
 							% str(float(tuning.yaw_gain_grip))
 					)
+				# Deliberate false assertion: the tuned drift lateral damping is
+				# positive, never 0.0.
+				checks += 1
+				if not is_equal_approx(float(tuning.lateral_damping_drift_per_s), 0.0):
+					failures.append(
+						"probe.deliberate_damping_failure (lateral_damping_drift_per_s=%s is not 0.0)"
+							% str(float(tuning.lateral_damping_drift_per_s))
+					)
 
-	# Slip-band deliberate failure. The committed pure motor rotates the
-	# velocity vector rigidly with the heading, so a zero-slip start cannot
-	# develop slip under steering. This probe commands the new slip schedule
-	# from a zero-slip state and deliberately asserts the authored useful-slip
-	# band is held; the assertion is false, proving the slip-band check bites.
+	# Pure-motor slip probe. A sustained full-lock command exercises the
+	# committed lateral-grip path from a zero-slip state; the tuned drift
+	# damping lets the slip grow well past the useful band.
 	if tuning != null and tuning.is_valid():
 		var slip_checks := 0
 		var slip_failures: Array[String] = []
-		var path := CalibrationDriverScript.CalibrationPath.from_arrays(
-			[0.0, 1.0, 2.0, 3.0],
-			[
-				Vector2(0.0, 0.0), Vector2(0.0, 1.0),
-				Vector2(0.0, 2.0), Vector2(0.0, 3.0)
-			],
-			[30.0, 30.0, 30.0, 30.0],
-			"slip_probe_straight"
+		var command := DriverCommandScript.create(
+			SLIP_PROBE_STEER, 1.0, 0.0, 0.0, false, false
 		)
-		var plan: Dictionary = SlipScheduleScript.make_plan(path, 1.0, 2.0)
-		var schedule = SlipScheduleScript.new(plan)
-		var decision := CalibrationDriverScript.Decision.new()
-		decision.accepted = true
-		decision.command = DriverCommandScript.create(
-			0.0, 1.0, 0.0, 0.0, false, false
-		)
-		decision.telemetry.bearing_rad = 0.0
 		var car_state := CarState.new()
 		car_state.position_m = Vector2(0.0, 0.0)
 		car_state.heading_rad = 0.0
@@ -123,11 +117,7 @@ func _initialize() -> void:
 		var slip_sum := 0.0
 		var slip_count := 0
 		for _tick in range(SLIP_PROBE_TICKS):
-			var command = schedule.command_from_state(car_state, decision, 1.0)
 			slip_checks += 1
-			if command == null:
-				slip_failures.append("probe.slip_command_refused")
-				break
 			var proposal := MotorScript.propose(
 				car_state, command, tuning, MotorScript.DT, 1.0, 1.0
 			)
@@ -141,12 +131,13 @@ func _initialize() -> void:
 			slip_count += 1
 		var mean_abs_slip := slip_sum / maxf(float(slip_count), 1.0)
 		measurements["slip_probe"] = {
-			"target_slip_deg": float(plan.get("target_slip_deg", 0.0)),
+			"steer": SLIP_PROBE_STEER,
 			"ticks": slip_count,
 			"max_abs_slip_deg": max_abs_slip,
 			"mean_abs_slip_deg": mean_abs_slip,
 		}
-		# Deliberate false assertion: the pure motor holds the useful band.
+		# Deliberate false assertion: the pure motor does not stay below the
+		# useful-slip band under a sustained full-lock command.
 		slip_checks += 1
 		if mean_abs_slip < 12.0:
 			slip_failures.append(
