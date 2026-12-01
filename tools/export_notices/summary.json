@@ -1,0 +1,1177 @@
+{
+  "godot_version": "4.7.2.stable",
+  "inventory_sha256": "cb1980c88089573bcacd7221d777c689bb8bbd778799f24c27fca0fe5f774d6d",
+  "limitations": [
+    "Component list is a bounded candidate set with literal marker evidence, not a linked-symbol inventory.",
+    "A missing marker is not proof of component absence.",
+    "Embedded resources are not extracted; embedded font file names cannot be enumerated.",
+    "Inventory paragraph coverage and shipped notice coverage are tracked separately."
+  ],
+  "platforms": {
+    "linux_x86_64": {
+      "archive_members": [],
+      "components": [
+        {
+          "applicability": "applicable",
+          "component": "godot",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: *",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "Godot Engine",
+            "Inter Project"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        },
+        {
+          "applicability": "applicable",
+          "component": "jolt",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/jolt_physics/*",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "Jolt Physics",
+            "Jorrit Rouwe"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        },
+        {
+          "applicability": "applicable",
+          "component": "icu4c",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/icu4c/*",
+          "inventory_status": "matched",
+          "license": "Unicode",
+          "markers": [
+            "ICU"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "droid_sans",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/DroidSans*.woff2",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "DroidSans"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "inter",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Inter*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Inter Project"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "jetbrains_mono",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/JetBrainsMono_Regular.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "JetBrains Mono"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "noto_sans",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/NotoSans*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Noto Sans"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "open_sans",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Open Sans"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "vazirmatn",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Vazirmatn*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Vazirmatn"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "basis_universal",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/basis_universal/*",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "Basis Universal",
+            "basisu"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "brotli",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/brotli/*",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "Brotli"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        },
+        {
+          "applicability": "applicable",
+          "component": "astcenc",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/astcenc/*",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "ASTC Encoder",
+            "astcenc"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "freetype",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/freetype/*",
+          "inventory_status": "matched",
+          "license": "FTL",
+          "markers": [
+            "FreeType",
+            "freetype"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "harfbuzz",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/harfbuzz/*",
+          "inventory_status": "matched",
+          "license": "HarfBuzz",
+          "markers": [
+            "HarfBuzz",
+            "harfbuzz"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libpng",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libpng/*",
+          "inventory_status": "matched",
+          "license": "Zlib",
+          "markers": [
+            "libpng"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libjpeg_turbo",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "missing",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libjpeg-turbo/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause and IJG",
+          "markers": [
+            "libjpeg-turbo"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libwebp",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libwebp/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "WebP",
+            "libwebp"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libogg",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libogg/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "Ogg",
+            "libogg"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libvorbis",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libvorbis/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "Vorbis",
+            "libvorbis"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libtheora",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libtheora/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "Theora",
+            "libtheora"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "dr_libs",
+          "evidence": "not_verified_by_literal_scan",
+          "inventory_legal_text_status": "missing",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/dr_libs/*",
+          "inventory_status": "matched",
+          "license": "Unlicense or MIT-0",
+          "markers": [],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "tinyexr",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/tinyexr/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "TinyEXR",
+            "tinyexr"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "vulkan",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/vulkan/*",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "Vulkan"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "angle",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/angle/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "ANGLE"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "directx_headers",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/directx_headers/*",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "directx_headers"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        }
+      ],
+      "files": [
+        {
+          "path": "linux_release.x86_64",
+          "sha256": "d9f79ab89b5ae369aeed11c6052d402e8218cd503bf85b4a235f9c30c46a7c63",
+          "size": 73519416
+        }
+      ],
+      "notice_counts": {
+        "missing": 21,
+        "not_applicable": 0,
+        "present": 4
+      }
+    },
+    "macos": {
+      "archive_members": [
+        {
+          "path": "macos_template.app/Contents/Info.plist",
+          "sha256": "2d8190f99afe3cc5808474453f3a3ddb09f0dd8321797dc7360c15f620509d3a",
+          "size": 1911
+        },
+        {
+          "path": "macos_template.app/Contents/PkgInfo",
+          "sha256": "7e50a30efad50208a173203ced60818d693bb61266b75aa10927d1a2adce80cb",
+          "size": 9
+        },
+        {
+          "path": "macos_template.app/Contents/Resources/PrivacyInfo.xcprivacy",
+          "sha256": "76b11e752c51071740a4afc244ce8b0cd4567cf6acc6ae7d794443228e3fef40",
+          "size": 222
+        },
+        {
+          "path": "macos_template.app/Contents/Resources/icon.icns",
+          "sha256": "779ff524928785811d6d4c61f47a26491160b1092db9b610e85fcdfd9b2d2b2a",
+          "size": 67500
+        },
+        {
+          "path": "macos_template.app/Contents/MacOS/godot_macos_release.universal",
+          "sha256": "6135ad137facbb26cd73a5f7f7d541d334a84fc81650e870ef075cdd14a129cd",
+          "size": 170132160
+        },
+        {
+          "path": "macos_template.app/Contents/MacOS/godot_macos_debug.universal",
+          "sha256": "e6aaab86820c69f79296fda5e77db22997ac24d2650deab00dd22330215215ab",
+          "size": 186205680
+        }
+      ],
+      "components": [
+        {
+          "applicability": "applicable",
+          "component": "godot",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: *",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "Godot Engine",
+            "Inter Project"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        },
+        {
+          "applicability": "applicable",
+          "component": "jolt",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/jolt_physics/*",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "Jolt Physics",
+            "Jorrit Rouwe"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        },
+        {
+          "applicability": "applicable",
+          "component": "icu4c",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/icu4c/*",
+          "inventory_status": "matched",
+          "license": "Unicode",
+          "markers": [
+            "ICU"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "droid_sans",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/DroidSans*.woff2",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "DroidSans"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "inter",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Inter*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Inter Project"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "jetbrains_mono",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/JetBrainsMono_Regular.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "JetBrains Mono"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "noto_sans",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/NotoSans*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Noto Sans"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "open_sans",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Open Sans"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "vazirmatn",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Vazirmatn*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Vazirmatn"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "basis_universal",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/basis_universal/*",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "Basis Universal",
+            "basisu"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "brotli",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/brotli/*",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "Brotli"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        },
+        {
+          "applicability": "applicable",
+          "component": "astcenc",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/astcenc/*",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "ASTC Encoder",
+            "astcenc"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "freetype",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/freetype/*",
+          "inventory_status": "matched",
+          "license": "FTL",
+          "markers": [
+            "FreeType",
+            "freetype"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "harfbuzz",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/harfbuzz/*",
+          "inventory_status": "matched",
+          "license": "HarfBuzz",
+          "markers": [
+            "HarfBuzz",
+            "harfbuzz"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libpng",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libpng/*",
+          "inventory_status": "matched",
+          "license": "Zlib",
+          "markers": [
+            "libpng"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libjpeg_turbo",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "missing",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libjpeg-turbo/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause and IJG",
+          "markers": [
+            "libjpeg-turbo"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libwebp",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libwebp/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "WebP",
+            "libwebp"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libogg",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libogg/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "Ogg",
+            "libogg"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libvorbis",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libvorbis/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "Vorbis",
+            "libvorbis"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libtheora",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libtheora/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "Theora",
+            "libtheora"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "dr_libs",
+          "evidence": "not_verified_by_literal_scan",
+          "inventory_legal_text_status": "missing",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/dr_libs/*",
+          "inventory_status": "matched",
+          "license": "Unlicense or MIT-0",
+          "markers": [],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "tinyexr",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/tinyexr/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "TinyEXR",
+            "tinyexr"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "vulkan",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/vulkan/*",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "Vulkan"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "angle",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/angle/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "ANGLE"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "directx_headers",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/directx_headers/*",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "directx_headers"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        }
+      ],
+      "files": [
+        {
+          "path": "macos.zip",
+          "sha256": "88df5e2e6fee99088699be66e6d42e4da4fb0c5619d054297d755a49558a4792",
+          "size": 123597580
+        }
+      ],
+      "notice_counts": {
+        "missing": 21,
+        "not_applicable": 0,
+        "present": 4
+      }
+    },
+    "windows_x86_64": {
+      "archive_members": [],
+      "components": [
+        {
+          "applicability": "applicable",
+          "component": "godot",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: *",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "Godot Engine",
+            "Inter Project"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        },
+        {
+          "applicability": "applicable",
+          "component": "jolt",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/jolt_physics/*",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "Jolt Physics",
+            "Jorrit Rouwe"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        },
+        {
+          "applicability": "applicable",
+          "component": "icu4c",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/icu4c/*",
+          "inventory_status": "matched",
+          "license": "Unicode",
+          "markers": [
+            "ICU"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "droid_sans",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/DroidSans*.woff2",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "DroidSans"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "inter",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Inter*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Inter Project"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "jetbrains_mono",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/JetBrainsMono_Regular.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "JetBrains Mono"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "noto_sans",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/NotoSans*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Noto Sans"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "open_sans",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Open Sans"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "vazirmatn",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Vazirmatn*.woff2",
+          "inventory_status": "matched",
+          "license": "OFL-1.1",
+          "markers": [
+            "Vazirmatn"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "basis_universal",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/basis_universal/*",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "Basis Universal",
+            "basisu"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "brotli",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/brotli/*",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "Brotli"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        },
+        {
+          "applicability": "applicable",
+          "component": "astcenc",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/astcenc/*",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "ASTC Encoder",
+            "astcenc"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "freetype",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/freetype/*",
+          "inventory_status": "matched",
+          "license": "FTL",
+          "markers": [
+            "FreeType",
+            "freetype"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "harfbuzz",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/harfbuzz/*",
+          "inventory_status": "matched",
+          "license": "HarfBuzz",
+          "markers": [
+            "HarfBuzz",
+            "harfbuzz"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libpng",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libpng/*",
+          "inventory_status": "matched",
+          "license": "Zlib",
+          "markers": [
+            "libpng"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libjpeg_turbo",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "missing",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libjpeg-turbo/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause and IJG",
+          "markers": [
+            "libjpeg-turbo"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libwebp",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libwebp/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "WebP",
+            "libwebp"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libogg",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libogg/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "Ogg",
+            "libogg"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libvorbis",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libvorbis/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "Vorbis",
+            "libvorbis"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "libtheora",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libtheora/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "Theora",
+            "libtheora"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "dr_libs",
+          "evidence": "not_verified_by_literal_scan",
+          "inventory_legal_text_status": "missing",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/dr_libs/*",
+          "inventory_status": "matched",
+          "license": "Unlicense or MIT-0",
+          "markers": [],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "tinyexr",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/tinyexr/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "TinyEXR",
+            "tinyexr"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "vulkan",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/vulkan/*",
+          "inventory_status": "matched",
+          "license": "Apache-2.0",
+          "markers": [
+            "Vulkan"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "angle",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/angle/*",
+          "inventory_status": "matched",
+          "license": "BSD-3-clause",
+          "markers": [
+            "ANGLE"
+          ],
+          "notice_source": null,
+          "notice_status": "missing"
+        },
+        {
+          "applicability": "applicable",
+          "component": "directx_headers",
+          "evidence": "literal_marker_match",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/directx_headers/*",
+          "inventory_status": "matched",
+          "license": "Expat",
+          "markers": [
+            "directx_headers"
+          ],
+          "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
+          "notice_status": "present"
+        }
+      ],
+      "files": [
+        {
+          "path": "windows_release_x86_64.exe",
+          "sha256": "d34d36f3be1a6c49c56525ae86469b92e4f417ddf0b43cf00dd80c385c4b0562",
+          "size": 109268480
+        }
+      ],
+      "notice_counts": {
+        "missing": 21,
+        "not_applicable": 0,
+        "present": 4
+      }
+    }
+  },
+  "schema_version": 1,
+  "version_file": {
+    "path": "work/agents/coordinator/toolchain-m01/prefix/export_templates/4.7.2.stable/version.txt",
+    "sha256": "38885c88f75abbc797a1db7559719800279a00cfb9fa8b2e2868a7f6f84bad2e"
+  },
+  "version_sha256": "38885c88f75abbc797a1db7559719800279a00cfb9fa8b2e2868a7f6f84bad2e"
+}
