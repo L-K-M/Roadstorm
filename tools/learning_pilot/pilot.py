@@ -317,7 +317,8 @@ def main() -> int:
                    "scope": "Python-to-export numeric parity only; GDScript parity not performed"},
         "hardware": hardware_record(),
         "revision": revision(root),
-        "limitations": ["Corpus below 20,000 transitions", "No PPO or simulator training",
+        "limitations": ((["Corpus below 20,000 transitions"] if len(rows) < 20000 else [])
+                        + ["No PPO or simulator training",
                         "No tactical, completion, contact, pace or style evaluation",
                         "Not Surge or Switch", "Not M4B acceptance"],
     }

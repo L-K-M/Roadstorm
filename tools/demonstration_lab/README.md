@@ -9,8 +9,7 @@ modify product code or recipes.
 ## Run
 
 ```sh
-tools/demonstration_lab/run_validation.sh
-tools/demonstration_lab/run_validation.sh --timeout 900 --log /tmp/demonstration.log
+tools/demonstration_lab/run_validation.sh --timeout 1200 --log /tmp/demonstration.log
 ```
 
 The runner requires the pinned Godot `4.7.2.stable.official.ed1daf0bf`, POSIX
@@ -63,8 +62,8 @@ Each difficulty/personality pair has 2,700 transitions.
 The train, validation and evaluation files each contain 8,100 transitions and
 nine whole `seed/family` groups, covering three distinct seeds and all three
 families. Seeds are ranked by SHA-256 and assigned round-robin to one split
-only; no seed or seed/family group is divided. Each split has 1,000 transitions
-per difficulty/personality pair and 900 per family. The metadata records group
+only; no seed or seed/family group is divided. Each split has 900 transitions
+per difficulty/personality pair and 2,700 per family. The metadata records group
 ranks, assignments, counts, byte lengths and file hashes. The validator requires
 exact partitioning, seed-set disjointness and no group overlap.
 See `docs/evidence/learning-corpus-20261201.md` for provenance, split hashes and
