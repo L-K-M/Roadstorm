@@ -115,3 +115,43 @@ measurements. `artifacts/model_card.json` records corpus/model hashes, source
 and schema hashes, seed, step counts, losses, wall time, hardware, architecture,
 normalization, action contract, environment/lock references and limitations.
 These artifacts are development evidence, not an approved game checkpoint.
+
+## Bounded PPO extension
+
+`ppo_pilot.py` runs a development-only PPO pilot through the committed headless
+Godot bridge. `bridge_env.py` supplies the Gymnasium environment and isolated
+source/import checkout. `bridge_transport.gd` adapts the committed fixture to a
+regular-file stdin spool because Godot cannot consume an interactive pipe on this
+host; requests and responses remain synchronous local JSONL, with no network
+listener and no free-running while PPO optimizes. No additional package is needed.
+
+```sh
+work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py --check-only
+work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py
+work/learning-venv/bin/python tools/learning_pilot/test_ppo.py
+work/learning-venv/bin/python tools/learning_pilot/failure_probe_ppo.py
+```
+
+The defaults are seed 1729, 512 decisions, a 300-second training wall cap,
+100-decision episodes, 128-decision PPO rollouts, batch size 64, four epochs and
+Adam learning rate 0.0003. `--steps` must be a multiple of 128. The callback
+stops at the first wall deadline; a partial rollout is not optimized. Outputs go
+to `artifacts/ppo/` using schema `roadstorm.learning_pilot.actor.ppo.v1`.
+
+The PPO actor has the exact BC 64-32-32-4 architecture. Transfer checks tensor
+names, shapes, finite values and checksum, then loads only actor tensors; the
+64-32-32-1 critic and optimizer remain newly initialized. The export contains the
+deterministic tanh-squashed Gaussian mean, not exploration noise. It preserves
+the identity `ai_shared_v1_norm` normalization and four-action contract. The
+`test_ppo.py` export check compares 10,000 observations against NumPy inference;
+this is not GDScript runtime parity.
+
+The bridge currently terminates at race-level `all_terminal`, not participant
+finish. Gymnasium `TimeLimit` supplies bounded unfinished-episode truncation, and
+actual terminal observations are preserved. The corpus remains 3,240 transitions
+with narrow `follow_line`/`recover` coverage, below the 20,000 requirement. There
+is no held-out tactical evaluation or style result. This does not produce Surge or
+Switch and does not meet M4B acceptance. See
+[`docs/evidence/ppo-pilot-20261201.md`](../../docs/evidence/ppo-pilot-20261201.md)
+for the measured learning curve, exact counts/rewards/wall times, deterministic
+re-run and deliberate shape-corruption refusal (`rc=75`, `PPO_TRANSFER_REFUSED`).

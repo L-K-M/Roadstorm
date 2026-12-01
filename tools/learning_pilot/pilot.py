@@ -156,17 +156,22 @@ def write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n")
 
 
-def export_actor(actor: Actor, path: Path) -> dict:
+def export_actor(actor: Actor, path: Path, *, model_schema: str = MODEL_SCHEMA,
+                  output_activation: str = "clip") -> dict:
+    if model_schema not in (MODEL_SCHEMA, "roadstorm.learning_pilot.actor.ppo.v1"):
+        raise ValueError("unsupported actor schema")
+    if output_activation not in ("clip", "tanh"):
+        raise ValueError("unsupported output activation")
     state = actor_state(actor)
     document = {
-        "schema": MODEL_SCHEMA,
+        "schema": model_schema,
         "architecture": {"layers": [64, 32, 32, 4], "activations": ["tanh", "tanh", "linear"],
                          "parameter_count": sum(t.numel() for t in state.values()), "dtype": "float32"},
         "normalization": {"revision": "ai_shared_v1_norm", "clip_min": -1.0, "clip_max": 1.0,
                           "mean": [0.0] * FEATURES, "scale": [1.0] * FEATURES,
                           "formula": "clip((feature - mean) / scale, -1, 1)"},
         "action": {"count": 4, "clip_min": -1.0, "clip_max": 1.0,
-                   "postprocessing": "clip(linear_output, -1, 1)", "order": ["lateral_target", "pace", "pass_commitment", "drift_preference"]},
+                   "postprocessing": f"{output_activation}(linear_output)", "order": ["lateral_target", "pace", "pass_commitment", "drift_preference"]},
         "tensors": [{"name": name, "shape": list(tensor.shape), "values": tensor.flatten().tolist()}
                     for name, tensor in state.items()],
         "checksum_algorithm": "sha256(canonical_tensors_json)",
@@ -178,7 +183,7 @@ def export_actor(actor: Actor, path: Path) -> dict:
 
 
 def numpy_inference(model: dict, observations: np.ndarray) -> np.ndarray:
-    expected = model["schema"] == MODEL_SCHEMA and model["architecture"]["layers"] == [64, 32, 32, 4]
+    expected = model["schema"] in (MODEL_SCHEMA, "roadstorm.learning_pilot.actor.ppo.v1") and model["architecture"]["layers"] == [64, 32, 32, 4]
     if not expected:
         raise ValueError("actor schema/architecture mismatch")
     tensors = {item["name"]: np.array(item["values"], dtype=np.float32).reshape(item["shape"])
@@ -193,6 +198,8 @@ def numpy_inference(model: dict, observations: np.ndarray) -> np.ndarray:
     x = x @ tensors["layers.2.weight"].T + tensors["layers.2.bias"]
     x = np.tanh(x)
     x = x @ tensors["layers.4.weight"].T + tensors["layers.4.bias"]
+    if model["action"]["postprocessing"] == "tanh(linear_output)":
+        return np.tanh(x)
     return np.clip(x, -1, 1)
 
 
