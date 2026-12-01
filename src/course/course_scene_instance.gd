@@ -1,0 +1,466 @@
+class_name CourseSceneInstance
+extends RefCounted
+
+## Deterministic, scene-free scene-tree consumer for CourseSceneBaker.
+##
+## The returned root is detached. The caller owns it and must free it when
+## finished. Neither entry point adds it to a SceneTree, renders it, or contacts
+## a physics server. Collision bodies and shapes are ordinary off-tree resources;
+## later integration is responsible for their registration and lifecycle.
+##
+## Description names such as "Road/Chunk_000" are logical identifiers, not valid
+## Godot node names. The tree uses the final path component ("Chunk_000") under
+## the explicitly described parent and preserves the full identifier in the
+## `course_description_name` metadata. Thus no name is guessed or re-parented.
+##
+## Every described node is represented once by a Node3D (MeshInstance3D and
+## StaticBody3D are Node3D subclasses). Mesh nodes are Node3D containers with one
+## child render group per LOD, containing one MeshInstance3D per described
+## instance. Only LOD 0 is visible; switching and material assignment are
+## deliberately outside this slice. Instance transforms and variation metadata
+## are preserved on the child nodes. Collision owners get a
+## StaticBody3D child with the described shape source. Instanced collision uses
+## one CollisionShape3D per instance, never a regenerated aggregate.
+
+const CourseSceneBaker := preload("res://src/course/course_scene_baker.gd")
+const CourseGeneratorMesh := preload("res://src/course/generators/course_generator_mesh.gd")
+
+const DESCRIPTION_NAME_META := &"course_description_name"
+const NODE_KIND_META := &"course_node_kind"
+const OWNER_META := &"course_collision_owner"
+const LOD_LEVEL_META := &"course_lod_level"
+
+enum Refusal {
+	NONE = 0,
+	BAD_DESCRIPTION,
+	INVALID_NODE_TREE,
+	BAD_MESH_REFERENCE,
+	BAD_COLLISION_REFERENCE,
+}
+
+const REFUSAL_NAMES := {
+	Refusal.NONE: "none",
+	Refusal.BAD_DESCRIPTION: "bad_description",
+	Refusal.INVALID_NODE_TREE: "invalid_node_tree",
+	Refusal.BAD_MESH_REFERENCE: "bad_mesh_reference",
+	Refusal.BAD_COLLISION_REFERENCE: "bad_collision_reference",
+}
+
+## Returns {ok, code, code_name, error, diagnostic, root, summary}.
+## Refusals free every partial node and return root:null and summary:{}.
+static func instantiate(p_description: Variant) -> Dictionary:
+	if typeof(p_description) != TYPE_OBJECT or not (
+		p_description is CourseSceneBaker.SceneDescription
+	):
+		return _refuse(
+			Refusal.BAD_DESCRIPTION,
+			"input must be a CourseSceneBaker.SceneDescription",
+			{"received_type": type_string(typeof(p_description))}
+		)
+	var description: CourseSceneBaker.SceneDescription = p_description
+	var tree_error := _validate_tree(description)
+	if not str(tree_error["error"]).is_empty():
+		return tree_error
+
+	var root: Node3D = null
+	var described_nodes: Dictionary = {}
+	var nodes_by_role := {}
+	var bodies_by_owner := {}
+	for owner in CourseSceneBaker.COLLISION_OWNER_KEYS:
+		bodies_by_owner[owner] = 0
+	var records: Array[Dictionary] = []
+	var allocated_nodes: Array[Node3D] = []
+	var mesh_nodes := 0
+	var mesh_instances := 0
+	var collision_shapes := 0
+	for described in description.nodes:
+		var node := _make_described_node(described)
+		if node == null:
+			_free_nodes(allocated_nodes)
+			return _refuse(
+				Refusal.BAD_MESH_REFERENCE,
+				"could not build described mesh node '%s'" % described.name,
+				{"node": described.name}
+			)
+		described_nodes[described.name] = node
+		allocated_nodes.append(node)
+		nodes_by_role[described.node_kind] = int(nodes_by_role.get(described.node_kind, 0)) + 1
+		records.append(_node_record(described, node))
+		if described.node_kind == "mesh":
+			mesh_nodes += 1
+			var mesh_result := _attach_meshes(node, described, description)
+			if not bool(mesh_result["ok"]):
+				_free_nodes(allocated_nodes)
+				return mesh_result
+			mesh_instances += int(mesh_result["instances"])
+		if not described.collision.is_empty():
+			var collision_result := _attach_collision(node, described, description)
+			if not bool(collision_result["ok"]):
+				_free_nodes(allocated_nodes)
+				return collision_result
+			collision_shapes += int(collision_result["shapes"])
+			var owner := str(described.collision["owner"])
+			bodies_by_owner[owner] = int(bodies_by_owner.get(owner, 0)) + 1
+
+	for described in description.nodes:
+		var node: Node3D = described_nodes[described.name]
+		if described.parent.is_empty():
+			if root != null:
+				root.free()
+				return _refuse(
+					Refusal.INVALID_NODE_TREE,
+					"description has more than one root",
+					{"node": described.name}
+				)
+			root = node
+		else:
+			(described_nodes[described.parent] as Node3D).add_child(node)
+
+	var bounds := description.bounds
+	if not _finite_aabb(bounds):
+		if root != null:
+			root.free()
+		return _refuse(
+			Refusal.BAD_DESCRIPTION,
+			"description bounds must be finite",
+			{"bounds": CourseSceneBaker.bounds_to_dictionary(bounds)}
+		)
+	var digest := CourseSceneBaker.sha256_hex(JSON.stringify({
+		"description_digest": description.digest,
+		"nodes": records,
+		"bounds": CourseSceneBaker.bounds_to_dictionary(bounds),
+	}))
+	var summary := {
+		"schema": "roadstorm.course_scene_instance.summary.v1",
+		"description_digest": description.digest,
+		"node_count": records.size(),
+		"nodes_by_role": nodes_by_role,
+		"mesh_node_count": mesh_nodes,
+		"mesh_instance_count": mesh_instances,
+		"collision_body_count": _body_count(bodies_by_owner),
+		"collision_bodies_by_owner": bodies_by_owner,
+		"collision_shape_count": collision_shapes,
+		"bounds": CourseSceneBaker.bounds_to_dictionary(bounds),
+		"digest": digest,
+		"root_detached": root.get_parent() == null,
+	}
+	return {
+		"ok": true,
+		"code": Refusal.NONE,
+		"code_name": "none",
+		"error": "",
+		"diagnostic": summary.duplicate(true),
+		"root": root,
+		"summary": summary,
+	}
+
+
+static func _free_nodes(p_nodes: Array[Node3D]) -> void:
+	for node in p_nodes:
+		if is_instance_valid(node) and node.get_parent() == null:
+			node.free()
+
+
+static func _body_count(p_counts: Dictionary) -> int:
+	var total := 0
+	for count in p_counts.values():
+		total += int(count)
+	return total
+
+
+static func _validate_tree(p_description: CourseSceneBaker.SceneDescription) -> Dictionary:
+	var nodes := p_description.nodes
+	if nodes.is_empty():
+		return _refuse(Refusal.INVALID_NODE_TREE, "description has no nodes", {})
+	var names := {}
+	var sibling_names := {}
+	var root_count := 0
+	for node in nodes:
+		if node.name.is_empty() or node.name.get_file().is_empty() \
+				or node.name.get_file().begins_with(".") \
+				or node.name.get_file().contains(":") or node.name.get_file().contains("/"):
+			return _refuse(
+				Refusal.INVALID_NODE_TREE,
+				"node '%s' has no usable Godot name component" % node.name,
+				{"node": node.name}
+			)
+		if names.has(node.name):
+			return _refuse(
+				Refusal.INVALID_NODE_TREE,
+				"duplicate described node '%s'" % node.name,
+				{"node": node.name}
+			)
+		names[node.name] = true
+		var sibling_key := "%s/%s" % [node.parent, node.name.get_file()]
+		if sibling_names.has(sibling_key):
+			return _refuse(
+				Refusal.INVALID_NODE_TREE,
+				"nodes '%s' and '%s' share a Godot sibling name" % [sibling_names[sibling_key], node.name],
+				{"parent": node.parent, "name": node.name.get_file()}
+			)
+		sibling_names[sibling_key] = node.name
+		if node.parent.is_empty():
+			root_count += 1
+		elif not names.has(node.parent):
+			return _refuse(
+				Refusal.INVALID_NODE_TREE,
+				"node '%s' does not follow its parent '%s'" % [node.name, node.parent],
+				{"node": node.name, "parent": node.parent}
+			)
+		if node.node_kind not in ["group", "mesh", "marker"]:
+			return _refuse(
+				Refusal.INVALID_NODE_TREE,
+				"node '%s' has unknown role '%s'" % [node.name, node.node_kind],
+				{"node": node.name, "node_kind": node.node_kind}
+			)
+		if node.node_kind != "mesh" and (not node.mesh_ref.is_empty() or not node.instances.is_empty()):
+			return _refuse(
+				Refusal.INVALID_NODE_TREE,
+				"non-mesh node '%s' carries mesh data" % node.name,
+				{"node": node.name}
+			)
+		if not _finite_transform(node.transform):
+			return _refuse(
+				Refusal.INVALID_NODE_TREE,
+				"node '%s' has a nonfinite transform" % node.name,
+				{"node": node.name}
+			)
+		if not node.collision.is_empty():
+			var owner := str(node.collision.get("owner", ""))
+			if not CourseSceneBaker.COLLISION_OWNER_KEYS.has(owner):
+				return _refuse(
+					Refusal.BAD_COLLISION_REFERENCE,
+					"node '%s' has unknown collision owner '%s'" % [node.name, owner],
+					{"node": node.name, "owner": owner}
+				)
+	if root_count != 1:
+		return _refuse(
+			Refusal.INVALID_NODE_TREE,
+			"description must have exactly one root",
+			{"root_count": root_count}
+		)
+	return {"error": ""}
+
+
+static func _make_described_node(p_node: CourseSceneBaker.SceneNode) -> Node3D:
+	var node := Node3D.new()
+	node.name = p_node.name.get_file()
+	node.transform = p_node.transform
+	node.set_meta(DESCRIPTION_NAME_META, p_node.name)
+	node.set_meta(NODE_KIND_META, p_node.node_kind)
+	for key in p_node.metadata:
+		if typeof(key) == TYPE_STRING:
+			node.set_meta(StringName(key), p_node.metadata[key])
+	return node
+
+
+static func _attach_meshes(
+	p_node: Node3D,
+	p_described: CourseSceneBaker.SceneNode,
+	p_description: CourseSceneBaker.SceneDescription
+) -> Dictionary:
+	var mesh_ref: Dictionary = p_described.mesh_ref
+	if mesh_ref.get("kind") == "strip_chunk":
+		var chunk_index := int(mesh_ref.get("chunk_index", -1))
+		var bake := p_description.strip_bake
+		if bake == null or chunk_index < 0 or chunk_index >= bake.chunk_count:
+			return _collision_or_mesh_refusal(
+				Refusal.BAD_MESH_REFERENCE, p_described, "strip chunk index is out of range"
+			)
+		var chunk: CourseSceneBaker.RoadStripBaker.Chunk = bake.chunks[chunk_index]
+		var lod_node := Node3D.new()
+		lod_node.name = "LOD_0"
+		lod_node.set_meta(LOD_LEVEL_META, 0)
+		var road := MeshInstance3D.new()
+		road.name = "Instance_0000"
+		road.mesh = chunk.mesh
+		lod_node.add_child(road)
+		p_node.add_child(lod_node)
+		return {"ok": true, "instances": 1}
+	var lod_count := int(p_described.lod.get("lod_count", 0))
+	if lod_count < 1:
+		return _collision_or_mesh_refusal(Refusal.BAD_MESH_REFERENCE, p_described, "missing LOD count")
+	var element: CourseSceneBaker.CourseGeneratorElement = null
+	if not p_description.elements.has(str(mesh_ref.get("element_key", ""))):
+		return _collision_or_mesh_refusal(
+			Refusal.BAD_MESH_REFERENCE, p_described, "unknown element key"
+		)
+	element = p_description.elements[str(mesh_ref["element_key"])]
+	if element == null or element.lod_count != lod_count:
+		return _collision_or_mesh_refusal(
+			Refusal.BAD_MESH_REFERENCE, p_described, "element LOD count disagrees with description"
+		)
+	if p_described.instances.size() != element.instance_count:
+		return _collision_or_mesh_refusal(
+			Refusal.BAD_MESH_REFERENCE, p_described, "instance count disagrees with element"
+		)
+	for index in range(p_described.instances.size()):
+		var expected: Dictionary = element.instance(index)
+		if not _transforms_close(_read_transform(p_described.instances[index]), expected["transform"]):
+			return _collision_or_mesh_refusal(
+				Refusal.BAD_MESH_REFERENCE, p_described, "instance transform disagrees with element"
+			)
+	for level in range(lod_count):
+		var mesh_data: CourseGeneratorMesh = element.lod(level)
+		if mesh_data == null:
+			return _collision_or_mesh_refusal(
+				Refusal.BAD_MESH_REFERENCE, p_described, "element LOD is missing"
+			)
+		var lod_node := Node3D.new()
+		lod_node.name = "LOD_%d" % level
+		lod_node.visible = level == 0
+		lod_node.set_meta(LOD_LEVEL_META, level)
+		var mesh := _array_mesh(mesh_data)
+		for index in range(element.instance_count):
+			var descriptor: Dictionary = element.instance(index)
+			var instance_node := MeshInstance3D.new()
+			instance_node.name = "Instance_%04d" % index
+			instance_node.mesh = mesh
+			instance_node.transform = _read_transform(p_described.instances[index])
+			instance_node.set_meta(&"course_instance_index", index)
+			instance_node.set_meta(&"course_instance_variation", int(descriptor["variation"]))
+			lod_node.add_child(instance_node)
+		p_node.add_child(lod_node)
+	return {"ok": true, "instances": element.instance_count}
+
+
+static func _attach_collision(
+	p_node: Node3D,
+	p_described: CourseSceneBaker.SceneNode,
+	p_description: CourseSceneBaker.SceneDescription
+) -> Dictionary:
+	var collision: Dictionary = p_described.collision
+	var shape_ref: Dictionary = collision.get("shape_ref", {})
+	var kind := str(collision.get("shape_kind", ""))
+	var owner := str(collision["owner"])
+	var shape: Shape3D = null
+	var instance_transforms: Array[Transform3D] = [Transform3D()]
+	match str(shape_ref.get("kind", "")):
+		"strip_chunk_shape":
+			if kind != "concave_polygon" or p_description.strip_bake == null:
+				return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "invalid strip shape reference")
+			var index := int(shape_ref.get("chunk_index", -1))
+			if index < 0 or index >= p_description.strip_bake.chunk_count:
+				return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "strip shape index is out of range")
+			shape = p_description.strip_bake.chunks[index].shape
+		"scene_shape":
+			if kind != "concave_polygon" or not p_description.shapes.has(str(shape_ref.get("shape_id", ""))):
+				return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "unknown scene shape")
+			shape = p_description.shapes[str(shape_ref["shape_id"])]
+		"generator_element_instances":
+			if kind != "instanced_concave_polygon" or not p_description.elements.has(str(shape_ref.get("element_key", ""))):
+				return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "unknown instanced collision element")
+			var element: CourseSceneBaker.CourseGeneratorElement = p_description.elements[str(shape_ref["element_key"])]
+			var level := int(shape_ref.get("lod_level", -1))
+			if element == null or level < 0 or level >= element.lod_count:
+				return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "instanced collision LOD is missing")
+			var mesh_data: CourseGeneratorMesh = element.lod(level)
+			var faces := PackedVector3Array()
+			for triangle in range(mesh_data.triangle_count):
+				for corner in range(3):
+					faces.append(mesh_data.vertex(mesh_data.index(triangle * 3 + corner)))
+			shape = ConcavePolygonShape3D.new()
+			(shape as ConcavePolygonShape3D).set_faces(faces)
+			instance_transforms = []
+			for instance in p_described.instances:
+				instance_transforms.append(_read_transform(instance))
+		_:
+			return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "unknown shape reference kind")
+	if shape == null:
+		return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "shape reference resolved to null")
+	var body := StaticBody3D.new()
+	body.name = "Collision_%s" % owner
+	body.set_meta(OWNER_META, owner)
+	body.set_meta(DESCRIPTION_NAME_META, p_described.name)
+	for transform in instance_transforms:
+		if not _finite_transform(transform):
+			body.free()
+			return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "nonfinite collision instance transform")
+		var collision_node := CollisionShape3D.new()
+		collision_node.shape = shape
+		collision_node.transform = transform
+		body.add_child(collision_node)
+	p_node.add_child(body)
+	return {"ok": true, "shapes": instance_transforms.size()}
+
+
+static func _array_mesh(p_mesh: CourseGeneratorMesh) -> ArrayMesh:
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = p_mesh.vertices()
+	arrays[Mesh.ARRAY_NORMAL] = p_mesh.normals()
+	arrays[Mesh.ARRAY_TEX_UV] = p_mesh.uvs()
+	arrays[Mesh.ARRAY_INDEX] = p_mesh.indices()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _node_record(p_described: CourseSceneBaker.SceneNode, p_node: Node3D) -> Dictionary:
+	return {
+		"description_name": p_described.name,
+		"name": p_node.name,
+		"class": p_node.get_class(),
+		"parent": p_described.parent,
+		"role": p_described.node_kind,
+		"transform": CourseSceneBaker.transform_to_dictionary(p_node.transform),
+		"mesh_ref": p_described.mesh_ref,
+		"lod": p_described.lod,
+		"instances": p_described.instances,
+		"collision": p_described.collision,
+		"metadata": p_described.metadata,
+	}
+
+
+static func _read_transform(p_instance: Dictionary) -> Transform3D:
+	var value: Variant = p_instance.get("transform", Transform3D())
+	if typeof(value) == TYPE_DICTIONARY:
+		var basis_rows: Array = value.get("basis", [])
+		var origin: Array = value.get("origin", [0, 0, 0])
+		if basis_rows.size() != 3 or origin.size() != 3:
+			return Transform3D(Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF)
+		return Transform3D(
+			Basis(Vector3(basis_rows[0][0], basis_rows[0][1], basis_rows[0][2]),
+				Vector3(basis_rows[1][0], basis_rows[1][1], basis_rows[1][2]),
+				Vector3(basis_rows[2][0], basis_rows[2][1], basis_rows[2][2])),
+			Vector3(origin[0], origin[1], origin[2])
+		)
+	return value as Transform3D
+
+
+static func _transforms_close(a: Transform3D, b: Transform3D) -> bool:
+	return a.origin.distance_to(b.origin) <= 1.0e-6 \
+		and a.basis.x.distance_to(b.basis.x) <= 1.0e-6 \
+		and a.basis.y.distance_to(b.basis.y) <= 1.0e-6 \
+		and a.basis.z.distance_to(b.basis.z) <= 1.0e-6
+
+
+static func _finite_transform(p_transform: Transform3D) -> bool:
+	return _finite_vector3(p_transform.origin) and _finite_vector3(p_transform.basis.x) \
+		and _finite_vector3(p_transform.basis.y) and _finite_vector3(p_transform.basis.z)
+
+
+static func _finite_vector3(p_vector: Vector3) -> bool:
+	return is_finite(p_vector.x) and is_finite(p_vector.y) and is_finite(p_vector.z)
+
+
+static func _finite_aabb(p_bounds: AABB) -> bool:
+	return _finite_vector3(p_bounds.position) and _finite_vector3(p_bounds.size)
+
+
+static func _collision_or_mesh_refusal(
+	p_code: Refusal, p_node: CourseSceneBaker.SceneNode, p_error: String
+) -> Dictionary:
+	return _refuse(p_code, p_error, {"node": p_node.name})
+
+
+static func _refuse(p_code: Refusal, p_error: String, p_diagnostic: Dictionary) -> Dictionary:
+	return {
+		"ok": false,
+		"code": p_code,
+		"code_name": REFUSAL_NAMES[p_code],
+		"error": p_error,
+		"diagnostic": p_diagnostic.duplicate(true),
+		"root": null,
+		"summary": {},
+	}
