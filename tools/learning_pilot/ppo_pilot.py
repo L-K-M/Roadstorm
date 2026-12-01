@@ -205,6 +205,17 @@ def main() -> int:
                     gae_lambda=0.95, clip_range=0.2, ent_coef=0.0, vf_coef=0.5, max_grad_norm=0.5,
                     learning_rate=args.learning_rate, seed=args.seed, device="cpu", verbose=0)
         transfer = transfer_bc_actor(model.policy, args.bc_actor)
+        bc_summary_path = args.bc_actor.with_name("summary.json")
+        if not bc_summary_path.is_file():
+            raise RuntimeError(f"BC summary is absent: {bc_summary_path}")
+        bc_summary = json.loads(bc_summary_path.read_text())
+        bc_corpus = bc_summary["corpus"]
+        transfer["bc_artifact"] = {
+            "path": str(bc_summary_path.resolve().relative_to(Path(__file__).resolve().parents[2])),
+            "sha256": pilot.sha256(bc_summary_path), "revision": bc_summary["revision"],
+            "corpus_sha256": bc_corpus["sha256"], "corpus_transitions": bc_corpus["transitions"],
+            "decision_counts": bc_corpus["decision_counts"],
+        }
         training_started = time.perf_counter()
         callback = CurveCallback(training_started + args.wall_cap_seconds)
         callback.training_started = training_started
@@ -232,7 +243,8 @@ def main() -> int:
         total_wall = time.perf_counter() - started
         source_paths = [Path(__file__), Path(__file__).with_name("bridge_env.py"),
                         Path(__file__).with_name("bridge_transport.gd"), Path(__file__).with_name("pilot.py"),
-                        args.bc_actor, args.output / "actor.json"]
+                        Path(__file__).resolve().parents[2] / "src/learning/race_training_bridge.gd",
+                        args.bc_actor, bc_summary_path, args.output / "actor.json"]
         source_hashes = {path.name: pilot.sha256(path) for path in source_paths}
         summary = {
             "schema": "roadstorm.learning_pilot.ppo_summary.v1",
@@ -270,7 +282,8 @@ def main() -> int:
             "environment_record": "tools/learning_pilot/artifacts/environment.json",
             "lock_sha256": pilot.sha256(Path(__file__).with_name("requirements.lock")),
             "source_sha256": source_hashes,
-            "limitations": ["Only 3,240 BC transitions; below the required 20,000 and narrow follow_line/recover coverage",
+            "limitations": [f"BC initialization used {bc_corpus['transitions']} transitions with narrow decision coverage: "
+                            + ", ".join(f"{name}={count}" for name, count in sorted(bc_corpus["decision_counts"].items())),
                             "Race-level bridge termination differs from participant-level design",
                             "No Jolt collision fidelity; contact, heavy contact and several reward components unavailable",
                             "No grade/bank/yaw-rate/long lane-target history; several observation features are zeros",

@@ -1,8 +1,8 @@
 {
   "algorithm": "SB3 PPO with exact BC actor architecture and separate critic",
   "artifact_hashes": {
-    "actor.json": "f864364d87cb526960320846277e1b92ec5284ed0a2e5d16e50b2a25cd66b5ef",
-    "model_card.json": "ade560dcc01211681bdbe07d15fee4222db65bea4128560f7cda7228d914e90c"
+    "actor.json": "17cad2f948fb8ca80e3daa3354cad629b99a37aa1c2a120063ce7379c8bd2199",
+    "model_card.json": "e780b206e029ca2a2ff0ef30b9fb759e44239c8288cee8d86cccc21f82073617"
   },
   "bridge": {
     "engine": "4.7.2.stable.official.ed1daf0bf",
@@ -14,7 +14,7 @@
   },
   "decision_step_cap": 512,
   "decision_steps_completed": 512,
-  "decision_steps_per_training_wall_second": 113.36408494918518,
+  "decision_steps_per_training_wall_second": 97.58724820561618,
   "environment_record": "tools/learning_pilot/artifacts/environment.json",
   "episode_seed": 1729,
   "episode_step_cap": 100,
@@ -24,15 +24,15 @@
       "clip_min": -1.0,
       "count": 4,
       "order": [
-        "lateral_target",
-        "pace",
-        "pass_commitment",
-        "drift_preference"
+        "steer",
+        "throttle",
+        "brake",
+        "handbrake"
       ],
       "postprocessing": "tanh(linear_output)"
     },
     "model_schema": "roadstorm.learning_pilot.actor.ppo.v1",
-    "model_sha256": "f864364d87cb526960320846277e1b92ec5284ed0a2e5d16e50b2a25cd66b5ef",
+    "model_sha256": "17cad2f948fb8ca80e3daa3354cad629b99a37aa1c2a120063ce7379c8bd2199",
     "normalization": {
       "clip_max": 1.0,
       "clip_min": -1.0,
@@ -171,11 +171,11 @@
         1.0
       ]
     },
-    "numpy_max_abs_error_10000_observations": 1.4454126358032227e-06,
+    "numpy_max_abs_error_10000_observations": 2.60770320892334e-06,
     "parameter_count": 3268,
-    "tensor_checksum": "53f159817284349e316c1b41be63d728b5a6044c239b2e1a37a23f9ed788775a"
+    "tensor_checksum": "72327fca0d1d1a067b981b8a06d6a268bb696fa89850877a50d26462da8633be"
   },
-  "final_reward": 247.30688771093264,
+  "final_reward": 369.0186506793834,
   "hardware": {
     "cpu": "Apple M4 Max",
     "machine": "arm64",
@@ -185,18 +185,33 @@
     "python": "3.11.18 (main, Oct 26 2026, 13:58:42) [Clang 23.1.3 ]"
   },
   "initialization": {
-    "actor_checksum": "8e829bf523b203d2ca8a877e1e61e52206d6a5e38d9530067e48a4e6c3f05fdb",
+    "actor_checksum": "67fffd850ec567856b28da470e39b727d8126cd4f53ea955d4ddc351d85b1abe",
+    "bc_artifact": {
+      "corpus_sha256": "2e11d99b17b0d26b05efa67d11f315304ebb5047385293e464bf3fea92381497",
+      "corpus_transitions": 24300,
+      "decision_counts": {
+        "defend": 108,
+        "follow_leader": 126,
+        "follow_line": 23874,
+        "overtake_left": 36,
+        "overtake_right": 27,
+        "recover": 129
+      },
+      "path": "tools/learning_pilot/artifacts/summary.json",
+      "revision": "387d4d063974f5931ca411f9b48cd6d2420cd9ac",
+      "sha256": "55a9ee026895540642212cf6233493b9398502971152f7d8532d8dbba3ba4d68"
+    },
     "critic_checksum_before_after": "1ace514b24c4b8514048afffbe0131d9e985d01cf4fdc9f042171115c934c444",
     "critic_newly_initialized": true,
     "optimizer_state_entries": 0,
     "parameter_count": 3268,
     "source": "/Volumes/PaseoData/TrueNAS/paseo-home/workspace/Roadstorm/tools/learning_pilot/artifacts/actor.json",
-    "source_sha256": "a8de297b93fdac2e55c6f7083d8194d37ba0ea93267efcf6c0e714caca32ff7d",
+    "source_sha256": "131ecf06c37fe5d0c7707188b7b15bec250b5aeda3ec4310711d82f04b826278",
     "strict_shape_and_name_check": true,
     "tensor_count": 6
   },
   "limitations": [
-    "Only 3,240 BC transitions; below the required 20,000 and narrow follow_line/recover coverage",
+    "BC initialization used 24300 transitions with narrow decision coverage: defend=108, follow_leader=126, follow_line=23874, overtake_left=36, overtake_right=27, recover=129",
     "Race-level bridge termination differs from participant-level design",
     "No Jolt collision fidelity; contact, heavy contact and several reward components unavailable",
     "No grade/bank/yaw-rate/long lane-target history; several observation features are zeros",
@@ -206,21 +221,23 @@
   ],
   "lock_sha256": "e5ad78df6135c4191d419ba8dfc5d9392516e994eb5c5a1a0dcce1919c199464",
   "optimized_decision_steps": 512,
-  "revision": "21bfb987646ba1781328d2e3c025e528984b49a4",
+  "revision": "96fe4910a1db731d9d905e9c58af60d3c5082b2f",
   "rollout_decision_steps": 128,
   "schema": "roadstorm.learning_pilot.ppo_summary.v1",
   "seed": 1729,
   "source_sha256": {
-    "actor.json": "f864364d87cb526960320846277e1b92ec5284ed0a2e5d16e50b2a25cd66b5ef",
+    "actor.json": "17cad2f948fb8ca80e3daa3354cad629b99a37aa1c2a120063ce7379c8bd2199",
     "bridge_env.py": "57b9cefef28901f206dab41e33d836f18f241b748c860d99fe816e0a13d61f4f",
     "bridge_transport.gd": "3f2aebb0195ed5e92aba84e0fdad0ea200be4cc91a71955fe89425ce7ee8efea",
-    "pilot.py": "cf9247667d9983bd0c1f063a79b2cc054dee7cd98f399199ec347dacada780ce",
-    "ppo_pilot.py": "667b3b163e30ef9df1fb3d63f58a49aa02f194755e7fa0c4c18866882f6bb666"
+    "pilot.py": "75f2a0a37190a0ed42fe6788e4207f823e0dcbbb7db61b62b92fe01cbe184baa",
+    "ppo_pilot.py": "1036682c29bb672d0de3f4fb00c3dc5f9db09d63219f12750fdaa8f205e84e94",
+    "race_training_bridge.gd": "f981c94c4b064097bfde03cbac086a696d51262f7b5871ffbe8cb98cd8add69c",
+    "summary.json": "55a9ee026895540642212cf6233493b9398502971152f7d8532d8dbba3ba4d68"
   },
   "status": "bounded_ppo_pilot_completed_not_m4b_acceptance",
   "stop_reason": "decision_step_cap",
   "termination_semantics": "committed bridge race-level all_terminal; Gymnasium TimeLimit truncates unfinished bounded episodes; actual terminal observation preserved",
-  "total_wall_seconds": 17.128286083985586,
+  "total_wall_seconds": 17.89381599999615,
   "training": {
     "batch_size": 64,
     "clip_range": 0.2,
@@ -237,28 +254,28 @@
     "episode_returns": [
       {
         "l": 100,
-        "r": 21.50062,
-        "t": 1.558964
+        "r": 40.420674,
+        "t": 1.62649
       },
       {
         "l": 100,
-        "r": 10.732547,
-        "t": 2.485519
+        "r": 135.747325,
+        "t": 2.582754
       },
       {
         "l": 100,
-        "r": 15.3184,
-        "t": 3.385476
+        "r": 21.374662,
+        "t": 3.583266
       },
       {
         "l": 100,
-        "r": 15.517866,
-        "t": 4.262115
+        "r": 169.436105,
+        "t": 4.534877
       },
       {
         "l": 100,
-        "r": 182.933818,
-        "t": 5.06937
+        "r": 0.668728,
+        "t": 5.662171
       }
     ],
     "gae_lambda": 0.95,
@@ -266,31 +283,31 @@
     "learning_curve": [
       {
         "decision_steps": 128,
-        "elapsed_seconds": 1.150213040993549,
+        "elapsed_seconds": 1.2513715839886572,
         "episodes_completed": 1,
-        "mean_episode_reward": 21.50062,
-        "rollout_reward": 26.39197189733386
+        "mean_episode_reward": 40.420674,
+        "rollout_reward": 46.56799952313304
       },
       {
         "decision_steps": 256,
-        "elapsed_seconds": 2.3210754159954377,
+        "elapsed_seconds": 2.5010407920053694,
         "episodes_completed": 2,
-        "mean_episode_reward": 16.1165835,
-        "rollout_reward": 5.386498340405524
+        "mean_episode_reward": 88.08399949999999,
+        "rollout_reward": 133.80629483563825
       },
       {
         "decision_steps": 384,
-        "elapsed_seconds": 3.4439402499992866,
+        "elapsed_seconds": 3.7035041250055656,
         "episodes_completed": 3,
-        "mean_episode_reward": 15.850522333333336,
-        "rollout_reward": 32.10206714645028
+        "mean_episode_reward": 65.84755366666666,
+        "rollout_reward": 154.60446881502867
       },
       {
         "decision_steps": 512,
-        "elapsed_seconds": 4.511825875000795,
+        "elapsed_seconds": 5.241359084000578,
         "episodes_completed": 5,
-        "mean_episode_reward": 49.2006502,
-        "rollout_reward": 183.42635032674298
+        "mean_episode_reward": 73.52949879999998,
+        "rollout_reward": 34.039887505583465
       }
     ],
     "learning_rate": 0.0003,
@@ -300,7 +317,7 @@
     "threads": 1,
     "vf_coef": 0.5
   },
-  "training_wall_seconds": 4.516421582986368,
+  "training_wall_seconds": 5.2465871250024065,
   "transport": "regular-file stdin spool with synchronous stdout JSONL responses; no network listener; frozen while optimizing",
   "wall_cap_seconds": 300.0
 }

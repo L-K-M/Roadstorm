@@ -320,7 +320,7 @@ def main() -> int:
         "limitations": ((["Corpus below 20,000 transitions"] if len(rows) < 20000 else [])
                         + ["No PPO or simulator training",
                         "No tactical, completion, contact, pace or style evaluation",
-                        "Not Surge or Switch", "Not M4B acceptance"],
+                        "Not Surge or Switch", "Not M4B acceptance"]),
     }
     model_card = {
         "schema": "roadstorm.learning_pilot.model_card.v1", "revision": summary["revision"],
