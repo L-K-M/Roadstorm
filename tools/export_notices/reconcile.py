@@ -53,6 +53,32 @@ COMPONENTS = (
 WINDOWS_ONLY = {"angle", "directx_headers"}
 LINUX_ONLY = {"vulkan"}
 
+# Recorded embedded font/mark identities, established offline on 2026-12-01 from
+# the pinned templates. The font family was read from the WOFF2 name table
+# after an offline Brotli decompression; reconcile.py itself only verifies the
+# stream SHA-256 values and never decompresses or extracts a template. See
+# docs/evidence/engine-font-mark-notices-20261201.md for the method and limits.
+OPEN_SANS_SEMIBOLD_WOFF2_SHA256 = "55809808749613ed9ef9ad4f61424a14d2aa265d74369ad43403b9761aa6bac4"
+OPEN_SANS_SEMIBOLD_FAMILY = "Open Sans SemiBold"
+GODOT_LOGO_PNG_SHA256 = "bc626acf7b04ab704d55911d955f83959ee5921c5f3914d89c5bc1d8332159f7"
+GODOT_LOGO_ICNS_SHA256 = "779ff524928785811d6d4c61f47a26491160b1092db9b610e85fcdfd9b2d2b2a"
+
+# Engine-bundled font and mark candidates. Each entry is
+# (asset, kind, inventory pattern, license, copyright, woff2 sha256, png sha256,
+#  oi04 component). A null hash means the tool has no recorded embedded stream.
+FONT_MARK_CANDIDATES = (
+    ("open_sans_semibold", "font", "thirdparty/fonts/OpenSans*.woff2", "OFL-1.1", "2020, The Open Sans Project Authors", OPEN_SANS_SEMIBOLD_WOFF2_SHA256, None, "open_sans"),
+    ("droid_sans", "font", "thirdparty/fonts/DroidSans*.woff2", "Apache-2.0", "2008, The Android Open Source Project", None, None, "droid_sans"),
+    ("inter", "font", "thirdparty/fonts/Inter*.woff2", "OFL-1.1", "2016, The Inter Project Authors", None, None, "inter"),
+    ("jetbrains_mono", "font", "thirdparty/fonts/JetBrainsMono_Regular.woff2", "OFL-1.1", "2020, JetBrains s.r.o.", None, None, "jetbrains_mono"),
+    ("noto_sans", "font", "thirdparty/fonts/NotoSans*.woff2", "OFL-1.1", "2012, Google Inc.", None, None, "noto_sans"),
+    ("vazirmatn", "font", "thirdparty/fonts/Vazirmatn*.woff2", "OFL-1.1", "2015, The Vazirmatn Project Authors.", None, None, "vazirmatn"),
+    ("godot_logo", "mark", "misc/logo/*", "CC-BY-4.0", "2017, Andrea Calabró", None, "bc626acf7b04ab704d55911d955f83959ee5921c5f3914d89c5bc1d8332159f7", None),
+)
+
+# Expected deliberate-probe record counts per omitted notice.
+PROBE_COUNTS = {"Expat": 12, "OFL-1.1": 3, "CC-BY-4.0": 3}
+
 
 def sha_stream(stream):
     digest = hashlib.sha256()
@@ -83,6 +109,156 @@ def scan_stream(stream, markers):
             return sorted(hits)
         hits.update(marker_hits(overlap + data, markers))
         overlap = (overlap + data)[-(max_marker + 1):]
+
+
+def find_woff2_streams(data):
+    """Return bounded WOFF2 streams found in a bytes buffer.
+
+    Only the header fields and the SHA-256 of the declared stream are read;
+    the stream is never decompressed or written to disk.
+    """
+    streams = []
+    start = 0
+    while True:
+        offset = data.find(b"wOF2", start)
+        if offset < 0:
+            return streams
+        start = offset + 1
+        if offset + 24 > len(data):
+            continue
+        length = int.from_bytes(data[offset + 8:offset + 12], "big")
+        if length < 48 or length > 8 * 1024 * 1024 or offset + length > len(data):
+            continue
+        stream = data[offset:offset + length]
+        streams.append({
+            "offset": offset,
+            "length": length,
+            "sha256": hashlib.sha256(stream).hexdigest(),
+            "flavor": data[offset + 4:offset + 8].hex(),
+            "num_tables": int.from_bytes(data[offset + 12:offset + 14], "big"),
+            "total_sfnt_size": int.from_bytes(data[offset + 16:offset + 20], "big"),
+            "total_compressed_size": int.from_bytes(data[offset + 20:offset + 24], "big"),
+        })
+
+
+def _png_end(data, offset):
+    """Return the offset just past the IEND chunk, or None if malformed."""
+    i = offset + 8
+    while i + 12 <= len(data):
+        length = int.from_bytes(data[i:i + 4], "big")
+        ctype = data[i + 4:i + 8]
+        if length > len(data) - i:
+            return None
+        i += 12 + length
+        if ctype == b"IEND":
+            return i
+    return None
+
+
+def find_png_streams(data):
+    """Return bounded PNG streams found in a bytes buffer, with dimensions."""
+    streams = []
+    start = 0
+    while True:
+        offset = data.find(b"\x89PNG\r\n\x1a\n", start)
+        if offset < 0:
+            return streams
+        start = offset + 1
+        if offset + 24 > len(data) or data[offset + 12:offset + 16] != b"IHDR":
+            continue
+        width = int.from_bytes(data[offset + 16:offset + 20], "big")
+        height = int.from_bytes(data[offset + 20:offset + 24], "big")
+        if width > 100000 or height > 100000:
+            continue
+        end = _png_end(data, offset)
+        if end is None:
+            continue
+        stream = data[offset:end]
+        streams.append({
+            "offset": offset,
+            "width": width,
+            "height": height,
+            "byte_length": len(stream),
+            "sha256": hashlib.sha256(stream).hexdigest(),
+        })
+
+
+def font_mark_records(platform, woff2_streams, png_streams, icon_members, blocks, license_texts, notices):
+    """Build the per-platform engine font/mark reconciliation rows.
+
+    Presence is decided only from observed embedded streams and icon
+    resources. A font candidate without a matching embedded stream is
+    "not_observed"; this is a bounded observation, not proof of absence.
+    """
+    records = []
+    for asset, kind, pattern, license_name, copyright, woff2_sha256, png_sha256, oi04_component in FONT_MARK_CANDIDATES:
+        block = blocks.get(pattern)
+        evidence = []
+        presence = "not_observed"
+        if kind == "font":
+            matching = [s for s in woff2_streams if woff2_sha256 and s["sha256"] == woff2_sha256]
+            if matching:
+                presence = "embedded"
+                for stream in matching:
+                    evidence.append(f"embedded_woff2_offset:{stream['offset']}")
+                    evidence.append(f"embedded_woff2_sha256:{stream['sha256']}")
+            else:
+                evidence.append("no_matching_embedded_woff2_stream")
+        else:
+            matching = [s for s in png_streams if png_sha256 and s["sha256"] == png_sha256]
+            for stream in matching:
+                presence = "embedded"
+                evidence.append(f"embedded_png_{stream['width']}x{stream['height']}_offset:{stream['offset']}")
+                evidence.append(f"embedded_png_sha256:{stream['sha256']}")
+            for member in icon_members:
+                presence = "embedded"
+                evidence.append(f"zip_member:{member['path']}")
+                evidence.append(f"zip_member_sha256:{member['sha256']}")
+            if presence == "not_observed":
+                evidence.append("no_matching_embedded_png_or_icon_resource")
+        if presence == "embedded":
+            notice_status = "present" if license_name in notices else "missing"
+            notice_source = notices.get(license_name)
+            notice_action = "retain separate notice copy" if notice_source else f"add licenses/GODOT-INVENTORY-{license_name}.txt with applicable copyright and license text"
+        else:
+            notice_status = "not_applicable"
+            notice_source = None
+            notice_action = "unresolved: verify actual exported contents before waiving notice"
+        record = {
+            "asset": asset,
+            "kind": kind,
+            "platform": platform,
+            "inventory_source": f"licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: {pattern}",
+            "inventory_copyright": copyright,
+            "license": license_name,
+            "presence": presence,
+            "evidence": evidence,
+            "inventory_status": "matched" if block and block[0] == license_name else "missing",
+            "inventory_legal_text_status": "present" if license_name in license_texts else "missing",
+            "notice_status": notice_status,
+            "notice_source": notice_source,
+            "notice_action": notice_action,
+            "oi04_component": oi04_component,
+        }
+        if kind == "font" and presence == "embedded":
+            record["identified_family"] = OPEN_SANS_SEMIBOLD_FAMILY
+            record["identification_method"] = "offline WOFF2 name-table read; reconcile.py verifies the stream SHA-256"
+        elif kind == "font":
+            record["note"] = "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data."
+        elif presence == "embedded":
+            record["identified_mark"] = "Godot Engine logo"
+            record["attribution"] = "Godot Engine logo, 2017 Andrea Calabró, CC-BY-4.0; record modifications"
+        records.append(record)
+    return records
+
+
+def probe_affected(result, license_name):
+    """Return the rows a deliberate missing-notice probe must flip, and a label."""
+    if license_name == "Expat":
+        rows = [r for platform in result["platforms"].values() for r in platform["components"] if r["license"] == license_name and r["applicability"] == "applicable"]
+        return rows, "component records"
+    rows = [r for platform in result["platforms"].values() for r in platform["fonts_and_marks"] if r["license"] == license_name and r["presence"] == "embedded"]
+    return rows, "font/mark records"
 
 
 def parse_inventory(text):
@@ -134,7 +310,7 @@ def component_records(platform, hits_by_component, blocks, license_texts, notice
     return records
 
 
-def build(root, omitted_notices=()):
+def build(root, omitted_notices=(), simulated_notices=()):
     version_path, mac_zip, windows, linux = source_paths(root)
     inventory_path = root / "licenses/GODOT-COPYRIGHT-INVENTORY.txt"
     mit_path = root / "licenses/GODOT-LICENSE-MIT.txt"
@@ -143,10 +319,16 @@ def build(root, omitted_notices=()):
     blocks, license_texts = parse_inventory(inventory_path.read_text())
     notices = {} if "Expat" in omitted_notices else {"Expat": "licenses/GODOT-LICENSE-MIT.txt"}
     for name in sorted(license_texts - {"Expat"}):
+        if name in omitted_notices:
+            continue
         path = root / "licenses" / f"GODOT-INVENTORY-{name}.txt"
         # Only a separately copied legal text counts as a shipped notice.
         if path.is_file():
             notices[name] = str(path.relative_to(root))
+    # Simulation is confined to this in-memory result. It lets the failure
+    # probe demonstrate a present-to-missing transition without changing
+    # licenses/, including when the real separate notice has not been added.
+    notices.update({name: f"licenses/GODOT-INVENTORY-{name}.txt" for name in simulated_notices})
     result = {
         "schema_version": 1,
         "godot_version": VERSION,
@@ -155,8 +337,10 @@ def build(root, omitted_notices=()):
         "inventory_sha256": sha_file(inventory_path),
         "limitations": [
             "Component list is a bounded candidate set with literal marker evidence, not a linked-symbol inventory.",
-            "A missing marker is not proof of component absence.",
-            "Embedded resources are not extracted; embedded font file names cannot be enumerated.",
+            "A missing marker or resource signature is not proof of component or asset absence.",
+            "Embedded resources are scanned in memory and never extracted; embedded font file names cannot be enumerated.",
+            "Only Open Sans SemiBold and the Godot logo have pinned embedded stream hashes; other font candidates remain unverified.",
+            "macOS archive contains release and debug universal executables; this reconciliation does not establish which slice an export selects.",
             "Inventory paragraph coverage and shipped notice coverage are tracked separately.",
         ],
         "platforms": {},
@@ -165,6 +349,9 @@ def build(root, omitted_notices=()):
         if platform == "macos":
             hits_by_component = {name: set() for name, *_ in COMPONENTS}
             members = []
+            woff2_streams = []
+            png_streams = []
+            icon_members = []
             all_markers = tuple({m for *_, markers in COMPONENTS for m in markers})
             with zipfile.ZipFile(binary) as archive:
                 for info in archive.infolist():
@@ -177,6 +364,12 @@ def build(root, omitted_notices=()):
                             hits = set(scan_stream(stream, all_markers))
                         for name, _, _, markers in COMPONENTS:
                             hits_by_component[name].update(hits.intersection(markers))
+                        with archive.open(info) as stream:
+                            data = stream.read()
+                        woff2_streams.extend(find_woff2_streams(data))
+                        png_streams.extend(find_png_streams(data))
+                    elif info.filename.endswith("icon.icns") and digest == GODOT_LOGO_ICNS_SHA256:
+                        icon_members.append({"path": info.filename, "sha256": digest})
                     members.append({"path": info.filename, "size": info.file_size, "sha256": digest})
             hits_by_component = {name: sorted(hits) for name, hits in hits_by_component.items()}
             files = [{"path": binary.name, "size": binary.stat().st_size, "sha256": sha_file(binary)}]
@@ -187,10 +380,16 @@ def build(root, omitted_notices=()):
                 digest = sha_stream(stream)
             with binary.open("rb") as stream:
                 hits = set(scan_stream(stream, all_markers))
+            with binary.open("rb") as stream:
+                data = stream.read()
+            woff2_streams = find_woff2_streams(data)
+            png_streams = find_png_streams(data)
+            icon_members = []
             hits_by_component = {name: sorted(hits.intersection(markers)) for name, _, _, markers in COMPONENTS}
             records = component_records(platform, hits_by_component, blocks, license_texts, notices)
             files = [{"path": binary.name, "size": binary.stat().st_size, "sha256": digest}]
             members = []
+        font_marks = font_mark_records(platform, woff2_streams, png_streams, icon_members, blocks, license_texts, notices)
         # Ensure the primary MIT notice itself exists; this is checked even if
         # the inventory parser finds the broad Expat paragraph.
         if not mit_path.is_file():
@@ -198,7 +397,17 @@ def build(root, omitted_notices=()):
                 if record["component"] == "godot":
                     record["notice_status"] = "missing"
         counts = {status: sum(r["notice_status"] == status for r in records) for status in ("present", "missing", "not_applicable")}
-        result["platforms"][platform] = {"files": files, "archive_members": members, "components": records, "notice_counts": counts}
+        font_mark_counts = {status: sum(r["notice_status"] == status for r in font_marks) for status in ("present", "missing", "not_applicable")}
+        result["platforms"][platform] = {
+            "files": files,
+            "archive_members": members,
+            "components": records,
+            "fonts_and_marks": font_marks,
+            "notice_counts": counts,
+            "font_mark_notice_counts": font_mark_counts,
+            "observed_woff2_stream_count": len(woff2_streams),
+            "observed_png_stream_count": len(png_streams),
+        }
     return result
 
 
@@ -211,7 +420,11 @@ def render(result, platform):
     for item in data["components"]:
         evidence = ", ".join(item["markers"]) or "unverified"
         lines.append(f"| {item['component']} | {item['applicability']} | `{evidence}` | {item['license'] or '-'} | **{item['notice_status']}** | {item['notice_source'] or '-'} |")
-    lines += ["", "Template metadata: `version.txt` is recorded in the JSON summary. macOS archive members above are metadata members, not extracted files. The universal executable contains release and debug templates; this reconciliation does not establish which slice an export selects.", ""]
+    lines += ["", "## Engine fonts and marks", "", "`embedded` requires a pinned WOFF2/PNG stream hash or the pinned macOS icon resource hash. `not_observed` is not proof of absence. A separate copied notice is required for each embedded row; embedded inventory legal text alone is not a shipped notice copy.", "", "| Asset | Kind | Presence | License | Status | Evidence | Required action | OI-04 component |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for item in data["fonts_and_marks"]:
+        evidence = "; ".join(item["evidence"])
+        lines.append(f"| {item['asset']} | {item['kind']} | {item['presence']} | {item['license']} | **{item['notice_status']}** | `{evidence}` | {item['notice_action']} | {item['oi04_component'] or '-'} |")
+    lines += ["", f"Observed bounded resource signatures: {data['observed_woff2_stream_count']} WOFF2 streams, {data['observed_png_stream_count']} PNG streams. Font/mark notice counts: {data['font_mark_notice_counts']['present']} present, {data['font_mark_notice_counts']['missing']} missing, {data['font_mark_notice_counts']['not_applicable']} not applicable.", "", "Template metadata: `version.txt` is recorded in the JSON summary. macOS archive members above are metadata members, not extracted files. The universal executable contains release and debug templates; this reconciliation does not establish which slice an export selects.", ""]
     return "\n".join(lines)
 
 
@@ -220,8 +433,9 @@ def check(root, require_complete=False):
     failures = []
     if require_complete:
         incomplete = [(platform, r["component"]) for platform in PLATFORMS for r in expected["platforms"][platform]["components"] if r["notice_status"] == "missing"]
+        incomplete += [(platform, r["asset"]) for platform in PLATFORMS for r in expected["platforms"][platform]["fonts_and_marks"] if r["notice_status"] == "missing"]
         if incomplete:
-            failures.append(f"release notice gate: {len(incomplete)} component records lack a separate notice copy")
+            failures.append(f"release notice gate: {len(incomplete)} component/font/mark records lack a separate notice copy")
     for platform in PLATFORMS:
         path = root / "tools/export_notices" / f"{platform}.md"
         if not path.is_file() or path.read_text() != render(expected, platform):
@@ -229,12 +443,15 @@ def check(root, require_complete=False):
     summary = root / "tools/export_notices" / "summary.json"
     if not summary.is_file() or json.loads(summary.read_text()) != expected:
         failures.append("stale summary: tools/export_notices/summary.json")
-    if any(r["inventory_status"] == "missing" for p in expected["platforms"].values() for r in p["components"]):
+    if any(r["inventory_status"] == "missing" for p in expected["platforms"].values() for r in p["components"] + p["fonts_and_marks"]):
         failures.append("one or more candidate inventory paragraphs are missing")
-    probe = build(root, omitted_notices=("Expat",))
-    godot_rows = [r for p in probe["platforms"].values() for r in p["components"] if r["component"] == "godot"]
-    if len(godot_rows) != 3 or any(r["notice_status"] != "missing" for r in godot_rows):
-        failures.append("missing-notice probe did not detect all three missing engine notices")
+    for license_name, expected_count in PROBE_COUNTS.items():
+        simulated = build(root, simulated_notices=(license_name,))
+        simulated_rows, _ = probe_affected(simulated, license_name)
+        probe = build(root, omitted_notices=(license_name,))
+        rows, label = probe_affected(probe, license_name)
+        if len(rows) != expected_count or len(simulated_rows) != expected_count or any(r["notice_status"] != "present" for r in simulated_rows) or any(r["notice_status"] != "missing" for r in rows):
+            failures.append(f"missing-notice probe {license_name}: expected {expected_count} present-to-missing {label}")
     return expected, failures
 
 
@@ -244,16 +461,19 @@ def main():
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--require-complete", action="store_true", help="Fail the check when separate notice copies are missing")
-    parser.add_argument("--probe-missing", choices=("Expat",), help="Deliberately omit the engine notice and require failure")
+    parser.add_argument("--probe-missing", choices=tuple(PROBE_COUNTS), help="Deliberately omit a notice and require failure")
     args = parser.parse_args()
     root = args.root.resolve()
     if args.probe_missing:
+        simulated = build(root, simulated_notices=(args.probe_missing,))
+        present, label = probe_affected(simulated, args.probe_missing)
         result = build(root, omitted_notices=(args.probe_missing,))
-        affected = [r for p in result["platforms"].values() for r in p["components"] if r["license"] == args.probe_missing and r["applicability"] == "applicable"]
-        if len(affected) != 12 or any(r["notice_status"] != "missing" for r in affected):
+        affected, label = probe_affected(result, args.probe_missing)
+        expected_count = PROBE_COUNTS[args.probe_missing]
+        if len(affected) != expected_count or len(present) != expected_count or any(r["notice_status"] != "present" for r in present) or any(r["notice_status"] != "missing" for r in affected):
             print("PROBE FAILED: missing notice was not detected", file=sys.stderr)
             return 2
-        print(f"PROBE detected missing notice for {args.probe_missing}: {len(affected)} component records")
+        print(f"PROBE detected missing notice for {args.probe_missing}: {len(affected)} {label} ({expected_count} simulated present-to-missing)")
         return 1
     if args.write:
         result = build(root)
@@ -264,11 +484,12 @@ def main():
         result, failures = check(root, require_complete=args.require_complete)
         for platform in PLATFORMS:
             counts = result["platforms"][platform]["notice_counts"]
-            print(f"{platform}: {counts['present']} present, {counts['missing']} missing, {counts['not_applicable']} not applicable")
+            fm_counts = result["platforms"][platform]["font_mark_notice_counts"]
+            print(f"{platform}: components {counts['present']} present, {counts['missing']} missing, {counts['not_applicable']} not applicable; fonts/marks {fm_counts['present']} present, {fm_counts['missing']} missing, {fm_counts['not_applicable']} not applicable")
         if failures:
             print("\n".join(failures), file=sys.stderr)
             return 1
-        print("PASS: 3 platform manifests, 1 JSON summary, version pin, inventory coverage, deliberate missing-notice probe (6 checks)")
+        print("PASS: version pin, 3 platform manifests, JSON summary, inventory coverage, 3 deliberate missing-notice probes (9 checks)")
     return 0
 
 

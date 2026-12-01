@@ -21,9 +21,10 @@ python3 -m unittest discover -s tools/export_notices -p 'test_*.py' -v
 ```
 
 `--check` verifies the version pin, three generated manifests, generated JSON,
-inventory paragraph coverage, and a deliberate missing-notice probe. It is a
-reconciliation/reproducibility check, not release approval. Add
-`--require-complete` to fail while any candidate lacks a separate notice copy:
+inventory paragraph coverage, and deliberate missing-notice probes for Expat,
+OFL-1.1 and CC-BY-4.0. It is a reconciliation/reproducibility check, not release
+approval. Add `--require-complete` to fail while any component or embedded
+font/mark lacks a separate notice copy:
 
 ```sh
 python3 tools/export_notices/reconcile.py --check --require-complete
@@ -34,7 +35,21 @@ The standalone deliberate failure probe is:
 ```sh
 python3 tools/export_notices/reconcile.py --probe-missing Expat
 # Expected exit 1 and: PROBE detected missing notice for Expat: 12 component records
+python3 tools/export_notices/reconcile.py --probe-missing OFL-1.1
+# Expected exit 1 and: PROBE detected missing notice for OFL-1.1: 3 font/mark records (3 simulated present-to-missing)
+python3 tools/export_notices/reconcile.py --probe-missing CC-BY-4.0
+# Expected exit 1 and: PROBE detected missing notice for CC-BY-4.0: 3 font/mark records (3 simulated present-to-missing)
 ```
+
+The font/mark reconciliation has seven inventory candidates. On each of the
+three desktop templates, Open Sans SemiBold and the Godot logo are embedded,
+while Droid Sans, Inter, JetBrains Mono, Noto Sans and Vazirmatn are
+`not_observed`. Each platform therefore has two missing and five not-applicable
+font/mark notice rows. `not_observed` is unresolved, not a finding of absence.
+Both embedded assets lack separate notice copies under `licenses/`; the
+reconciler records the required copy path and, for the mark, attribution text.
+See [`../docs/evidence/engine-font-mark-notices-20261201.md`](../docs/evidence/engine-font-mark-notices-20261201.md)
+for evidence and closure conditions.
 
 ## Status meanings
 
@@ -65,6 +80,9 @@ be copyrightable or covered by the Godot logo entry.
 The component list is an explicit 25-entry candidate set, not a linker-symbol
 inventory. A marker match establishes presence of a literal string only. Generic
 markers can be false positives, and a missing marker cannot establish absence.
-Embedded fonts and codecs are not extracted, so their internal resource names
-cannot be enumerated. Platform gates only apply to candidates without observed
-markers. This residue prevents OI-04 closure.
+Font/mark candidates are an explicit seven-entry set. Bounded in-memory WOFF2
+and PNG signature scans identify streams by pinned hashes; no resource is
+extracted or decompressed. The macOS icon resource is identified by its whole
+member hash. Other embedded PNGs are not assumed to be project marks. Platform
+gates only apply to components without observed markers. This residue prevents
+OI-04 and OI-10 closure.

@@ -3,8 +3,10 @@
   "inventory_sha256": "cb1980c88089573bcacd7221d777c689bb8bbd778799f24c27fca0fe5f774d6d",
   "limitations": [
     "Component list is a bounded candidate set with literal marker evidence, not a linked-symbol inventory.",
-    "A missing marker is not proof of component absence.",
-    "Embedded resources are not extracted; embedded font file names cannot be enumerated.",
+    "A missing marker or resource signature is not proof of component or asset absence.",
+    "Embedded resources are scanned in memory and never extracted; embedded font file names cannot be enumerated.",
+    "Only Open Sans SemiBold and the Godot logo have pinned embedded stream hashes; other font candidates remain unverified.",
+    "macOS archive contains release and debug universal executables; this reconciliation does not establish which slice an export selects.",
     "Inventory paragraph coverage and shipped notice coverage are tracked separately."
   ],
   "platforms": {
@@ -378,11 +380,157 @@
           "size": 73519416
         }
       ],
+      "font_mark_notice_counts": {
+        "missing": 2,
+        "not_applicable": 5,
+        "present": 0
+      },
+      "fonts_and_marks": [
+        {
+          "asset": "open_sans_semibold",
+          "evidence": [
+            "embedded_woff2_offset:61578432",
+            "embedded_woff2_sha256:55809808749613ed9ef9ad4f61424a14d2aa265d74369ad43403b9761aa6bac4"
+          ],
+          "identification_method": "offline WOFF2 name-table read; reconcile.py verifies the stream SHA-256",
+          "identified_family": "Open Sans SemiBold",
+          "inventory_copyright": "2020, The Open Sans Project Authors",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "notice_action": "add licenses/GODOT-INVENTORY-OFL-1.1.txt with applicable copyright and license text",
+          "notice_source": null,
+          "notice_status": "missing",
+          "oi04_component": "open_sans",
+          "platform": "linux_x86_64",
+          "presence": "embedded"
+        },
+        {
+          "asset": "droid_sans",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2008, The Android Open Source Project",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/DroidSans*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "Apache-2.0",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "droid_sans",
+          "platform": "linux_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "inter",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2016, The Inter Project Authors",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Inter*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "inter",
+          "platform": "linux_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "jetbrains_mono",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2020, JetBrains s.r.o.",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/JetBrainsMono_Regular.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "jetbrains_mono",
+          "platform": "linux_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "noto_sans",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2012, Google Inc.",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/NotoSans*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "noto_sans",
+          "platform": "linux_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "vazirmatn",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2015, The Vazirmatn Project Authors.",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Vazirmatn*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "vazirmatn",
+          "platform": "linux_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "godot_logo",
+          "attribution": "Godot Engine logo, 2017 Andrea Calabr\u00f3, CC-BY-4.0; record modifications",
+          "evidence": [
+            "embedded_png_128x128_offset:57263808",
+            "embedded_png_sha256:bc626acf7b04ab704d55911d955f83959ee5921c5f3914d89c5bc1d8332159f7"
+          ],
+          "identified_mark": "Godot Engine logo",
+          "inventory_copyright": "2017, Andrea Calabr\u00f3",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: misc/logo/*",
+          "inventory_status": "matched",
+          "kind": "mark",
+          "license": "CC-BY-4.0",
+          "notice_action": "add licenses/GODOT-INVENTORY-CC-BY-4.0.txt with applicable copyright and license text",
+          "notice_source": null,
+          "notice_status": "missing",
+          "oi04_component": null,
+          "platform": "linux_x86_64",
+          "presence": "embedded"
+        }
+      ],
       "notice_counts": {
         "missing": 21,
         "not_applicable": 0,
         "present": 4
-      }
+      },
+      "observed_png_stream_count": 4,
+      "observed_woff2_stream_count": 1
     },
     "macos": {
       "archive_members": [
@@ -785,11 +933,171 @@
           "size": 123597580
         }
       ],
+      "font_mark_notice_counts": {
+        "missing": 2,
+        "not_applicable": 5,
+        "present": 0
+      },
+      "fonts_and_marks": [
+        {
+          "asset": "open_sans_semibold",
+          "evidence": [
+            "embedded_woff2_offset:73276368",
+            "embedded_woff2_sha256:55809808749613ed9ef9ad4f61424a14d2aa265d74369ad43403b9761aa6bac4",
+            "embedded_woff2_offset:156232224",
+            "embedded_woff2_sha256:55809808749613ed9ef9ad4f61424a14d2aa265d74369ad43403b9761aa6bac4",
+            "embedded_woff2_offset:82614032",
+            "embedded_woff2_sha256:55809808749613ed9ef9ad4f61424a14d2aa265d74369ad43403b9761aa6bac4",
+            "embedded_woff2_offset:171799120",
+            "embedded_woff2_sha256:55809808749613ed9ef9ad4f61424a14d2aa265d74369ad43403b9761aa6bac4"
+          ],
+          "identification_method": "offline WOFF2 name-table read; reconcile.py verifies the stream SHA-256",
+          "identified_family": "Open Sans SemiBold",
+          "inventory_copyright": "2020, The Open Sans Project Authors",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "notice_action": "add licenses/GODOT-INVENTORY-OFL-1.1.txt with applicable copyright and license text",
+          "notice_source": null,
+          "notice_status": "missing",
+          "oi04_component": "open_sans",
+          "platform": "macos",
+          "presence": "embedded"
+        },
+        {
+          "asset": "droid_sans",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2008, The Android Open Source Project",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/DroidSans*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "Apache-2.0",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "droid_sans",
+          "platform": "macos",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "inter",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2016, The Inter Project Authors",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Inter*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "inter",
+          "platform": "macos",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "jetbrains_mono",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2020, JetBrains s.r.o.",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/JetBrainsMono_Regular.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "jetbrains_mono",
+          "platform": "macos",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "noto_sans",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2012, Google Inc.",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/NotoSans*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "noto_sans",
+          "platform": "macos",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "vazirmatn",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2015, The Vazirmatn Project Authors.",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Vazirmatn*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "vazirmatn",
+          "platform": "macos",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "godot_logo",
+          "attribution": "Godot Engine logo, 2017 Andrea Calabr\u00f3, CC-BY-4.0; record modifications",
+          "evidence": [
+            "embedded_png_128x128_offset:71463504",
+            "embedded_png_sha256:bc626acf7b04ab704d55911d955f83959ee5921c5f3914d89c5bc1d8332159f7",
+            "embedded_png_128x128_offset:154419933",
+            "embedded_png_sha256:bc626acf7b04ab704d55911d955f83959ee5921c5f3914d89c5bc1d8332159f7",
+            "embedded_png_128x128_offset:80800736",
+            "embedded_png_sha256:bc626acf7b04ab704d55911d955f83959ee5921c5f3914d89c5bc1d8332159f7",
+            "embedded_png_128x128_offset:169985277",
+            "embedded_png_sha256:bc626acf7b04ab704d55911d955f83959ee5921c5f3914d89c5bc1d8332159f7",
+            "zip_member:macos_template.app/Contents/Resources/icon.icns",
+            "zip_member_sha256:779ff524928785811d6d4c61f47a26491160b1092db9b610e85fcdfd9b2d2b2a"
+          ],
+          "identified_mark": "Godot Engine logo",
+          "inventory_copyright": "2017, Andrea Calabr\u00f3",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: misc/logo/*",
+          "inventory_status": "matched",
+          "kind": "mark",
+          "license": "CC-BY-4.0",
+          "notice_action": "add licenses/GODOT-INVENTORY-CC-BY-4.0.txt with applicable copyright and license text",
+          "notice_source": null,
+          "notice_status": "missing",
+          "oi04_component": null,
+          "platform": "macos",
+          "presence": "embedded"
+        }
+      ],
       "notice_counts": {
         "missing": 21,
         "not_applicable": 0,
         "present": 4
-      }
+      },
+      "observed_png_stream_count": 16,
+      "observed_woff2_stream_count": 4
     },
     "windows_x86_64": {
       "archive_members": [],
@@ -1161,11 +1469,157 @@
           "size": 109268480
         }
       ],
+      "font_mark_notice_counts": {
+        "missing": 2,
+        "not_applicable": 5,
+        "present": 0
+      },
+      "fonts_and_marks": [
+        {
+          "asset": "open_sans_semibold",
+          "evidence": [
+            "embedded_woff2_offset:104339232",
+            "embedded_woff2_sha256:55809808749613ed9ef9ad4f61424a14d2aa265d74369ad43403b9761aa6bac4"
+          ],
+          "identification_method": "offline WOFF2 name-table read; reconcile.py verifies the stream SHA-256",
+          "identified_family": "Open Sans SemiBold",
+          "inventory_copyright": "2020, The Open Sans Project Authors",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "notice_action": "add licenses/GODOT-INVENTORY-OFL-1.1.txt with applicable copyright and license text",
+          "notice_source": null,
+          "notice_status": "missing",
+          "oi04_component": "open_sans",
+          "platform": "windows_x86_64",
+          "presence": "embedded"
+        },
+        {
+          "asset": "droid_sans",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2008, The Android Open Source Project",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/DroidSans*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "Apache-2.0",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "droid_sans",
+          "platform": "windows_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "inter",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2016, The Inter Project Authors",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Inter*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "inter",
+          "platform": "windows_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "jetbrains_mono",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2020, JetBrains s.r.o.",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/JetBrainsMono_Regular.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "jetbrains_mono",
+          "platform": "windows_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "noto_sans",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2012, Google Inc.",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/NotoSans*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "noto_sans",
+          "platform": "windows_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "vazirmatn",
+          "evidence": [
+            "no_matching_embedded_woff2_stream"
+          ],
+          "inventory_copyright": "2015, The Vazirmatn Project Authors.",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Vazirmatn*.woff2",
+          "inventory_status": "matched",
+          "kind": "font",
+          "license": "OFL-1.1",
+          "note": "No embedded WOFF2 stream matches this inventory entry. The OI-04 literal marker is from the embedded copyright inventory table, not font data.",
+          "notice_action": "unresolved: verify actual exported contents before waiving notice",
+          "notice_source": null,
+          "notice_status": "not_applicable",
+          "oi04_component": "vazirmatn",
+          "platform": "windows_x86_64",
+          "presence": "not_observed"
+        },
+        {
+          "asset": "godot_logo",
+          "attribution": "Godot Engine logo, 2017 Andrea Calabr\u00f3, CC-BY-4.0; record modifications",
+          "evidence": [
+            "embedded_png_128x128_offset:104405408",
+            "embedded_png_sha256:bc626acf7b04ab704d55911d955f83959ee5921c5f3914d89c5bc1d8332159f7"
+          ],
+          "identified_mark": "Godot Engine logo",
+          "inventory_copyright": "2017, Andrea Calabr\u00f3",
+          "inventory_legal_text_status": "present",
+          "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: misc/logo/*",
+          "inventory_status": "matched",
+          "kind": "mark",
+          "license": "CC-BY-4.0",
+          "notice_action": "add licenses/GODOT-INVENTORY-CC-BY-4.0.txt with applicable copyright and license text",
+          "notice_source": null,
+          "notice_status": "missing",
+          "oi04_component": null,
+          "platform": "windows_x86_64",
+          "presence": "embedded"
+        }
+      ],
       "notice_counts": {
         "missing": 21,
         "not_applicable": 0,
         "present": 4
-      }
+      },
+      "observed_png_stream_count": 5,
+      "observed_woff2_stream_count": 1
     }
   },
   "schema_version": 1,

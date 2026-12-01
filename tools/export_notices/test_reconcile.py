@@ -48,6 +48,40 @@ class InventoryTests(unittest.TestCase):
         rows = reconcile.component_records("linux_x86_64", {}, self.blocks, self.licenses, {"Expat": "licenses/GODOT-LICENSE-MIT.txt"})
         self.assertEqual(next(r for r in rows if r["component"] == "godot")["notice_status"], "present")
 
+    def test_font_mark_candidate_set(self):
+        rows = reconcile.font_mark_records("linux_x86_64", [], [], [], self.blocks, self.licenses, {})
+        self.assertEqual(len(rows), 7)
+        self.assertEqual([r["asset"] for r in rows if r["presence"] == "embedded"], [])
+        self.assertTrue(all(r["notice_status"] == "not_applicable" for r in rows))
+        self.assertTrue(all(r["inventory_status"] == "matched" for r in rows))
+
+    def test_embedded_font_requires_separate_notice(self):
+        stream = {"offset": 123, "sha256": reconcile.OPEN_SANS_SEMIBOLD_WOFF2_SHA256}
+        rows = reconcile.font_mark_records("linux_x86_64", [stream], [], [], self.blocks, self.licenses, {})
+        row = next(r for r in rows if r["asset"] == "open_sans_semibold")
+        self.assertEqual(row["presence"], "embedded")
+        self.assertEqual(row["notice_status"], "missing")
+        self.assertIn("add licenses/GODOT-INVENTORY-OFL-1.1.txt", row["notice_action"])
+        self.assertEqual(row["identified_family"], reconcile.OPEN_SANS_SEMIBOLD_FAMILY)
+        present = reconcile.font_mark_records("linux_x86_64", [stream], [], [], self.blocks, self.licenses, {"OFL-1.1": "licenses/GODOT-INVENTORY-OFL-1.1.txt"})
+        self.assertEqual(present[0]["notice_status"], "present")
+
+    def test_embedded_logo_requires_attribution_and_notice(self):
+        png = {"offset": 456, "width": 128, "height": 128, "sha256": reconcile.GODOT_LOGO_PNG_SHA256}
+        rows = reconcile.font_mark_records("windows_x86_64", [], [png], [], self.blocks, self.licenses, {})
+        row = next(r for r in rows if r["asset"] == "godot_logo")
+        self.assertEqual(row["notice_status"], "missing")
+        self.assertIn("Andrea Calabró", row["attribution"])
+        self.assertIn("CC-BY-4.0", row["attribution"])
+
+    def test_probe_filters_to_embedded_font_mark_rows(self):
+        stream = {"offset": 123, "sha256": reconcile.OPEN_SANS_SEMIBOLD_WOFF2_SHA256}
+        row = reconcile.font_mark_records("linux_x86_64", [stream], [], [], self.blocks, self.licenses, {})[0]
+        probe = {"platforms": {"linux_x86_64": {"fonts_and_marks": [row]}}}
+        affected, label = reconcile.probe_affected(probe, "OFL-1.1")
+        self.assertEqual(affected, [row])
+        self.assertEqual(label, "font/mark records")
+
 
 if __name__ == "__main__":
     unittest.main()
