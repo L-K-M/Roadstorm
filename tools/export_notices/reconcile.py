@@ -79,6 +79,75 @@ FONT_MARK_CANDIDATES = (
 # Expected deliberate-probe record counts per omitted notice.
 PROBE_COUNTS = {"Expat": 12, "OFL-1.1": 3, "CC-BY-4.0": 3}
 
+NOTICE_ROOT = "licenses/notices"
+COMBINED_LICENSE_PARTS = {
+    "BSD-3-clause and IJG": ("BSD-3-clause", "IJG"),
+    "Unlicense or MIT-0": ("Unlicense", "MIT-0"),
+}
+
+
+def license_parts(license_name):
+    """Return the inventory's atomic legal-text paragraph names."""
+    return COMBINED_LICENSE_PARTS.get(license_name, (license_name,))
+
+
+def has_license_text(license_name, license_texts):
+    return all(part in license_texts for part in license_parts(license_name))
+
+
+def legal_text_paragraphs(text):
+    """Locate standalone inventory legal-text paragraphs without altering them."""
+    paragraphs = {}
+    pattern = re.compile(r"(?m)^License:[^\n]*(?:\n(?!\s*\n)[^\n]*)*")
+    for match in pattern.finditer(text):
+        if match.start() and not re.search(r"\n[ \t]*\n$", text[:match.start()]):
+            continue
+        paragraph = match.group(0)
+        name = paragraph.splitlines()[0].removeprefix("License: ").strip()
+        paragraphs.setdefault(name, []).append({
+            "text": paragraph,
+            "start_line": text.count("\n", 0, match.start()) + 1,
+            "end_line": text.count("\n", 0, match.end()) + 1,
+        })
+    return paragraphs
+
+
+def notice_path(platform, record_kind, identity, license_name):
+    slug = re.sub(r"[^a-z0-9]+", "-", license_name.lower()).strip("-")
+    return f"{NOTICE_ROOT}/{platform}/{record_kind}-{identity}-{slug}.txt"
+
+
+def candidate_notice_records():
+    for platform in PLATFORMS:
+        for name, _, license_name, _ in COMPONENTS:
+            yield platform, "component", name, license_name
+        for asset, _, _, license_name, *_ in FONT_MARK_CANDIDATES:
+            yield platform, "font-mark", asset, license_name
+
+
+def load_record_notices(root, omitted_notices=(), simulated_notices=()):
+    """Map each platform record to its separate notice copy.
+
+    Simulation is confined to memory so missing-notice probes can demonstrate
+    present-to-missing transitions without changing licenses/.
+    """
+    omitted = set(omitted_notices)
+    simulated = set(simulated_notices)
+    records = {}
+    for platform, kind, identity, license_name in candidate_notice_records():
+        parts = set(license_parts(license_name))
+        if parts & omitted:
+            continue
+        if license_name == "Expat":
+            path = "licenses/GODOT-LICENSE-MIT.txt"
+            if parts & simulated or (root / path).is_file():
+                records[(platform, kind, identity)] = path
+            continue
+        path = notice_path(platform, kind, identity, license_name)
+        if parts & simulated or (root / path).is_file():
+            records[(platform, kind, identity)] = path
+    return records
+
 
 def sha_stream(stream):
     digest = hashlib.sha256()
@@ -183,7 +252,7 @@ def find_png_streams(data):
         })
 
 
-def font_mark_records(platform, woff2_streams, png_streams, icon_members, blocks, license_texts, notices):
+def font_mark_records(platform, woff2_streams, png_streams, icon_members, blocks, license_texts, notices, record_notices=None):
     """Build the per-platform engine font/mark reconciliation rows.
 
     Presence is decided only from observed embedded streams and icon
@@ -217,9 +286,12 @@ def font_mark_records(platform, woff2_streams, png_streams, icon_members, blocks
             if presence == "not_observed":
                 evidence.append("no_matching_embedded_png_or_icon_resource")
         if presence == "embedded":
-            notice_status = "present" if license_name in notices else "missing"
-            notice_source = notices.get(license_name)
-            notice_action = "retain separate notice copy" if notice_source else f"add licenses/GODOT-INVENTORY-{license_name}.txt with applicable copyright and license text"
+            if record_notices is None:
+                notice_source = notices.get(license_name)
+            else:
+                notice_source = record_notices.get((platform, "font-mark", asset))
+            notice_status = "present" if notice_source else "missing"
+            notice_action = "retain separate notice copy" if notice_source else f"add {notice_path(platform, 'font-mark', asset, license_name)} with applicable copyright and license text"
         else:
             notice_status = "not_applicable"
             notice_source = None
@@ -234,7 +306,7 @@ def font_mark_records(platform, woff2_streams, png_streams, icon_members, blocks
             "presence": presence,
             "evidence": evidence,
             "inventory_status": "matched" if block and block[0] == license_name else "missing",
-            "inventory_legal_text_status": "present" if license_name in license_texts else "missing",
+            "inventory_legal_text_status": "present" if has_license_text(license_name, license_texts) else "missing",
             "notice_status": notice_status,
             "notice_source": notice_source,
             "notice_action": notice_action,
@@ -264,17 +336,13 @@ def probe_affected(result, license_name):
 def parse_inventory(text):
     paragraphs = re.split(r"\n\s*\n", text)
     blocks = {}
-    licenses = set()
     for paragraph in paragraphs:
         files = re.findall(r"^Files:\s*(.+)$", paragraph, re.M)
         names = re.findall(r"^License:\s*(.+)$", paragraph, re.M)
         if files and names:
             for pattern in files[0].splitlines():
                 blocks[pattern.strip().removeprefix("Files: ")] = (names[0].strip(), paragraph)
-        if not files and names and "License:" in paragraph:
-            # Standalone paragraphs beginning with License: contain legal text.
-            licenses.add(names[0].strip())
-    return blocks, licenses
+    return blocks, set(legal_text_paragraphs(text))
 
 
 def source_paths(root):
@@ -282,26 +350,32 @@ def source_paths(root):
     return template / "version.txt", template / "macos.zip", template / "windows_release_x86_64.exe", template / "linux_release.x86_64"
 
 
-def component_records(platform, hits_by_component, blocks, license_texts, notices):
+def component_records(platform, hits_by_component, blocks, license_texts, notices, record_notices=None):
     records = []
     for name, pattern, license_name, markers in COMPONENTS:
         hits = hits_by_component.get(name, [])
         applicable = bool(hits) or name not in WINDOWS_ONLY | LINUX_ONLY or (platform == "windows_x86_64" and name in WINDOWS_ONLY) or (platform == "linux_x86_64" and name in LINUX_ONLY)
         block = blocks.get(pattern.removeprefix("Files: "))
+        if record_notices is None:
+            notice_source = notices.get(license_name) if applicable else None
+        else:
+            notice_source = record_notices.get((platform, "component", name)) if applicable else None
+        legal_text_present = has_license_text(license_name, license_texts)
         entry = {
             "component": name,
             "inventory_status": "matched" if block and block[0] == license_name else "missing",
-            "inventory_legal_text_status": "present" if license_name in license_texts else "missing",
+            "inventory_legal_text_status": "present" if legal_text_present else "missing",
             "applicability": "applicable" if applicable else "not_applicable",
             "evidence": "literal_marker_match" if hits else "not_verified_by_literal_scan",
             "markers": hits,
             "license": license_name if applicable else None,
             "inventory_source": f"licenses/GODOT-COPYRIGHT-INVENTORY.txt: {pattern}",
-            "notice_source": notices.get(license_name) if applicable else None,
+            "notice_source": notice_source,
+            "notice_action": ("retain separate notice copy" if notice_source else f"add {notice_path(platform, 'component', name, license_name)} with applicable copyright and license text") if applicable else "not applicable",
         }
         if not applicable:
             status = "not_applicable"
-        elif block and block[0] == license_name and license_name in license_texts and license_name in notices:
+        elif block and block[0] == license_name and legal_text_present and notice_source:
             status = "present"
         else:
             status = "missing"
@@ -317,18 +391,7 @@ def build(root, omitted_notices=(), simulated_notices=()):
     if version_path.read_text().strip() != VERSION:
         raise ValueError(f"Unexpected template version in {version_path}")
     blocks, license_texts = parse_inventory(inventory_path.read_text())
-    notices = {} if "Expat" in omitted_notices else {"Expat": "licenses/GODOT-LICENSE-MIT.txt"}
-    for name in sorted(license_texts - {"Expat"}):
-        if name in omitted_notices:
-            continue
-        path = root / "licenses" / f"GODOT-INVENTORY-{name}.txt"
-        # Only a separately copied legal text counts as a shipped notice.
-        if path.is_file():
-            notices[name] = str(path.relative_to(root))
-    # Simulation is confined to this in-memory result. It lets the failure
-    # probe demonstrate a present-to-missing transition without changing
-    # licenses/, including when the real separate notice has not been added.
-    notices.update({name: f"licenses/GODOT-INVENTORY-{name}.txt" for name in simulated_notices})
+    record_notices = load_record_notices(root, omitted_notices, simulated_notices)
     result = {
         "schema_version": 1,
         "godot_version": VERSION,
@@ -373,7 +436,7 @@ def build(root, omitted_notices=(), simulated_notices=()):
                     members.append({"path": info.filename, "size": info.file_size, "sha256": digest})
             hits_by_component = {name: sorted(hits) for name, hits in hits_by_component.items()}
             files = [{"path": binary.name, "size": binary.stat().st_size, "sha256": sha_file(binary)}]
-            records = component_records(platform, hits_by_component, blocks, license_texts, notices)
+            records = component_records(platform, hits_by_component, blocks, license_texts, {}, record_notices)
         else:
             all_markers = tuple({m for *_, markers in COMPONENTS for m in markers})
             with binary.open("rb") as stream:
@@ -386,10 +449,10 @@ def build(root, omitted_notices=(), simulated_notices=()):
             png_streams = find_png_streams(data)
             icon_members = []
             hits_by_component = {name: sorted(hits.intersection(markers)) for name, _, _, markers in COMPONENTS}
-            records = component_records(platform, hits_by_component, blocks, license_texts, notices)
+            records = component_records(platform, hits_by_component, blocks, license_texts, {}, record_notices)
             files = [{"path": binary.name, "size": binary.stat().st_size, "sha256": digest}]
             members = []
-        font_marks = font_mark_records(platform, woff2_streams, png_streams, icon_members, blocks, license_texts, notices)
+        font_marks = font_mark_records(platform, woff2_streams, png_streams, icon_members, blocks, license_texts, {}, record_notices)
         # Ensure the primary MIT notice itself exists; this is checked even if
         # the inventory parser finds the broad Expat paragraph.
         if not mit_path.is_file():
@@ -432,10 +495,11 @@ def check(root, require_complete=False):
     expected = build(root)
     failures = []
     if require_complete:
-        incomplete = [(platform, r["component"]) for platform in PLATFORMS for r in expected["platforms"][platform]["components"] if r["notice_status"] == "missing"]
-        incomplete += [(platform, r["asset"]) for platform in PLATFORMS for r in expected["platforms"][platform]["fonts_and_marks"] if r["notice_status"] == "missing"]
+        incomplete = [(platform, "component", r["component"], r["license"]) for platform in PLATFORMS for r in expected["platforms"][platform]["components"] if r["notice_status"] == "missing"]
+        incomplete += [(platform, "font/mark", r["asset"], r["license"]) for platform in PLATFORMS for r in expected["platforms"][platform]["fonts_and_marks"] if r["notice_status"] == "missing"]
         if incomplete:
             failures.append(f"release notice gate: {len(incomplete)} component/font/mark records lack a separate notice copy")
+            failures.extend(f"missing notice: {platform} {kind} {identity} ({license_name})" for platform, kind, identity, license_name in incomplete)
     for platform in PLATFORMS:
         path = root / "tools/export_notices" / f"{platform}.md"
         if not path.is_file() or path.read_text() != render(expected, platform):

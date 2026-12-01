@@ -25,6 +25,7 @@
             "Godot Engine",
             "Inter Project"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         },
@@ -40,6 +41,7 @@
             "Jolt Physics",
             "Jorrit Rouwe"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         },
@@ -54,8 +56,9 @@
           "markers": [
             "ICU"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-icu4c-unicode.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -68,8 +71,9 @@
           "markers": [
             "DroidSans"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-droid_sans-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -82,8 +86,9 @@
           "markers": [
             "Inter Project"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-inter-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -96,8 +101,9 @@
           "markers": [
             "JetBrains Mono"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-jetbrains_mono-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -110,8 +116,9 @@
           "markers": [
             "Noto Sans"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-noto_sans-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -124,8 +131,9 @@
           "markers": [
             "Open Sans"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-open_sans-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -138,8 +146,9 @@
           "markers": [
             "Vazirmatn"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-vazirmatn-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -153,8 +162,9 @@
             "Basis Universal",
             "basisu"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-basis_universal-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -167,6 +177,7 @@
           "markers": [
             "Brotli"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         },
@@ -182,8 +193,9 @@
             "ASTC Encoder",
             "astcenc"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-astcenc-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -197,8 +209,9 @@
             "FreeType",
             "freetype"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-freetype-ftl.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -212,8 +225,9 @@
             "HarfBuzz",
             "harfbuzz"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-harfbuzz-harfbuzz.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -226,22 +240,24 @@
           "markers": [
             "libpng"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-libpng-zlib.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
           "component": "libjpeg_turbo",
           "evidence": "literal_marker_match",
-          "inventory_legal_text_status": "missing",
+          "inventory_legal_text_status": "present",
           "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libjpeg-turbo/*",
           "inventory_status": "matched",
           "license": "BSD-3-clause and IJG",
           "markers": [
             "libjpeg-turbo"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-libjpeg_turbo-bsd-3-clause-and-ijg.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -255,8 +271,9 @@
             "WebP",
             "libwebp"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-libwebp-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -270,8 +287,9 @@
             "Ogg",
             "libogg"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-libogg-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -285,8 +303,9 @@
             "Vorbis",
             "libvorbis"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-libvorbis-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -300,20 +319,22 @@
             "Theora",
             "libtheora"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-libtheora-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
           "component": "dr_libs",
           "evidence": "not_verified_by_literal_scan",
-          "inventory_legal_text_status": "missing",
+          "inventory_legal_text_status": "present",
           "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/dr_libs/*",
           "inventory_status": "matched",
           "license": "Unlicense or MIT-0",
           "markers": [],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-dr_libs-unlicense-or-mit-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -327,8 +348,9 @@
             "TinyEXR",
             "tinyexr"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-tinyexr-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -341,8 +363,9 @@
           "markers": [
             "Vulkan"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-vulkan-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -355,8 +378,9 @@
           "markers": [
             "ANGLE"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/component-angle-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -369,6 +393,7 @@
           "markers": [
             "directx_headers"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         }
@@ -381,9 +406,9 @@
         }
       ],
       "font_mark_notice_counts": {
-        "missing": 2,
+        "missing": 0,
         "not_applicable": 5,
-        "present": 0
+        "present": 2
       },
       "fonts_and_marks": [
         {
@@ -400,9 +425,9 @@
           "inventory_status": "matched",
           "kind": "font",
           "license": "OFL-1.1",
-          "notice_action": "add licenses/GODOT-INVENTORY-OFL-1.1.txt with applicable copyright and license text",
-          "notice_source": null,
-          "notice_status": "missing",
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/font-mark-open_sans_semibold-ofl-1-1.txt",
+          "notice_status": "present",
           "oi04_component": "open_sans",
           "platform": "linux_x86_64",
           "presence": "embedded"
@@ -516,18 +541,18 @@
           "inventory_status": "matched",
           "kind": "mark",
           "license": "CC-BY-4.0",
-          "notice_action": "add licenses/GODOT-INVENTORY-CC-BY-4.0.txt with applicable copyright and license text",
-          "notice_source": null,
-          "notice_status": "missing",
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/linux_x86_64/font-mark-godot_logo-cc-by-4-0.txt",
+          "notice_status": "present",
           "oi04_component": null,
           "platform": "linux_x86_64",
           "presence": "embedded"
         }
       ],
       "notice_counts": {
-        "missing": 21,
+        "missing": 0,
         "not_applicable": 0,
-        "present": 4
+        "present": 25
       },
       "observed_png_stream_count": 4,
       "observed_woff2_stream_count": 1
@@ -578,6 +603,7 @@
             "Godot Engine",
             "Inter Project"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         },
@@ -593,6 +619,7 @@
             "Jolt Physics",
             "Jorrit Rouwe"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         },
@@ -607,8 +634,9 @@
           "markers": [
             "ICU"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-icu4c-unicode.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -621,8 +649,9 @@
           "markers": [
             "DroidSans"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-droid_sans-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -635,8 +664,9 @@
           "markers": [
             "Inter Project"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-inter-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -649,8 +679,9 @@
           "markers": [
             "JetBrains Mono"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-jetbrains_mono-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -663,8 +694,9 @@
           "markers": [
             "Noto Sans"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-noto_sans-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -677,8 +709,9 @@
           "markers": [
             "Open Sans"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-open_sans-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -691,8 +724,9 @@
           "markers": [
             "Vazirmatn"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-vazirmatn-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -706,8 +740,9 @@
             "Basis Universal",
             "basisu"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-basis_universal-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -720,6 +755,7 @@
           "markers": [
             "Brotli"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         },
@@ -735,8 +771,9 @@
             "ASTC Encoder",
             "astcenc"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-astcenc-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -750,8 +787,9 @@
             "FreeType",
             "freetype"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-freetype-ftl.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -765,8 +803,9 @@
             "HarfBuzz",
             "harfbuzz"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-harfbuzz-harfbuzz.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -779,22 +818,24 @@
           "markers": [
             "libpng"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-libpng-zlib.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
           "component": "libjpeg_turbo",
           "evidence": "literal_marker_match",
-          "inventory_legal_text_status": "missing",
+          "inventory_legal_text_status": "present",
           "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libjpeg-turbo/*",
           "inventory_status": "matched",
           "license": "BSD-3-clause and IJG",
           "markers": [
             "libjpeg-turbo"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-libjpeg_turbo-bsd-3-clause-and-ijg.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -808,8 +849,9 @@
             "WebP",
             "libwebp"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-libwebp-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -823,8 +865,9 @@
             "Ogg",
             "libogg"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-libogg-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -838,8 +881,9 @@
             "Vorbis",
             "libvorbis"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-libvorbis-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -853,20 +897,22 @@
             "Theora",
             "libtheora"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-libtheora-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
           "component": "dr_libs",
           "evidence": "not_verified_by_literal_scan",
-          "inventory_legal_text_status": "missing",
+          "inventory_legal_text_status": "present",
           "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/dr_libs/*",
           "inventory_status": "matched",
           "license": "Unlicense or MIT-0",
           "markers": [],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-dr_libs-unlicense-or-mit-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -880,8 +926,9 @@
             "TinyEXR",
             "tinyexr"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-tinyexr-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -894,8 +941,9 @@
           "markers": [
             "Vulkan"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-vulkan-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -908,8 +956,9 @@
           "markers": [
             "ANGLE"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/component-angle-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -922,6 +971,7 @@
           "markers": [
             "directx_headers"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         }
@@ -934,9 +984,9 @@
         }
       ],
       "font_mark_notice_counts": {
-        "missing": 2,
+        "missing": 0,
         "not_applicable": 5,
-        "present": 0
+        "present": 2
       },
       "fonts_and_marks": [
         {
@@ -959,9 +1009,9 @@
           "inventory_status": "matched",
           "kind": "font",
           "license": "OFL-1.1",
-          "notice_action": "add licenses/GODOT-INVENTORY-OFL-1.1.txt with applicable copyright and license text",
-          "notice_source": null,
-          "notice_status": "missing",
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/font-mark-open_sans_semibold-ofl-1-1.txt",
+          "notice_status": "present",
           "oi04_component": "open_sans",
           "platform": "macos",
           "presence": "embedded"
@@ -1083,18 +1133,18 @@
           "inventory_status": "matched",
           "kind": "mark",
           "license": "CC-BY-4.0",
-          "notice_action": "add licenses/GODOT-INVENTORY-CC-BY-4.0.txt with applicable copyright and license text",
-          "notice_source": null,
-          "notice_status": "missing",
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/macos/font-mark-godot_logo-cc-by-4-0.txt",
+          "notice_status": "present",
           "oi04_component": null,
           "platform": "macos",
           "presence": "embedded"
         }
       ],
       "notice_counts": {
-        "missing": 21,
+        "missing": 0,
         "not_applicable": 0,
-        "present": 4
+        "present": 25
       },
       "observed_png_stream_count": 16,
       "observed_woff2_stream_count": 4
@@ -1114,6 +1164,7 @@
             "Godot Engine",
             "Inter Project"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         },
@@ -1129,6 +1180,7 @@
             "Jolt Physics",
             "Jorrit Rouwe"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         },
@@ -1143,8 +1195,9 @@
           "markers": [
             "ICU"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-icu4c-unicode.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1157,8 +1210,9 @@
           "markers": [
             "DroidSans"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-droid_sans-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1171,8 +1225,9 @@
           "markers": [
             "Inter Project"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-inter-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1185,8 +1240,9 @@
           "markers": [
             "JetBrains Mono"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-jetbrains_mono-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1199,8 +1255,9 @@
           "markers": [
             "Noto Sans"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-noto_sans-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1213,8 +1270,9 @@
           "markers": [
             "Open Sans"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-open_sans-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1227,8 +1285,9 @@
           "markers": [
             "Vazirmatn"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-vazirmatn-ofl-1-1.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1242,8 +1301,9 @@
             "Basis Universal",
             "basisu"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-basis_universal-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1256,6 +1316,7 @@
           "markers": [
             "Brotli"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         },
@@ -1271,8 +1332,9 @@
             "ASTC Encoder",
             "astcenc"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-astcenc-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1286,8 +1348,9 @@
             "FreeType",
             "freetype"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-freetype-ftl.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1301,8 +1364,9 @@
             "HarfBuzz",
             "harfbuzz"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-harfbuzz-harfbuzz.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1315,22 +1379,24 @@
           "markers": [
             "libpng"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-libpng-zlib.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
           "component": "libjpeg_turbo",
           "evidence": "literal_marker_match",
-          "inventory_legal_text_status": "missing",
+          "inventory_legal_text_status": "present",
           "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libjpeg-turbo/*",
           "inventory_status": "matched",
           "license": "BSD-3-clause and IJG",
           "markers": [
             "libjpeg-turbo"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-libjpeg_turbo-bsd-3-clause-and-ijg.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1344,8 +1410,9 @@
             "WebP",
             "libwebp"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-libwebp-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1359,8 +1426,9 @@
             "Ogg",
             "libogg"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-libogg-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1374,8 +1442,9 @@
             "Vorbis",
             "libvorbis"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-libvorbis-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1389,20 +1458,22 @@
             "Theora",
             "libtheora"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-libtheora-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
           "component": "dr_libs",
           "evidence": "not_verified_by_literal_scan",
-          "inventory_legal_text_status": "missing",
+          "inventory_legal_text_status": "present",
           "inventory_source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/dr_libs/*",
           "inventory_status": "matched",
           "license": "Unlicense or MIT-0",
           "markers": [],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-dr_libs-unlicense-or-mit-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1416,8 +1487,9 @@
             "TinyEXR",
             "tinyexr"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-tinyexr-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1430,8 +1502,9 @@
           "markers": [
             "Vulkan"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-vulkan-apache-2-0.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1444,8 +1517,9 @@
           "markers": [
             "ANGLE"
           ],
-          "notice_source": null,
-          "notice_status": "missing"
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/component-angle-bsd-3-clause.txt",
+          "notice_status": "present"
         },
         {
           "applicability": "applicable",
@@ -1458,6 +1532,7 @@
           "markers": [
             "directx_headers"
           ],
+          "notice_action": "retain separate notice copy",
           "notice_source": "licenses/GODOT-LICENSE-MIT.txt",
           "notice_status": "present"
         }
@@ -1470,9 +1545,9 @@
         }
       ],
       "font_mark_notice_counts": {
-        "missing": 2,
+        "missing": 0,
         "not_applicable": 5,
-        "present": 0
+        "present": 2
       },
       "fonts_and_marks": [
         {
@@ -1489,9 +1564,9 @@
           "inventory_status": "matched",
           "kind": "font",
           "license": "OFL-1.1",
-          "notice_action": "add licenses/GODOT-INVENTORY-OFL-1.1.txt with applicable copyright and license text",
-          "notice_source": null,
-          "notice_status": "missing",
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/font-mark-open_sans_semibold-ofl-1-1.txt",
+          "notice_status": "present",
           "oi04_component": "open_sans",
           "platform": "windows_x86_64",
           "presence": "embedded"
@@ -1605,18 +1680,18 @@
           "inventory_status": "matched",
           "kind": "mark",
           "license": "CC-BY-4.0",
-          "notice_action": "add licenses/GODOT-INVENTORY-CC-BY-4.0.txt with applicable copyright and license text",
-          "notice_source": null,
-          "notice_status": "missing",
+          "notice_action": "retain separate notice copy",
+          "notice_source": "licenses/notices/windows_x86_64/font-mark-godot_logo-cc-by-4-0.txt",
+          "notice_status": "present",
           "oi04_component": null,
           "platform": "windows_x86_64",
           "presence": "embedded"
         }
       ],
       "notice_counts": {
-        "missing": 21,
+        "missing": 0,
         "not_applicable": 0,
-        "present": 4
+        "present": 25
       },
       "observed_png_stream_count": 5,
       "observed_woff2_stream_count": 1

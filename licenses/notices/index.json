@@ -1,0 +1,1286 @@
+{
+  "record_count": 69,
+  "records": [
+    {
+      "destination": "licenses/notices/linux_x86_64/component-icu4c-unicode.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/icu4c/*",
+      "inventory_files_line": 360,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2305,
+          "license": "Unicode",
+          "sha256": "4daaf839d0306d54f5e29e802f19dcd2bef3db680adf003ae3135b87aeb3ff2c",
+          "start_line": 2272
+        }
+      ],
+      "license": "Unicode",
+      "platform": "linux_x86_64",
+      "record": "icu4c",
+      "sha256": "2c84b6c9f89e85358682ae5b7c6a5d253ee725a747f3555d6769d2f9dc3b725d"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-droid_sans-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/DroidSans*.woff2",
+      "inventory_files_line": 275,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "linux_x86_64",
+      "record": "droid_sans",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-inter-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Inter*.woff2",
+      "inventory_files_line": 280,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "linux_x86_64",
+      "record": "inter",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-jetbrains_mono-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/JetBrainsMono_Regular.woff2",
+      "inventory_files_line": 285,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "linux_x86_64",
+      "record": "jetbrains_mono",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-noto_sans-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/NotoSans*.woff2",
+      "inventory_files_line": 290,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "linux_x86_64",
+      "record": "noto_sans",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-open_sans-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+      "inventory_files_line": 295,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "linux_x86_64",
+      "record": "open_sans",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-vazirmatn-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Vazirmatn*.woff2",
+      "inventory_files_line": 300,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "linux_x86_64",
+      "record": "vazirmatn",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-basis_universal-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/basis_universal/*",
+      "inventory_files_line": 214,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "linux_x86_64",
+      "record": "basis_universal",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-astcenc-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/astcenc/*",
+      "inventory_files_line": 209,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "linux_x86_64",
+      "record": "astcenc",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-freetype-ftl.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/freetype/*",
+      "inventory_files_line": 305,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 1720,
+          "license": "FTL",
+          "sha256": "af6b56333d7d307e8bede9a77f0a668e1bc6e7648ccab56c8e1f971c08610484",
+          "start_line": 1554
+        }
+      ],
+      "license": "FTL",
+      "platform": "linux_x86_64",
+      "record": "freetype",
+      "sha256": "614828b7d6ed60c34975490d4bb5921fa3e419f45a6035c7622dd30c84863484"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-harfbuzz-harfbuzz.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/harfbuzz/*",
+      "inventory_files_line": 339,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 1760,
+          "license": "HarfBuzz",
+          "sha256": "13fefb594082f48938c73acadd2148f7a8f376d02f1be81f2edb482554ee685f",
+          "start_line": 1722
+        }
+      ],
+      "license": "HarfBuzz",
+      "platform": "linux_x86_64",
+      "record": "harfbuzz",
+      "sha256": "08672098aa3a33d97193a9dbe75720f5b5abbaa62393a68f3c9e4e0543df2aa9"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-libpng-zlib.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libpng/*",
+      "inventory_files_line": 393,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2380,
+          "license": "Zlib",
+          "sha256": "6d3e75c94d7485caa8c55a88474a5831d249f95fa7f64fe730966062a8f8b64e",
+          "start_line": 2364
+        }
+      ],
+      "license": "Zlib",
+      "platform": "linux_x86_64",
+      "record": "libpng",
+      "sha256": "d680969ff112a7921512a2de4e268461e41130d23456c5cbdd1a3a97d339af83"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-libjpeg_turbo-bsd-3-clause-and-ijg.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libjpeg-turbo/*",
+      "inventory_files_line": 375,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        },
+        {
+          "end_line": 1796,
+          "license": "IJG",
+          "sha256": "2d3cc55665761c2cf10ba5201a5514bd0a5e0d2c274b829ac9202420e53ecbd7",
+          "start_line": 1762
+        }
+      ],
+      "license": "BSD-3-clause and IJG",
+      "platform": "linux_x86_64",
+      "record": "libjpeg_turbo",
+      "sha256": "92a1ce67ed897c5bc39ed9f2d15ceb03a8b3f1eff92c0b863acc9f239cd873b6"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-libwebp-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libwebp/*",
+      "inventory_files_line": 412,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "linux_x86_64",
+      "record": "libwebp",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-libogg-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libogg/*",
+      "inventory_files_line": 388,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "linux_x86_64",
+      "record": "libogg",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-libvorbis-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libvorbis/*",
+      "inventory_files_line": 407,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "linux_x86_64",
+      "record": "libvorbis",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-libtheora-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libtheora/*",
+      "inventory_files_line": 402,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "linux_x86_64",
+      "record": "libtheora",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-dr_libs-unlicense-or-mit-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/dr_libs/*",
+      "inventory_files_line": 255,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2331,
+          "license": "Unlicense",
+          "sha256": "488ffc422e5c4a5161a46b3cfaa560ebaf66043ce5db9bcf5eb38edbd2fd6e31",
+          "start_line": 2307
+        },
+        {
+          "end_line": 2187,
+          "license": "MIT-0",
+          "sha256": "d95efda7bb31afdf454c5bf73bb22db5dc16b7e86227be0e80a2b0519aab3f74",
+          "start_line": 2173
+        }
+      ],
+      "license": "Unlicense or MIT-0",
+      "platform": "linux_x86_64",
+      "record": "dr_libs",
+      "sha256": "0c1bc24edc005e50f1239499aec8948e6c87ed77d7e574c2d944eab45e882084"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-tinyexr-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/tinyexr/*",
+      "inventory_files_line": 604,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "linux_x86_64",
+      "record": "tinyexr",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-vulkan-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/vulkan/*",
+      "inventory_files_line": 626,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "linux_x86_64",
+      "record": "vulkan",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/component-angle-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/angle/*",
+      "inventory_files_line": 204,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "linux_x86_64",
+      "record": "angle",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/font-mark-open_sans_semibold-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+      "inventory_files_line": 295,
+      "kind": "font-mark",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "linux_x86_64",
+      "record": "open_sans_semibold",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/linux_x86_64/font-mark-godot_logo-cc-by-4-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: misc/logo/*",
+      "inventory_files_line": 61,
+      "kind": "font-mark",
+      "legal_text_sources": [
+        {
+          "end_line": 1391,
+          "license": "CC-BY-4.0",
+          "sha256": "a2354f70a59bc60b5ab9df2dd5548d8836a3b9187520b3a3b0cb6dec53c639c7",
+          "start_line": 1081
+        }
+      ],
+      "license": "CC-BY-4.0",
+      "platform": "linux_x86_64",
+      "record": "godot_logo",
+      "sha256": "82948b0051b5ad27ebaf3e125fe506525fcee1940dc9c307d661a851c7e681bc"
+    },
+    {
+      "destination": "licenses/notices/macos/component-icu4c-unicode.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/icu4c/*",
+      "inventory_files_line": 360,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2305,
+          "license": "Unicode",
+          "sha256": "4daaf839d0306d54f5e29e802f19dcd2bef3db680adf003ae3135b87aeb3ff2c",
+          "start_line": 2272
+        }
+      ],
+      "license": "Unicode",
+      "platform": "macos",
+      "record": "icu4c",
+      "sha256": "2c84b6c9f89e85358682ae5b7c6a5d253ee725a747f3555d6769d2f9dc3b725d"
+    },
+    {
+      "destination": "licenses/notices/macos/component-droid_sans-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/DroidSans*.woff2",
+      "inventory_files_line": 275,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "macos",
+      "record": "droid_sans",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/macos/component-inter-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Inter*.woff2",
+      "inventory_files_line": 280,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "macos",
+      "record": "inter",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/macos/component-jetbrains_mono-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/JetBrainsMono_Regular.woff2",
+      "inventory_files_line": 285,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "macos",
+      "record": "jetbrains_mono",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/macos/component-noto_sans-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/NotoSans*.woff2",
+      "inventory_files_line": 290,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "macos",
+      "record": "noto_sans",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/macos/component-open_sans-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+      "inventory_files_line": 295,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "macos",
+      "record": "open_sans",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/macos/component-vazirmatn-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Vazirmatn*.woff2",
+      "inventory_files_line": 300,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "macos",
+      "record": "vazirmatn",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/macos/component-basis_universal-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/basis_universal/*",
+      "inventory_files_line": 214,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "macos",
+      "record": "basis_universal",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/macos/component-astcenc-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/astcenc/*",
+      "inventory_files_line": 209,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "macos",
+      "record": "astcenc",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/macos/component-freetype-ftl.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/freetype/*",
+      "inventory_files_line": 305,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 1720,
+          "license": "FTL",
+          "sha256": "af6b56333d7d307e8bede9a77f0a668e1bc6e7648ccab56c8e1f971c08610484",
+          "start_line": 1554
+        }
+      ],
+      "license": "FTL",
+      "platform": "macos",
+      "record": "freetype",
+      "sha256": "614828b7d6ed60c34975490d4bb5921fa3e419f45a6035c7622dd30c84863484"
+    },
+    {
+      "destination": "licenses/notices/macos/component-harfbuzz-harfbuzz.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/harfbuzz/*",
+      "inventory_files_line": 339,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 1760,
+          "license": "HarfBuzz",
+          "sha256": "13fefb594082f48938c73acadd2148f7a8f376d02f1be81f2edb482554ee685f",
+          "start_line": 1722
+        }
+      ],
+      "license": "HarfBuzz",
+      "platform": "macos",
+      "record": "harfbuzz",
+      "sha256": "08672098aa3a33d97193a9dbe75720f5b5abbaa62393a68f3c9e4e0543df2aa9"
+    },
+    {
+      "destination": "licenses/notices/macos/component-libpng-zlib.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libpng/*",
+      "inventory_files_line": 393,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2380,
+          "license": "Zlib",
+          "sha256": "6d3e75c94d7485caa8c55a88474a5831d249f95fa7f64fe730966062a8f8b64e",
+          "start_line": 2364
+        }
+      ],
+      "license": "Zlib",
+      "platform": "macos",
+      "record": "libpng",
+      "sha256": "d680969ff112a7921512a2de4e268461e41130d23456c5cbdd1a3a97d339af83"
+    },
+    {
+      "destination": "licenses/notices/macos/component-libjpeg_turbo-bsd-3-clause-and-ijg.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libjpeg-turbo/*",
+      "inventory_files_line": 375,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        },
+        {
+          "end_line": 1796,
+          "license": "IJG",
+          "sha256": "2d3cc55665761c2cf10ba5201a5514bd0a5e0d2c274b829ac9202420e53ecbd7",
+          "start_line": 1762
+        }
+      ],
+      "license": "BSD-3-clause and IJG",
+      "platform": "macos",
+      "record": "libjpeg_turbo",
+      "sha256": "92a1ce67ed897c5bc39ed9f2d15ceb03a8b3f1eff92c0b863acc9f239cd873b6"
+    },
+    {
+      "destination": "licenses/notices/macos/component-libwebp-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libwebp/*",
+      "inventory_files_line": 412,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "macos",
+      "record": "libwebp",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/macos/component-libogg-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libogg/*",
+      "inventory_files_line": 388,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "macos",
+      "record": "libogg",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/macos/component-libvorbis-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libvorbis/*",
+      "inventory_files_line": 407,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "macos",
+      "record": "libvorbis",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/macos/component-libtheora-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libtheora/*",
+      "inventory_files_line": 402,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "macos",
+      "record": "libtheora",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/macos/component-dr_libs-unlicense-or-mit-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/dr_libs/*",
+      "inventory_files_line": 255,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2331,
+          "license": "Unlicense",
+          "sha256": "488ffc422e5c4a5161a46b3cfaa560ebaf66043ce5db9bcf5eb38edbd2fd6e31",
+          "start_line": 2307
+        },
+        {
+          "end_line": 2187,
+          "license": "MIT-0",
+          "sha256": "d95efda7bb31afdf454c5bf73bb22db5dc16b7e86227be0e80a2b0519aab3f74",
+          "start_line": 2173
+        }
+      ],
+      "license": "Unlicense or MIT-0",
+      "platform": "macos",
+      "record": "dr_libs",
+      "sha256": "0c1bc24edc005e50f1239499aec8948e6c87ed77d7e574c2d944eab45e882084"
+    },
+    {
+      "destination": "licenses/notices/macos/component-tinyexr-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/tinyexr/*",
+      "inventory_files_line": 604,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "macos",
+      "record": "tinyexr",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/macos/component-vulkan-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/vulkan/*",
+      "inventory_files_line": 626,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "macos",
+      "record": "vulkan",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/macos/component-angle-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/angle/*",
+      "inventory_files_line": 204,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "macos",
+      "record": "angle",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/macos/font-mark-open_sans_semibold-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+      "inventory_files_line": 295,
+      "kind": "font-mark",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "macos",
+      "record": "open_sans_semibold",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/macos/font-mark-godot_logo-cc-by-4-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: misc/logo/*",
+      "inventory_files_line": 61,
+      "kind": "font-mark",
+      "legal_text_sources": [
+        {
+          "end_line": 1391,
+          "license": "CC-BY-4.0",
+          "sha256": "a2354f70a59bc60b5ab9df2dd5548d8836a3b9187520b3a3b0cb6dec53c639c7",
+          "start_line": 1081
+        }
+      ],
+      "license": "CC-BY-4.0",
+      "platform": "macos",
+      "record": "godot_logo",
+      "sha256": "82948b0051b5ad27ebaf3e125fe506525fcee1940dc9c307d661a851c7e681bc"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-icu4c-unicode.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/icu4c/*",
+      "inventory_files_line": 360,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2305,
+          "license": "Unicode",
+          "sha256": "4daaf839d0306d54f5e29e802f19dcd2bef3db680adf003ae3135b87aeb3ff2c",
+          "start_line": 2272
+        }
+      ],
+      "license": "Unicode",
+      "platform": "windows_x86_64",
+      "record": "icu4c",
+      "sha256": "2c84b6c9f89e85358682ae5b7c6a5d253ee725a747f3555d6769d2f9dc3b725d"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-droid_sans-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/DroidSans*.woff2",
+      "inventory_files_line": 275,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "windows_x86_64",
+      "record": "droid_sans",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-inter-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Inter*.woff2",
+      "inventory_files_line": 280,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "windows_x86_64",
+      "record": "inter",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-jetbrains_mono-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/JetBrainsMono_Regular.woff2",
+      "inventory_files_line": 285,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "windows_x86_64",
+      "record": "jetbrains_mono",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-noto_sans-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/NotoSans*.woff2",
+      "inventory_files_line": 290,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "windows_x86_64",
+      "record": "noto_sans",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-open_sans-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+      "inventory_files_line": 295,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "windows_x86_64",
+      "record": "open_sans",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-vazirmatn-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/Vazirmatn*.woff2",
+      "inventory_files_line": 300,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "windows_x86_64",
+      "record": "vazirmatn",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-basis_universal-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/basis_universal/*",
+      "inventory_files_line": 214,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "windows_x86_64",
+      "record": "basis_universal",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-astcenc-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/astcenc/*",
+      "inventory_files_line": 209,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "windows_x86_64",
+      "record": "astcenc",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-freetype-ftl.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/freetype/*",
+      "inventory_files_line": 305,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 1720,
+          "license": "FTL",
+          "sha256": "af6b56333d7d307e8bede9a77f0a668e1bc6e7648ccab56c8e1f971c08610484",
+          "start_line": 1554
+        }
+      ],
+      "license": "FTL",
+      "platform": "windows_x86_64",
+      "record": "freetype",
+      "sha256": "614828b7d6ed60c34975490d4bb5921fa3e419f45a6035c7622dd30c84863484"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-harfbuzz-harfbuzz.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/harfbuzz/*",
+      "inventory_files_line": 339,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 1760,
+          "license": "HarfBuzz",
+          "sha256": "13fefb594082f48938c73acadd2148f7a8f376d02f1be81f2edb482554ee685f",
+          "start_line": 1722
+        }
+      ],
+      "license": "HarfBuzz",
+      "platform": "windows_x86_64",
+      "record": "harfbuzz",
+      "sha256": "08672098aa3a33d97193a9dbe75720f5b5abbaa62393a68f3c9e4e0543df2aa9"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-libpng-zlib.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libpng/*",
+      "inventory_files_line": 393,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2380,
+          "license": "Zlib",
+          "sha256": "6d3e75c94d7485caa8c55a88474a5831d249f95fa7f64fe730966062a8f8b64e",
+          "start_line": 2364
+        }
+      ],
+      "license": "Zlib",
+      "platform": "windows_x86_64",
+      "record": "libpng",
+      "sha256": "d680969ff112a7921512a2de4e268461e41130d23456c5cbdd1a3a97d339af83"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-libjpeg_turbo-bsd-3-clause-and-ijg.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libjpeg-turbo/*",
+      "inventory_files_line": 375,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        },
+        {
+          "end_line": 1796,
+          "license": "IJG",
+          "sha256": "2d3cc55665761c2cf10ba5201a5514bd0a5e0d2c274b829ac9202420e53ecbd7",
+          "start_line": 1762
+        }
+      ],
+      "license": "BSD-3-clause and IJG",
+      "platform": "windows_x86_64",
+      "record": "libjpeg_turbo",
+      "sha256": "92a1ce67ed897c5bc39ed9f2d15ceb03a8b3f1eff92c0b863acc9f239cd873b6"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-libwebp-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libwebp/*",
+      "inventory_files_line": 412,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "windows_x86_64",
+      "record": "libwebp",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-libogg-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libogg/*",
+      "inventory_files_line": 388,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "windows_x86_64",
+      "record": "libogg",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-libvorbis-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libvorbis/*",
+      "inventory_files_line": 407,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "windows_x86_64",
+      "record": "libvorbis",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-libtheora-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/libtheora/*",
+      "inventory_files_line": 402,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "windows_x86_64",
+      "record": "libtheora",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-dr_libs-unlicense-or-mit-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/dr_libs/*",
+      "inventory_files_line": 255,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2331,
+          "license": "Unlicense",
+          "sha256": "488ffc422e5c4a5161a46b3cfaa560ebaf66043ce5db9bcf5eb38edbd2fd6e31",
+          "start_line": 2307
+        },
+        {
+          "end_line": 2187,
+          "license": "MIT-0",
+          "sha256": "d95efda7bb31afdf454c5bf73bb22db5dc16b7e86227be0e80a2b0519aab3f74",
+          "start_line": 2173
+        }
+      ],
+      "license": "Unlicense or MIT-0",
+      "platform": "windows_x86_64",
+      "record": "dr_libs",
+      "sha256": "0c1bc24edc005e50f1239499aec8948e6c87ed77d7e574c2d944eab45e882084"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-tinyexr-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/tinyexr/*",
+      "inventory_files_line": 604,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "windows_x86_64",
+      "record": "tinyexr",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-vulkan-apache-2-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/vulkan/*",
+      "inventory_files_line": 626,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 889,
+          "license": "Apache-2.0",
+          "sha256": "914e34ff69a187922b3c3d81959aa266cd5a3bac00d518354cbaec5ee7f2f609",
+          "start_line": 688
+        }
+      ],
+      "license": "Apache-2.0",
+      "platform": "windows_x86_64",
+      "record": "vulkan",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/component-angle-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/angle/*",
+      "inventory_files_line": 204,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "windows_x86_64",
+      "record": "angle",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/font-mark-open_sans_semibold-ofl-1-1.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/fonts/OpenSans*.woff2",
+      "inventory_files_line": 295,
+      "kind": "font-mark",
+      "legal_text_sources": [
+        {
+          "end_line": 2270,
+          "license": "OFL-1.1",
+          "sha256": "09932ec02c2016ea69c75668a9c0f197d12515485498682d0e18d6b10b884f8f",
+          "start_line": 2189
+        }
+      ],
+      "license": "OFL-1.1",
+      "platform": "windows_x86_64",
+      "record": "open_sans_semibold",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a"
+    },
+    {
+      "destination": "licenses/notices/windows_x86_64/font-mark-godot_logo-cc-by-4-0.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: misc/logo/*",
+      "inventory_files_line": 61,
+      "kind": "font-mark",
+      "legal_text_sources": [
+        {
+          "end_line": 1391,
+          "license": "CC-BY-4.0",
+          "sha256": "a2354f70a59bc60b5ab9df2dd5548d8836a3b9187520b3a3b0cb6dec53c639c7",
+          "start_line": 1081
+        }
+      ],
+      "license": "CC-BY-4.0",
+      "platform": "windows_x86_64",
+      "record": "godot_logo",
+      "sha256": "82948b0051b5ad27ebaf3e125fe506525fcee1940dc9c307d661a851c7e681bc"
+    }
+  ],
+  "schema_version": 1,
+  "source": "licenses/GODOT-COPYRIGHT-INVENTORY.txt",
+  "source_sha256": "cb1980c88089573bcacd7221d777c689bb8bbd778799f24c27fca0fe5f774d6d"
+}

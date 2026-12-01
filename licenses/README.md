@@ -183,11 +183,17 @@ Extracted at that pinned commit and stored here:
   engine's exhaustive copyright/license inventory and bundled license texts;
   SHA-256 `cb1980c88089573bcacd7221d777c689bb8bbd778799f24c27fca0fe5f774d6d`.
 
-Status: **initial extraction complete, per-build reconciliation open.** The
-inventory documents the source tree at the pinned commit, including components
-that may be excluded from a particular export template or platform. M8.6/T15
-must reconcile the exact contents of each shipped package against this
-inventory and the actual export templates before notices are called complete.
+Status: **initial extraction complete; separate notice-copy residue closed;
+per-build/package selection remains open.** The 69 component/font/mark records
+that lacked a separate copy now have verbatim legal-text files under
+[`licenses/notices/`](notices/), with source line ranges and hashes in
+[`licenses/notices/index.json`](notices/index.json). The existing
+[`GODOT-LICENSE-MIT.txt`](GODOT-LICENSE-MIT.txt) remains the Expat notice.
+This closes the missing-copy residue only. The inventory documents the source
+tree at the pinned commit, including components that may be excluded from a
+particular export template or platform. M8.6/T15 must still reconcile the exact
+contents and notice selection of each shipped package; M9.1 must still build
+the offline Licenses screen. OI-04 and OI-10 are therefore not fully closed.
 
 Notable inventory entries that affect release handling:
 
