@@ -1,21 +1,26 @@
 {
-	"committed_corpus_sha256": "",
-	"corpus_bytes": 11266329,
-	"corpus_sha256": "0d8454b825482021f09856e53c51c1a06e48d5d416e75b9a36d2f17bb21ee0a3",
+	"committed_corpus_sha256": "c9356826a043b870a10cbbd5dd07e31ef3204027ec4b8cd448bea160afb63dfc",
+	"contract_failures": 0,
+	"corpus_bytes": 85876778,
+	"corpus_sha256": "2e11d99b17b0d26b05efa67d11f315304ebb5047385293e464bf3fea92381497",
 	"coverage": {
-		"expert/assertive": 360,
-		"expert/balanced": 360,
-		"expert/cautious": 360,
-		"racer/assertive": 360,
-		"racer/balanced": 360,
-		"racer/cautious": 360,
-		"rookie/assertive": 360,
-		"rookie/balanced": 360,
-		"rookie/cautious": 360
+		"expert/assertive": 2700,
+		"expert/balanced": 2700,
+		"expert/cautious": 2700,
+		"racer/assertive": 2700,
+		"racer/balanced": 2700,
+		"racer/cautious": 2700,
+		"rookie/assertive": 2700,
+		"rookie/balanced": 2700,
+		"rookie/cautious": 2700
 	},
 	"decisions": {
-		"follow_line": 3171,
-		"recover": 69
+		"defend": 108,
+		"follow_leader": 126,
+		"follow_line": 23874,
+		"overtake_left": 36,
+		"overtake_right": 27,
+		"recover": 129
 	},
 	"endings": {},
 	"godot": {
@@ -29,11 +34,1897 @@
 		"string": "4.7.2-stable (official)",
 		"timestamp": 0
 	},
+	"incomplete_scenarios": [],
+	"manifest": {
+		"groups": {
+			"1101/faster_pursuer": {
+				"rank_sha256": "c8d751cc2a698cae66671aa58d76b605343dcd382927a2f98c9c5352af52f161",
+				"scenario_family": "faster_pursuer",
+				"scenario_seed": 1101,
+				"split": "train"
+			},
+			"1101/off_line_recovery": {
+				"rank_sha256": "e50454308918eebace5bd3aacb85bbaee22c258ae6f71d5e714d8ae0d50a8dcc",
+				"scenario_family": "off_line_recovery",
+				"scenario_seed": 1101,
+				"split": "train"
+			},
+			"1101/slower_lead": {
+				"rank_sha256": "3d840a7776eafae742ee2b5811818ace3afbe16b27470265b7ba234892db700b",
+				"scenario_family": "slower_lead",
+				"scenario_seed": 1101,
+				"split": "train"
+			},
+			"1707/faster_pursuer": {
+				"rank_sha256": "c99637929281ff155b9fb154982b27ce8a067c77e0a9de9dacf601d00badaa63",
+				"scenario_family": "faster_pursuer",
+				"scenario_seed": 1707,
+				"split": "train"
+			},
+			"1707/off_line_recovery": {
+				"rank_sha256": "0458cfd2b9eeb729cd8697146a5e0f4f9be0ece29f5c7a93f5bce844948b5d00",
+				"scenario_family": "off_line_recovery",
+				"scenario_seed": 1707,
+				"split": "train"
+			},
+			"1707/slower_lead": {
+				"rank_sha256": "8a3165509dca2d3c8f2d52639fde5ef6f1daeaa5a5a0cefd48b5eae9662638fe",
+				"scenario_family": "slower_lead",
+				"scenario_seed": 1707,
+				"split": "train"
+			},
+			"1808/faster_pursuer": {
+				"rank_sha256": "f5037f85832ee265e9db6c9d9530a1d6146f578478d99b078f0a661bc8c7dd15",
+				"scenario_family": "faster_pursuer",
+				"scenario_seed": 1808,
+				"split": "validation"
+			},
+			"1808/off_line_recovery": {
+				"rank_sha256": "a8aa8a67365ee7abfb15a4caf1215e0dadabfcf5087b2e314ced06b0dcd07041",
+				"scenario_family": "off_line_recovery",
+				"scenario_seed": 1808,
+				"split": "validation"
+			},
+			"1808/slower_lead": {
+				"rank_sha256": "9161b2beb7fc1f4d5aa96a60dafe9f7852551c68ddde2101660e06ce106926a3",
+				"scenario_family": "slower_lead",
+				"scenario_seed": 1808,
+				"split": "validation"
+			},
+			"1909/faster_pursuer": {
+				"rank_sha256": "c4b2f4cfe6b9ed51febef50be827f6c388a3590207c6a4ca96f7e35a4d6b8bca",
+				"scenario_family": "faster_pursuer",
+				"scenario_seed": 1909,
+				"split": "validation"
+			},
+			"1909/off_line_recovery": {
+				"rank_sha256": "4bb83c786ed24cb131707555c127d2c919eb350c014708796fa93cded7a0c21c",
+				"scenario_family": "off_line_recovery",
+				"scenario_seed": 1909,
+				"split": "validation"
+			},
+			"1909/slower_lead": {
+				"rank_sha256": "307ab3125e0b999e3b9693bd94750acd4cfcb94ccaba5062945f2a4b17afd294",
+				"scenario_family": "slower_lead",
+				"scenario_seed": 1909,
+				"split": "validation"
+			},
+			"2202/faster_pursuer": {
+				"rank_sha256": "fad2843ae7170c7cf29a286e7265bc834aecb73f39a27bef0912f3a13ac3964d",
+				"scenario_family": "faster_pursuer",
+				"scenario_seed": 2202,
+				"split": "evaluation"
+			},
+			"2202/off_line_recovery": {
+				"rank_sha256": "bdcd188ceafbb9e2863d13fd15c4b6f94f5d9c144320b15ed2c994162156ec32",
+				"scenario_family": "off_line_recovery",
+				"scenario_seed": 2202,
+				"split": "evaluation"
+			},
+			"2202/slower_lead": {
+				"rank_sha256": "a61e2f331255504174dd726458c468ba9bb24c57caf412509aa0bf1ee21c91a5",
+				"scenario_family": "slower_lead",
+				"scenario_seed": 2202,
+				"split": "evaluation"
+			},
+			"3303/faster_pursuer": {
+				"rank_sha256": "8eba8c6f4c0f23a8c13bf822c30d7ef9d0bc8ab7a2b57d18d32abcbd3f4623f1",
+				"scenario_family": "faster_pursuer",
+				"scenario_seed": 3303,
+				"split": "evaluation"
+			},
+			"3303/off_line_recovery": {
+				"rank_sha256": "d7c2391b3b50fcad5d3d184cf93712cd553c0afdbb2e1855fdd2114e5d136e75",
+				"scenario_family": "off_line_recovery",
+				"scenario_seed": 3303,
+				"split": "evaluation"
+			},
+			"3303/slower_lead": {
+				"rank_sha256": "7649e2cdf8644c38e722b42c62158472ab62bf18b39347d0c49be457d2061595",
+				"scenario_family": "slower_lead",
+				"scenario_seed": 3303,
+				"split": "evaluation"
+			},
+			"4404/faster_pursuer": {
+				"rank_sha256": "7e1800b27be62b3bf8c2e68e45497a1913110c99aad6f481009d6ec00677df70",
+				"scenario_family": "faster_pursuer",
+				"scenario_seed": 4404,
+				"split": "validation"
+			},
+			"4404/off_line_recovery": {
+				"rank_sha256": "187b1096ae162f2dbfcfc18e7290851bc0801c89e5deae8037b50db9c5f66cd0",
+				"scenario_family": "off_line_recovery",
+				"scenario_seed": 4404,
+				"split": "validation"
+			},
+			"4404/slower_lead": {
+				"rank_sha256": "e88dd065acbd7157af4385274be53ef2fb8ab57180bb653e2a05e2253ffe892c",
+				"scenario_family": "slower_lead",
+				"scenario_seed": 4404,
+				"split": "validation"
+			},
+			"5505/faster_pursuer": {
+				"rank_sha256": "ede262271ffdd6af948d0c89ce19ab3aa5a99fca38d1713903ef2cb1c982225f",
+				"scenario_family": "faster_pursuer",
+				"scenario_seed": 5505,
+				"split": "train"
+			},
+			"5505/off_line_recovery": {
+				"rank_sha256": "cf4236979e2ce8395e53aa92663e3ad5c039ef5769a0480e216a78add043d4e5",
+				"scenario_family": "off_line_recovery",
+				"scenario_seed": 5505,
+				"split": "train"
+			},
+			"5505/slower_lead": {
+				"rank_sha256": "8427a7b1082decdc43044bafe96add84ce1fc8b9e06434950a70b30a7e2206fa",
+				"scenario_family": "slower_lead",
+				"scenario_seed": 5505,
+				"split": "train"
+			},
+			"6606/faster_pursuer": {
+				"rank_sha256": "1a7bb866d33c914392ef6e2c9f33e01509bb4175c50361e5294fc4bbfe61c36f",
+				"scenario_family": "faster_pursuer",
+				"scenario_seed": 6606,
+				"split": "evaluation"
+			},
+			"6606/off_line_recovery": {
+				"rank_sha256": "b8b16d5c4fd83b86f09365a9c705dcda020cebfe473a1a80c2a6e2c7e9a84d80",
+				"scenario_family": "off_line_recovery",
+				"scenario_seed": 6606,
+				"split": "evaluation"
+			},
+			"6606/slower_lead": {
+				"rank_sha256": "4a1364d74edda03baa8696b7a5f512d03aef049b41cd211f1da04a511832bfe1",
+				"scenario_family": "slower_lead",
+				"scenario_seed": 6606,
+				"split": "evaluation"
+			}
+		},
+		"method": "whole seeds ranked by SHA-256(seed), round-robin split owner, all families kept with their seed; seeds and seed/family groups are split-disjoint",
+		"schema": "roadstorm.demonstrations.splits.v3",
+		"splits": {
+			"evaluation": {
+				"corpus_bytes": 28749086,
+				"corpus_sha256": "9b87baafff6b074be33e87fd890cc452a0fc757c52c547d20a57381612caa4b1",
+				"difficulty_personality_counts": {
+					"expert/assertive": 900,
+					"expert/balanced": 900,
+					"expert/cautious": 900,
+					"racer/assertive": 900,
+					"racer/balanced": 900,
+					"racer/cautious": 900,
+					"rookie/assertive": 900,
+					"rookie/balanced": 900,
+					"rookie/cautious": 900
+				},
+				"groups": [
+					"2202/faster_pursuer",
+					"2202/off_line_recovery",
+					"2202/slower_lead",
+					"3303/faster_pursuer",
+					"3303/off_line_recovery",
+					"3303/slower_lead",
+					"6606/faster_pursuer",
+					"6606/off_line_recovery",
+					"6606/slower_lead"
+				],
+				"path": "res://tools/demonstration_lab/classic_demonstrations.jsonl.evaluation.jsonl",
+				"scenario_family_counts": {
+					"faster_pursuer": 2700,
+					"off_line_recovery": 2700,
+					"slower_lead": 2700
+				},
+				"scenario_seeds": [
+					2202,
+					3303,
+					6606
+				],
+				"transitions": 8100
+			},
+			"train": {
+				"corpus_bytes": 28753824,
+				"corpus_sha256": "1c32dff67e8def96f2426750ca3e82864f1b84877a1d4f505e9e894b441864e7",
+				"difficulty_personality_counts": {
+					"expert/assertive": 900,
+					"expert/balanced": 900,
+					"expert/cautious": 900,
+					"racer/assertive": 900,
+					"racer/balanced": 900,
+					"racer/cautious": 900,
+					"rookie/assertive": 900,
+					"rookie/balanced": 900,
+					"rookie/cautious": 900
+				},
+				"groups": [
+					"1101/faster_pursuer",
+					"1101/off_line_recovery",
+					"1101/slower_lead",
+					"1707/faster_pursuer",
+					"1707/off_line_recovery",
+					"1707/slower_lead",
+					"5505/faster_pursuer",
+					"5505/off_line_recovery",
+					"5505/slower_lead"
+				],
+				"path": "res://tools/demonstration_lab/classic_demonstrations.jsonl.train.jsonl",
+				"scenario_family_counts": {
+					"faster_pursuer": 2700,
+					"off_line_recovery": 2700,
+					"slower_lead": 2700
+				},
+				"scenario_seeds": [
+					1101,
+					1707,
+					5505
+				],
+				"transitions": 8100
+			},
+			"validation": {
+				"corpus_bytes": 28373868,
+				"corpus_sha256": "53afe462c4ad0d5e84befbe1d6388a159e72f3d2d0d8fde2effb9bb64eee1171",
+				"difficulty_personality_counts": {
+					"expert/assertive": 900,
+					"expert/balanced": 900,
+					"expert/cautious": 900,
+					"racer/assertive": 900,
+					"racer/balanced": 900,
+					"racer/cautious": 900,
+					"rookie/assertive": 900,
+					"rookie/balanced": 900,
+					"rookie/cautious": 900
+				},
+				"groups": [
+					"1808/faster_pursuer",
+					"1808/off_line_recovery",
+					"1808/slower_lead",
+					"1909/faster_pursuer",
+					"1909/off_line_recovery",
+					"1909/slower_lead",
+					"4404/faster_pursuer",
+					"4404/off_line_recovery",
+					"4404/slower_lead"
+				],
+				"path": "res://tools/demonstration_lab/classic_demonstrations.jsonl.validation.jsonl",
+				"scenario_family_counts": {
+					"faster_pursuer": 2700,
+					"off_line_recovery": 2700,
+					"slower_lead": 2700
+				},
+				"scenario_seeds": [
+					1808,
+					1909,
+					4404
+				],
+				"transitions": 8100
+			}
+		}
+	},
+	"opportunity_gaps": [
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1101/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1101/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1101/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1101/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1101/slower_lead/rookie/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1101/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1101/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1101/slower_lead/racer/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1101/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1101/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1101/slower_lead/expert/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1101/slower_lead/expert/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "2202/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "2202/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "2202/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "2202/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "2202/slower_lead/rookie/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "2202/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "2202/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "2202/slower_lead/racer/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "2202/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "2202/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "2202/slower_lead/expert/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "2202/slower_lead/expert/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "3303/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "3303/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "3303/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "3303/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "3303/slower_lead/rookie/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "3303/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "3303/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "3303/slower_lead/racer/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "3303/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "3303/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "3303/slower_lead/expert/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "3303/slower_lead/expert/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "4404/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "4404/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "4404/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "4404/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "4404/slower_lead/rookie/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "4404/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "4404/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "4404/slower_lead/racer/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "4404/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "4404/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "4404/slower_lead/expert/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "4404/slower_lead/expert/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "5505/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "5505/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "5505/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "5505/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "5505/slower_lead/rookie/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "5505/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "5505/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "5505/slower_lead/racer/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "5505/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "5505/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "5505/slower_lead/expert/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "5505/slower_lead/expert/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "6606/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "6606/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "6606/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "6606/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "6606/slower_lead/rookie/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "6606/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "6606/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "6606/slower_lead/racer/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "6606/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "6606/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "6606/slower_lead/expert/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "6606/slower_lead/expert/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1707/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1707/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1707/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1707/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1707/slower_lead/rookie/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1707/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1707/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1707/slower_lead/racer/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1707/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1707/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1707/slower_lead/expert/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1707/slower_lead/expert/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1808/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1808/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1808/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1808/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1808/slower_lead/rookie/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1808/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1808/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1808/slower_lead/racer/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1808/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1808/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1808/slower_lead/expert/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1808/slower_lead/expert/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1909/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1909/slower_lead/rookie/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1909/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1909/slower_lead/rookie/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1909/slower_lead/rookie/assertive"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1909/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1909/slower_lead/racer/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1909/slower_lead/racer/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_left",
+			"scenario": "1909/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1909/slower_lead/expert/cautious"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1909/slower_lead/expert/balanced"
+		},
+		{
+			"family": "slower_lead",
+			"missing_decision": "overtake_right",
+			"scenario": "1909/slower_lead/expert/assertive"
+		}
+	],
 	"output": "res://tools/demonstration_lab/classic_demonstrations.jsonl",
 	"rejected_steps": 0,
-	"scenario_count": 27,
+	"scenario_count": 243,
+	"scenario_decisions": {
+		"1101/faster_pursuer/expert/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1101/faster_pursuer/expert/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1101/faster_pursuer/expert/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1101/faster_pursuer/racer/assertive": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"1101/faster_pursuer/racer/balanced": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"1101/faster_pursuer/racer/cautious": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"1101/faster_pursuer/rookie/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1101/faster_pursuer/rookie/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1101/faster_pursuer/rookie/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1101/off_line_recovery/expert/assertive": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1101/off_line_recovery/expert/balanced": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1101/off_line_recovery/expert/cautious": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1101/off_line_recovery/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"recover": 1
+		},
+		"1101/off_line_recovery/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1101/off_line_recovery/racer/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1101/off_line_recovery/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1101/off_line_recovery/rookie/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1101/off_line_recovery/rookie/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1101/slower_lead/expert/assertive": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"1101/slower_lead/expert/balanced": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"1101/slower_lead/expert/cautious": {
+			"follow_leader": 1,
+			"follow_line": 99
+		},
+		"1101/slower_lead/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"overtake_right": 1
+		},
+		"1101/slower_lead/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"1101/slower_lead/racer/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1101/slower_lead/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"1101/slower_lead/rookie/balanced": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1101/slower_lead/rookie/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1707/faster_pursuer/expert/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1707/faster_pursuer/expert/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1707/faster_pursuer/expert/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1707/faster_pursuer/racer/assertive": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"1707/faster_pursuer/racer/balanced": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"1707/faster_pursuer/racer/cautious": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"1707/faster_pursuer/rookie/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1707/faster_pursuer/rookie/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1707/faster_pursuer/rookie/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1707/off_line_recovery/expert/assertive": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1707/off_line_recovery/expert/balanced": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1707/off_line_recovery/expert/cautious": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1707/off_line_recovery/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"recover": 1
+		},
+		"1707/off_line_recovery/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1707/off_line_recovery/racer/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1707/off_line_recovery/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1707/off_line_recovery/rookie/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1707/off_line_recovery/rookie/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1707/slower_lead/expert/assertive": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"1707/slower_lead/expert/balanced": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"1707/slower_lead/expert/cautious": {
+			"follow_leader": 1,
+			"follow_line": 99
+		},
+		"1707/slower_lead/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"overtake_right": 1
+		},
+		"1707/slower_lead/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"1707/slower_lead/racer/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1707/slower_lead/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"1707/slower_lead/rookie/balanced": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1707/slower_lead/rookie/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1808/faster_pursuer/expert/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1808/faster_pursuer/expert/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1808/faster_pursuer/expert/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1808/faster_pursuer/racer/assertive": {
+			"defend": 2,
+			"follow_line": 82,
+			"recover": 16
+		},
+		"1808/faster_pursuer/racer/balanced": {
+			"defend": 2,
+			"follow_line": 82,
+			"recover": 16
+		},
+		"1808/faster_pursuer/racer/cautious": {
+			"defend": 2,
+			"follow_line": 82,
+			"recover": 16
+		},
+		"1808/faster_pursuer/rookie/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1808/faster_pursuer/rookie/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1808/faster_pursuer/rookie/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1808/off_line_recovery/expert/assertive": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1808/off_line_recovery/expert/balanced": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1808/off_line_recovery/expert/cautious": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1808/off_line_recovery/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"recover": 1
+		},
+		"1808/off_line_recovery/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1808/off_line_recovery/racer/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1808/off_line_recovery/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1808/off_line_recovery/rookie/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1808/off_line_recovery/rookie/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1808/slower_lead/expert/assertive": {
+			"follow_line": 99,
+			"overtake_right": 1
+		},
+		"1808/slower_lead/expert/balanced": {
+			"follow_line": 99,
+			"overtake_right": 1
+		},
+		"1808/slower_lead/expert/cautious": {
+			"follow_leader": 1,
+			"follow_line": 99
+		},
+		"1808/slower_lead/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"overtake_right": 1
+		},
+		"1808/slower_lead/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_left": 1
+		},
+		"1808/slower_lead/racer/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1808/slower_lead/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_left": 1
+		},
+		"1808/slower_lead/rookie/balanced": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1808/slower_lead/rookie/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1909/faster_pursuer/expert/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1909/faster_pursuer/expert/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1909/faster_pursuer/expert/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1909/faster_pursuer/racer/assertive": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"1909/faster_pursuer/racer/balanced": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"1909/faster_pursuer/racer/cautious": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"1909/faster_pursuer/rookie/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1909/faster_pursuer/rookie/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1909/faster_pursuer/rookie/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"1909/off_line_recovery/expert/assertive": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1909/off_line_recovery/expert/balanced": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1909/off_line_recovery/expert/cautious": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"1909/off_line_recovery/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"recover": 1
+		},
+		"1909/off_line_recovery/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1909/off_line_recovery/racer/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1909/off_line_recovery/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1909/off_line_recovery/rookie/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1909/off_line_recovery/rookie/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"1909/slower_lead/expert/assertive": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"1909/slower_lead/expert/balanced": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"1909/slower_lead/expert/cautious": {
+			"follow_leader": 1,
+			"follow_line": 99
+		},
+		"1909/slower_lead/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"overtake_right": 1
+		},
+		"1909/slower_lead/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"1909/slower_lead/racer/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1909/slower_lead/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"1909/slower_lead/rookie/balanced": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"1909/slower_lead/rookie/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"2202/faster_pursuer/expert/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"2202/faster_pursuer/expert/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"2202/faster_pursuer/expert/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"2202/faster_pursuer/racer/assertive": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"2202/faster_pursuer/racer/balanced": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"2202/faster_pursuer/racer/cautious": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"2202/faster_pursuer/rookie/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"2202/faster_pursuer/rookie/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"2202/faster_pursuer/rookie/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"2202/off_line_recovery/expert/assertive": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"2202/off_line_recovery/expert/balanced": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"2202/off_line_recovery/expert/cautious": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"2202/off_line_recovery/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"recover": 1
+		},
+		"2202/off_line_recovery/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"2202/off_line_recovery/racer/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"2202/off_line_recovery/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"2202/off_line_recovery/rookie/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"2202/off_line_recovery/rookie/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"2202/slower_lead/expert/assertive": {
+			"follow_line": 99,
+			"overtake_right": 1
+		},
+		"2202/slower_lead/expert/balanced": {
+			"follow_line": 99,
+			"overtake_right": 1
+		},
+		"2202/slower_lead/expert/cautious": {
+			"follow_leader": 1,
+			"follow_line": 99
+		},
+		"2202/slower_lead/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"overtake_right": 1
+		},
+		"2202/slower_lead/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_left": 1
+		},
+		"2202/slower_lead/racer/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"2202/slower_lead/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_left": 1
+		},
+		"2202/slower_lead/rookie/balanced": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"2202/slower_lead/rookie/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"3303/faster_pursuer/expert/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"3303/faster_pursuer/expert/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"3303/faster_pursuer/expert/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"3303/faster_pursuer/racer/assertive": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"3303/faster_pursuer/racer/balanced": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"3303/faster_pursuer/racer/cautious": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"3303/faster_pursuer/rookie/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"3303/faster_pursuer/rookie/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"3303/faster_pursuer/rookie/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"3303/off_line_recovery/expert/assertive": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"3303/off_line_recovery/expert/balanced": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"3303/off_line_recovery/expert/cautious": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"3303/off_line_recovery/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"recover": 1
+		},
+		"3303/off_line_recovery/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"3303/off_line_recovery/racer/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"3303/off_line_recovery/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"3303/off_line_recovery/rookie/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"3303/off_line_recovery/rookie/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"3303/slower_lead/expert/assertive": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"3303/slower_lead/expert/balanced": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"3303/slower_lead/expert/cautious": {
+			"follow_leader": 1,
+			"follow_line": 99
+		},
+		"3303/slower_lead/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"overtake_right": 1
+		},
+		"3303/slower_lead/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"3303/slower_lead/racer/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"3303/slower_lead/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"3303/slower_lead/rookie/balanced": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"3303/slower_lead/rookie/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"4404/faster_pursuer/expert/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"4404/faster_pursuer/expert/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"4404/faster_pursuer/expert/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"4404/faster_pursuer/racer/assertive": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"4404/faster_pursuer/racer/balanced": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"4404/faster_pursuer/racer/cautious": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"4404/faster_pursuer/rookie/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"4404/faster_pursuer/rookie/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"4404/faster_pursuer/rookie/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"4404/off_line_recovery/expert/assertive": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"4404/off_line_recovery/expert/balanced": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"4404/off_line_recovery/expert/cautious": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"4404/off_line_recovery/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"recover": 1
+		},
+		"4404/off_line_recovery/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"4404/off_line_recovery/racer/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"4404/off_line_recovery/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"4404/off_line_recovery/rookie/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"4404/off_line_recovery/rookie/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"4404/slower_lead/expert/assertive": {
+			"follow_line": 99,
+			"overtake_right": 1
+		},
+		"4404/slower_lead/expert/balanced": {
+			"follow_line": 99,
+			"overtake_right": 1
+		},
+		"4404/slower_lead/expert/cautious": {
+			"follow_leader": 1,
+			"follow_line": 99
+		},
+		"4404/slower_lead/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"overtake_right": 1
+		},
+		"4404/slower_lead/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_left": 1
+		},
+		"4404/slower_lead/racer/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"4404/slower_lead/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_left": 1
+		},
+		"4404/slower_lead/rookie/balanced": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"4404/slower_lead/rookie/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"5505/faster_pursuer/expert/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"5505/faster_pursuer/expert/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"5505/faster_pursuer/expert/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"5505/faster_pursuer/racer/assertive": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"5505/faster_pursuer/racer/balanced": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"5505/faster_pursuer/racer/cautious": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"5505/faster_pursuer/rookie/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"5505/faster_pursuer/rookie/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"5505/faster_pursuer/rookie/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"5505/off_line_recovery/expert/assertive": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"5505/off_line_recovery/expert/balanced": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"5505/off_line_recovery/expert/cautious": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"5505/off_line_recovery/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"recover": 1
+		},
+		"5505/off_line_recovery/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"5505/off_line_recovery/racer/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"5505/off_line_recovery/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"5505/off_line_recovery/rookie/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"5505/off_line_recovery/rookie/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"5505/slower_lead/expert/assertive": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"5505/slower_lead/expert/balanced": {
+			"follow_line": 99,
+			"overtake_left": 1
+		},
+		"5505/slower_lead/expert/cautious": {
+			"follow_leader": 1,
+			"follow_line": 99
+		},
+		"5505/slower_lead/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"overtake_right": 1
+		},
+		"5505/slower_lead/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"5505/slower_lead/racer/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"5505/slower_lead/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_right": 1
+		},
+		"5505/slower_lead/rookie/balanced": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"5505/slower_lead/rookie/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"6606/faster_pursuer/expert/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"6606/faster_pursuer/expert/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"6606/faster_pursuer/expert/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"6606/faster_pursuer/racer/assertive": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"6606/faster_pursuer/racer/balanced": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"6606/faster_pursuer/racer/cautious": {
+			"defend": 2,
+			"follow_line": 98
+		},
+		"6606/faster_pursuer/rookie/assertive": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"6606/faster_pursuer/rookie/balanced": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"6606/faster_pursuer/rookie/cautious": {
+			"defend": 1,
+			"follow_line": 99
+		},
+		"6606/off_line_recovery/expert/assertive": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"6606/off_line_recovery/expert/balanced": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"6606/off_line_recovery/expert/cautious": {
+			"follow_line": 99,
+			"recover": 1
+		},
+		"6606/off_line_recovery/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"recover": 1
+		},
+		"6606/off_line_recovery/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"6606/off_line_recovery/racer/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"6606/off_line_recovery/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"6606/off_line_recovery/rookie/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"6606/off_line_recovery/rookie/cautious": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"recover": 1
+		},
+		"6606/slower_lead/expert/assertive": {
+			"follow_line": 99,
+			"overtake_right": 1
+		},
+		"6606/slower_lead/expert/balanced": {
+			"follow_line": 99,
+			"overtake_right": 1
+		},
+		"6606/slower_lead/expert/cautious": {
+			"follow_leader": 1,
+			"follow_line": 99
+		},
+		"6606/slower_lead/racer/assertive": {
+			"follow_line": 98,
+			"overtake_left": 1,
+			"overtake_right": 1
+		},
+		"6606/slower_lead/racer/balanced": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_left": 1
+		},
+		"6606/slower_lead/racer/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"6606/slower_lead/rookie/assertive": {
+			"follow_leader": 1,
+			"follow_line": 98,
+			"overtake_left": 1
+		},
+		"6606/slower_lead/rookie/balanced": {
+			"follow_leader": 2,
+			"follow_line": 98
+		},
+		"6606/slower_lead/rookie/cautious": {
+			"follow_leader": 2,
+			"follow_line": 98
+		}
+	},
+	"scenario_group_count": 27,
 	"schema": "roadstorm.demonstrations.classic.v1",
-	"steps_per_scenario_cap": 120,
+	"steps_per_scenario_cap": 100,
 	"teacher_refusals": 0,
-	"transitions": 3240
+	"transitions": 24300
 }

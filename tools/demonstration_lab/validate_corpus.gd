@@ -87,6 +87,8 @@ func _init() -> void:
 		_finish(cases, records.size())
 		return
 	cases[0].check(meta.get("corpus_sha256", "") == Contract.file_sha256(CORPUS), "metadata corpus hash")
+	cases[0].check(FileAccess.get_file_as_bytes(CORPUS).size() < 100000000, "corpus below GitHub 100 MB file limit")
+	cases[0].check(Generator.SEEDS.size() % Generator.SPLIT_NAMES.size() == 0, "seed matrix divides evenly across splits")
 	cases[0].check(int(meta.get("transitions", -1)) == records.size(), "metadata transition count")
 	cases[0].check(meta.get("godot", {}).get("hash", "") == version.get("hash", ""), "metadata engine")
 	cases[0].check(int(meta.get("scenario_count", -1)) == Generator.SEEDS.size() * Generator.FAMILIES.size() * 9, "metadata scenario count")
@@ -155,8 +157,15 @@ func _init() -> void:
 	var expected_by_family := {"slower_lead": ["overtake_left", "overtake_right"],
 		"faster_pursuer": ["defend"], "off_line_recovery": ["recover"]}
 	for scenario in scenario_decisions:
-		var family: String = String(scenario).split("/")[1]
+		var parts := String(scenario).split("/")
+		if parts.size() < 2:
+			cases[4].check(false, "invalid scenario identity: " + scenario)
+			continue
+		var family: String = parts[1]
 		var counts: Dictionary = scenario_decisions[scenario]
+		if not expected_by_family.has(family):
+			cases[4].check(false, "unknown scenario family: " + family)
+			continue
 		for decision in expected_by_family[family]:
 			if int(counts.get(decision, 0)) == 0:
 				expected_gaps.append({"scenario": scenario, "family": family, "missing_decision": decision})
@@ -164,8 +173,9 @@ func _init() -> void:
 	for family in Generator.FAMILIES:
 		cases[4].check(int(family_decisions.get("%s/recover" % family, 0)) + int(family_decisions.get("%s/overtake_left" % family, 0)) + int(family_decisions.get("%s/overtake_right" % family, 0)) + int(family_decisions.get("%s/defend" % family, 0)) + int(family_decisions.get("%s/follow_line" % family, 0)) + int(family_decisions.get("%s/follow_leader" % family, 0)) > 0, "family represented: " + family)
 	var manifest: Dictionary = meta.get("manifest", {})
-	cases[5].check(manifest.get("schema", "") == "roadstorm.demonstrations.splits.v2", "split manifest schema")
+	cases[5].check(manifest.get("schema", "") == "roadstorm.demonstrations.splits.v3", "split manifest schema")
 	var group_owner := {}
+	var seed_owner := {}
 	var split_rows := {}
 	cases[5].check(manifest.get("groups", {}).size() == Generator.SEEDS.size() * Generator.FAMILIES.size(), "manifest covers every scenario group")
 	for group in manifest.get("groups", {}):
@@ -182,13 +192,16 @@ func _init() -> void:
 		cases[5].check(Contract.file_sha256(split_path) == split.get("corpus_sha256", ""), "split hash: " + split_name)
 		cases[5].check(FileAccess.get_file_as_bytes(split_path).size() == int(split.get("corpus_bytes", -1)), "split bytes: " + split_name)
 		var seeds := {}
+		var seed_group_counts := {}
 		var groups := {}
 		var pairs := {}
 		var families := {}
 		for row in rows:
 			var group := str(row.get("scenario_id", ""))
 			groups[group] = true
-			seeds[int(row["scenario_seed"])] = true
+			var seed := int(row["scenario_seed"])
+			seeds[seed] = true
+			seed_group_counts[seed] = int(seed_group_counts.get(seed, 0)) + 1
 			var pair := "%s/%s" % [row["difficulty"], row["personality"]]
 			pairs[pair] = int(pairs.get(pair, 0)) + 1
 			var family := str(row.get("scenario_family", ""))
@@ -197,8 +210,17 @@ func _init() -> void:
 				cases[5].check(group_owner[group] == split_name, "group appears in only one split: " + group)
 			else:
 				group_owner[group] = split_name
-		cases[5].check(groups.size() == Generator.SEEDS.size(), "whole groups per split: " + split_name)
-		cases[5].check(seeds.size() == Generator.SEEDS.size(), "seed count per split: " + split_name)
+				if seed_owner.has(seed):
+					cases[5].check(seed_owner[seed] == split_name, "seed appears in only one split: " + str(seed))
+				else:
+					seed_owner[seed] = split_name
+		cases[5].check(groups.size() == Generator.SEEDS.size() / Generator.SPLIT_NAMES.size() * Generator.FAMILIES.size(), "whole groups per split: " + split_name)
+		cases[5].check(seeds.size() == Generator.SEEDS.size() / Generator.SPLIT_NAMES.size(), "seed count per split: " + split_name)
+		for seed in seed_group_counts:
+			cases[5].check(int(seed_group_counts[seed]) == Generator.FAMILIES.size() * 9 * Generator.DEFAULT_STEPS, "all families for seed %d in %s" % [seed, split_name])
+		var actual_seed_list := seeds.keys()
+		actual_seed_list.sort()
+		cases[5].check(_equivalent(actual_seed_list, split.get("scenario_seeds", [])), "actual split seed list: " + split_name)
 		cases[5].check(pairs.size() == 9, "all difficulty/personality pairs per split: " + split_name)
 		cases[5].check(families.size() == Generator.FAMILIES.size(), "all scenario families per split: " + split_name)
 		cases[5].check(_equivalent(split.get("scenario_family_counts", {}), families), "manifest family counts: " + split_name)
@@ -215,9 +237,10 @@ func _init() -> void:
 		cases[5].check(_equivalent(split.get("scenario_seeds", []), expected_seed_list), "manifest seed list: " + split_name)
 		cases[5].check(_equivalent(split.get("difficulty_personality_counts", {}), pairs), "manifest pair counts: " + split_name)
 		for pair in pairs:
-			cases[5].check(int(pairs[pair]) == Generator.SEEDS.size() * Generator.DEFAULT_STEPS, "balanced split pair %s/%s" % [split_name, pair])
+			cases[5].check(int(pairs[pair]) == Generator.SEEDS.size() / Generator.SPLIT_NAMES.size() * Generator.FAMILIES.size() * Generator.DEFAULT_STEPS, "balanced split pair %s/%s" % [split_name, pair])
 		for family in Generator.FAMILIES:
-			cases[5].check(int(families.get(family, 0)) == Generator.SEEDS.size() * Generator.DEFAULT_STEPS * 3, "balanced split family %s/%s" % [split_name, family])
+			cases[5].check(int(families.get(family, 0)) == Generator.SEEDS.size() / Generator.SPLIT_NAMES.size() * 9 * Generator.DEFAULT_STEPS, "balanced split family %s/%s" % [split_name, family])
+	cases[5].check(seed_owner.size() == Generator.SEEDS.size(), "manifest covers every seed exactly once")
 	var combined: Array[Dictionary] = []
 	for split_name in Generator.SPLIT_NAMES:
 		for row in split_rows.get(split_name, []):
@@ -261,6 +284,12 @@ func _init() -> void:
 	var bad_group := records[0].duplicate(true)
 	bad_group["scenario_id"] = "99999/slower_lead"
 	mutations.append(bad_group)
+	var missing_id := records[0].duplicate(true)
+	missing_id.erase("scenario_id")
+	mutations.append(missing_id)
+	var missing_family := records[0].duplicate(true)
+	missing_family.erase("scenario_family")
+	mutations.append(missing_family)
 	for index in range(mutations.size()):
 		var mutation: Dictionary = mutations[index]
 		var mutation_error := Contract.validate(mutation)
@@ -269,7 +298,7 @@ func _init() -> void:
 
 
 func _row_key(p_row: Dictionary) -> String:
-	return "%s/%s/%s/%08d" % [p_row["scenario_id"], p_row["difficulty"], p_row["personality"], int(p_row["episode_step"])]
+	return "%s/%s/%s/%08d" % [p_row.get("scenario_id", ""), p_row.get("difficulty", ""), p_row.get("personality", ""), int(p_row.get("episode_step", -1))]
 
 
 func _finish(p_cases: Array[Checks], p_count: int) -> void:

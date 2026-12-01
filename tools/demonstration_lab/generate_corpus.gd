@@ -8,7 +8,8 @@ const Planner := preload("res://src/race/classic_planner.gd")
 const DEFAULT_OUTPUT := "res://tools/demonstration_lab/classic_demonstrations.jsonl"
 const DEFAULT_STEPS := 100
 const MIN_TRANSITIONS := 20000
-const SEEDS := [1101, 2202, 3303, 4404, 5505, 6606, 1707, 1808, 1909, 2010, 2111, 2212]
+# Nine seeds keep the 24,300-transition corpus below GitHub's 100 MB limit.
+const SEEDS := [1101, 2202, 3303, 4404, 5505, 6606, 1707, 1808, 1909]
 const PERSONALITIES := ["cautious", "balanced", "assertive"]
 const DIFFICULTIES := ["rookie", "racer", "expert"]
 const FAMILIES := ["slower_lead", "faster_pursuer", "off_line_recovery"]
@@ -73,9 +74,9 @@ class Collector extends RefCounted:
 		var traffic_index := 0
 		for id in others:
 			var runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[id]
-			# Keep at least two neighbours in range. The committed bridge's 100 m
-			# road sample overlaps slots 0/1, so one-neighbour prefixes would put
-			# road width/grip into absent-slot features and fail the corpus contract.
+			# Keep at least two neighbours in range to exercise occupied-slot features.
+			# The bridge's 100 m road-sample overlap was fixed in e0d0095; absent-slot
+			# exposure is not a known product limitation.
 			var gap := 24.0 + traffic_index * 6.0
 			var speed := 18.0
 			var other_lateral := 0.0
@@ -192,8 +193,8 @@ func _init() -> void:
 			groups.append({"id": "%d/%s" % [seed, family], "seed": seed, "family": family,
 				"rank": Contract.string_sha256("%d/%s" % [seed, family])})
 	groups.sort_custom(func(a, b): return String(a["rank"]) < String(b["rank"]))
-	# Rank whole seeds, then rotate families across splits. No seed/family group
-	# is divided and every split receives every family.
+	# Rank whole seeds and assign each seed to exactly one split. Every family
+	# stays with its seed, so no scenario seed leaks across split boundaries.
 	var seed_groups := {}
 	for group in groups:
 		if not seed_groups.has(group["seed"]):
@@ -205,9 +206,8 @@ func _init() -> void:
 		seed_splits[ranked_seeds[rank]["seed"]] = rank % SPLIT_NAMES.size()
 	var assignments := {}
 	for group in groups:
-		var split_index: int = (int(seed_splits[group["seed"]]) + FAMILIES.find(group["family"])) % SPLIT_NAMES.size()
-		assignments[group["id"]] = SPLIT_NAMES[split_index]
-	var manifest := {"schema": "roadstorm.demonstrations.splits.v2", "method": "whole seeds ranked by SHA-256(seed), round-robin split owner, families rotated to guarantee coverage; seed/family groups never divided",
+		assignments[group["id"]] = SPLIT_NAMES[int(seed_splits[group["seed"]])]
+	var manifest := {"schema": "roadstorm.demonstrations.splits.v3", "method": "whole seeds ranked by SHA-256(seed), round-robin split owner, all families kept with their seed; seeds and seed/family groups are split-disjoint",
 		"groups": {}, "splits": {}}
 	for name in SPLIT_NAMES:
 		manifest["splits"][name] = {"path": "res://tools/demonstration_lab/" + output.get_file() + "." + name + ".jsonl", "transitions": 0,
@@ -245,7 +245,7 @@ func _init() -> void:
 	for name in SPLIT_NAMES:
 		files[name].close()
 	file.close()
-	generation_failed = collector.contract_failures > 0 or collector.refusals > 0 or collector.rejected_steps > 0 or not collector.incomplete_scenarios.is_empty()
+	generation_failed = FileAccess.get_file_as_bytes(output).size() >= 100000000 or collector.contract_failures > 0 or collector.refusals > 0 or collector.rejected_steps > 0 or not collector.incomplete_scenarios.is_empty()
 	for name in SPLIT_NAMES:
 		var split: Dictionary = manifest["splits"][name]
 		split["corpus_sha256"] = Contract.file_sha256(String(split["path"]))

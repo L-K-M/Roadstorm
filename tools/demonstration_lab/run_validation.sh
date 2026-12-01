@@ -57,10 +57,9 @@ echo "[demonstration] source archive sha256 $(shasum -a 256 "$stage/source.tar" 
 run_godot "$stage/import.log" "$GODOT_BIN" --headless --path "$stage/src" --import >>"$stage/import.log" 2>&1 || {
 	echo 'import failed'; tail -n 40 "$stage/import.log" >&2; exit 1; }
 if grep -nE "$error_re" "$stage/import.log"; then echo 'import errors' >&2; exit 1; fi
-expected=""
-if [ -f "$stage/src/tools/demonstration_lab/classic_demonstrations.jsonl" ]; then
-	expected=$(shasum -a 256 "$stage/src/tools/demonstration_lab/classic_demonstrations.jsonl" | awk '{print $1}')
-fi
+# A clean checkout may still contain the historical small corpus. Generate in
+# the private stage and validate that fresh artifact; never compare it to the
+# possibly stale tracked JSONL or its old digest.
 status=0
 run_godot "$stage/generate.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
 	--script res://tools/demonstration_lab/generate_corpus.gd >>"$stage/generate.log" 2>&1 || status=1
@@ -68,9 +67,10 @@ if grep -nE "$error_re" "$stage/generate.log"; then status=1; fi
 grep '^DEMONSTRATION_GENERATION_SUMMARY ' "$stage/generate.log" | grep -q '"teacher_refusals":0' || status=1
 grep '^DEMONSTRATION_GENERATION_SUMMARY ' "$stage/generate.log" | grep -q '"rejected_steps":0' || status=1
 actual=$(shasum -a 256 "$stage/src/tools/demonstration_lab/classic_demonstrations.jsonl" | awk '{print $1}')
-if [ -n "$expected" ]; then
-	[ "$actual" = "$expected" ] || { echo 'regenerated corpus differs from committed corpus' >&2; status=1; }
-fi
+recorded=$(awk -F '"' '/"corpus_sha256"/ {print $4; exit}' "$stage/src/tools/demonstration_lab/classic_demonstrations.jsonl.meta.json")
+[ -n "$actual" ] && [ "$actual" = "$recorded" ] || {
+	echo 'regenerated corpus does not match its fresh metadata digest' >&2; status=1; }
+echo "[demonstration] regenerated corpus sha256 $actual"
 cat "$stage/generate.log"
 run_godot "$stage/validate.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
 	--script res://tools/demonstration_lab/validate_corpus.gd >>"$stage/validate.log" 2>&1 || status=1

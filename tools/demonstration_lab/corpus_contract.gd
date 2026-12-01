@@ -6,11 +6,12 @@ const SCHEMA := "roadstorm.demonstrations.classic.v1"
 const ACTION_NAMES := ["steer", "throttle", "brake", "handbrake"]
 const DIFFICULTIES := ["rookie", "racer", "expert"]
 const PERSONALITIES := ["cautious", "balanced", "assertive"]
-const FIELDS := ["schema", "scenario_seed", "difficulty", "personality", "tick",
+const FIELDS := ["schema", "scenario_seed", "scenario_id", "scenario_family", "difficulty", "personality", "tick",
 	"episode_step", "observation", "action", "reward", "reward_details",
 	"next_observation", "terminated", "truncated", "termination_reason",
 	"planner_decision", "planner_refusal", "teacher"]
 const FAMILIES := ["slower_lead", "faster_pursuer", "off_line_recovery"]
+const SEEDS := [1101, 2202, 3303, 4404, 5505, 6606, 1707, 1808, 1909]
 
 
 static func _integer(p_value: Variant) -> bool:
@@ -45,13 +46,15 @@ static func validate(p_record: Dictionary) -> String:
 		return "unsupported schema"
 	if not _integer(p_record["scenario_seed"]):
 		return "scenario_seed must be an integer"
+	if int(p_record["scenario_seed"]) not in SEEDS:
+		return "unknown scenario seed"
 	if p_record["difficulty"] not in DIFFICULTIES:
 		return "unknown difficulty"
 	if p_record["personality"] not in PERSONALITIES:
 		return "unknown personality"
-	if p_record.has("scenario_family") and p_record["scenario_family"] not in FAMILIES:
+	if p_record["scenario_family"] not in FAMILIES:
 		return "unknown scenario family"
-	if p_record.has("scenario_id") and str(p_record["scenario_id"]) != "%d/%s" % [p_record["scenario_seed"], p_record.get("scenario_family", "")]:
+	if str(p_record["scenario_id"]) != "%d/%s" % [p_record["scenario_seed"], p_record["scenario_family"]]:
 		return "scenario identity mismatch"
 	if not _integer(p_record["tick"]) or float(p_record["tick"]) < 0.0:
 		return "invalid tick"

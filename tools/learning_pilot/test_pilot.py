@@ -6,6 +6,7 @@ import copy
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -25,8 +26,8 @@ class PilotTests(unittest.TestCase):
         cls.train, cls.validation = pilot.deterministic_split(cls.rows)
 
     def test_committed_corpus_and_shapes(self) -> None:
-        self.assertEqual(len(self.rows), 3240)
-        self.assertEqual(self.digest, "0d8454b825482021f09856e53c51c1a06e48d5d416e75b9a36d2f17bb21ee0a3")
+        self.assertEqual(len(self.rows), 24300)
+        self.assertLess(CORPUS.stat().st_size, 100_000_000)
         self.assertEqual(self.meta["transitions"], len(self.rows))
         self.assertTrue(all(len(row["observation"]["feature_vector"]) == 64 for row in self.rows))
         self.assertTrue(all(len(row["action"]) == 4 for row in self.rows))
@@ -35,9 +36,22 @@ class PilotTests(unittest.TestCase):
         self.assertEqual((self.train, self.validation), pilot.deterministic_split(self.rows))
         self.assertEqual(set(self.train) | set(self.validation), set(range(len(self.rows))))
         self.assertFalse(set(self.train) & set(self.validation))
-        key = lambda i: (self.rows[i]["scenario_seed"], self.rows[i]["difficulty"], self.rows[i]["personality"])
+        key = lambda i: self.rows[i]["scenario_seed"]
         self.assertFalse({key(i) for i in self.train} & {key(i) for i in self.validation})
-        self.assertEqual((len(self.train), len(self.validation)), (2640, 600))
+        self.assertEqual((len(self.train), len(self.validation)), (18900, 5400))
+        self.assertEqual((len({key(i) for i in self.train}), len({key(i) for i in self.validation})), (7, 2))
+
+    def test_omitted_scenario_identity_fields_are_refused(self) -> None:
+        for field in ("scenario_id", "scenario_family"):
+            row = copy.deepcopy(self.rows[0])
+            row.pop(field)
+            with self.assertRaisesRegex(pilot.CorpusError, "missing required fields"):
+                pilot.validate_record(row)
+
+    def test_export_uses_bridge_action_names(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            model = pilot.export_actor(pilot.Actor(), Path(temporary) / "actor.json")
+        self.assertEqual(model["action"]["order"], ["steer", "throttle", "brake", "handbrake"])
 
     def test_schema_refuses_bad_shapes_values_and_constants(self) -> None:
         for field, value in (("schema", "wrong"), ("tick", -1), ("terminated", 1)):
@@ -86,8 +100,10 @@ class PilotTests(unittest.TestCase):
             self.assertEqual(pilot.sha256(artifacts / name), digest)
         self.assertEqual(card["model_sha256"], summary["artifact_hashes"]["actor.json"])
         self.assertEqual(summary["training"]["epochs_completed"], 300)
-        self.assertEqual(summary["training"]["optimizer_steps"], 12600)
-        self.assertTrue(summary["corpus"]["below_20000_requirement"])
+        self.assertEqual(summary["training"]["optimizer_steps"], 88800)
+        self.assertEqual(summary["corpus"]["transitions"], len(self.rows))
+        self.assertEqual(summary["corpus"]["sha256"], self.digest)
+        self.assertFalse(summary["corpus"]["below_20000_requirement"])
 
     def test_deliberate_failure_probe(self) -> None:
         result = subprocess.run([sys.executable, str(Path(__file__).with_name("failure_probe.py"))],

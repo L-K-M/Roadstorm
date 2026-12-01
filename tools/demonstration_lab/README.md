@@ -48,21 +48,25 @@ The generator arranges deterministic traffic after `reset()`, refreshes the
 tick-zero traffic snapshot once, and then reads `observation()` afresh. It never
 uses the observation cached by `reset()` before those placements. `step()` records
 traffic on every subsequent committed tick. At least two neighbors are kept in
-range to avoid exposing the bridge's known 100 m road-sample/neighbor overlap in
-absent slots; no observation is rewritten to hide it.
+range to exercise occupied-slot features. The bridge's 100 m road-sample/neighbor
+overlap was fixed in commit `e0d0095`; absent slots now carry zero features
+under the shared contract. No observation is rewritten to hide layout errors.
 
 ## Current committed artifact
 
-The generated corpus has 32,400 transitions in 324 scenarios and 36 whole
-`seed/family` groups, with 100 decisions per scenario. Its SHA-256 is
-`c9356826a043b870a10cbbd5dd07e31ef3204027ec4b8cd448bea160afb63dfc`.
-Each difficulty/personality pair has 3,600 transitions.
+The generated corpus has 24,300 transitions in 243 scenarios and 27 whole
+`seed/family` groups, with 100 decisions per scenario. The nine-seed matrix
+keeps the file below GitHub's 100 MB per-file limit while exceeding the
+20,000-transition minimum. Its SHA-256 is recorded in the adjacent metadata.
+Each difficulty/personality pair has 2,700 transitions.
 
-The train, validation and evaluation files each contain 10,800 transitions and
-12 whole groups. Every group belongs to exactly one split. Seeds are ranked by
-SHA-256 and assigned round-robin; families rotate across splits to retain family
-coverage. The metadata records group ranks, assignments, counts, byte lengths
-and file hashes. The validator requires exact partitioning and no group overlap.
+The train, validation and evaluation files each contain 8,100 transitions and
+nine whole `seed/family` groups, covering three distinct seeds and all three
+families. Seeds are ranked by SHA-256 and assigned round-robin to one split
+only; no seed or seed/family group is divided. Each split has 1,000 transitions
+per difficulty/personality pair and 900 per family. The metadata records group
+ranks, assignments, counts, byte lengths and file hashes. The validator requires
+exact partitioning, seed-set disjointness and no group overlap.
 See `docs/evidence/learning-corpus-20261201.md` for provenance, split hashes and
 coverage limitations.
 
@@ -70,15 +74,20 @@ coverage limitations.
 
 The validator covers manifest/engine identity, every record's schema and feature
 legality, minimum count, exact balanced coverage, temporal links, scenario-family
-opportunities, disjoint whole-group split manifests and deterministic replay of
-the first scenario. Negative mutations cover schema, feature range, action
+opportunities, seed-disjoint whole-group split manifests and deterministic replay
+of the first scenario. Negative mutations cover schema, feature range, action
 range, neighbor masks, absent-neighbor features, temporal linkage, planner
-decision and scenario identity.
+decision, scenario identity and omission of either required scenario identity
+field.
 
-The runner regenerates the corpus and requires byte-identical output before
-validation. Replay comparison uses a tight binary64 round-trip tolerance because
-JSON parsing changes integers to floats and serialization can change the last
-digit; the whole-file regeneration hash independently requires exact bytes. Its
+The runner regenerates the corpus in its private stage and validates the fresh
+artifact against its fresh metadata digest. It deliberately does not compare
+against the tracked historical JSONL, which may be the older 3,240-row corpus in
+a clean candidate. The validator also rejects any generated corpus at or above
+100,000,000 bytes and any seed matrix that cannot divide evenly across splits. This is the clean-candidate regression: generation and
+validation must succeed without a pre-existing scaled artifact. Replay
+comparison uses a tight binary64 round-trip tolerance because JSON parsing
+changes integers to floats and serialization can change the last digit. Its
 separate deliberate failure probe incorrectly expects 11 consumed ticks, prints
 `pass:false` against the actual 12, and must exit 73; any other result fails the
 runner. An empty corpus is a validation failure, not a zero-check pass.

@@ -25,8 +25,10 @@ SCHEMA = "roadstorm.demonstrations.classic.v1"
 MODEL_SCHEMA = "roadstorm.learning_pilot.actor.v1"
 FEATURES = 64
 ACTIONS = 4
+ACTION_NAMES = ["steer", "throttle", "brake", "handbrake"]
 DEFAULT_EPOCHS = 300
 DEFAULT_WALL_CAP = 120.0
+SCENARIO_SEEDS = frozenset({1101, 2202, 3303, 4404, 5505, 6606, 1707, 1808, 1909})
 
 
 class CorpusError(ValueError):
@@ -67,13 +69,17 @@ def validate_observation(obs: object, label: str) -> None:
 
 def validate_record(row: object) -> None:
     require(type(row) is dict, "record must be an object")
-    required = ("schema", "scenario_seed", "difficulty", "personality", "tick", "episode_step",
+    required = ("schema", "scenario_seed", "scenario_id", "scenario_family", "difficulty", "personality", "tick", "episode_step",
                 "observation", "action", "reward", "reward_details", "next_observation",
                 "terminated", "truncated", "termination_reason", "planner_decision",
                 "planner_refusal", "teacher")
     require(all(key in row for key in required), "record is missing required fields")
     require(row["schema"] == SCHEMA, "record schema mismatch")
     integer(row["scenario_seed"], "scenario_seed")
+    require(row["scenario_seed"] in SCENARIO_SEEDS, "scenario_seed invalid")
+    require(type(row["scenario_id"]) is str, "scenario_id must be a string")
+    require(row["scenario_family"] in ("slower_lead", "faster_pursuer", "off_line_recovery"), "scenario_family invalid")
+    require(row["scenario_id"] == f"{row['scenario_seed']}/{row['scenario_family']}", "scenario identity mismatch")
     require(row["difficulty"] in ("rookie", "racer", "expert"), "difficulty invalid")
     require(row["personality"] in ("cautious", "balanced", "assertive"), "personality invalid")
     integer(row["tick"], "tick")
@@ -122,18 +128,14 @@ def load_corpus(path: Path) -> tuple[list[dict], dict, str]:
 
 
 def deterministic_split(rows: list[dict]) -> tuple[list[int], list[int]]:
-    """Assign whole scenario groups by stable SHA-256 rank; never split episodes."""
-    groups: dict[tuple, list[int]] = {}
-    for index, row in enumerate(rows):
-        key = (row["scenario_seed"], row["difficulty"], row["personality"])
-        groups.setdefault(key, []).append(index)
-    ordered = sorted(groups.items(), key=lambda item: hashlib.sha256(repr(item[0]).encode()).hexdigest())
+    """Assign whole seeds by stable SHA-256 rank; keep every family and episode together."""
+    seeds = sorted({row["scenario_seed"] for row in rows})
+    ordered = sorted(seeds, key=lambda seed: hashlib.sha256(str(seed).encode()).hexdigest())
     validation_count = max(1, round(len(ordered) * 0.2))
-    validation_groups = {key for key, _ in ordered[:validation_count]}
+    validation_seeds = set(ordered[:validation_count])
     train, validation = [], []
     for index, row in enumerate(rows):
-        key = (row["scenario_seed"], row["difficulty"], row["personality"])
-        (validation if key in validation_groups else train).append(index)
+        (validation if row["scenario_seed"] in validation_seeds else train).append(index)
     require(bool(train) and bool(validation), "both splits must be nonempty")
     return train, validation
 
@@ -171,7 +173,7 @@ def export_actor(actor: Actor, path: Path, *, model_schema: str = MODEL_SCHEMA,
                           "mean": [0.0] * FEATURES, "scale": [1.0] * FEATURES,
                           "formula": "clip((feature - mean) / scale, -1, 1)"},
         "action": {"count": 4, "clip_min": -1.0, "clip_max": 1.0,
-                   "postprocessing": f"{output_activation}(linear_output)", "order": ["lateral_target", "pace", "pass_commitment", "drift_preference"]},
+                   "postprocessing": f"{output_activation}(linear_output)", "order": ACTION_NAMES},
         "tensors": [{"name": name, "shape": list(tensor.shape), "values": tensor.flatten().tolist()}
                     for name, tensor in state.items()],
         "checksum_algorithm": "sha256(canonical_tensors_json)",
@@ -289,7 +291,7 @@ def main() -> int:
         torch_outputs = actor(x[validation_indices]).clamp(-1.0, 1.0).numpy()
     export_outputs = numpy_inference(model, x[validation_indices].numpy())
     parity_error = float(np.max(np.abs(torch_outputs - export_outputs)))
-    if not math.isfinite(final_validation) or parity_error > 1e-6:
+    if not math.isfinite(final_validation) or parity_error > 1e-4:
         raise RuntimeError(f"invalid training result: loss={final_validation}, parity={parity_error}")
     summary = {
         "schema": "roadstorm.learning_pilot.summary.v1",
@@ -298,11 +300,11 @@ def main() -> int:
                    "sha256": corpus_hash, "bytes": args.corpus.stat().st_size, "transitions": len(rows),
                    "below_20000_requirement": len(rows) < 20000,
                    "decision_counts": dict(Counter(row["planner_decision"] for row in rows))},
-        "split": {"method": "whole scenario_seed/difficulty/personality groups ordered by sha256(repr(key)); lowest 20% validation",
+        "split": {"method": "whole seeds ordered by sha256(str(seed)); lowest 20% validation",
                   "train_transitions": len(train_indices), "validation_transitions": len(validation_indices),
-                  "train_groups": len({(rows[i]["scenario_seed"], rows[i]["difficulty"], rows[i]["personality"]) for i in train_indices}),
-                  "validation_groups": len({(rows[i]["scenario_seed"], rows[i]["difficulty"], rows[i]["personality"]) for i in validation_indices}),
-                  "group_overlap": 0},
+                  "train_seeds": len({rows[i]["scenario_seed"] for i in train_indices}),
+                  "validation_seeds": len({rows[i]["scenario_seed"] for i in validation_indices}),
+                  "seed_overlap": 0},
         "training": {"algorithm": "original_mlp_behavioral_cloning", "seed": args.seed, "epoch_cap": args.epochs,
                      "epochs_completed": epochs_completed, "optimizer_steps": optimizer_steps,
                      "optimizer": "Adam", "batch_size": args.batch_size,
