@@ -141,8 +141,11 @@ const COLLISION_POLICY := (
 )
 const SHOULDER_POLICY := (
 	"two shoulder ribbons span [half_width, half_width + width_m] on each "
-	+ "side at road elevation minus drop_m; the top normal is the frame up; "
-	+ "closed tables lay the unique rows out cyclically"
+	+ "side at road elevation minus drop_m; the stored vertex normal is the "
+	+ "frame up and, under Godot's clockwise front-face convention, the "
+	+ "triangle geometric normal is its negation so the top is the front "
+	+ "collision face, matching RoadStripBaker; closed tables lay the unique "
+	+ "rows out cyclically"
 )
 const MARKER_POLICY := (
 	"start-grid slots, checkpoint gates and reset anchors are copied from "
@@ -918,9 +921,10 @@ static func _generate(
 
 ## Builds the derived shoulder ribbon element: two ribbons spanning
 ## `[half_width, half_width + width_m]` on each side at road elevation minus
-## `drop_m`, with the frame up as the top normal. A closed table is laid out
-## cyclically over its unique rows. The element has one LOD and one identity
-## instance; its mesh is plain `CourseGeneratorMesh` data.
+## `drop_m`, with the frame up as the stored top normal and as the triangle
+## geometric normal. A closed table is laid out cyclically over its unique
+## rows. The element has one LOD and one identity instance; its mesh is plain
+## `CourseGeneratorMesh` data.
 static func _build_shoulder_element(
 	p_table: RoadTransportFrame.FrameTable,
 	p_width_m: float,
@@ -963,19 +967,25 @@ static func _build_shoulder_element(
 	var segment_count := row_count if p_table.closed else row_count - 1
 	for index in range(segment_count):
 		var next_index := (index + 1) % row_count
-		var outward: Vector3 = (
+		var up_axis: Vector3 = (
 			(frames[index]["up"] as Vector3) + (frames[next_index]["up"] as Vector3)
 		)
-		if outward.length_squared() <= 0.0:
-			outward = frames[index]["up"] as Vector3
-		if not _finite_vector3(outward):
+		if up_axis.length_squared() <= 0.0:
+			up_axis = frames[index]["up"] as Vector3
+		if not _finite_vector3(up_axis):
 			return null
-		outward = outward.normalized()
+		up_axis = up_axis.normalized()
 		var a: Array = grid[index]
 		var b: Array = grid[next_index]
 		# Left ribbon: outer -> inner. Right ribbon: inner -> outer.
-		builder.add_quad(int(a[0]), int(a[1]), int(b[1]), int(b[0]), outward)
-		builder.add_quad(int(a[2]), int(a[3]), int(b[3]), int(b[2]), outward)
+		# `CourseGeneratorMesh.Builder.add_quad()` points the front face along
+		# its supplied normal, so the stored cross product is the negated
+		# argument. Godot's clockwise front face is the top, so supply the route
+		# up to make each shoulder triangle's front face (and top collision
+		# surface) face up, matching `RoadStripBaker` and the terrain generator.
+		var front_face_normal := up_axis
+		builder.add_quad(int(a[0]), int(a[1]), int(b[1]), int(b[0]), front_face_normal)
+		builder.add_quad(int(a[2]), int(a[3]), int(b[3]), int(b[2]), front_face_normal)
 
 	var mesh := builder.build()
 	if mesh == null:
@@ -1691,7 +1701,9 @@ static func _pose_transform(
 	return Transform3D(Basis(p_right, p_up, -p_forward), p_position)
 
 
-static func _shape_from_mesh(p_mesh: CourseGeneratorMesh) -> ConcavePolygonShape3D:
+static func _shape_from_mesh(
+	p_mesh: CourseGeneratorMesh
+) -> ConcavePolygonShape3D:
 	var faces := PackedVector3Array()
 	for triangle in range(p_mesh.triangle_count):
 		faces.append(p_mesh.vertex(p_mesh.index(triangle * 3)))
@@ -1699,7 +1711,6 @@ static func _shape_from_mesh(p_mesh: CourseGeneratorMesh) -> ConcavePolygonShape
 		faces.append(p_mesh.vertex(p_mesh.index(triangle * 3 + 2)))
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(faces)
-	shape.backface_collision = false
 	return shape
 
 

@@ -186,11 +186,15 @@ func _grid_state() -> Dictionary:
 
 
 ## Runs to completion or the explicit tick cap. Optional per-tick command
-## overrides are a replayable input sequence keyed by participant ID; an
-## omitted entry uses the planner. A malformed override refuses atomically.
+## overrides are a replayable input sequence keyed by logical tick, then by
+## participant ID; an omitted entry uses the planner. A malformed override
+## refuses atomically before the countdown starts.
 func run(p_overrides: Dictionary = {}) -> Dictionary:
 	if state.phase != RaceState.Phase.GRID and not state.is_finished:
 		return _refuse(Refusal.TICK_REFUSED, "simulation has already started")
+	var validated := _validate_overrides(p_overrides)
+	if not bool(validated["ok"]):
+		return validated
 	var started := state.begin_countdown()
 	if not bool(started["ok"]):
 		return started
@@ -204,6 +208,37 @@ func run(p_overrides: Dictionary = {}) -> Dictionary:
 
 func _logical_ticks() -> int:
 	return state.countdown_ticks + state.race_ticks
+
+
+## Validate the complete replay input before countdown or tick mutation. The
+## execution path repeats the per-car check defensively for direct callers.
+func _validate_overrides(p_overrides: Dictionary) -> Dictionary:
+	if typeof(p_overrides) != TYPE_DICTIONARY:
+		return _refuse(Refusal.TICK_REFUSED, "overrides must be a dictionary keyed by logical tick")
+	for raw_tick in p_overrides:
+		if typeof(raw_tick) != TYPE_INT or raw_tick < 0:
+			return _refuse(Refusal.TICK_REFUSED, "override tick must be a non-negative integer")
+		var tick_overrides: Dictionary = p_overrides[raw_tick]
+		if typeof(tick_overrides) != TYPE_DICTIONARY:
+			return _refuse(Refusal.TICK_REFUSED, "overrides for tick %d must be a dictionary" % raw_tick)
+		for id in tick_overrides:
+			if not cars.has(id):
+				return _refuse(Refusal.TICK_REFUSED, "unknown override participant '%s'" % id)
+			if typeof(tick_overrides[id]) != TYPE_DICTIONARY:
+				return _refuse(Refusal.TICK_REFUSED, "override for '%s' must be a dictionary" % id)
+			var override: Dictionary = tick_overrides[id]
+			if typeof(override) != TYPE_DICTIONARY:
+				return _refuse(Refusal.TICK_REFUSED, "override for '%s' must be a dictionary" % id)
+			for key in override:
+				if not ["steer", "throttle", "brake", "handbrake"].has(key):
+					return _refuse(Refusal.TICK_REFUSED, "unknown override field '%s' for '%s'" % [key, id])
+			var command := DriverCommand.create(
+				override.get("steer", 0.0), override.get("throttle", 0.0),
+				override.get("brake", 0.0), override.get("handbrake", 0.0)
+			)
+			if command == null:
+				return _refuse(Refusal.TICK_REFUSED, "invalid command override for '%s' at tick %d" % [id, raw_tick])
+	return {"ok": true}
 
 
 func _step_tick(p_overrides: Dictionary) -> Dictionary:
@@ -227,6 +262,8 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 			var command := runtime.command
 			if p_overrides.has(id):
 				var override: Dictionary = p_overrides[id]
+				if typeof(override) != TYPE_DICTIONARY:
+					return _refuse(Refusal.TICK_REFUSED, "invalid command override for '%s'" % id)
 				command = DriverCommand.create(
 					float(override.get("steer", command.steer)),
 					float(override.get("throttle", command.throttle)),
@@ -303,7 +340,7 @@ func _observation(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntim
 	observation.ego_slip_rad = deg_to_rad(p_runtime.car.drift_slip_deg)
 	observation.ego_lane_offset_m = p_runtime.lateral_m
 	observation.ego_grounded = p_runtime.car.grounded
-	observation.road_curvature_50m = _curvature_at(p_runtime.station_m)
+	observation.road_curvature_50m = _curvature_at(p_runtime.station_m + 50.0)
 	observation.road_width_20m = _frame_at(p_runtime.station_m + 20.0)["width_m"]
 	observation.history_previous_pass_side = p_runtime.planner.state.previous_pass_side
 	observation.history_seconds_since_attempt = float(state.race_ticks - p_runtime.planner.state.last_decision_tick) / state.tick_rate_hz if p_runtime.planner.state.last_decision_tick >= 0 else 0.0
@@ -355,7 +392,7 @@ func _recover(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntime, p
 	var gate: CourseProgress.Gate = progress.gate(gate_index)
 	p_runtime.station_m = maxf(0.5, gate.station_s - 1.0)
 	p_runtime.lateral_m = 0.0
-	p_runtime.car.position_m = Vector2.ZERO
+	p_runtime.car.position_m = Vector2(p_runtime.lateral_m, p_runtime.station_m)
 	p_runtime.car.velocity_m_s = Vector2(0.0, RECOVERY_SPEED_M_S)
 	p_runtime.car.heading_rad = 0.0
 	p_runtime.distance_m = float(p_participant.lap_index) * progress.lap_length_m + p_runtime.station_m
@@ -380,27 +417,40 @@ func _frame_at(p_station: float) -> Dictionary:
 	return {"width_m": sample.width_m, "forward": sample.forward, "right": sample.right}
 
 
+## Signed curvature in percent, derived from neighbouring frame headings.
+## Exact samples retain the centred neighbour-span estimate; arbitrary stations
+## interpolate the two adjacent segment curvatures by station distance.
 func _curvature_at(p_station: float) -> float:
+	var samples := progress.progress_samples
+	if samples.size() < 2 or not is_finite(p_station):
+		return 0.0
 	var station := clampf(p_station, 0.0, progress.lap_length_m)
 	var lo := 0
-	var hi := progress.progress_samples.size() - 1
+	var hi := samples.size() - 1
 	while lo < hi:
 		var mid := (lo + hi + 1) / 2
-		if progress.progress_samples[mid].station_s <= station:
+		if samples[mid].station_s <= station:
 			lo = mid
 		else:
 			hi = mid - 1
-	var best: CourseProgress.ProgressSample = progress.progress_samples[lo]
-	if absf(best.station_s - station) > 1.0e-6 or progress.progress_samples.size() < 2:
-		return 0.0
-	var previous: CourseProgress.ProgressSample = progress.progress_samples[maxi(0, best.index - 1)]
-	var following: CourseProgress.ProgressSample = progress.progress_samples[mini(progress.progress_samples.size() - 1, best.index + 1)]
-	var span := following.station_s - previous.station_s
+	if lo == samples.size() - 1 or absf(samples[lo].station_s - station) <= 1.0e-6:
+		return _segment_curvature(samples[maxi(0, lo - 1)], samples[lo])
+	var first := _segment_curvature(samples[lo], samples[lo + 1])
+	var second := _segment_curvature(samples[lo], samples[mini(samples.size() - 1, lo + 2)])
+	var start_station: float = samples[lo].station_s
+	var next_station: float = samples[lo + 1].station_s
+	var span: float = next_station - start_station
+	if span <= 0.0:
+		return first
+	var weight := clampf((station - start_station) / span, 0.0, 1.0)
+	return lerpf(first, second, weight)
+
+
+func _segment_curvature(p_first: CourseProgress.ProgressSample, p_second: CourseProgress.ProgressSample) -> float:
+	var span := p_second.station_s - p_first.station_s
 	if span <= 0.0:
 		return 0.0
-	var a := previous.forward
-	var b := following.forward
-	return clampf(a.signed_angle_to(b, Vector3.UP) / span * 100.0, -1.0, 1.0)
+	return clampf(p_first.forward.signed_angle_to(p_second.forward, Vector3.UP) / span * 100.0, -1.0, 1.0)
 
 
 func _tick_car_telemetry() -> Dictionary:

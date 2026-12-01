@@ -74,7 +74,10 @@ The `SceneDescription` carries:
   names grouped by owner and the ownership policy. `road` owns the strip chunk
   shapes, `shoulder` the derived ribbon, `barrier` the wall shape and instanced
   post mesh, and `terrain` the terrain ribbon shape. Tunnel shells, bridge
-  decks/piers and scenery are visual-only.
+  decks/piers and scenery are visual-only. The shoulder ribbon's stored vertex
+  normal is the frame up; under Godot's clockwise front-face convention its
+  triangle geometric normal is the negated frame up, so the top is the front
+  collision face, matching `RoadStripBaker` and the terrain generator.
 - `markers`: the `CourseProgress` start grid, ordered gates, sectors and reset
   anchors, with their transported poses.
 - `bounds`: the finite world-space union of the route frames, every referenced
@@ -91,20 +94,21 @@ instance transform is the committed generator's output, referenced unchanged.
 
 ## Validation coverage
 
-The validator runs 4 cases and 1704 checks in one pinned-engine cohort:
+The validator runs 4 cases and 1716 checks in one pinned-engine cohort:
 
-- `riviera_closed_primary`: 1444 checks. Closed Riviera identity, node-tree
+- `riviera_closed_primary`: 1450 checks. Closed Riviera identity, node-tree
   uniqueness and parent links, 57 road chunks with per-chunk vertex/triangle
   and collision counts, the derived shoulder ribbon's exact cross-section,
-  surface names and collision shape, terrain/tunnel/barrier/bridge/tree/cliff
+  surface names, per-triangle cross-product/dot-up front-face winding for both
+  ribbons and collision shape, terrain/tunnel/barrier/bridge/tree/cliff
   element counts, LOD metadata and sampled instance transforms against fresh
   generator runs, the 601-station/1202-instance barrier, the 38 gates, 74 reset
   anchors, 8 grid slots and 4 sectors from `CourseProgress`, four collision
   owners with shape references, a road-strip geometry digest, finite bounds
   containing the route, and a deterministic rebuild with an identical digest.
-- `open_straight`: 225 checks. The open path's identity, node tree, road
+- `open_straight`: 231 checks. The open path's identity, node tree, road
   chunks, terrain, null tunnel, barrier, progress markers, collision ownership,
-  bounds and deterministic rebuild.
+  both shoulder ribbons' winding agreement, bounds and deterministic rebuild.
 - `negative_controls`: 24 checks. A null table, non-dictionary options, an
   unknown option, a non-dictionary namespace, the no-collision control
   (`collision_owners: []` refused as `missing_collision_owner`), an unknown

@@ -23,10 +23,12 @@ const TICK_RATE_HZ := 60.0
 const DECISION_TICKS := 12
 const MAX_EPISODE_TICKS := 1000000
 const TRAFFIC_AGES := {"rookie": 18, "racer": 12, "expert": 7}
+const TRAFFIC_HISTORY_TICKS := 180
 
 ## M4B.2 feasibility reward, deliberately limited to committed signals.
 ## Positive valid progress /10 m, clipped to [-1,1.5]; one clean realized pass
-## +0.5; proximity is diagnostic and pays zero; off-road decision -0.2;
+## +0.5; proximity is diagnostic and pays zero (coefficient 0.0); off-road
+## decision -0.2;
 ## each recovery -3; terminal valid finish +2. Heavy contacts, lane reversals
 ## and style bonuses are unavailable in this route-local simulation and pay 0.
 const REWARD_COEFFICIENTS := {
@@ -34,7 +36,7 @@ const REWARD_COEFFICIENTS := {
 	"progress_min": -1.0,
 	"progress_max": 1.5,
 	"clean_pass": 0.5,
-	"proximity_contact": -1.0,
+	"proximity_contact": 0.0,
 	"off_road_decision": -0.2,
 	"recovery": -3.0,
 	"valid_finish": 2.0,
@@ -121,6 +123,7 @@ func reset(p_seed: int = 0) -> Dictionary:
 	termination_reason = ""
 	last_error = ""
 	_traffic_history.clear()
+	_record_traffic()
 	_paid_passes.clear()
 	_off_road_paid = false
 	_last_reward = {}
@@ -170,10 +173,12 @@ func step(p_action: Array) -> Dictionary:
 			last_error = tick_failure
 			break
 		consumed += 1
+		# Capture immediately after each commit, while runtimes still belong
+		# to the tick reported by this telemetry record.
+		_record_traffic()
 	elapsed_ticks = simulation._logical_ticks() - start_ticks
 	episode_steps += 1
 	var ticks: Array = simulation.telemetry.slice(telemetry_start)
-	_record_traffic(ticks)
 	_last_observation = observation()
 	_last_reward = reward_for(ticks, before)
 	truncated = simulation._logical_ticks() >= cap and not simulation.state.is_finished
@@ -327,15 +332,10 @@ func reward_for(p_ticks: Array, p_before: Dictionary) -> Dictionary:
 	if _off_road_paid:
 		components["off_road_decision"] = -0.2
 		_off_road_paid = false
-	for tick in p_ticks:
-		for event in tick["events"]:
-			if str(event.get("type", "")) == "proximity":
-				components["proximity_contact"] -= 1.0
 	# Proximity is diagnostic, not a committed physical contact. This
 	# route-local simulation has no contact impulse/severity channel, so the
 	# contact component stays zero rather than farming penalties from grid
 	# neighbours that never touched.
-	components["proximity_contact"] = 0.0
 	if simulation.state.participant(training_id).status == RaceState.ParticipantStatus.FINISHED:
 		components["valid_finish"] = 2.0
 	var total := 0.0
@@ -389,23 +389,31 @@ func _training_record(_p_ticks: int) -> Dictionary:
 	return {"distance": runtime.distance_m, "recovery_count": runtime.recovery_count, "field_distances": distances}
 
 
-func _record_traffic(p_ticks: Array) -> void:
-	if _traffic_history.is_empty():
-		_traffic_history.append(_snapshot_at(0))
-	for tick in p_ticks:
-		_traffic_history.append(_snapshot_at(int(tick["tick"])))
-	while _traffic_history.size() > 180:
+func _record_traffic() -> void:
+	var tick := simulation.state.race_ticks
+	if not _traffic_history.is_empty() and int(_traffic_history.back()["tick"]) == tick:
+		# Countdown commits can share race tick zero. Replace that unchanged
+		# snapshot so ring offsets remain contiguous by race tick.
+		_traffic_history.pop_back()
+	_traffic_history.append({"tick": tick, "snapshot": _snapshot_now()})
+	while _traffic_history.size() > TRAFFIC_HISTORY_TICKS:
 		_traffic_history.pop_front()
 
 
 func _snapshot_at(p_tick: int) -> Dictionary:
 	if simulation == null:
 		return {}
-	var target := clampi(p_tick, 0, simulation.state.race_ticks)
 	if _traffic_history.is_empty():
 		return _snapshot_now()
-	var index := mini(target, _traffic_history.size() - 1)
-	return _traffic_history[index]
+	var target := clampi(p_tick, 0, simulation.state.race_ticks)
+	var first_tick := int(_traffic_history.front()["tick"])
+	var index := target - first_tick
+	if index < 0 or index >= _traffic_history.size():
+		return {}
+	var entry: Dictionary = _traffic_history[index]
+	if int(entry["tick"]) != target:
+		return {}
+	return entry["snapshot"]
 
 
 func _snapshot_now() -> Dictionary:

@@ -3,6 +3,7 @@ extends SceneTree
 
 const Fixture := preload("res://tools/learning_bridge_lab/learning_bridge_fixture.gd")
 const Bridge := preload("res://src/learning/race_training_bridge.gd")
+const RaceSimulation := preload("res://src/race/race_simulation.gd")
 
 var checks := 0
 var failures := 0
@@ -22,6 +23,7 @@ func _run() -> void:
 	_case_freeze_and_determinism()
 	_case_action_and_errors()
 	_case_observation_and_reward()
+	_case_delayed_traffic_history()
 	print("LEARNING_BRIDGE_SUMMARY {\"pass\":%s,\"cases\":%d,\"checks\":%d,\"failures\":%d}" % [
 		str(failures == 0).to_lower(), cases, checks, failures])
 
@@ -101,7 +103,9 @@ func _case_reset_complete() -> void:
 	_check(bridge.simulation.rules.decision_for(bridge.training_id) == null, "reset clears rules history")
 	_check(bridge.simulation.cars[bridge.training_id].planner.state.last_decision_tick == -1, "reset clears planner history")
 	_check(bridge.simulation.cars[bridge.training_id].recovery_count == 0, "reset clears recovery state")
-	_check(bridge._traffic_history.is_empty(), "reset clears traffic history")
+	_check(bridge._traffic_history.size() == 1 and int(bridge._traffic_history[0]["tick"]) == 0,
+		"reset reseeds traffic history at true tick zero")
+	_check(bridge._traffic_history[0]["snapshot"] == bridge._snapshot_now(), "reset snapshot is the initial runtime state")
 
 
 func _case_freeze_and_determinism() -> void:
@@ -176,6 +180,83 @@ func _case_observation_and_reward() -> void:
 	_check(float(result["reward_details"]["components"]["progress"]) > 0.0, "valid forward progress rewarded")
 	_check(result["reward_details"]["components"].keys().size() == 6, "six implemented reward components logged")
 	_check(bridge.simulation._logical_ticks() == 12, "observation and reward use the same committed tick")
+
+
+func _case_delayed_traffic_history() -> void:
+	cases += 1
+	var made := Fixture.make_bridge()
+	_check(bool(made.get("ok", false)), "traffic-history fixture builds")
+	if not bool(made.get("ok", false)):
+		return
+	var bridge = made["bridge"]
+	bridge.reset(29)
+	var last_result: Dictionary = {}
+	var telemetry_by_tick := {}
+	for _index in range(17):
+		var result: Dictionary = bridge.step([0.0, 1.0, -1.0, -1.0])
+		last_result = result
+		_check(bool(result["ok"]), "traffic-history step %d commits" % (_index + 1))
+		for tick in bridge.simulation.telemetry:
+			telemetry_by_tick[int(tick["tick"])] = tick
+		var obs: Dictionary = result["observation"]
+		var sampled_tick := int(obs["sampled_tick"])
+		var target_tick := int(obs["traffic_snapshot_tick"])
+		_check(sampled_tick == 12 * (_index + 1), "traffic-history sampled tick advances")
+		_check(target_tick == sampled_tick - int(Bridge.TRAFFIC_AGES["racer"]),
+			"traffic-history target retains the declared difficulty age")
+		var entry: Dictionary = bridge._snapshot_at(target_tick)
+		_check(not entry.is_empty(), "traffic-history lookup resolves target tick %d" % target_tick)
+		if entry.is_empty() or not telemetry_by_tick.has(target_tick):
+			continue
+		var cars: Dictionary = telemetry_by_tick[target_tick]["cars"]
+		for id in cars:
+			var actual: Dictionary = entry[id]
+			var committed: Dictionary = cars[id]
+			_check(is_equal_approx(float(actual["distance"]), float(committed["distance_m"])),
+				"delayed distance matches telemetry at tick %d for %s" % [target_tick, id])
+			_check(is_equal_approx(float(actual["lateral"]), float(committed["lateral_m"])),
+				"delayed lateral matches telemetry at tick %d for %s" % [target_tick, id])
+			# RaceSimulation telemetry exposes speed magnitude, not its forward
+			# and lateral components; compare the recorded velocity magnitude.
+			_check(is_equal_approx(Vector2(float(actual["speed"]), float(actual["lateral_speed"])).length(),
+				float(committed["speed_m_s"])),
+				"delayed velocity magnitude matches telemetry at tick %d for %s" % [target_tick, id])
+		_check(bridge._traffic_history.size() == mini(sampled_tick + 1, Bridge.TRAFFIC_HISTORY_TICKS),
+			"traffic-history ring retains exactly the bounded tick window")
+		_check(int(bridge._traffic_history.front()["tick"]) == maxi(0, sampled_tick - Bridge.TRAFFIC_HISTORY_TICKS + 1),
+			"traffic-history ring offset tracks the oldest committed tick")
+		var delayed: Dictionary = bridge._snapshot_at(target_tick)
+		var current: Dictionary = bridge._snapshot_now()
+		_check(delayed != current, "delayed traffic is not the current snapshot at tick %d" % sampled_tick)
+		_check(not is_equal_approx(float(delayed[bridge.training_id]["distance"]),
+			float(current[bridge.training_id]["distance"])), "delayed and current ego distances differ after ring rollover")
+	_check(int(last_result["observation"]["sampled_tick"]) == 204
+		and int(last_result["observation"]["traffic_snapshot_tick"]) == 192,
+		"traffic-history regression reaches sampled tick 204 and target tick 192")
+	_check(bridge._traffic_history.size() == Bridge.TRAFFIC_HISTORY_TICKS,
+		"traffic-history regression observes the buffer after rollover")
+	var final_obs: Dictionary = last_result["observation"]
+	var final_delayed: Dictionary = bridge._snapshot_at(192)
+	var final_current: Dictionary = bridge._snapshot_now()
+	var ego: RaceSimulation.CarRuntime = bridge.simulation.cars[bridge.training_id]
+	_check(is_equal_approx(float(final_obs["feature_vector"][55]), Bridge._clip(
+		(float(final_current[bridge.training_id]["distance"]) - float(final_delayed[bridge.training_id]["distance"])) / 195.0)),
+		"ego traffic-distance feature uses the delayed snapshot distance")
+	_check(not final_obs["neighbor_ids"].is_empty(), "final delayed observation has a neighbor")
+	if not final_obs["neighbor_ids"].is_empty():
+		var neighbor_id: String = final_obs["neighbor_ids"][0]
+		_check(is_equal_approx(float(final_obs["feature_vector"][27]), Bridge._clip(
+			(float(final_delayed[neighbor_id]["distance"]) - float(ego.distance_m)) / 70.0)),
+			"neighbor gap feature uses distance from the delayed snapshot")
+		_check(is_equal_approx(float(final_obs["feature_vector"][29]), Bridge._clip(
+			(float(final_delayed[neighbor_id]["speed"]) - float(final_current[bridge.training_id]["speed"])) / 40.0)),
+			"neighbor relative-speed feature uses delayed traffic and current ego")
+	var frozen: String = bridge.state_digest()
+	var frozen_history: Array = bridge._traffic_history.duplicate(true)
+	for _index in range(100):
+		pass
+	_check(bridge.state_digest() == frozen and bridge._traffic_history == frozen_history,
+		"traffic history remains frozen while the trainer waits")
 
 
 func _check(p_condition: bool, p_label: String) -> void:

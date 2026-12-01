@@ -60,7 +60,10 @@ host. The component API remains suitable for a future local transport adapter.
 
 A nonterminal decision consumes exactly 12 logical 60 Hz ticks (0.2 seconds).
 The bridge stops on the first finish, safety-cap ending, tick-limit truncation,
-or simulation error. The response includes `consumed_ticks`, `elapsed_ticks`,
+or simulation error. Termination is currently race-level (`all_terminal` when
+the whole `RaceState` resolves), not trainable-participant-level as
+`docs/OPPONENT_AI.md` describes; this spike records that deviation rather than
+claiming participant-level termination. The response includes `consumed_ticks`, `elapsed_ticks`,
 `episode_steps`, `logical_ticks`, `race_ticks`, `terminated`, `truncated`,
 `termination_reason`, and the post-ending observation. `max_ticks` includes
 countdown ticks; the lab's transport fixture uses zero countdown. A capped
@@ -129,19 +132,27 @@ source or notice is relicensed as project CC0 material.
 
 ## Checks and interpretation
 
-The direct Godot suite runs seven cases and 64 checks: full and early-ending
+The direct Godot suite runs eight cases and 589 checks: full and early-ending
 tick budgets, valid-finish termination, reset completeness, idle freeze,
 same-seed replay, action rejection/atomicity, bipolar decoding, observation
-shape/normalization, and reward revision/component accounting. The Python-free
-Node client adds 26 protocol checks, including reset/step replay and a bounded
-throughput run. The deliberate failure probe asserts an incorrect twelve-tick
+shape/normalization, reward revision/component accounting, and delayed traffic
+history across the 180-tick ring rollover. The history regression seeds true
+tick zero at reset, records each post-commit runtime, and compares delayed
+distance, lateral position and velocity magnitude with telemetry at the
+declared tick through sampled tick 204 / target tick 192. It also checks the
+neighbor features against delayed traffic and confirms the history freezes
+between steps. The Python-free Node client adds 26 protocol checks, including
+reset/step replay and a bounded throughput run. The deliberate failure probe asserts an incorrect twelve-tick
 expectation against the real twelve-tick result, prints `pass:false`, and must
 exit with the distinctive code 73. The runner rejects any other exit code.
 
 The benchmark resets every 100 decision steps so ordinary race endings do
 not truncate the batch. Throughput is decision steps per wall second for the
 bounded client conversation, including startup, resets, JSON serialization and
-transport. It is not physics ticks per second, a real-time acceleration claim,
+transport. RaceSimulation telemetry exposes speed magnitude rather than forward
+and lateral components, so the history regression compares the recorded
+velocity magnitude; it cannot independently recover those components from
+telemetry alone. The result is not physics ticks per second, a real-time acceleration claim,
 a multiworker measurement, or an M4B acceptance result. The eight-car
 route-local simulation, observation construction and state digesting are
 included. Run `--steps 2000` or `--steps 10000` for the spike measurement; no

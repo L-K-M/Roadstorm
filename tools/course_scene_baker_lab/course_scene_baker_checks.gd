@@ -199,6 +199,7 @@ func _case_riviera_closed_primary() -> Dictionary:
 	_check_node_tree(case, scene)
 	_check_road_nodes(case, scene)
 	_check_shoulder_node(case, scene, table)
+	_check_shoulder_winding(case, scene, table)
 	_check_terrain_node(case, scene, table)
 	_check_tunnel_node(case, scene, table)
 	_check_barrier_nodes(case, scene, table)
@@ -398,6 +399,61 @@ func _check_shoulder_node(
 			GEOMETRY_TOLERANCE,
 			"shoulder right outer vertex %d" % frame_index
 		)
+
+
+func _check_shoulder_winding(
+	case: Case,
+	scene: CourseSceneBaker.SceneDescription,
+	table: RoadTransportFrame.FrameTable
+) -> void:
+	var element: CourseGeneratorElement = scene.elements.get(
+		CourseSceneBaker.ELEMENT_KEY_SHOULDER, null
+	)
+	case.check(element != null, "shoulder winding check has an element")
+	if element == null:
+		return
+	var mesh: CourseSceneBaker.CourseGeneratorMesh = element.lod(0)
+	case.check(mesh.triangle_count > 0, "shoulder winding check has triangles")
+	var checked := {"shoulder_left": 0, "shoulder_right": 0}
+	var bad := {"shoulder_left": 0, "shoulder_right": 0}
+	var first_bad := {}
+	for triangle in range(mesh.triangle_count):
+		var segment := triangle / 4
+		var i0 := mesh.index(triangle * 3)
+		var i1 := mesh.index(triangle * 3 + 1)
+		var i2 := mesh.index(triangle * 3 + 2)
+		var cross := (mesh.vertex(i1) - mesh.vertex(i0)).cross(
+			mesh.vertex(i2) - mesh.vertex(i0)
+		)
+		var surface := mesh.surface_name(mesh.surface_id(i0))
+		if not checked.has(surface):
+			continue
+		checked[surface] = int(checked[surface]) + 1
+		var route_up: Vector3 = table.frame(segment)["up"]
+		var dot := cross.dot(route_up)
+		if dot >= 0.0:
+			bad[surface] = int(bad[surface]) + 1
+			if not first_bad.has(surface):
+				first_bad[surface] = (
+					"shoulder %s triangle %d (segment %d) cross=%.9f dot_up=%.9f "
+					+ "does not face the road top under Godot's clockwise convention"
+					% [surface, triangle, segment, cross.length(), dot]
+				)
+	for surface in ["shoulder_left", "shoulder_right"]:
+		case.check(
+			int(checked[surface]) > 0,
+			"shoulder ribbon '%s' has winding-checked triangles" % surface
+		)
+		case.check(
+			int(bad[surface]) == 0,
+			"shoulder ribbon '%s' front faces point up under Godot's clockwise convention (%d triangles)"
+			% [surface, int(checked[surface])]
+		)
+		if first_bad.has(surface):
+			case.check(false, first_bad[surface])
+	case.measurements["shoulder_winding_checked_triangles"] = mesh.triangle_count
+	case.measurements["shoulder_winding_left_triangles"] = int(checked["shoulder_left"])
+	case.measurements["shoulder_winding_right_triangles"] = int(checked["shoulder_right"])
 
 
 func _check_terrain_node(
@@ -1040,6 +1096,7 @@ func _case_open_straight() -> Dictionary:
 		)
 
 	_check_collision_ownership(case, scene)
+	_check_shoulder_winding(case, scene, table)
 	_check_bounds(case, scene, table)
 	_check_deterministic_rebuild(case, scene, table)
 	return case.result()

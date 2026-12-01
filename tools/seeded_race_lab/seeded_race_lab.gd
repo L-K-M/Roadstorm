@@ -11,6 +11,7 @@ const RaceSimulation := preload("res://src/race/race_simulation.gd")
 
 const CAR_IDS := ["car.sparrow", "car.comet", "car.slidewinder"]
 const DIFFICULTIES := ["rookie", "racer", "expert"]
+const MIN_MECHANICAL_FINISH_RATE := 0.99
 
 
 static func load_course(p_spacing_m: float = 4.0, p_slice_length_m: float = 1000.0) -> Dictionary:
@@ -77,12 +78,32 @@ static func load_recipes() -> Dictionary:
 	return {"ok": true, "recipes": recipes, "tuning": field_tuning}
 
 
-static func participants() -> Array:
+## The seed selects a reproducible grid permutation, so equal participant
+## recipes start in genuinely different scenarios without changing their tuning.
+static func participants(p_seed: int = 0) -> Array:
 	var out: Array = []
 	for slot in range(8):
 		var id: String = CAR_IDS[slot % CAR_IDS.size()]
 		out.append({"participant_id": "%s.%d" % [id.trim_prefix("car."), slot / CAR_IDS.size()], "display_name": id.trim_prefix("car."), "is_human": false, "grid_slot": slot})
+	var rng := RandomNumberGenerator.new()
+	rng.seed = p_seed
+	for index in range(out.size() - 1, 0, -1):
+		var other := rng.randi_range(0, index)
+		var slot := int(out[index]["grid_slot"])
+		out[index]["grid_slot"] = out[other]["grid_slot"]
+		out[other]["grid_slot"] = slot
 	return out
+
+
+## Mechanical completion gate, not M4.5 acceptance. Every bounded race must
+## finish, every race must have a finisher, and at least 99% of entries finish.
+static func mechanical_pass(p_row: Dictionary) -> bool:
+	var seeds := int(p_row.get("seeds", 0))
+	if seeds <= 0 or int(p_row.get("completed", 0)) != seeds or int(p_row.get("deadlocks", 0)) != 0:
+		return false
+	if int(p_row.get("finishers", 0)) < 1:
+		return false
+	return float(p_row.get("finish_rate", -1.0)) >= MIN_MECHANICAL_FINISH_RATE
 
 
 static func run_batch(p_progress: CourseProgress.Progress, p_tuning: Dictionary, p_seeds: int) -> Dictionary:
@@ -91,7 +112,7 @@ static func run_batch(p_progress: CourseProgress.Progress, p_tuning: Dictionary,
 		var counts := {"difficulty": difficulty, "seeds": p_seeds, "completed": 0, "deadlocks": 0, "dnf_races": 0, "dnf_cars": 0, "finishers": 0, "finish_rate": 0.0}
 		var deadlock_seeds: Array = []
 		for seed in range(p_seeds):
-			var built := RaceSimulation.build(p_progress, participants(), p_tuning, {"seed": seed, "difficulty": difficulty, "laps": 1, "max_ticks": 6000})
+			var built := RaceSimulation.build(p_progress, participants(seed), p_tuning, {"seed": seed, "difficulty": difficulty, "laps": 1, "max_ticks": 6000, "standard_deadline_seconds": 1000000000.0, "safety_cap_seconds": 100.0})
 			if not bool(built["ok"]):
 				return {"ok": false, "error": str(built.get("error", "build failed"))}
 			var result: Dictionary = built["simulation"].run()
@@ -108,5 +129,6 @@ static func run_batch(p_progress: CourseProgress.Progress, p_tuning: Dictionary,
 			counts["finishers"] += int(result["finish_count"])
 		counts["finish_rate"] = float(counts["finishers"]) / float(p_seeds * 8)
 		counts["deadlock_seeds"] = deadlock_seeds
+		counts["mechanical_pass"] = mechanical_pass(counts)
 		by_difficulty.append(counts)
-	return {"ok": true, "difficulties": by_difficulty}
+	return {"ok": true, "mechanical_pass": not by_difficulty.is_empty() and by_difficulty.all(func(row: Dictionary) -> bool: return bool(row["mechanical_pass"])), "difficulties": by_difficulty}
