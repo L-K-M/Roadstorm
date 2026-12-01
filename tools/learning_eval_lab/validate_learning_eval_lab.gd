@@ -1,0 +1,270 @@
+extends SceneTree
+## Headless held-out PPO/BC/Classic comparison and runtime-policy checks.
+
+const Lab := preload("res://tools/learning_eval_lab/learning_eval_lab.gd")
+const PolicyScript := preload("res://src/learning/roadstormer_policy.gd")
+
+const SUMMARY_SCHEMA := "roadstorm.learning_eval_lab.summary.v1"
+const POLICY_NAMES := ["classic", "ppo", "bc"]
+
+class Case extends RefCounted:
+	var name := ""
+	var checks := 0
+	var failures: Array[String] = []
+	var measurements: Dictionary = {}
+
+	func check(condition: bool, message: String) -> void:
+		checks += 1
+		if not condition:
+			failures.append(message)
+
+	func equal(actual, expected, message: String) -> void:
+		checks += 1
+		if actual != expected:
+			failures.append("%s (got %s expected %s)" % [message, str(actual), str(expected)])
+
+	func result() -> Dictionary:
+		return {"case": name, "pass": failures.is_empty(), "checks": checks,
+			"checks_failed": failures.size(), "failures": failures.duplicate(),
+			"measurements": measurements.duplicate()}
+
+var cases: Array[Dictionary] = []
+var total_checks := 0
+var total_failures := 0
+var policy_metrics: Dictionary = {}
+var episode_rows: Array[Dictionary] = []
+var heldout_summary: Dictionary = {}
+var actor_summary: Dictionary = {}
+var summary_path := ""
+
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	for index in range(args.size()):
+		if args[index].begins_with("--summary-out="):
+			summary_path = args[index].trim_prefix("--summary-out=")
+		elif args[index] == "--summary-out" and index + 1 < args.size():
+			summary_path = args[index + 1]
+		else:
+			push_error("unknown argument: %s" % args[index])
+			quit(2)
+			return
+	var loaded := Lab.load_heldout()
+	if not bool(loaded.get("ok", false)):
+		_finish(false, str(loaded.get("detail", "held-out load failed")))
+		return
+	var scenarios: Dictionary = loaded["scenarios"]
+	heldout_summary = {"rows": loaded["rows"], "scenarios": scenarios.size(),
+		"sha256": loaded["sha256"], "manifest": loaded["manifest"]}
+	_run_contract_case(scenarios)
+	_run_runtime_cases(scenarios)
+	_run_replay_case(scenarios)
+	_run_policy_cases(scenarios)
+	_finish(total_failures == 0, "")
+
+
+func _run_contract_case(scenarios: Dictionary) -> void:
+	var test := Case.new()
+	test.name = "heldout_contract"
+	test.equal(heldout_summary["rows"], 8100, "held-out transition count")
+	test.equal(scenarios.size(), 81, "held-out episode count")
+	var evaluation_seeds := {}
+	for seed in heldout_summary["manifest"].get("scenario_seeds", []):
+		evaluation_seeds[int(seed)] = true
+	test.equal(evaluation_seeds.size(), 3, "held-out seed count")
+	var metadata: Variant = JSON.parse_string(FileAccess.get_file_as_string(Lab.METADATA_PATH))
+	if metadata is Dictionary:
+		var groups: Dictionary = metadata.get("manifest", {}).get("groups", {})
+		var leak_count := 0
+		for id in groups:
+			var group: Dictionary = groups[id]
+			if str(group.get("split", "")) != "evaluation" and evaluation_seeds.has(int(group.get("scenario_seed", -1))):
+				leak_count += 1
+		test.equal(leak_count, 0, "held-out seeds leaking into another split")
+	else:
+		test.check(false, "metadata remains parseable")
+	var complete := true
+	var initial_steps_valid := true
+	var family_counts := {}
+	var pair_counts := {}
+	for id in scenarios:
+		var scenario = scenarios[id]
+		complete = complete and scenario.record_count == Lab.DECISIONS_PER_EPISODE
+		initial_steps_valid = initial_steps_valid and int(scenario.first_record["episode_step"]) == 0
+		family_counts[scenario.family] = int(family_counts.get(scenario.family, 0)) + 1
+		var pair := "%s/%s" % [scenario.difficulty, scenario.personality]
+		pair_counts[pair] = int(pair_counts.get(pair, 0)) + 1
+	test.check(complete, "every held-out episode has exactly 100 records")
+	test.check(initial_steps_valid, "every held-out episode begins at step zero")
+	for family in Lab.FAMILIES:
+		test.equal(int(family_counts.get(family, 0)), 27, "episode coverage for %s" % family)
+	for difficulty in Lab.DIFFICULTIES:
+		for personality in Lab.PERSONALITIES:
+			test.equal(int(pair_counts.get("%s/%s" % [difficulty, personality], 0)), 9,
+				"episode coverage for %s/%s" % [difficulty, personality])
+	test.measurements = {"rows": heldout_summary["rows"], "episodes": scenarios.size(),
+		"family_counts": family_counts, "difficulty_personality_counts": pair_counts}
+	_add_case(test)
+
+
+func _run_runtime_cases(scenarios: Dictionary) -> void:
+	var unloaded := PolicyScript.new()
+	var first_id: String = scenarios.keys()[0]
+	var observation: Dictionary = scenarios[first_id].first_record["observation"]
+	var unloaded_test := Case.new()
+	unloaded_test.name = "runtime_unloaded_refusal"
+	unloaded_test.check(unloaded.predict(observation) == null, "unloaded policy refuses prediction")
+	unloaded_test.check(unloaded.last_error.begins_with("actor_not_loaded:"),
+		"unloaded refusal has documented error code")
+	_add_case(unloaded_test)
+	var specs := [
+		{"name": "ppo", "actor": Lab.PPO_ACTOR_PATH, "card": Lab.PPO_MODEL_CARD_PATH},
+		{"name": "bc", "actor": Lab.BC_ACTOR_PATH, "card": Lab.BC_MODEL_CARD_PATH},
+	]
+	for spec in specs:
+		var test := Case.new()
+		test.name = "runtime_%s_actor" % spec["name"]
+		var policy := PolicyScript.new()
+		var card_error := Lab.validate_actor_model_card(spec["actor"], spec["card"])
+		test.check(card_error.is_empty(), "actor matches model card: %s" % card_error)
+		var load_error := policy.load_from_file(spec["actor"])
+		test.check(load_error.is_empty(), "actor loads: %s" % load_error)
+		test.check(policy.is_loaded(), "actor reports loaded")
+		test.equal(policy.actor_checksum().length(), 64, "validated tensor checksum length")
+		test.check(policy.predict(null) == null, "null observation is refused without a script error")
+		var command := policy.predict(observation)
+		test.check(command != null, "valid held-out observation produces a command: %s" % policy.last_error)
+		if command != null:
+			test.check(command.is_normalized(), "command is normalized")
+			test.check(not command.reset_requested and not command.reset_held,
+				"actor cannot request reset")
+			var repeat := policy.predict(observation)
+			test.check(repeat != null, "repeat prediction succeeds")
+			if repeat != null:
+				test.equal([repeat.steer, repeat.throttle, repeat.brake, repeat.handbrake],
+					[command.steer, command.throttle, command.brake, command.handbrake],
+					"prediction is deterministic")
+		var wrong_count: Dictionary = observation.duplicate(true)
+		wrong_count["feature_count"] = 63
+		test.check(policy.predict(wrong_count) == null, "wrong feature count is refused")
+		var wrong_schema: Dictionary = observation.duplicate(true)
+		wrong_schema["schema_version"] = "0.0.0"
+		test.check(policy.predict(wrong_schema) == null, "wrong observation schema is refused")
+		var nonfinite: Dictionary = observation.duplicate(true)
+		var nonfinite_features: Array = nonfinite["feature_vector"].duplicate()
+		nonfinite_features[0] = INF
+		nonfinite["feature_vector"] = nonfinite_features
+		test.check(policy.predict(nonfinite) == null, "nonfinite feature is refused")
+		var missing_raw: Dictionary = observation.duplicate(true)
+		var raw_inputs: Dictionary = missing_raw["raw_inputs"].duplicate()
+		raw_inputs.erase("14")
+		missing_raw["raw_inputs"] = raw_inputs
+		test.check(policy.predict(missing_raw) == null, "missing bridge raw input is refused")
+		var bad_mask: Dictionary = observation.duplicate(true)
+		var masks: Dictionary = bad_mask["masks"].duplicate()
+		var slots: Array = masks["neighbor_slots"].duplicate()
+		slots[0] = 1.0 - float(slots[0])
+		masks["neighbor_slots"] = slots
+		bad_mask["masks"] = masks
+		test.check(policy.predict(bad_mask) == null, "inconsistent neighbor mask is refused")
+		var fallback: Dictionary = observation.duplicate(true)
+		fallback["fallback"] = {"active": true, "reason": "probe"}
+		test.check(policy.predict(fallback) == null, "active observation fallback is refused")
+		test.check(policy.last_error.begins_with("invalid_observation:"),
+			"invalid observation has documented error code")
+		actor_summary[spec["name"]] = {"path": spec["actor"],
+			"sha256": Lab.actor_digest(spec["actor"]), "tensor_checksum": policy.actor_checksum(),
+			"model_card_sha256": Lab.actor_digest(spec["card"])}
+		_add_case(test)
+
+
+func _run_replay_case(scenarios: Dictionary) -> void:
+	var test := Case.new()
+	test.name = "heldout_initial_state_replay"
+	for id in scenarios:
+		var scenario = scenarios[id]
+		var made := Lab.make_scenario_bridge(scenario)
+		test.check(bool(made.get("ok", false)), "%s builds" % id)
+		if not bool(made.get("ok", false)):
+			continue
+		var bridge: RaceTrainingBridge = made["bridge"]
+		test.check(Lab.observation_matches(bridge.observation(), scenario.first_record["observation"]),
+			"%s initial observation matches committed record" % id)
+	_add_case(test)
+
+
+func _run_policy_cases(scenarios: Dictionary) -> void:
+	var policies := {"classic": null, "ppo": PolicyScript.new(), "bc": PolicyScript.new()}
+	policies["ppo"].load_from_file(Lab.PPO_ACTOR_PATH)
+	policies["bc"].load_from_file(Lab.BC_ACTOR_PATH)
+	var ids: Array = scenarios.keys()
+	ids.sort()
+	for policy_name in POLICY_NAMES:
+		var test := Case.new()
+		test.name = "evaluate_%s" % policy_name
+		var episodes: Array[Dictionary] = []
+		for id in ids:
+			var episode := Lab.run_episode(scenarios[id], policy_name, policies[policy_name])
+			episodes.append(episode)
+			episode_rows.append(episode)
+			test.check(bool(episode.get("ok", false)), "%s completes without refusal: %s" % [id, episode.get("error", episode.get("last_refusal", ""))])
+			test.check(int(episode.get("decisions", 0)) >= 1 and int(episode.get("decisions", 0)) <= Lab.DECISIONS_PER_EPISODE,
+				"%s decision count is bounded" % id)
+			test.equal(int(episode.get("refusals", -1)), 0, "%s refusal count" % id)
+			test.check(is_finite(float(episode.get("mean_speed_m_s", INF))), "%s pace is finite" % id)
+			test.check(is_finite(float(episode.get("distance_gained_m", INF))), "%s progress is finite" % id)
+		var aggregate := Lab.aggregate(episodes)
+		aggregate["families"] = {}
+		for family in Lab.FAMILIES:
+			var family_episodes: Array[Dictionary] = []
+			for episode in episodes:
+				if episode["family"] == family:
+					family_episodes.append(episode)
+			aggregate["families"][family] = Lab.aggregate(family_episodes)
+		policy_metrics[policy_name] = aggregate
+		test.equal(int(aggregate["episodes"]), 81, "%s evaluated episode count" % policy_name)
+		test.equal(int(aggregate["refusals"]), 0, "%s aggregate refusals" % policy_name)
+		test.check(not bool(aggregate["physical_contact_available"]),
+			"%s does not claim physical contact measurement" % policy_name)
+		var repeat := Lab.run_episode(scenarios[ids[0]], policy_name, policies[policy_name])
+		test.check(bool(repeat.get("ok", false)), "%s deterministic replay succeeds" % policy_name)
+		test.equal(str(repeat.get("state_digest", "")), str(episodes[0].get("state_digest", "")),
+			"%s deterministic replay state digest" % policy_name)
+		test.measurements = aggregate
+		_add_case(test)
+
+
+func _add_case(test: Case) -> void:
+	var result := test.result()
+	cases.append(result)
+	total_checks += int(result["checks"])
+	total_failures += int(result["checks_failed"])
+	print("LEARNING_EVAL_LAB_CASE ", JSON.stringify({"case": result["case"],
+		"checks": result["checks"], "checks_failed": result["checks_failed"],
+		"pass": result["pass"]}))
+
+
+func _finish(validation_passed: bool, fatal_error: String) -> void:
+	var passed_cases := 0
+	for result in cases:
+		if bool(result["pass"]):
+			passed_cases += 1
+	var summary := {"schema": SUMMARY_SCHEMA, "pass": validation_passed and total_failures == 0,
+		"cases": cases.size(), "cases_passed": passed_cases, "checks": total_checks,
+		"checks_failed": total_failures, "case_results": cases, "heldout": heldout_summary,
+		"actors": actor_summary, "policies": policy_metrics, "episodes": episode_rows,
+		"scope": "held-out completion, route-local proximity and pace comparison only; not style quality or M4B acceptance",
+		"physical_contact_available": false, "m4b_acceptance_claim": false}
+	if not fatal_error.is_empty():
+		summary["fatal_error"] = fatal_error
+	print("LEARNING_EVAL_LAB_SUMMARY ", JSON.stringify(summary))
+	print("CHECKS_TOTAL=", total_checks, " CHECKS_FAILED=", total_failures)
+	if not summary_path.is_empty():
+		var file := FileAccess.open(summary_path, FileAccess.WRITE)
+		if file == null:
+			push_error("cannot write summary: %s" % summary_path)
+			quit(1)
+			return
+		file.store_string(JSON.stringify(summary, "  ", true, true))
+		file.close()
+	quit(0 if bool(summary["pass"]) else 1)

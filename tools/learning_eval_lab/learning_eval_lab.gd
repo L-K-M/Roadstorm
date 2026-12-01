@@ -1,0 +1,333 @@
+class_name LearningEvalLab
+extends RefCounted
+## Shared held-out scenario loader and bounded policy runner for M4B.5.
+##
+## This laboratory replays the committed evaluation split's exact scenario
+## setups through RaceTrainingBridge. It is not an integrated game driver and
+## does not modify the bridge or product code.
+
+const Contract := preload("res://tools/demonstration_lab/corpus_contract.gd")
+const Fixture := preload("res://tools/learning_bridge_lab/learning_bridge_fixture.gd")
+const Planner := preload("res://src/race/classic_planner.gd")
+const Policy := preload("res://src/learning/roadstormer_policy.gd")
+
+const EVALUATION_PATH := "res://tools/demonstration_lab/classic_demonstrations.jsonl.evaluation.jsonl"
+const METADATA_PATH := "res://tools/demonstration_lab/classic_demonstrations.jsonl.meta.json"
+const PPO_ACTOR_PATH := "res://tools/learning_pilot/artifacts/ppo/actor.json"
+const BC_ACTOR_PATH := "res://tools/learning_pilot/artifacts/actor.json"
+const PPO_MODEL_CARD_PATH := "res://tools/learning_pilot/artifacts/ppo/model_card.json"
+const BC_MODEL_CARD_PATH := "res://tools/learning_pilot/artifacts/model_card.json"
+const DECISIONS_PER_EPISODE := 100
+const FAMILIES := ["slower_lead", "faster_pursuer", "off_line_recovery"]
+const DIFFICULTIES := ["rookie", "racer", "expert"]
+const PERSONALITIES := ["cautious", "balanced", "assertive"]
+
+class Scenario:
+	var seed: int
+	var family: String
+	var difficulty: String
+	var personality: String
+	var id: String
+	var first_record: Dictionary
+	var record_count := 0
+
+
+static func load_heldout() -> Dictionary:
+	var metadata_raw := FileAccess.get_file_as_string(METADATA_PATH)
+	var metadata: Variant = JSON.parse_string(metadata_raw)
+	if not (metadata is Dictionary):
+		return _error("invalid_metadata", "metadata root must be an object")
+	var manifest: Variant = metadata.get("manifest")
+	if not (manifest is Dictionary):
+		return _error("invalid_metadata", "metadata.manifest must be an object")
+	var splits: Variant = manifest.get("splits")
+	if not (splits is Dictionary) or not (splits.get("evaluation") is Dictionary):
+		return _error("invalid_metadata", "evaluation split manifest is absent")
+	var evaluation: Dictionary = splits["evaluation"]
+	var actual_hash := Contract.file_sha256(EVALUATION_PATH)
+	if actual_hash != str(evaluation.get("corpus_sha256", "")):
+		return _error("heldout_checksum", "evaluation SHA-256 does not match committed metadata")
+	var file := FileAccess.open(EVALUATION_PATH, FileAccess.READ)
+	if file == null:
+		return _error("heldout_open", "cannot open held-out evaluation split")
+	var scenarios := {}
+	var row_count := 0
+	var contract_failures: Array[String] = []
+	while not file.eof_reached():
+		var line := file.get_line()
+		if line.is_empty():
+			continue
+		row_count += 1
+		var record: Variant = JSON.parse_string(line)
+		if not (record is Dictionary):
+			contract_failures.append("row %d is not an object" % row_count)
+			break
+		var failure := Contract.validate(record)
+		if not failure.is_empty():
+			contract_failures.append("row %d: %s" % [row_count, failure])
+			break
+		var pair_key := "%s/%s" % [record["difficulty"], record["personality"]]
+		var id := "%s/%s" % [record["scenario_id"], pair_key]
+		if scenarios.has(id):
+			scenarios[id].record_count += 1
+		if not scenarios.has(id):
+			scenarios[id] = Scenario.new()
+			scenarios[id].seed = int(record["scenario_seed"])
+			scenarios[id].family = str(record["scenario_family"])
+			scenarios[id].difficulty = str(record["difficulty"])
+			scenarios[id].personality = str(record["personality"])
+			scenarios[id].id = id
+			scenarios[id].first_record = record
+			scenarios[id].record_count = 1
+	file.close()
+	if not contract_failures.is_empty():
+		return _error("heldout_contract", contract_failures[0])
+	if row_count != int(evaluation.get("transitions", -1)):
+		return _error("heldout_count", "evaluation row count does not match metadata")
+	var expected_ids := {}
+	for group in evaluation.get("groups", []):
+		for difficulty in DIFFICULTIES:
+			for personality in PERSONALITIES:
+				expected_ids["%s/%s/%s" % [group, difficulty, personality]] = true
+	if scenarios.size() != expected_ids.size():
+		return _error("heldout_scenarios", "evaluation scenario count does not match manifest")
+	for id in expected_ids:
+		if not scenarios.has(id):
+			return _error("heldout_scenarios", "manifest scenario is absent: %s" % id)
+	return {
+		"ok": true, "scenarios": scenarios, "rows": row_count,
+		"sha256": actual_hash, "manifest": evaluation.duplicate(true),
+	}
+
+
+static func actor_digest(path: String) -> String:
+	return Contract.file_sha256(path)
+
+
+static func validate_actor_model_card(actor_path: String, card_path: String) -> String:
+	var card: Variant = JSON.parse_string(FileAccess.get_file_as_string(card_path))
+	if not (card is Dictionary):
+		return "model card is not an object"
+	var expected := str(card.get("model_sha256", ""))
+	if expected.length() != 64:
+		return "model card has no valid model_sha256"
+	var actual := actor_digest(actor_path)
+	if actual != expected:
+		return "actor SHA-256 does not match model card"
+	return ""
+
+
+static func command_to_action(command: DriverCommand) -> Array:
+	return [command.steer, command.throttle * 2.0 - 1.0,
+		command.brake * 2.0 - 1.0, command.handbrake * 2.0 - 1.0]
+
+
+static func make_scenario_bridge(scenario: Scenario) -> Dictionary:
+	var options := {"difficulty": scenario.difficulty, "max_ticks": 36000,
+		"countdown_seconds": 0.0, "safety_cap_seconds": 600.0}
+	var made := Fixture.make_bridge(1000.0, options)
+	if not bool(made.get("ok", false)):
+		return made
+	var bridge: RaceTrainingBridge = made["bridge"]
+	var reset := bridge.reset(scenario.seed)
+	if not bool(reset.get("ok", false)):
+		return reset
+	_arrange_traffic(bridge, scenario.seed, scenario.family)
+	return {"ok": true, "bridge": bridge}
+
+
+static func _arrange_traffic(bridge: RaceTrainingBridge, seed: int, family: String) -> void:
+	var station: float = [180.0, 420.0, 650.0][seed % 3]
+	var width := float(bridge.simulation._frame_at(station)["width_m"])
+	var lateral := 0.0
+	match family:
+		"slower_lead", "faster_pursuer":
+			lateral = -1.2 if seed % 2 == 0 else 1.2
+		"off_line_recovery":
+			lateral = (width - 1.8) * 0.5 - 0.5 + 0.8
+	_place(bridge, station, lateral, 22.0)
+	var others: Array = bridge.simulation.cars.keys()
+	others.erase(bridge.training_id)
+	others.sort()
+	var traffic_index := 0
+	for id in others:
+		var runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[id]
+		var gap := 24.0 + traffic_index * 6.0
+		var speed := 18.0
+		var other_lateral := 0.0
+		if traffic_index == 0 and family == "slower_lead":
+			gap = 18.0
+			speed = 10.0
+			other_lateral = -lateral
+		elif family == "faster_pursuer":
+			gap = -12.0 - traffic_index * 8.0
+			speed = 32.0 if traffic_index == 0 else 24.0
+			other_lateral = -lateral if traffic_index == 0 else 0.0
+		runtime.station_m = fmod(station + gap, 1000.0)
+		runtime.distance_m = station + gap
+		runtime.lateral_m = other_lateral
+		runtime.car.position_m = Vector2(other_lateral, runtime.station_m)
+		runtime.car.velocity_m_s = Vector2(0.0, speed)
+		runtime.car.heading_rad = 0.0
+		runtime.car.valid_progress_m = runtime.distance_m
+		var participant := bridge.simulation.state.participant(str(id))
+		participant._progress_m = runtime.distance_m
+		traffic_index += 1
+	bridge._record_traffic()
+
+
+static func _place(bridge: RaceTrainingBridge, station: float, lateral: float, speed: float) -> void:
+	var runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[bridge.training_id]
+	runtime.station_m = station
+	runtime.distance_m = station
+	runtime.lateral_m = lateral
+	runtime.car.position_m = Vector2(lateral, station)
+	runtime.car.velocity_m_s = Vector2(0.0, speed)
+	runtime.car.heading_rad = 0.0
+	runtime.car.valid_progress_m = station
+	var participant := bridge.simulation.state.participant(bridge.training_id)
+	participant._progress_m = station
+	while true:
+		var gate: CourseProgress.Gate = bridge.simulation.progress.gate(participant.next_gate_index)
+		if gate == null or float(gate.station_s) > station:
+			break
+		participant._next_gate_index += 1
+
+
+static func observation_matches(actual: Dictionary, expected: Dictionary) -> bool:
+	for key in ["schema_version", "observation_layout_revision", "feature_count",
+		"observation_id", "participant_id", "difficulty", "style", "sampled_tick",
+		"traffic_snapshot_tick", "traffic_age_ticks"]:
+		if actual.get(key) != expected.get(key):
+			return false
+	var actual_features: Array = actual.get("feature_vector", [])
+	var expected_features: Array = expected.get("feature_vector", [])
+	if actual_features.size() != 64 or expected_features.size() != 64:
+		return false
+	for index in 64:
+		if absf(float(actual_features[index]) - float(expected_features[index])) > 1.0e-12:
+			return false
+	if actual.get("neighbor_ids", []) != expected.get("neighbor_ids", []):
+		return false
+	var actual_masks: Dictionary = actual.get("masks", {})
+	var expected_masks: Dictionary = expected.get("masks", {})
+	if actual_masks.get("neighbor_slots", []) != expected_masks.get("neighbor_slots", []):
+		return false
+	var actual_raw: Dictionary = actual.get("raw_inputs", {})
+	var expected_raw: Dictionary = expected.get("raw_inputs", {})
+	for key in expected_raw:
+		if not actual_raw.has(key):
+			return false
+		if absf(float(actual_raw[key]) - float(expected_raw[key])) > 1.0e-12:
+			return false
+	return true
+
+
+static func run_episode(scenario: Scenario, policy_name: String, policy: RoadstormerPolicy) -> Dictionary:
+	var made := make_scenario_bridge(scenario)
+	if not bool(made.get("ok", false)):
+		return {"ok": false, "scenario": scenario.id, "policy": policy_name,
+			"error": str(made.get("error", "scenario build failed"))}
+	var bridge: RaceTrainingBridge = made["bridge"]
+	var initial_distance := float(bridge.simulation.cars[bridge.training_id].distance_m)
+	var planner := Planner.new()
+	var personality := Planner.Personality.BALANCED
+	match scenario.personality:
+		"cautious": personality = Planner.Personality.CAUTIOUS
+		"assertive": personality = Planner.Personality.ASSERTIVE
+	var top_speed := float(bridge.tuning_by_id[bridge.training_id].acceleration_curve.back().speed_m_s)
+	var decisions := 0
+	var speed_sum := 0.0
+	var speed_samples := 0
+	var refusal_count := 0
+	var last_refusal := ""
+	var consumed_ticks := 0
+	var command_abs_sum := 0.0
+	while decisions < DECISIONS_PER_EPISODE and not bridge.terminal:
+		var participant := bridge.simulation.state.participant(bridge.training_id)
+		if participant.status == RaceState.ParticipantStatus.FINISHED:
+			break
+		var observation: Dictionary = bridge.observation()
+		var command: DriverCommand
+		if policy_name == "classic":
+			var context := {"road_width_m": float(observation["raw_inputs"]["14"]),
+				"car_width_m": 1.8, "top_speed_m_s": top_speed,
+				"usable_half_width_m": float(observation["raw_inputs"]["14"]) * 0.5}
+			var classic := Planner.ClassicObservation.from_record(observation, context)
+			var plan := planner.plan(classic, personality)
+			if plan.command == null or plan.refusal_label != "none":
+				refusal_count += 1
+				last_refusal = "%s: %s" % [plan.refusal_label, plan.refusal_detail]
+				break
+			command = plan.command
+		else:
+			command = policy.predict(observation)
+			if command == null:
+				refusal_count += 1
+				last_refusal = policy.last_error
+				break
+		var telemetry_start := bridge.simulation.telemetry.size()
+		var result := bridge.step(command_to_action(command))
+		if not bool(result.get("ok", false)):
+			return {"ok": false, "scenario": scenario.id, "policy": policy_name,
+				"error": str(result.get("detail", result.get("error", "step failed")))}
+		decisions += 1
+		consumed_ticks += int(result.get("consumed_ticks", 0))
+		command_abs_sum += absf(command.steer) + command.throttle + command.brake + command.handbrake
+		for tick in bridge.simulation.telemetry.slice(telemetry_start):
+			speed_sum += float(tick["cars"][bridge.training_id]["speed_m_s"])
+			speed_samples += 1
+	var runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[bridge.training_id]
+	var participant := bridge.simulation.state.participant(bridge.training_id)
+	var finished := participant.status == RaceState.ParticipantStatus.FINISHED
+	var lap_length := float(bridge.simulation.progress.lap_length_m)
+	var mean_speed := speed_sum / float(maxi(speed_samples, 1))
+	return {
+		"ok": refusal_count == 0, "scenario": scenario.id, "policy": policy_name,
+		"family": scenario.family, "difficulty": scenario.difficulty,
+		"personality": scenario.personality, "decisions": decisions,
+		"consumed_ticks": consumed_ticks, "participant_finished": finished,
+		"bridge_terminated": bridge.terminal, "termination_reason": bridge.termination_reason,
+		"final_distance_m": runtime.distance_m, "distance_gained_m": runtime.distance_m - initial_distance,
+		"course_progress_fraction": float(participant.progress_m) / lap_length,
+		"mean_speed_m_s": mean_speed, "mean_top_speed_fraction": mean_speed / top_speed,
+		"proximity_ticks": runtime.proximity_ticks,
+		"proximity_seconds": float(runtime.proximity_ticks) / 60.0,
+		"proximity_tick_fraction": float(runtime.proximity_ticks) / float(maxi(speed_samples, 1)),
+		"recovery_count": runtime.recovery_count, "refusals": refusal_count,
+		"last_refusal": last_refusal, "state_digest": bridge.state_digest(),
+		"mean_command_magnitude": command_abs_sum / float(maxi(decisions * 4, 1)),
+	}
+
+
+static func aggregate(episodes: Array[Dictionary]) -> Dictionary:
+	var count := episodes.size()
+	var sum := {"distance_gained_m": 0.0, "mean_speed_m_s": 0.0,
+		"mean_top_speed_fraction": 0.0, "course_progress_fraction": 0.0,
+		"proximity_ticks": 0.0, "proximity_seconds": 0.0,
+		"proximity_tick_fraction": 0.0, "recovery_count": 0.0,
+		"decisions": 0.0, "consumed_ticks": 0.0}
+	var finishes := 0
+	var refusals := 0
+	var proximity_episodes := 0
+	for episode in episodes:
+		for key in sum:
+			sum[key] += float(episode[key])
+		finishes += int(bool(episode["participant_finished"]))
+		refusals += int(episode["refusals"])
+		proximity_episodes += int(int(episode["proximity_ticks"]) > 0)
+	var result := {"episodes": count, "participant_finishes": finishes,
+		"completion_rate": float(finishes) / float(maxi(count, 1)),
+		"proximity_episodes": proximity_episodes,
+		"proximity_episode_rate": float(proximity_episodes) / float(maxi(count, 1)),
+		"refusals": refusals, "contact_channel": "route_local_proximity_only",
+		"physical_contact_available": false}
+	for key in sum:
+		result["mean_" + key] = sum[key] / float(maxi(count, 1))
+	result["total_proximity_ticks"] = sum["proximity_ticks"]
+	result["total_proximity_seconds"] = sum["proximity_seconds"]
+	return result
+
+
+static func _error(code: String, detail: String) -> Dictionary:
+	return {"ok": false, "error": code, "detail": detail}
