@@ -226,8 +226,13 @@ func observation() -> Dictionary:
 	features[9] = _clip(runtime.car.surge_cooldown_s / 2.0)
 	features[10] = _clip(1.0)
 	features[11] = 1.0
-	for lookahead in [20.0, 50.0, 100.0]:
-		var base := 12 + int(lookahead / 20.0 - 1.0) * 5
+	var road_lookaheads := [20.0, 50.0, 100.0]
+	for lookahead_index in range(road_lookaheads.size()):
+		var lookahead: float = road_lookaheads[lookahead_index]
+		# Schema road_ahead is first_index 12, count 15: 20 m at 12-16,
+		# 50 m at 17-21 and 100 m at 22-26. The previous value-derived offset
+		# placed 100 m at 32-36, overlapping the delayed neighbour block 27-50.
+		var base := 12 + lookahead_index * 5
 		var frame := simulation._frame_at(runtime.station_m + lookahead)
 		features[base] = _clip(simulation._curvature_at(runtime.station_m + lookahead))
 		features[base + 1] = 0.0 # grade unavailable in the committed progress samples

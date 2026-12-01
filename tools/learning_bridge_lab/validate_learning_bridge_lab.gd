@@ -172,6 +172,20 @@ func _case_observation_and_reward() -> void:
 		legal = legal and is_finite(float(value)) and float(value) >= -1.0 and float(value) <= 1.0
 	_check(legal, "all features finite and clipped")
 	_check(obs["masks"]["neighbor_slots"].size() == 4, "four neighbor mask slots")
+	var road_surface_grip_ok := (
+		is_equal_approx(float(obs["feature_vector"][16]), 0.5)
+		and is_equal_approx(float(obs["feature_vector"][21]), 0.5)
+		and is_equal_approx(float(obs["feature_vector"][26]), 0.5)
+	)
+	_check(road_surface_grip_ok, "road-ahead surface grip sits at 16/21/26 for 20/50/100 m")
+	var neighbor_presence_consistent := true
+	for slot in range(4):
+		var presence := float(obs["feature_vector"][27 + slot * 6 + 5])
+		if float(obs["masks"]["neighbor_slots"][slot]) == 0.0:
+			neighbor_presence_consistent = neighbor_presence_consistent and is_equal_approx(presence, 0.0)
+		else:
+			neighbor_presence_consistent = neighbor_presence_consistent and is_equal_approx(presence, 1.0)
+	_check(neighbor_presence_consistent, "neighbor presence features match the masks at every slot")
 	_check(int(obs["traffic_age_ticks"]) == int(obs["sampled_tick"]) - int(obs["traffic_snapshot_tick"]), "traffic age arithmetic")
 	_check(obs["normalization"]["coefficients_revision"] == "ai_shared_v1_norm", "normalization revision bound")
 	_check(obs["raw_inputs"]["4"] == 8.0 * obs["feature_vector"][4], "index-four road-width/2 spike convention is explicit")
