@@ -84,7 +84,7 @@ GENERATOR_SHA=$(shasum -a 256 "$PROJECT/tools/font_lab/generate_font.py" | awk '
 
 cp "$PROJECT/assets/fonts/roadstorm_ui.ttf" "$STAGE/assets/fonts/roadstorm_ui.ttf"
 cp "$PROJECT/assets/fonts/roadstorm_ui_manifest.json" "$STAGE/assets/fonts/roadstorm_ui_manifest.json"
-cp "$PROJECT/tools/font_lab/project.godot" "$STAGE/project.godot"
+cp "$PROJECT/tools/font_lab/font_lab_project.godot" "$STAGE/project.godot"
 cp "$PROJECT/tools/font_lab/font_lab.gd" "$STAGE/font_lab.gd"
 cp "$PROJECT/tools/font_lab/font_lab.tscn" "$STAGE/font_lab.tscn"
 
