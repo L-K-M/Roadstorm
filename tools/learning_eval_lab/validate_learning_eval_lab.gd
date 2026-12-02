@@ -4,7 +4,7 @@ extends SceneTree
 const Lab := preload("res://tools/learning_eval_lab/learning_eval_lab.gd")
 const PolicyScript := preload("res://src/learning/roadstormer_policy.gd")
 
-const SUMMARY_SCHEMA := "roadstorm.learning_eval_lab.summary.v1"
+const SUMMARY_SCHEMA := "roadstorm.learning_eval_lab.summary.v2"
 const POLICY_NAMES := ["classic", "ppo", "bc"]
 
 class Case extends RefCounted:
@@ -36,6 +36,8 @@ var episode_rows: Array[Dictionary] = []
 var heldout_summary: Dictionary = {}
 var actor_summary: Dictionary = {}
 var summary_path := ""
+var selected_seeds: Array[int] = []
+var evaluation_ids: Array[String] = []
 
 
 func _init() -> void:
@@ -45,6 +47,10 @@ func _init() -> void:
 			summary_path = args[index].trim_prefix("--summary-out=")
 		elif args[index] == "--summary-out" and index + 1 < args.size():
 			summary_path = args[index + 1]
+		elif args[index].begins_with("--seeds="):
+			selected_seeds.clear()
+			for value in args[index].trim_prefix("--seeds=").split(",", true):
+				selected_seeds.append(int(value.strip_edges()))
 		else:
 			push_error("unknown argument: %s" % args[index])
 			quit(2)
@@ -54,8 +60,33 @@ func _init() -> void:
 		_finish(false, str(loaded.get("detail", "held-out load failed")))
 		return
 	var scenarios: Dictionary = loaded["scenarios"]
+	var available_seeds := {}
+	for id in scenarios:
+		available_seeds[int(scenarios[id].seed)] = true
+	if selected_seeds.is_empty():
+		for seed in available_seeds:
+			selected_seeds.append(int(seed))
+		selected_seeds.sort()
+	for seed in selected_seeds:
+		if not available_seeds.has(seed):
+			_finish(false, "requested evaluation seed is absent from held-out split: %d" % seed)
+			return
+	var id: String = scenarios.keys()[0]
+	for seed in selected_seeds:
+		for family in Lab.FAMILIES:
+			for difficulty in Lab.DIFFICULTIES:
+				for personality in Lab.PERSONALITIES:
+					id = "%s/%s/%s/%s" % [seed, family, difficulty, personality]
+					if scenarios.has(id):
+						evaluation_ids.append(id)
+	evaluation_ids.sort()
 	heldout_summary = {"rows": loaded["rows"], "scenarios": scenarios.size(),
-		"sha256": loaded["sha256"], "manifest": loaded["manifest"]}
+		"sha256": loaded["sha256"], "manifest": loaded["manifest"],
+		"evaluated_scenarios": evaluation_ids.size(), "evaluated_seeds": selected_seeds,
+		"episode_max_ticks": Lab.EPISODE_MAX_TICKS,
+		"decision_limit_seconds": Lab.DEMONSTRATION_DECISIONS_PER_EPISODE * 12 / 60.0,
+		"full_episode_cap_seconds": Lab.EPISODE_MAX_TICKS / 60.0,
+		"subset_reason": "all held-out seeds" if evaluation_ids.size() == scenarios.size() else "explicit --seeds representative subset"}
 	_run_contract_case(scenarios)
 	_run_runtime_cases(scenarios)
 	_run_replay_case(scenarios)
@@ -89,7 +120,7 @@ func _run_contract_case(scenarios: Dictionary) -> void:
 	var pair_counts := {}
 	for id in scenarios:
 		var scenario = scenarios[id]
-		complete = complete and scenario.record_count == Lab.DECISIONS_PER_EPISODE
+		complete = complete and scenario.record_count == Lab.DEMONSTRATION_DECISIONS_PER_EPISODE
 		initial_steps_valid = initial_steps_valid and int(scenario.first_record["episode_step"]) == 0
 		family_counts[scenario.family] = int(family_counts.get(scenario.family, 0)) + 1
 		var pair := "%s/%s" % [scenario.difficulty, scenario.personality]
@@ -203,13 +234,20 @@ func _run_policy_cases(scenarios: Dictionary) -> void:
 		var test := Case.new()
 		test.name = "evaluate_%s" % policy_name
 		var episodes: Array[Dictionary] = []
-		for id in ids:
+		for id in evaluation_ids:
 			var episode := Lab.run_episode(scenarios[id], policy_name, policies[policy_name])
 			episodes.append(episode)
 			episode_rows.append(episode)
 			test.check(bool(episode.get("ok", false)), "%s completes without refusal: %s" % [id, episode.get("error", episode.get("last_refusal", ""))])
-			test.check(int(episode.get("decisions", 0)) >= 1 and int(episode.get("decisions", 0)) <= Lab.DECISIONS_PER_EPISODE,
-				"%s decision count is bounded" % id)
+			test.check(int(episode.get("decisions", 0)) >= 1 and int(episode.get("decisions", 0)) <= Lab.FULL_EPISODE_DECISION_GUARD,
+				"%s decision count stays within bridge cap plus guard" % id)
+			test.check(bool(episode.get("participant_finished", false)) or bool(episode.get("bridge_truncated", false)),
+				"%s reaches participant finish or bridge truncation" % id)
+			test.equal(int(episode.get("consumed_ticks", -1)) > 1200 or bool(episode.get("participant_finished", false)), true,
+				"%s exceeds the old 100-decision cap unless finished" % id)
+			test.equal(bool(episode.get("guard_exhausted", true)), false, "%s does not hit decision guard" % id)
+			test.check(int(episode.get("episode_max_ticks", 0)) == Lab.EPISODE_MAX_TICKS,
+				"%s uses full bridge episode cap" % id)
 			test.equal(int(episode.get("refusals", -1)), 0, "%s refusal count" % id)
 			test.check(is_finite(float(episode.get("mean_speed_m_s", INF))), "%s pace is finite" % id)
 			test.check(is_finite(float(episode.get("distance_gained_m", INF))), "%s progress is finite" % id)
@@ -222,7 +260,11 @@ func _run_policy_cases(scenarios: Dictionary) -> void:
 					family_episodes.append(episode)
 			aggregate["families"][family] = Lab.aggregate(family_episodes)
 		policy_metrics[policy_name] = aggregate
-		test.equal(int(aggregate["episodes"]), 81, "%s evaluated episode count" % policy_name)
+		test.equal(int(aggregate["episodes"]), evaluation_ids.size(), "%s evaluated episode count" % policy_name)
+		test.equal(aggregate["seeds"], selected_seeds, "%s exact evaluated seeds" % policy_name)
+		test.equal(int(aggregate["participant_finishes"]) + int(aggregate["bridge_truncations"]),
+			evaluation_ids.size(), "%s finish/truncate accounting" % policy_name)
+		test.equal(int(aggregate["errors"]), 0, "%s episode errors" % policy_name)
 		test.equal(int(aggregate["refusals"]), 0, "%s aggregate refusals" % policy_name)
 		test.check(not bool(aggregate["physical_contact_available"]),
 			"%s does not claim physical contact measurement" % policy_name)
@@ -249,7 +291,8 @@ func _finish(validation_passed: bool, fatal_error: String) -> void:
 	for result in cases:
 		if bool(result["pass"]):
 			passed_cases += 1
-	var summary := {"schema": SUMMARY_SCHEMA, "pass": validation_passed and total_failures == 0,
+	var summary := {"schema": SUMMARY_SCHEMA,
+		"pass": validation_passed and fatal_error.is_empty() and total_failures == 0,
 		"cases": cases.size(), "cases_passed": passed_cases, "checks": total_checks,
 		"checks_failed": total_failures, "case_results": cases, "heldout": heldout_summary,
 		"actors": actor_summary, "policies": policy_metrics, "episodes": episode_rows,

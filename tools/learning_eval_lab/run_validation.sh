@@ -1,5 +1,5 @@
 #!/bin/sh
-# Private plain-source M4B.5 evaluation lab. No installs, network or Git mutation.
+# Private plain-source M4B.7 evaluation lab. No installs, network or Git mutation.
 set -u
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT=${ROADSTORM_PROJECT:-$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)}
@@ -8,7 +8,8 @@ STAGE_DIR=${ROADSTORM_STAGE_DIR:-$PROJECT/work/tmp}
 TIMEOUT_S=${ROADSTORM_TEST_TIMEOUT:-1200}
 LOCK_FILE=${ROADSTORM_GODOT_LOCK:-$PROJECT/work/agents/coordinator/godot-test.lock}
 LOG_FILE=""
-usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE]'; }
+SEEDS=""
+usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--seeds 2202,3303,6606]'; }
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--project) PROJECT=$2; shift 2 ;;
@@ -16,6 +17,7 @@ while [ $# -gt 0 ]; do
 	--stage-dir) STAGE_DIR=$2; shift 2 ;;
 	--timeout) TIMEOUT_S=$2; shift 2 ;;
 	--log) LOG_FILE=$2; shift 2 ;;
+	--seeds) SEEDS=$2; shift 2 ;;
 	-h|--help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
 	esac
@@ -67,8 +69,13 @@ run_godot "$stage/import.log" "$GODOT_BIN" --headless --path "$stage/src" --impo
 if grep -nE "$error_re" "$stage/import.log"; then echo 'import errors' >&2; exit 1; fi
 status=0
 summary="$stage/learning_eval_summary.json"
+seed_arg=""
+[ -z "$SEEDS" ] || seed_arg="--seeds=$SEEDS"
+started_at=$(date +%s)
 run_godot "$stage/validate.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
-	--script res://tools/learning_eval_lab/validate_learning_eval_lab.gd -- --summary-out="$summary" >>"$stage/validate.log" 2>&1 || status=1
+	--script res://tools/learning_eval_lab/validate_learning_eval_lab.gd -- --summary-out="$summary" $seed_arg >>"$stage/validate.log" 2>&1 || status=1
+elapsed_seconds=$(($(date +%s) - started_at))
+echo "[learning-eval] evaluation_wall_seconds=$elapsed_seconds requested_seeds=${SEEDS:-all}"
 if grep -nE "$error_re" "$stage/validate.log"; then status=1; fi
 summary_line=$(grep '^LEARNING_EVAL_LAB_SUMMARY ' "$stage/validate.log" | tail -n 1)
 printf '%s\n' "$summary_line" | grep -q '"pass":true' || status=1

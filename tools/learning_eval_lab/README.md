@@ -1,9 +1,9 @@
 # Held-out learned-policy evaluation laboratory
 
-Development-only M4B.5 runtime and evaluation work. It compares the committed
-PPO actor, committed BC actor and external Classic planner on the committed
-held-out demonstration scenarios. It does not establish style quality, gameplay
-readiness or M4B acceptance.
+Development-only M4B.7 runtime and full-episode evaluation. It compares the
+committed PPO actor, committed BC actor and external Classic planner on the
+committed held-out demonstration scenarios. It does not establish style
+quality, gameplay readiness or M4B acceptance.
 
 ## Run
 
@@ -12,14 +12,20 @@ tools/learning_eval_lab/run_validation.sh --timeout 1200 \
   --log work/learning-eval-validation.log
 ```
 
-The runner requires the pinned Godot
-`4.7.2.stable.official.ed1daf0bf`. It creates a plain `git archive` of the
-current committed source, overlays only `src/learning/roadstormer_policy.gd` and
-`tools/learning_eval_lab/**`, extracts to a private stage, and imports with
-private HOME/TMPDIR/XDG paths. It never uses the checkout's shared `.godot`
-cache and never mutates Git. Normal completion removes the stage;
-`KEEP_SCRATCH=1` preserves it. The runner prints the frozen source commit and
-archive SHA-256.
+The default evaluates every held-out episode for every policy. An explicit
+representative subset is available when a full matrix is too slow:
+
+```sh
+tools/learning_eval_lab/run_validation.sh --seeds 6606 --timeout 1200
+```
+
+The runner requires the pinned Godot `4.7.2.stable.official.ed1daf0bf`. It
+creates a plain `git archive` of the current committed source, overlays only
+`src/learning/roadstormer_policy.gd` and `tools/learning_eval_lab/**`, extracts
+to a private stage, and imports with private HOME/TMPDIR/XDG paths. It never
+uses the checkout's shared `.godot` cache and never mutates Git. Normal
+completion removes the stage; `KEEP_SCRATCH=1` preserves it. The runner prints
+the frozen source commit and archive SHA-256.
 
 ## Runtime policy
 
@@ -47,51 +53,81 @@ are unchanged.
 The loader verifies the evaluation file against its committed metadata digest
 and validates all 8,100 records with the demonstration corpus contract. It uses
 all 81 whole episodes: seeds 2202, 3303 and 6606, three families, three
-difficulties and three personalities, with 100 decisions per episode. Seed
-ownership is checked against the other split manifests. Each generated initial
-observation must match the corresponding committed record.
+difficulties and three personalities. Seed ownership is checked against the
+other split manifests. Each generated initial observation must match the
+corresponding committed record. The demonstrations contain 100 decisions per
+episode; this is a corpus property, not an evaluation limit.
 
 For every policy and episode, the lab reconstructs the exact committed traffic
-setup and runs the real `RaceTrainingBridge` for up to 100 twelve-tick decisions.
+setup and runs the real `RaceTrainingBridge` until the training participant
+finishes or the bridge truncates at 36,000 ticks (600 seconds). The simulation's
+600-second safety cap remains enabled. A 3,001-decision internal invariant
+guard catches nontermination without silently producing a bounded partial
+result. No policy or seed is dropped when the full matrix fits the timeout.
 Classic uses a fresh external planner with the scenario personality. PPO and BC
 use `RoadstormerPolicy`. Opponents retain their integrated planners. One episode
 per policy is repeated to check deterministic state digests.
 
-Metrics are participant completion, final course-progress fraction, distance
-gained, mean speed and top-speed fraction, recovery count, and route-local
-proximity ticks/seconds/fraction. The committed route-local simulation has no
-physical contact impulse or severity channel, so proximity is not reported as a
-collision count. Zero proximity is a measured result, not proof of no physical
-contact in Jolt.
+The validation requires every evaluated episode to finish or truncate, records
+the exact seeds in the summary, and checks that unfinished episodes exceed the
+former 1,200-tick decision cap. A subset is explicitly labelled with its
+reason, evaluated seed list and episode count; it never substitutes for the
+default all-seed run.
+
+## Metrics
+
+- **Completion:** participant finishes, bridge truncations, errors, termination
+  reasons, mean decisions, consumed ticks and consumed seconds. Finished and
+  truncated counts are separate and must account for every episode.
+- **Pace:** mean final course progress, peak distance fraction, distance gained,
+  tick-sampled mean speed, mean top-speed fraction, peak speed and peak
+  top-speed fraction. Final course progress is the participant's lap progress
+  and resets to zero at the finish line, so peak progress and distance gained
+  are reported alongside it.
+- **Contacts:** route-local proximity ticks, seconds, tick fraction and
+  affected-episode count. This is explicitly not a Jolt collision count. The
+  committed route-local simulation has no physical contact impulse or severity
+  channel. Zero proximity is a measured result, not proof of no physical
+  contact in Jolt.
+
+`LEARNING_EVAL_LAB_SUMMARY` and the optional structured summary contain the
+policy aggregates, per-family aggregates and every per-episode row, including
+seed, family, difficulty, personality, outcome and metrics.
 
 ## Measured result
 
-The validated run completed 8/8 cases and 1,446/1,446 checks with zero failed
-checks. The deliberate probe passed with the expected exit code 74: a corrupt
-actor checksum and an invalid observation were both refused.
+The all-seed private plain-source run on pinned Godot
+`4.7.2.stable.official.ed1daf0bf` completed 8/8 cases and 2,427/2,427 checks
+with zero failed checks. Evaluation took 661 wall seconds and covered 81
+episodes per policy, 243 policy-episodes plus three deterministic repeats.
+The deliberate probe passed with expected exit code 74.
 
-| Policy | Participant finishes | Mean final course progress | Mean distance gained (m) | Mean speed (m/s) | Mean top-speed fraction | Proximity ticks |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Classic | 0/81 | 0.918531 | 738.531 | 39.2534 | 0.785068 | 0 |
-| PPO | 0/81 | 0.741029 | 561.029 | 30.7913 | 0.615826 | 0 |
-| BC | 0/81 | 0.907306 | 727.306 | 38.6569 | 0.773138 | 0 |
+| Policy | Finished | Truncated | Mean decisions | Mean ticks | Mean final course progress | Mean peak distance fraction | Mean distance gained (m) | Mean speed (m/s) | Mean top-speed fraction | Proximity ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic | 81/81 | 0 | 110.852 | 1,330.222 | 0.000301 | 1.000301 | 820.301 | 39.6640 | 0.793281 | 0 |
+| PPO | 81/81 | 0 | 147.148 | 1,765.778 | 0.000318 | 1.000318 | 820.318 | 31.2266 | 0.624532 | 0 |
+| BC | 81/81 | 0 | 112.037 | 1,344.444 | 0.000286 | 1.000286 | 820.286 | 39.1385 | 0.782769 | 0 |
 
-All policies used 100 decisions and 1,200 ticks in every episode. None finished
-within this bounded 20-second episode, so completion rates do not rank the
-policies. PPO had 54 total recoveries across 81 episodes; Classic and BC had
-zero. Full aggregate, per-family and per-episode measurements are emitted in
-`LEARNING_EVAL_LAB_SUMMARY` and the optional structured summary.
+Each family contributed 27 episodes per policy and all finished. Peak distance
+fraction slightly exceeds one because distance includes the finish-crossing
+overshoot; distance gained starts at each scenario's arranged station. Final
+progress is near zero because crossing the finish resets the participant's lap
+progress.
+All route-local proximity totals and affected-episode counts were zero. PPO
+took longer and had lower mean speed/top-speed fraction than Classic and BC.
+The validation log contains exact floating-point values and the complete
+per-family and per-episode breakdown.
 
 The PPO artifact is the committed historical pilot actor and predates the
-scaled corpus and bridge observation fix. BC excludes the held-out seeds by its
-training split, but both actors remain development artifacts with narrow
-teacher-decision coverage. This comparison is a bounded closed-loop laboratory
+scaled corpus and bridge observation fix. BC excludes the held-out seeds by
+its training split, but both actors remain development artifacts with narrow
+teacher-decision coverage. This comparison is a closed-loop laboratory
 measurement, not an M4B acceptance or style-quality result.
 
 ## Deliberate failure probe
 
-`failure_probe.gd` first proves the valid PPO actor can load and predict. It then
-changes the actor checksum to zeros and requires `actor tensor checksum
+`failure_probe.gd` first proves the valid PPO actor can load and predict. It
+then changes the actor checksum to zeros and requires `actor tensor checksum
 mismatch`, then changes a valid observation's feature count and requires an
 `invalid_observation` refusal. It prints `pass:true` and exits 74 only when all
 expected refusals occur. Any other result fails the runner.
