@@ -14,7 +14,7 @@ CARD_SOURCE=${ROADSTORM_STYLE_CARD:-$PROJECT/tools/learning_pilot/artifacts/ppo/
 POLICY_SOURCE=${ROADSTORM_STYLE_POLICY:-$PROJECT/src/learning/roadstormer_policy.gd}
 RESULT_DIR=${ROADSTORM_STYLE_RESULTS:-}
 STYLE_NAME=${ROADSTORM_STYLE_NAME:-none}
-usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--seeds 2202,3303,6606]'; }
+usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--seeds 2202,3303,6606]' 'Set ROADSTORM_STYLE_NAME to none, surge or switch; styles require a matching generated policy overlay.'; }
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--project) PROJECT=$2; shift 2 ;;
@@ -30,6 +30,39 @@ done
 [ -f "$PROJECT/project.godot" ] || { echo 'not a project root' >&2; exit 2; }
 [ -f "$PROJECT/src/learning/roadstormer_policy.gd" ] || { echo 'missing owned policy overlay' >&2; exit 2; }
 [ -d "$SCRIPT_DIR" ] || { echo 'missing owned lab overlay' >&2; exit 2; }
+case "$STYLE_NAME" in
+none)
+	if grep -qF 'const STYLE_OVERLAY_GENERATED := true' "$POLICY_SOURCE"; then
+		echo 'none evaluation requires the product policy, not a generated style overlay' >&2; exit 2
+	fi
+	;;
+surge|switch)
+	[ -f "$POLICY_SOURCE" ] || { echo "missing generated $STYLE_NAME policy overlay" >&2; exit 2; }
+	if [ "$POLICY_SOURCE" -ef "$PROJECT/src/learning/roadstormer_policy.gd" ]; then
+		echo "$STYLE_NAME evaluation requires a generated policy overlay, not the product policy" >&2; exit 2
+	fi
+	grep -qFx 'const STYLE_OVERLAY_GENERATED := true' "$POLICY_SOURCE" &&
+		grep -qFx "const STYLE_OVERLAY_EXPECTED_STYLE := \"$STYLE_NAME\"" "$POLICY_SOURCE" || {
+		echo "generated policy overlay does not match ROADSTORM_STYLE_NAME=$STYLE_NAME" >&2; exit 2; }
+	python3 - "$ACTOR_SOURCE" "$CARD_SOURCE" <<'PY' || exit 2
+import hashlib, json, sys
+from pathlib import Path
+actor, card = map(Path, sys.argv[1:])
+try:
+    document = json.loads(card.read_text())
+    actual = hashlib.sha256(actor.read_bytes()).hexdigest()
+    expected = document["model_sha256"]
+    if document.get("schema") != "roadstorm.learning_pilot.ppo_model_card.v1":
+        raise ValueError("style actor requires a PPO model card")
+    if actual != expected:
+        raise ValueError("style actor SHA-256 does not match model card")
+except (OSError, KeyError, TypeError, ValueError) as error:
+    raise SystemExit(f"invalid style actor/card: {error}")
+PY
+	;;
+*)
+	echo "invalid ROADSTORM_STYLE_NAME: $STYLE_NAME (expected none, surge or switch)" >&2; exit 2 ;;
+esac
 if [ ! -x "$GODOT_BIN" ] && ! command -v "$GODOT_BIN" >/dev/null 2>&1; then
 	echo "Godot not found: $GODOT_BIN" >&2; exit 2
 fi
@@ -72,6 +105,7 @@ printf '%s\n' "$version" >"$stage/version.log"
 archive_sha=$(shasum -a 256 "$stage/source.tar" | awk '{print $1}')
 echo "[learning-eval] engine $version"
 echo "[learning-eval] frozen source $source_sha"
+echo "[learning-eval] style=$STYLE_NAME policy_sha256=$(shasum -a 256 "$POLICY_SOURCE" | awk '{print $1}')"
 echo "[learning-eval] source archive sha256 $archive_sha"
 run_godot "$stage/import.log" "$GODOT_BIN" --headless --path "$stage/src" --import >>"$stage/import.log" 2>&1 || {
 	echo 'import failed'; tail -n 40 "$stage/import.log" >&2; exit 1; }

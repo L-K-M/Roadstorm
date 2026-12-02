@@ -180,11 +180,30 @@ work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py --style switch \
 ```
 
 `run_style_eval.sh` runs the unchanged committed lab with an owned actor/card
-overlay. `prepare_style_policy.py` generates a test-only policy seam that
-validates the observation before replacing features 60/61 from the model card.
-The generated seam is ignored and must be created under `work/` before a style
-run; committing it would duplicate the product's global `RoadstormerPolicy`
-class in archived test projects.
+overlay. Generate one ignored seam per style under `work/`; `--style` is
+required and is embedded in the generated GDScript:
+
+```sh
+python3 tools/learning_pilot/prepare_style_policy.py \
+  --style surge --output work/style-surge-roadstormer_policy.gd
+python3 tools/learning_pilot/prepare_style_policy.py \
+  --style switch --output work/style-switch-roadstormer_policy.gd
+ROADSTORM_STYLE_NAME=surge \
+ROADSTORM_STYLE_ACTOR=$PWD/tools/learning_pilot/artifacts/styles/surge/actor.json \
+ROADSTORM_STYLE_CARD=$PWD/tools/learning_pilot/artifacts/styles/surge/model_card.json \
+ROADSTORM_STYLE_POLICY=$PWD/work/style-surge-roadstormer_policy.gd \
+tools/learning_pilot/run_style_eval.sh --seeds 2202
+```
+
+Use the corresponding Switch paths and `--style switch` output for Switch.
+The seam validates the observation, PPO card schema, expected style, exact
+finite one-hot inputs and staged actor SHA-256 before replacing features 60/61.
+The runner rejects the product/default policy or an overlay whose embedded
+style differs from `ROADSTORM_STYLE_NAME`. The ordinary `none` path continues
+to use the product policy. The lab's separately hashed BC control at its normal
+artifact path remains unconditioned and never loads the style card; the styled
+PPO path has no mismatch fallback. Committing a generated seam would duplicate
+the product's global `RoadstormerPolicy` class in archived test projects.
 `run_style_tactics.sh` adds explicitly defined pass/commit/pressure counters to
 the lab's held-out scenarios. Neither modifies product code or the lab. See
 [`docs/evidence/learning-styles-20261202.md`](../../docs/evidence/learning-styles-20261202.md)

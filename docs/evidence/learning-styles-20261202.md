@@ -64,13 +64,16 @@ work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py \
 tools/learning_eval_lab/run_validation.sh --timeout 1200 \
   --log tools/learning_pilot/artifacts/style-eval/committed-lab.log
 work/learning-venv/bin/python tools/learning_pilot/prepare_style_policy.py \
-  --output work/style-eval-roadstormer_policy.gd
+  --style surge --output work/style-surge-roadstormer_policy.gd
+work/learning-venv/bin/python tools/learning_pilot/prepare_style_policy.py \
+  --style switch --output work/style-switch-roadstormer_policy.gd
 ```
 
 For each style, the owned runner overlays that actor/card at the lab's PPO path,
-plus the generated evaluation-only policy seam. The seam runs the committed
-observation validator first, then replaces only features 60/61 from the model
-card before inference. The generator refuses outputs outside ignored `work/`,
+plus the generated evaluation-only policy seam for the same named style. The seam
+runs the committed observation validator first, requires the PPO card schema,
+matching style, exact finite one-hot inputs and actual staged actor SHA-256,
+then replaces only features 60/61 before inference. The generator refuses outputs outside ignored `work/`,
 preventing the seam's global class from being committed beside the product
 class. Product code and the lab are not modified.
 
@@ -78,13 +81,12 @@ class. Product code and the lab are not modified.
 ROADSTORM_STYLE_NAME=surge \
 ROADSTORM_STYLE_ACTOR=$PWD/tools/learning_pilot/artifacts/styles/surge/actor.json \
 ROADSTORM_STYLE_CARD=$PWD/tools/learning_pilot/artifacts/styles/surge/model_card.json \
-ROADSTORM_STYLE_POLICY=$PWD/work/style-eval-roadstormer_policy.gd \
+ROADSTORM_STYLE_POLICY=$PWD/work/style-surge-roadstormer_policy.gd \
 ROADSTORM_STYLE_RESULTS=$PWD/tools/learning_pilot/artifacts/style-eval \
 tools/learning_pilot/run_style_eval.sh --timeout 1200 \
   --log tools/learning_pilot/artifacts/style-eval/surge.log
-# Same command with switch paths and switch.log for Switch.
+# Same command with switch actor/card/policy paths and switch.log for Switch.
 ROADSTORM_STYLE_NAME=all \
-ROADSTORM_STYLE_POLICY=$PWD/work/style-eval-roadstormer_policy.gd \
 ROADSTORM_STYLE_RESULTS=$PWD/tools/learning_pilot/artifacts/style-eval \
 tools/learning_pilot/run_style_tactics.sh --timeout 1200 \
   --log tools/learning_pilot/artifacts/style-eval/tactics.log
@@ -96,6 +98,8 @@ checks and expected probe rc 74. The generated policy SHA-256 is
 `9d0b2d96f375fcdccef972e0eb4b55bb3272dd952d9fc99fd0fd8429f9f856cf`;
 its unchanged product source SHA-256 is
 `6d400e6d5039e70fe376accb5d1af074af9c8a8ba447d4d41ab9030bf4790328`.
+That historical hash predates the strict overlay repair below; regenerated
+seams have different hashes.
 
 ## Training cost and artifacts
 
@@ -236,6 +240,74 @@ Surge lab summary SHA-256:
 `77ccf11f0ff00e56d7fc5116261c313ab8dc02a268be5fce127215f852779262`.
 Switch lab summary SHA-256:
 `cb28d4aeea152ac7395a134ec14dee5f3e2d83bff0b7efb5674805d30dafc39a`.
+
+## Generated-overlay false-PASS repair
+
+The independent checkpoint review reproduced a false PASS by changing the Surge
+card to `style:none` and removing its inputs. The generator previously accepted
+any dictionary card and silently inferred the original `[0,0]` observation when
+the card did not name a style. The repair requires `--style surge|switch` and
+embeds that style in the ignored generated policy. On the exact styled PPO path,
+the overlay now refuses a non-object/invalid-JSON card, a non-PPO card schema, a
+missing or different style, missing/non-array/wrong-length inputs, nonfinite or
+non-exact one-hot values, and a malformed or mismatched actor SHA-256 before
+calling inference. There is no unconditioned fallback on that path.
+
+`run_style_eval.sh` binds `ROADSTORM_STYLE_NAME=surge|switch` to the generated
+marker, rejects the product policy, and checks the staged actor/card schema and
+file hash before staging. `ROADSTORM_STYLE_NAME=none` retains the ordinary
+product-policy path. Strict card enforcement is scoped to
+`res://tools/learning_pilot/artifacts/ppo/actor.json`. The unchanged lab's BC
+control at `res://tools/learning_pilot/artifacts/actor.json` is accepted only
+with its committed SHA-256
+`131ecf06c37fe5d0c7707188b7b15bec250b5aeda3ec4310711d82f04b826278`; it runs
+unconditioned and never loads the style card. Any other actor path is refused.
+
+Final focused command, using the pinned engine:
+
+```sh
+ROADSTORM_GODOT=/opt/homebrew/bin/godot \
+work/learning-venv/bin/python -m unittest discover \
+  -s tools/learning_pilot -p 'test_styles.py' -v
+```
+
+Result: exit 0, 6/6 tests passed. The isolated GDScript control generated a
+Surge overlay and loaded the real actor and a held-out observation. The correct
+card reached inference with features 60/61 `[1,0]`. Seven negative controls
+(`style:none`, wrong style, wrong one-hot, nonfinite JSON number, missing inputs,
+bad schema and actor-hash mismatch) all returned `invalid_style_overlay` with
+zero inference features captured. A separate BC positive control succeeded with
+a missing style-card path and features `[0,0]`, proving it did not load the card.
+
+One-seed Surge runner command:
+
+```sh
+ROADSTORM_STYLE_NAME=surge \
+ROADSTORM_STYLE_ACTOR=$PWD/tools/learning_pilot/artifacts/styles/surge/actor.json \
+ROADSTORM_STYLE_CARD=$PWD/tools/learning_pilot/artifacts/styles/surge/model_card.json \
+ROADSTORM_STYLE_POLICY=$PWD/work/style-surge-roadstormer_policy.gd \
+ROADSTORM_STYLE_RESULTS=$PWD/work/style-overlay-repair-results \
+tools/learning_pilot/run_style_eval.sh --godot /opt/homebrew/bin/godot \
+  --stage-dir work/style-overlay-repair-scratch --timeout 300 --seeds 2202 \
+  --log work/style-overlay-positive.log
+```
+
+Result: exit 0, runner PASS, 12/12 cases and 8,859/8,859 checks, zero failures,
+expected failure-probe rc 74. `evaluate_classic`, `evaluate_ppo`, `evaluate_bc`,
+`runtime_ppo_actor` and `runtime_bc_actor` all passed. Repeating with the
+reviewer's `style:none` card and no inputs exited 1: 10/12 cases, 8,855 checks,
+140 failures, and failure-probe rc 1. Every styled PPO failure was
+`invalid_style_overlay: evaluation model card style does not match generated
+overlay`; Classic and BC still passed. It printed FAIL, not PASS.
+
+The initial strict-hash attempt also refused the lab's BC control and failed
+140 checks. That failed run motivated the exact-path BC scoping above; it is not
+counted as a passing result. Job-local logs and extracted summaries are under
+`work/agents/2b02c5d4-cd4d-402c-8951-b103db868141/`. No actor was retrained or
+changed. The full 81-episode matrices were not rerun after this test-only
+overlay repair, and the historical evaluation hashes above still describe the
+pre-repair seams. The repair establishes refusal and runner binding, not new
+style-quality or M4B evidence.
 
 ## Checks and remaining generalization risks
 
