@@ -17,11 +17,39 @@ only the two owned paths, checks the pinned Godot build, imports privately,
 runs the validator and requires the deliberate failure probe to exit 3 with
 one failed check. No live `.godot` cache or Git state is changed.
 
+`--timeout SECONDS` sets a positive integer wall-clock bound for every engine
+stage: version, import, validator and deliberate failure probe. It defaults to
+600. The outer `timeout -k 5` uses that value and retains its five-second kill
+grace; `/usr/bin/lockf -k -w -t` uses the same value while waiting for the
+standard shared engine lock. Stages remain serialized and each releases the
+lock before the next begins. A nonzero timeout exit is a failed/incomplete run,
+not evidence of deadlock, a pass, or an M4 acceptance result. The timeout does
+not change the simulation's 6000-tick, 100-second safety, or 1e9-second standard
+finish deadlines.
+
+Focused runner regression test (fake engine, isolated lock, no real Godot run):
+
+```sh
+python3 tools/seeded_race_lab/test_runner.py -v
+```
+
+The test records the fake engine's argv and timeout/lock ancestors for all four
+stages, checks the default 600-second and explicit 37-second values, rejects
+invalid values before staging, and kills a bounded sleeping validator to prove
+timeout failure without running the probe. It checks the default ten-seed
+argument and probe gate; it does not replace the real ten-seed simulation run.
+
 M4 acceptance-size command (not claimed by this slice):
 
 ```sh
-tools/seeded_race_lab/run_validation.sh --seeds 100
+tools/seeded_race_lab/run_validation.sh --seeds 100 --timeout 1800
 ```
+
+Use `--stage-root`, `--log` and `--keep-scratch` to preserve private evidence.
+The original ten-minute default had already expired before a 100-seed validator
+summary could be emitted; a longer wall-clock bound is not a lowered acceptance
+threshold. See `docs/evidence/m45-post-recovery-matrix-20261202.md` for the
+post-recovery run and its limits.
 
 That runs 300 races / 2400 car starts, one lap each. Output reports completed
 races, deadlocks (bounded runs that did not reach `RaceState.FINISHED`), races
@@ -58,5 +86,6 @@ objects are not JSON-serialized: replay retains the same committed `Progress`
 and resolved `MotorTuning` objects beside the capture and verifies the capture
 before rerunning. Production replay serialization is not implemented.
 
-The lab does not claim M4.5 acceptance. The full 100-seed matrix, paired vehicle
-contacts and production replay tooling remain separate work.
+The lab does not claim M4.5 acceptance. The post-recovery 100-seed mechanical
+result is recorded in `docs/evidence/m45-post-recovery-matrix-20261202.md`;
+paired vehicle contacts and production replay tooling remain separate work.

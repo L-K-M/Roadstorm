@@ -7,6 +7,7 @@ GODOT_BIN=${ROADSTORM_GODOT:-godot}
 LOCK_FILE=${ROADSTORM_GODOT_LOCK:-$PROJECT/work/agents/coordinator/godot-test.lock}
 STAGE_ROOT=${ROADSTORM_SEEDED_RACE_STAGE:-$PROJECT/work/tmp}
 SEEDS=10
+TIMEOUT=600
 LOG_FILE=""
 KEEP_SCRATCH=0
 while [ $# -gt 0 ]; do
@@ -16,10 +17,11 @@ while [ $# -gt 0 ]; do
 	--lock) LOCK_FILE=$2; shift 2 ;;
 	--stage-root) STAGE_ROOT=$2; shift 2 ;;
 	--seeds) SEEDS=$2; shift 2 ;;
+	--timeout) TIMEOUT=$2; shift 2 ;;
 	--log) LOG_FILE=$2; shift 2 ;;
 	--keep-scratch) KEEP_SCRATCH=1; shift ;;
 	-h | --help)
-		echo "Usage: run_validation.sh [--seeds N] [--project DIR] [--godot BIN] [--lock FILE] [--stage-root DIR] [--log FILE] [--keep-scratch]"
+		echo "Usage: run_validation.sh [--seeds N] [--timeout SECONDS] [--project DIR] [--godot BIN] [--lock FILE] [--stage-root DIR] [--log FILE] [--keep-scratch]"
 		echo "M4 acceptance-size command: $0 --seeds 100"
 		exit 0 ;;
 	*) echo "unknown option: $1" >&2; exit 2 ;;
@@ -27,6 +29,8 @@ while [ $# -gt 0 ]; do
 done
 case "$SEEDS" in '' | *[!0-9]*) echo "--seeds must be an integer" >&2; exit 2 ;; esac
 [ "$SEEDS" -ge 10 ] || { echo "at least ten seeds required" >&2; exit 2; }
+case "$TIMEOUT" in '' | *[!0-9]*) echo "--timeout must be a positive integer" >&2; exit 2 ;; esac
+[ "$TIMEOUT" -ge 1 ] 2>/dev/null || { echo "--timeout must be a positive integer" >&2; exit 2; }
 [ -f "$PROJECT/project.godot" ] || { echo "not a project root" >&2; exit 2; }
 [ -d "$(dirname -- "$LOCK_FILE")" ] || { echo "missing lock directory" >&2; exit 2; }
 SHA=$(git -C "$PROJECT" rev-parse HEAD) || exit 2
@@ -48,7 +52,9 @@ run_godot() {
 	out=$1; shift
 	env HOME="$stage/home" TMPDIR="$stage/tmp" XDG_CACHE_HOME="$stage/xdg-cache" \
 	XDG_DATA_HOME="$stage/xdg-data" XDG_CONFIG_HOME="$stage/xdg-config" \
-	timeout -k 5 600 /usr/bin/lockf -k -w -t 600 "$LOCK_FILE" "$@" >>"$out" 2>&1
+	# The same bound covers waiting for the lock and the engine itself. Each
+	# stage releases the lock; the five-second kill grace is unchanged.
+	timeout -k 5 "$TIMEOUT" /usr/bin/lockf -k -w -t "$TIMEOUT" "$LOCK_FILE" "$@" >>"$out" 2>&1
 }
 version_log=$stage/version.log
 run_godot "$version_log" "$GODOT_BIN" --version || { tail -n 10 "$version_log"; exit 2; }
@@ -91,5 +97,5 @@ fi
 echo "failure_probe_rc=$probe_rc (expected 3)"
 if [ -n "$LOG_FILE" ]; then tail -c 2097152 "$validator_log" >"$LOG_FILE"; fi
 if [ "$KEEP_SCRATCH" -eq 1 ]; then echo "scratch=$stage"; fi
-echo "seeded_race_lab_status=$status source_sha=$SHA seeds=$SEEDS"
+echo "seeded_race_lab_status=$status source_sha=$SHA seeds=$SEEDS timeout=$TIMEOUT"
 exit "$status"
