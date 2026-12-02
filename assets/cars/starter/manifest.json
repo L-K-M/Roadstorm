@@ -1,0 +1,468 @@
+{
+  "cars": [
+    {
+      "asset_id": "car.balanced_starter",
+      "bounds_tolerance_m": 0.01,
+      "coordinate_frame": {
+        "forward": "-Z",
+        "origin": "ground_projection_of_axle_midpoint",
+        "up": "+Y"
+      },
+      "declared_dimensions": {
+        "height_m": 1.25,
+        "length_m": 4.1,
+        "wheelbase_m": 2.55,
+        "width_m": 1.85
+      },
+      "display_name": "Comet",
+      "handling_recipe": {
+        "path": "content/cars/starter/comet.json",
+        "revision": "0.1.0",
+        "sha256": "sha256:cd7460f7dd961d6ad5c580508054e828f81e3eaeb6f56773e8c8073b39fc2423"
+      },
+      "lods": [
+        {
+          "bounds": {
+            "max": [
+              0.925,
+              1.25,
+              2.0519999999999996
+            ],
+            "min": [
+              -0.925,
+              0.0,
+              -2.0519999999999996
+            ],
+            "size": [
+              1.85,
+              1.25,
+              4.103999999999999
+            ]
+          },
+          "byte_count": 533138,
+          "lod": 0,
+          "material_count": 4,
+          "material_triangle_counts": {
+            "body": 1016,
+            "glass": 40,
+            "tire": 960,
+            "trim": 252
+          },
+          "path": "assets/cars/starter/comet/comet_lod0.obj",
+          "sha256": "sha256:b67499d60ac14d5985ca31a1d83f24f04de106d35054d71cb17e5c3adbadf509",
+          "target_met": true,
+          "target_triangle_range": [
+            1500,
+            3000
+          ],
+          "triangle_count": 2268,
+          "vertex_count": 6804
+        },
+        {
+          "bounds": {
+            "max": [
+              0.925,
+              1.25,
+              2.05
+            ],
+            "min": [
+              -0.925,
+              0.0,
+              -2.05
+            ],
+            "size": [
+              1.85,
+              1.25,
+              4.1
+            ]
+          },
+          "byte_count": 194157,
+          "lod": 1,
+          "material_count": 4,
+          "material_triangle_counts": {
+            "body": 312,
+            "glass": 32,
+            "tire": 384,
+            "trim": 104
+          },
+          "path": "assets/cars/starter/comet/comet_lod1.obj",
+          "sha256": "sha256:daafe3174cc3d28e1d0b39ea32d5b3173e443c32d7212bf20187a07ed859d7af",
+          "target_met": true,
+          "target_triangle_range": [
+            600,
+            1000
+          ],
+          "triangle_count": 832,
+          "vertex_count": 2496
+        },
+        {
+          "bounds": {
+            "max": [
+              0.925,
+              1.25,
+              2.05
+            ],
+            "min": [
+              -0.925,
+              0.0,
+              -2.05
+            ],
+            "size": [
+              1.85,
+              1.25,
+              4.1
+            ]
+          },
+          "byte_count": 65238,
+          "lod": 2,
+          "material_count": 4,
+          "material_triangle_counts": {
+            "body": 120,
+            "glass": 16,
+            "tire": 96,
+            "trim": 52
+          },
+          "path": "assets/cars/starter/comet/comet_lod2.obj",
+          "sha256": "sha256:c7cf563aaa80ace984c306994d4872e081b1695d9c7fd82a66e1165596a19820",
+          "target_met": true,
+          "target_triangle_range": [
+            150,
+            300
+          ],
+          "triangle_count": 284,
+          "vertex_count": 852
+        }
+      ],
+      "material_file": {
+        "path": "assets/cars/starter/comet/comet.mtl",
+        "sha256": "sha256:2412700cc78e60be02ca2352d0982b486317201ebe45e288f16b888d167e0632"
+      },
+      "status": "visual_candidate",
+      "visual_recipe": {
+        "path": "assets/cars/starter/comet/visual_recipe.json",
+        "sha256": "sha256:d641e7b874e038565288775423c0f7f4d6dbfd2598ac0d1e996e07adee899b8f"
+      }
+    },
+    {
+      "asset_id": "car.slidewinder",
+      "bounds_tolerance_m": 0.01,
+      "coordinate_frame": {
+        "forward": "-Z",
+        "origin": "ground_projection_of_axle_midpoint",
+        "up": "+Y"
+      },
+      "declared_dimensions": {
+        "height_m": 1.3,
+        "length_m": 4.4,
+        "wheelbase_m": 2.7,
+        "width_m": 1.95
+      },
+      "display_name": "Slidewinder",
+      "handling_recipe": {
+        "path": "content/cars/starter/slidewinder.json",
+        "revision": "0.1.0",
+        "sha256": "sha256:3178c71dd8d0caa7549d9ea1bf1d221d3cfc454879339741cac0257da4c1121b"
+      },
+      "lods": [
+        {
+          "bounds": {
+            "max": [
+              0.9750000000000001,
+              1.3,
+              2.202
+            ],
+            "min": [
+              -0.9750000000000001,
+              0.0,
+              -2.202
+            ],
+            "size": [
+              1.9500000000000002,
+              1.3,
+              4.404
+            ]
+          },
+          "byte_count": 541100,
+          "lod": 0,
+          "material_count": 4,
+          "material_triangle_counts": {
+            "body": 1028,
+            "glass": 40,
+            "tire": 960,
+            "trim": 276
+          },
+          "path": "assets/cars/starter/slidewinder/slidewinder_lod0.obj",
+          "sha256": "sha256:6a250330f4c2566ceca07a05597d950d38ede5f0ff5979fe3b54e0327682be70",
+          "target_met": true,
+          "target_triangle_range": [
+            1500,
+            3000
+          ],
+          "triangle_count": 2304,
+          "vertex_count": 6912
+        },
+        {
+          "bounds": {
+            "max": [
+              0.9750000000000001,
+              1.3,
+              2.2
+            ],
+            "min": [
+              -0.9750000000000001,
+              0.0,
+              -2.2
+            ],
+            "size": [
+              1.9500000000000002,
+              1.3,
+              4.4
+            ]
+          },
+          "byte_count": 202437,
+          "lod": 1,
+          "material_count": 4,
+          "material_triangle_counts": {
+            "body": 324,
+            "glass": 32,
+            "tire": 384,
+            "trim": 128
+          },
+          "path": "assets/cars/starter/slidewinder/slidewinder_lod1.obj",
+          "sha256": "sha256:00a2b54c0cff81aba8b9f3cf8c34679e85a0a785bbca38765855efbab0670568",
+          "target_met": true,
+          "target_triangle_range": [
+            600,
+            1000
+          ],
+          "triangle_count": 868,
+          "vertex_count": 2604
+        },
+        {
+          "bounds": {
+            "max": [
+              0.9750000000000001,
+              1.3,
+              2.2
+            ],
+            "min": [
+              -0.9750000000000001,
+              0.0,
+              -2.2
+            ],
+            "size": [
+              1.9500000000000002,
+              1.3,
+              4.4
+            ]
+          },
+          "byte_count": 67914,
+          "lod": 2,
+          "material_count": 4,
+          "material_triangle_counts": {
+            "body": 132,
+            "glass": 16,
+            "tire": 96,
+            "trim": 52
+          },
+          "path": "assets/cars/starter/slidewinder/slidewinder_lod2.obj",
+          "sha256": "sha256:7b17cfc4fc1aa5a6753e0467126a11ffcd41acabd79f47fcb54b661a3e0b122b",
+          "target_met": true,
+          "target_triangle_range": [
+            150,
+            300
+          ],
+          "triangle_count": 296,
+          "vertex_count": 888
+        }
+      ],
+      "material_file": {
+        "path": "assets/cars/starter/slidewinder/slidewinder.mtl",
+        "sha256": "sha256:a4fc0e827ee3f86fb031b10eaec3019233b34131efafd66cf1c3f153a80f7a04"
+      },
+      "status": "visual_candidate",
+      "visual_recipe": {
+        "path": "assets/cars/starter/slidewinder/visual_recipe.json",
+        "sha256": "sha256:1fa5aa2608694df906187240db37c1d9deb0cf67a1d088e0162d6d6a3df7f748"
+      }
+    },
+    {
+      "asset_id": "car.sparrow",
+      "bounds_tolerance_m": 0.01,
+      "coordinate_frame": {
+        "forward": "-Z",
+        "origin": "ground_projection_of_axle_midpoint",
+        "up": "+Y"
+      },
+      "declared_dimensions": {
+        "height_m": 1.45,
+        "length_m": 3.9,
+        "wheelbase_m": 2.5,
+        "width_m": 1.8
+      },
+      "display_name": "Sparrow",
+      "handling_recipe": {
+        "path": "content/cars/starter/sparrow.json",
+        "revision": "0.1.0",
+        "sha256": "sha256:a41edc143a5468a1e27509e1cae15a2b785ba9bd1442f054f42040ee4fd29d60"
+      },
+      "lods": [
+        {
+          "bounds": {
+            "max": [
+              0.9,
+              1.45,
+              1.952
+            ],
+            "min": [
+              -0.9,
+              0.0,
+              -1.952
+            ],
+            "size": [
+              1.8,
+              1.45,
+              3.904
+            ]
+          },
+          "byte_count": 533046,
+          "lod": 0,
+          "material_count": 4,
+          "material_triangle_counts": {
+            "body": 1016,
+            "glass": 40,
+            "tire": 960,
+            "trim": 252
+          },
+          "path": "assets/cars/starter/sparrow/sparrow_lod0.obj",
+          "sha256": "sha256:59b3b334ebb14001b1998ce64dd774af8ec8aeb744cdedcf38ec309b4c09a668",
+          "target_met": true,
+          "target_triangle_range": [
+            1500,
+            3000
+          ],
+          "triangle_count": 2268,
+          "vertex_count": 6804
+        },
+        {
+          "bounds": {
+            "max": [
+              0.9,
+              1.45,
+              1.95
+            ],
+            "min": [
+              -0.9,
+              0.0,
+              -1.95
+            ],
+            "size": [
+              1.8,
+              1.45,
+              3.9
+            ]
+          },
+          "byte_count": 194137,
+          "lod": 1,
+          "material_count": 4,
+          "material_triangle_counts": {
+            "body": 312,
+            "glass": 32,
+            "tire": 384,
+            "trim": 104
+          },
+          "path": "assets/cars/starter/sparrow/sparrow_lod1.obj",
+          "sha256": "sha256:3a23be61c25974c4d2480eb70e904d28593ac4c85282c006ec5421ad9692eb9d",
+          "target_met": true,
+          "target_triangle_range": [
+            600,
+            1000
+          ],
+          "triangle_count": 832,
+          "vertex_count": 2496
+        },
+        {
+          "bounds": {
+            "max": [
+              0.9,
+              1.45,
+              1.95
+            ],
+            "min": [
+              -0.9,
+              0.0,
+              -1.95
+            ],
+            "size": [
+              1.8,
+              1.45,
+              3.9
+            ]
+          },
+          "byte_count": 65236,
+          "lod": 2,
+          "material_count": 4,
+          "material_triangle_counts": {
+            "body": 120,
+            "glass": 16,
+            "tire": 96,
+            "trim": 52
+          },
+          "path": "assets/cars/starter/sparrow/sparrow_lod2.obj",
+          "sha256": "sha256:212a077479747b24ea2400c46652393e7b1ee4c14786728674ce29ae6e51365c",
+          "target_met": true,
+          "target_triangle_range": [
+            150,
+            300
+          ],
+          "triangle_count": 284,
+          "vertex_count": 852
+        }
+      ],
+      "material_file": {
+        "path": "assets/cars/starter/sparrow/sparrow.mtl",
+        "sha256": "sha256:efe97df0ffad2c05a0e3d747587427319d05d7382c26de35346814e4cfea1eba"
+      },
+      "status": "visual_candidate",
+      "visual_recipe": {
+        "path": "assets/cars/starter/sparrow/visual_recipe.json",
+        "sha256": "sha256:43cf683c6f4069a0d6d19e08ebd5062510f4b2c43a7ef82ecc6746a849da7c68"
+      }
+    }
+  ],
+  "generated_date_utc": "2026-12-02",
+  "generator": {
+    "command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+    "language": "Python 3 standard library",
+    "name": "roadstorm_starter_car_visual_generator",
+    "path": "tools/car_visual_lab/generate.py",
+    "seed": 0,
+    "sha256": "sha256:7743760cc997f969f42d64528c5ed6215cfc6dc6e9c417955dfa1926d68b523b",
+    "version": "1.0.0"
+  },
+  "limitations": [
+    "Visual mesh candidates only; no collision shapes, contact proxies, handling, physics, or scene integration.",
+    "Four flat-color material slots; no textures, decals, paints, damage states, or animated parts.",
+    "No visual approval or M5 acceptance is claimed."
+  ],
+  "origin": "llm_script_generated",
+  "provenance": {
+    "authoring_route": "coding-agent implementation worker",
+    "external_creative_inputs": [],
+    "inputs": "Committed provisional handling recipes plus original editable visual recipes",
+    "model": "unknown",
+    "provider": "unknown",
+    "reproducibility": "canonical_deterministic",
+    "rights": "CC0-1.0 for original visual recipes and mesh/material outputs; Unlicense for generator code",
+    "rights_evidence": "docs/ASSET_PRODUCTION.md and repository standing owner/contributor policy",
+    "task_id": "ca363899-7b2a-4d8e-a9ee-bb433ffb2cd9"
+  },
+  "review": {
+    "approval_revision": null,
+    "release_inclusion": false,
+    "reviewer": null,
+    "technical": "pending_pinned_godot_lab",
+    "visual": "pending_coordinator_review"
+  },
+  "schema_version": "roadstorm.starter_car_visual_manifest.v1"
+}
