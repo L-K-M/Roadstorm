@@ -1,7 +1,6 @@
 # Original Roadstorm Racer! visual-only candidate materials
 # CC0-1.0: https://creativecommons.org/publicdomain/zero/1.0/
 newmtl body
-Ka 0.164000 0.024000 0.016000
 Kd 0.820000 0.120000 0.080000
 Ks 0.120000 0.120000 0.120000
 Ns 42
@@ -9,7 +8,6 @@ d 1.000000
 illum 2
 
 newmtl glass
-Ka 0.011000 0.024000 0.036000
 Kd 0.055000 0.120000 0.180000
 Ks 0.120000 0.120000 0.120000
 Ns 72
@@ -17,7 +15,6 @@ d 1.000000
 illum 2
 
 newmtl tire
-Ka 0.005000 0.005600 0.006400
 Kd 0.025000 0.028000 0.032000
 Ks 0.120000 0.120000 0.120000
 Ns 8
@@ -25,7 +22,6 @@ d 1.000000
 illum 2
 
 newmtl trim
-Ka 0.184000 0.156000 0.076000
 Kd 0.920000 0.780000 0.380000
 Ks 0.120000 0.120000 0.120000
 Ns 48

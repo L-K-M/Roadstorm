@@ -135,7 +135,7 @@
       ],
       "material_file": {
         "path": "assets/cars/starter/comet/comet.mtl",
-        "sha256": "sha256:2412700cc78e60be02ca2352d0982b486317201ebe45e288f16b888d167e0632"
+        "sha256": "sha256:72a909d221be1b6378b5f3b2a42bea926dcbbd58630f23ab7dda3112db432621"
       },
       "status": "visual_candidate",
       "visual_recipe": {
@@ -278,7 +278,7 @@
       ],
       "material_file": {
         "path": "assets/cars/starter/slidewinder/slidewinder.mtl",
-        "sha256": "sha256:a4fc0e827ee3f86fb031b10eaec3019233b34131efafd66cf1c3f153a80f7a04"
+        "sha256": "sha256:106e421c93d8ec46152cbea64fd666c8342fccd7f5fdddcfabd9ae4553f4cd0a"
       },
       "status": "visual_candidate",
       "visual_recipe": {
@@ -421,7 +421,7 @@
       ],
       "material_file": {
         "path": "assets/cars/starter/sparrow/sparrow.mtl",
-        "sha256": "sha256:efe97df0ffad2c05a0e3d747587427319d05d7382c26de35346814e4cfea1eba"
+        "sha256": "sha256:efaa06ab8341915512c8b229fa6c6080308078e5f4ef7146df7e51774ee6a878"
       },
       "status": "visual_candidate",
       "visual_recipe": {
@@ -437,7 +437,7 @@
     "name": "roadstorm_starter_car_visual_generator",
     "path": "tools/car_visual_lab/generate.py",
     "seed": 0,
-    "sha256": "sha256:7743760cc997f969f42d64528c5ed6215cfc6dc6e9c417955dfa1926d68b523b",
+    "sha256": "sha256:c333d3946f18b8f7d3ee0dd498c34b2481115e4e4b8dd362b7141b335e8e4ef3",
     "version": "1.0.0"
   },
   "limitations": [

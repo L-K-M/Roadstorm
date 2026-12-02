@@ -121,12 +121,18 @@ Structured summary:
 
 | Record | SHA-256 |
 | --- | --- |
-| Generator `tools/car_visual_lab/generate.py` | `7743760cc997f969f42d64528c5ed6215cfc6dc6e9c417955dfa1926d68b523b` |
-| Asset manifest `assets/cars/starter/manifest.json` | `1af2a6cad7505c0bd342483fbf6193872af83068c040a45093529bb7a7180876` |
+| Generator `tools/car_visual_lab/generate.py` | `c333d3946f18b8f7d3ee0dd498c34b2481115e4e4b8dd362b7141b335e8e4ef3` |
+| Asset manifest `assets/cars/starter/manifest.json` | `f68440dba701e2595fed77e74a3b3fb3dc3bd2404b7a43c85cceab145bc34bc3` |
 | Contact sheet PNG | `3a49106fbf8d49540d514fc196e529bf4986ea9e38a71f09055cd424ad3d8e03` |
 
 The asset manifest itself records the handling-recipe, visual-recipe, MTL and
 OBJ hashes for every car and LOD.
+
+Hosted strict CI exposed 36 OBJ import warnings because the MTL files used `Ka`
+ambient terms that Godot ignores in PBR. The generator and all three MTL files
+now omit `Ka`; the manifest was regenerated and the four generator tests still
+pass. This changes material provenance hashes only, not geometry or the proof
+images.
 
 ## Proof artifacts
 

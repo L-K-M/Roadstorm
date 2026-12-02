@@ -532,7 +532,6 @@ def mtl_text(recipe: dict) -> str:
         lines.extend(
             [
                 f"newmtl {name}",
-                "Ka %.6f %.6f %.6f" % tuple(component * 0.2 for component in color),
                 "Kd %.6f %.6f %.6f" % tuple(color),
                 "Ks 0.120000 0.120000 0.120000",
                 f"Ns {int(material.get('shininess', 24))}",
