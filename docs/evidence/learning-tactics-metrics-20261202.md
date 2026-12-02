@@ -194,3 +194,25 @@ Each cell is `passes / forward ticks / defensive ticks` over 27 rows.
 
 These measurements do not establish useful style behavior. No policy was tuned
 to this held-out run.
+
+## Final deadline-disabled tactical re-run
+
+After the evaluator's production deadline was disabled, the same 243-row
+instrumentation was rerun for 515 seconds. It again passed 243/243 rows, 21/21
+self-checks, 9/9 negative-counter refusals and probe rc 74. The final summary is
+stored at
+`tools/learning_pilot/artifacts/style-eval/corrected-deadline-disabled-all-summary.json`
+with SHA-256
+`5a8d9e772ee988146a90fbfb30655979f08be2bc1c3e8a4a582ab296a9df4e85`.
+
+| Policy | Finishes | Passes | Attempts | Commit decisions | Commit runs | Cutbacks | Forward pressure (s) | Defensive pressure (s) | Proximity ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Classic | 81/81 | 263 | 1037 | 4557 | 252 | 4012 | 1097.016667 | 604.866667 | 18561 |
+| Surge | 81/81 | 351 | 462 | 6729 | 657 | 2526 | 636.400000 | 397.150000 | 9771 |
+| Switch | 63/81 | 147 | 147 | 42552 | 2421 | 2631 | 503.600000 | 86.550000 | 120 |
+
+Classic and Surge totals are unchanged because their episodes finished before
+the old deadline. Switch's much larger commit totals reflect its longer,
+non-finishing episodes. The main lab identifies those 18 episodes as safety-cap
+terminations. These final metrics supersede the deadline-enabled tactical table
+above and still do not establish acceptable Switch behavior or M4B acceptance.
