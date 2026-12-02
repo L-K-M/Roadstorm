@@ -3,6 +3,7 @@ extends SceneTree
 # Godot cannot consume an interactive pipe on this host. The Python parent appends
 # one bounded JSONL request at a time and waits for its response before continuing.
 const Fixture := preload("res://tools/learning_bridge_lab/learning_bridge_fixture.gd")
+const EvalLab := preload("res://tools/learning_eval_lab/learning_eval_lab.gd")
 const MAX_LINE_BYTES := 1048576
 
 var bridge: RaceTrainingBridge
@@ -16,7 +17,8 @@ func _init() -> void:
 	if args.size() != 1:
 		_fail("usage", "-- spool.jsonl")
 		return
-	var made := Fixture.make_bridge(1000.0, {"max_ticks": 1000000})
+	var made := Fixture.make_bridge(1000.0, {"max_ticks": 36000, "countdown_seconds": 0.0,
+		"safety_cap_seconds": 600.0})
 	if not bool(made.get("ok", false)):
 		_fail("startup_failed", str(made.get("error", "")))
 		return
@@ -55,7 +57,16 @@ func _handle(request: Variant) -> Dictionary:
 				"reward_revision": bridge.REWARD_REVISION, "tick_rate_hz": 60, "decision_ticks": 12,
 				"action": bridge.ACTION_NAMES, "transport": "stdin_stdout_jsonl", "network_listener": false}
 		"reset":
-			var result := bridge.reset(int(request.get("seed", 0)))
+			var seed := int(request.get("seed", 0))
+			var family := str(request.get("scenario_family", ""))
+			var result := bridge.reset(seed)
+			if bool(result.get("ok", false)) and family in ["slower_lead", "faster_pursuer", "off_line_recovery"]:
+				# Reuse the committed held-out lab's exact traffic arrangement, but
+				# only on seeds owned by the training split.
+				EvalLab._arrange_traffic(bridge, seed, family)
+				result = {"ok": true, "observation": bridge.observation().duplicate(true),
+					"elapsed_ticks": 0, "terminated": bridge.terminal, "truncated": bridge.truncated,
+					"state_digest": bridge.state_digest(), "scenario_family": family}
 			result["id"] = id
 			return result
 		"step":

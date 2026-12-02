@@ -143,7 +143,9 @@ class RaceBridgeEnv(gym.Env):
     metadata = {"render_modes": []}
 
     def __init__(self, project: Path, godot: str, seed: int = 1729,
-                 max_episode_steps: int = 100, timeout: float = 20.0) -> None:
+                 max_episode_steps: int = 100, timeout: float = 20.0,
+                 style: str = "none", style_inputs: list[float] | None = None,
+                 scenario_families: dict[int, str] | None = None) -> None:
         super().__init__()
         self.observation_space = spaces.Box(-1.0, 1.0, shape=(64,), dtype=np.float32)
         self.action_space = spaces.Box(-1.0, 1.0, shape=(4,), dtype=np.float32)
@@ -151,6 +153,16 @@ class RaceBridgeEnv(gym.Env):
         self.episode_seed = seed
         self.max_episode_steps = max_episode_steps
         self.episode_count = 0
+        if style not in ("none", "surge", "switch"):
+            raise BridgeError(f"unknown style: {style}")
+        if style == "none" and style_inputs is not None:
+            raise BridgeError("none style cannot override style inputs")
+        if style_inputs is not None and (len(style_inputs) != 2
+                or any(not np.isfinite(style_inputs)) or any(abs(value) > 1 for value in style_inputs)):
+            raise BridgeError("style inputs must be two finite values in [-1,1]")
+        self.style = style
+        self.style_inputs = style_inputs
+        self.scenario_families = scenario_families or {}
         self.step_count = 0
         self.elapsed_seconds = 0.0
         self.last_observation: dict = {}
@@ -166,6 +178,10 @@ class RaceBridgeEnv(gym.Env):
         vector = np.asarray(obs["feature_vector"], dtype=np.float32)
         if not np.isfinite(vector).all():
             raise BridgeError("nonfinite bridge observation")
+        if self.style_inputs is not None:
+            vector[60:62] = self.style_inputs
+            obs["style"] = self.style
+            obs["feature_vector"][60:62] = self.style_inputs
         self.last_observation = obs
         return vector
 
@@ -175,7 +191,8 @@ class RaceBridgeEnv(gym.Env):
         self.episode_seed = self.episode_seed if seed is None else seed
         self.step_count = 0
         self.episode_count += 1
-        response = self.bridge.request("reset", seed=self.episode_seed)
+        response = self.bridge.request("reset", seed=self.episode_seed,
+                                       scenario_family=self.scenario_families.get(self.episode_seed, ""))
         if response.get("elapsed_ticks") != 0 or response.get("terminated") or response.get("truncated"):
             raise BridgeError(f"invalid reset response: {response}")
         info = {"episode_seed": self.episode_seed, "state_digest": response.get("state_digest")}
@@ -208,7 +225,8 @@ class RaceBridgeEnv(gym.Env):
                 "time_limit_truncated": truncated and not response.get("truncated"),
                 "reward_details": response.get("reward_details"),
                 "state_digest": response.get("state_digest"),
-                "participant_terminal_semantics": "bridge_race_level_not_participant_level"}
+                "participant_terminal_semantics": "bridge_race_level_not_participant_level",
+                "style": self.style, "style_inputs": self.style_inputs}
         return self._observation(response), float(reward), terminated, truncated, info
 
     def close(self) -> None:

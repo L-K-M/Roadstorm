@@ -160,3 +160,32 @@ Switch and does not meet M4B acceptance. See
 [`docs/evidence/ppo-pilot-20261201.md`](../../docs/evidence/ppo-pilot-20261201.md)
 for the measured learning curve, exact counts/rewards/wall times, deterministic
 re-run and deliberate shape-corruption refusal (`rc=75`, `PPO_TRANSFER_REFUSED`).
+
+## Fixed-style extension
+
+`styles.json` defines Surge `[1,0]` and Switch `[0,1]` at observation indices
+60/61. `style_env.py` fixes those inputs and rotates only the nine train scenario
+groups, reweighting committed reward components without inventing contact or
+pressure rewards. `ppo_pilot.py --style surge|switch` records the definition,
+inputs, scenarios and reward weights in its summary and model card. The existing
+512-step default remains available for smoke checks; the measured style runs use
+4,096 decisions each.
+
+```sh
+work/learning-venv/bin/python tools/learning_pilot/test_styles.py
+work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py --style surge \
+  --steps 4096 --output tools/learning_pilot/artifacts/styles/surge
+work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py --style switch \
+  --steps 4096 --output tools/learning_pilot/artifacts/styles/switch
+```
+
+`run_style_eval.sh` runs the unchanged committed lab with an owned actor/card
+overlay. `prepare_style_policy.py` generates a test-only policy seam that
+validates the observation before replacing features 60/61 from the model card.
+`run_style_tactics.sh` adds explicitly defined pass/commit/pressure counters to
+the lab's held-out scenarios. Neither modifies product code or the lab. See
+[`docs/evidence/learning-styles-20261202.md`](../../docs/evidence/learning-styles-20261202.md)
+for commands, hashes, metrics and limitations. The measured actors finish the
+original baseline episodes, but the corrected post-repair tactical run finishes
+Classic and Surge 81/81 and Switch 63/81. The corrected metrics do not establish
+useful style behavior or M4B acceptance; Switch's non-finishing rows remain open.

@@ -1,0 +1,762 @@
+{
+  "algorithm": "SB3 PPO with exact BC actor architecture and separate critic",
+  "artifact_hashes": {
+    "actor.json": "a33b9b00317c9a918fd0560d48958cc35fe7269af443e738d83e06dbf52f21dc",
+    "model_card.json": "0f7702ae0ade492ce49b381a4beb76b097699fc8945b5c592e951f04f6317578"
+  },
+  "bridge": {
+    "engine": "4.7.2.stable.official.ed1daf0bf",
+    "network_listener": false,
+    "observation_layout": "ai_shared_v1",
+    "protocol": "roadstorm.training_bridge.v1",
+    "requests": 4138,
+    "reward_revision": "roadstorm.reward.m4b2_spike.v1"
+  },
+  "decision_step_cap": 4096,
+  "decision_steps_completed": 4096,
+  "decision_steps_per_training_wall_second": 46.49852722780109,
+  "environment_record": "tools/learning_pilot/artifacts/environment.json",
+  "episode_seed": 1730,
+  "episode_step_cap": 100,
+  "export": {
+    "action": {
+      "clip_max": 1.0,
+      "clip_min": -1.0,
+      "count": 4,
+      "order": [
+        "steer",
+        "throttle",
+        "brake",
+        "handbrake"
+      ],
+      "postprocessing": "tanh(linear_output)"
+    },
+    "model_schema": "roadstorm.learning_pilot.actor.ppo.v1",
+    "model_sha256": "a33b9b00317c9a918fd0560d48958cc35fe7269af443e738d83e06dbf52f21dc",
+    "normalization": {
+      "clip_max": 1.0,
+      "clip_min": -1.0,
+      "formula": "clip((feature - mean) / scale, -1, 1)",
+      "mean": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "revision": "ai_shared_v1_norm",
+      "scale": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "numpy_max_abs_error_10000_observations": 3.0994415283203125e-06,
+    "parameter_count": 3268,
+    "tensor_checksum": "8fe9f6089cf129d32e91356ac462544670fff4c2a12e0b3e6a21ae07ca6c24bb"
+  },
+  "final_reward": 2343.5862295464613,
+  "hardware": {
+    "cpu": "Apple M4 Max",
+    "machine": "arm64",
+    "memory_bytes": 38654705664,
+    "platform": "macOS-27.0.1-arm64-arm-64bit",
+    "processor": "arm",
+    "python": "3.11.18 (main, Oct 26 2026, 13:58:42) [Clang 23.1.3 ]"
+  },
+  "initialization": {
+    "actor_checksum": "67fffd850ec567856b28da470e39b727d8126cd4f53ea955d4ddc351d85b1abe",
+    "bc_artifact": {
+      "corpus_sha256": "2e11d99b17b0d26b05efa67d11f315304ebb5047385293e464bf3fea92381497",
+      "corpus_transitions": 24300,
+      "decision_counts": {
+        "defend": 108,
+        "follow_leader": 126,
+        "follow_line": 23874,
+        "overtake_left": 36,
+        "overtake_right": 27,
+        "recover": 129
+      },
+      "path": "tools/learning_pilot/artifacts/summary.json",
+      "revision": "387d4d063974f5931ca411f9b48cd6d2420cd9ac",
+      "sha256": "55a9ee026895540642212cf6233493b9398502971152f7d8532d8dbba3ba4d68"
+    },
+    "critic_checksum_before_after": "98b7e6e6c3ab3ad3a184da688453f076b78eb139aa1262cd073f1ec3e5521e46",
+    "critic_newly_initialized": true,
+    "optimizer_state_entries": 0,
+    "parameter_count": 3268,
+    "source": "/Volumes/PaseoData/TrueNAS/paseo-home/workspace/Roadstorm/tools/learning_pilot/artifacts/actor.json",
+    "source_sha256": "131ecf06c37fe5d0c7707188b7b15bec250b5aeda3ec4310711d82f04b826278",
+    "strict_shape_and_name_check": true,
+    "tensor_count": 6
+  },
+  "limitations": [
+    "BC initialization used 24300 transitions with narrow decision coverage: defend=108, follow_leader=126, follow_line=23874, overtake_left=36, overtake_right=27, recover=129",
+    "Race-level bridge termination differs from participant-level design",
+    "No Jolt collision fidelity; contact, heavy contact and several reward components unavailable",
+    "No grade/bank/yaw-rate/long lane-target history; several observation features are zeros",
+    "Single environment, one trainable slot, no curriculum randomization or opponent-mix rotation",
+    "No held-out tactical evaluation, style evaluation, completion or pace acceptance",
+    "Bounded style-conditioned pilot; tactical quality and M4B acceptance are not established"
+  ],
+  "lock_sha256": "e5ad78df6135c4191d419ba8dfc5d9392516e994eb5c5a1a0dcce1919c199464",
+  "optimized_decision_steps": 4096,
+  "revision": "1f59aa11e861b2083425b1c5f4f5106be6d9b919",
+  "reward_weighting": {
+    "description": "Patient cutback, waiting for a legal opening",
+    "feature_weights": {
+      "all_bridge_features": 1.0,
+      "patience_cutback": 1.0,
+      "pressure_commitment": 1.0
+    },
+    "label": "Switch",
+    "note": "Downweights progress and clean pass, doubles the committed off-road penalty, and fixes the patience input at one. No proximity reward or penalty is invented.",
+    "reward_weights": {
+      "clean_pass": 0.25,
+      "off_road_decision": 2.0,
+      "progress": 0.5,
+      "proximity_contact": 0.0,
+      "recovery": 1.0,
+      "valid_finish": 1.0
+    },
+    "style_inputs": [
+      0.0,
+      1.0
+    ]
+  },
+  "rollout_decision_steps": 128,
+  "schema": "roadstorm.learning_pilot.ppo_summary.v1",
+  "seed": 1730,
+  "source_sha256": {
+    "actor.json": "a33b9b00317c9a918fd0560d48958cc35fe7269af443e738d83e06dbf52f21dc",
+    "bridge_env.py": "33f01364dad4e236e57f8754d7dab6802188e180edee2f0e1865ee3e7e6b23ef",
+    "bridge_transport.gd": "565441b2d313d1aaa2424a93a682c8e9d67af03e371fdacb321defa5d820a566",
+    "pilot.py": "75f2a0a37190a0ed42fe6788e4207f823e0dcbbb7db61b62b92fe01cbe184baa",
+    "ppo_pilot.py": "3f05d991bddd56380819363e8b46f102fb851856964b2bd36f498a69525a0354",
+    "race_training_bridge.gd": "f981c94c4b064097bfde03cbac086a696d51262f7b5871ffbe8cb98cd8add69c",
+    "style_env.py": "a7f670a0b90d68ddc85dd2c71f5f3e83b1863f70b1689d13c69d546f538327f7",
+    "styles.json": "84dbec40eb69d6961a41912a2d6823a6611be53c257b9c06287068c3ac186325",
+    "summary.json": "55a9ee026895540642212cf6233493b9398502971152f7d8532d8dbba3ba4d68"
+  },
+  "status": "bounded_ppo_pilot_completed_not_m4b_acceptance",
+  "stop_reason": "decision_step_cap",
+  "style": "switch",
+  "style_definition_sha256": "84dbec40eb69d6961a41912a2d6823a6611be53c257b9c06287068c3ac186325",
+  "style_inputs": [
+    0.0,
+    1.0
+  ],
+  "termination_semantics": "committed bridge race-level all_terminal; Gymnasium TimeLimit truncates unfinished bounded episodes; actual terminal observation preserved",
+  "total_wall_seconds": 98.43744979199255,
+  "training": {
+    "batch_size": 64,
+    "clip_range": 0.2,
+    "critic_architecture": [
+      64,
+      32,
+      32,
+      1
+    ],
+    "device": "cpu",
+    "distribution": "tanh_squashed_diagonal_gaussian",
+    "dtype": "float32",
+    "ent_coef": 0.0,
+    "episode_returns": [
+      {
+        "l": 100,
+        "r": 137.360714,
+        "t": 2.686621
+      },
+      {
+        "l": 100,
+        "r": -9.194625,
+        "t": 4.839326
+      },
+      {
+        "l": 100,
+        "r": 80.988758,
+        "t": 6.950596
+      },
+      {
+        "l": 100,
+        "r": 10.069556,
+        "t": 9.094869
+      },
+      {
+        "l": 100,
+        "r": 135.295254,
+        "t": 11.141415
+      },
+      {
+        "l": 100,
+        "r": 152.309395,
+        "t": 13.203276
+      },
+      {
+        "l": 100,
+        "r": -5.951742,
+        "t": 15.339762
+      },
+      {
+        "l": 100,
+        "r": -8.086615,
+        "t": 17.498233
+      },
+      {
+        "l": 100,
+        "r": -0.577082,
+        "t": 19.663432
+      },
+      {
+        "l": 100,
+        "r": 142.227707,
+        "t": 21.70639
+      },
+      {
+        "l": 100,
+        "r": 4.092501,
+        "t": 23.847374
+      },
+      {
+        "l": 100,
+        "r": 142.214687,
+        "t": 25.906842
+      },
+      {
+        "l": 100,
+        "r": 173.82486,
+        "t": 27.968935
+      },
+      {
+        "l": 100,
+        "r": -8.1838,
+        "t": 30.110318
+      },
+      {
+        "l": 100,
+        "r": 139.111389,
+        "t": 32.181162
+      },
+      {
+        "l": 100,
+        "r": 7.548913,
+        "t": 34.450325
+      },
+      {
+        "l": 100,
+        "r": 0.787864,
+        "t": 36.867097
+      },
+      {
+        "l": 100,
+        "r": 10.085701,
+        "t": 39.109653
+      },
+      {
+        "l": 100,
+        "r": 14.432719,
+        "t": 41.294593
+      },
+      {
+        "l": 100,
+        "r": 23.861989,
+        "t": 43.451989
+      },
+      {
+        "l": 100,
+        "r": -11.443929,
+        "t": 45.633269
+      },
+      {
+        "l": 100,
+        "r": 64.72329,
+        "t": 47.782257
+      },
+      {
+        "l": 100,
+        "r": 10.084558,
+        "t": 49.953104
+      },
+      {
+        "l": 100,
+        "r": -8.723504,
+        "t": 52.137262
+      },
+      {
+        "l": 100,
+        "r": 42.424081,
+        "t": 54.288053
+      },
+      {
+        "l": 100,
+        "r": -4.085215,
+        "t": 56.472192
+      },
+      {
+        "l": 100,
+        "r": 170.406452,
+        "t": 58.576562
+      },
+      {
+        "l": 100,
+        "r": 160.106447,
+        "t": 60.677546
+      },
+      {
+        "l": 100,
+        "r": 156.408539,
+        "t": 62.772576
+      },
+      {
+        "l": 100,
+        "r": 65.079132,
+        "t": 64.914341
+      },
+      {
+        "l": 100,
+        "r": -6.594727,
+        "t": 67.130036
+      },
+      {
+        "l": 100,
+        "r": 0.215059,
+        "t": 69.308432
+      },
+      {
+        "l": 100,
+        "r": 130.358093,
+        "t": 71.394559
+      },
+      {
+        "l": 100,
+        "r": -5.934661,
+        "t": 73.546277
+      },
+      {
+        "l": 100,
+        "r": -4.788184,
+        "t": 75.823567
+      },
+      {
+        "l": 100,
+        "r": -9.714577,
+        "t": 78.011214
+      },
+      {
+        "l": 100,
+        "r": 141.515153,
+        "t": 80.117846
+      },
+      {
+        "l": 100,
+        "r": 155.873017,
+        "t": 82.224989
+      },
+      {
+        "l": 100,
+        "r": 34.50192,
+        "t": 84.381782
+      },
+      {
+        "l": 100,
+        "r": 28.603641,
+        "t": 86.590135
+      }
+    ],
+    "gae_lambda": 0.95,
+    "gamma": 0.99,
+    "learning_curve": [
+      {
+        "decision_steps": 128,
+        "elapsed_seconds": 2.6792281250236556,
+        "episodes_completed": 1,
+        "mean_episode_reward": 137.360714,
+        "rollout_reward": 133.77637785114348
+      },
+      {
+        "decision_steps": 256,
+        "elapsed_seconds": 5.438285750045907,
+        "episodes_completed": 2,
+        "mean_episode_reward": 64.0830445,
+        "rollout_reward": 4.978468896821141
+      },
+      {
+        "decision_steps": 384,
+        "elapsed_seconds": 8.138099708012305,
+        "episodes_completed": 3,
+        "mean_episode_reward": 69.71828233333333,
+        "rollout_reward": 76.65471846796572
+      },
+      {
+        "decision_steps": 512,
+        "elapsed_seconds": 10.788495625020005,
+        "episodes_completed": 5,
+        "mean_episode_reward": 70.9039314,
+        "rollout_reward": 150.61948929727077
+      },
+      {
+        "decision_steps": 640,
+        "elapsed_seconds": 13.450826041051187,
+        "episodes_completed": 6,
+        "mean_episode_reward": 84.47150866666668,
+        "rollout_reward": 133.97615559212863
+      },
+      {
+        "decision_steps": 768,
+        "elapsed_seconds": 16.197231625032146,
+        "episodes_completed": 7,
+        "mean_episode_reward": 71.55390142857144,
+        "rollout_reward": -11.5178925935179
+      },
+      {
+        "decision_steps": 896,
+        "elapsed_seconds": 18.962890333030373,
+        "episodes_completed": 8,
+        "mean_episode_reward": 61.598836874999996,
+        "rollout_reward": -0.41572018899023533
+      },
+      {
+        "decision_steps": 1024,
+        "elapsed_seconds": 21.61454495805083,
+        "episodes_completed": 10,
+        "mean_episode_reward": 63.44413199999999,
+        "rollout_reward": 151.01373672299087
+      },
+      {
+        "decision_steps": 1152,
+        "elapsed_seconds": 24.32406404102221,
+        "episodes_completed": 11,
+        "mean_episode_reward": 58.04852918181817,
+        "rollout_reward": 45.663179421797395
+      },
+      {
+        "decision_steps": 1280,
+        "elapsed_seconds": 26.941334833041765,
+        "episodes_completed": 12,
+        "mean_episode_reward": 65.06237566666665,
+        "rollout_reward": 229.8248604182154
+      },
+      {
+        "decision_steps": 1408,
+        "elapsed_seconds": 29.68387587502366,
+        "episodes_completed": 14,
+        "mean_episode_reward": 67.59925485714284,
+        "rollout_reward": 32.585923140868545
+      },
+      {
+        "decision_steps": 1536,
+        "elapsed_seconds": 32.34579316602321,
+        "episodes_completed": 15,
+        "mean_episode_reward": 72.36673046666665,
+        "rollout_reward": 147.08540287893265
+      },
+      {
+        "decision_steps": 1664,
+        "elapsed_seconds": 35.38719616603339,
+        "episodes_completed": 16,
+        "mean_episode_reward": 68.315616875,
+        "rollout_reward": -5.204160436987877
+      },
+      {
+        "decision_steps": 1792,
+        "elapsed_seconds": 38.325561958015896,
+        "episodes_completed": 17,
+        "mean_episode_reward": 64.34339611764706,
+        "rollout_reward": 2.380405394360423
+      },
+      {
+        "decision_steps": 1920,
+        "elapsed_seconds": 41.125996375049,
+        "episodes_completed": 19,
+        "mean_episode_reward": 58.86085021052631,
+        "rollout_reward": 25.402801306918263
+      },
+      {
+        "decision_steps": 2048,
+        "elapsed_seconds": 43.89336320804432,
+        "episodes_completed": 20,
+        "mean_episode_reward": 57.11090714999999,
+        "rollout_reward": 22.862651459872723
+      },
+      {
+        "decision_steps": 2176,
+        "elapsed_seconds": 46.67906212504022,
+        "episodes_completed": 21,
+        "mean_episode_reward": 53.84639114285714,
+        "rollout_reward": 17.41111208498478
+      },
+      {
+        "decision_steps": 2304,
+        "elapsed_seconds": 49.44037345802644,
+        "episodes_completed": 23,
+        "mean_episode_reward": 52.416611391304336,
+        "rollout_reward": 50.243431471288204
+      },
+      {
+        "decision_steps": 2432,
+        "elapsed_seconds": 52.22675591602456,
+        "episodes_completed": 24,
+        "mean_episode_reward": 49.86910658333333,
+        "rollout_reward": -13.337777685374022
+      },
+      {
+        "decision_steps": 2560,
+        "elapsed_seconds": 54.98903579101898,
+        "episodes_completed": 25,
+        "mean_episode_reward": 49.57130556,
+        "rollout_reward": 46.378466038033366
+      },
+      {
+        "decision_steps": 2688,
+        "elapsed_seconds": 57.71332654100843,
+        "episodes_completed": 26,
+        "mean_episode_reward": 47.50759323076923,
+        "rollout_reward": 141.22225184738636
+      },
+      {
+        "decision_steps": 2816,
+        "elapsed_seconds": 60.41210075002164,
+        "episodes_completed": 28,
+        "mean_episode_reward": 55.918225821428564,
+        "rollout_reward": 206.11498589348048
+      },
+      {
+        "decision_steps": 2944,
+        "elapsed_seconds": 63.12019504100317,
+        "episodes_completed": 29,
+        "mean_episode_reward": 59.38340903448275,
+        "rollout_reward": 132.7704715114087
+      },
+      {
+        "decision_steps": 3072,
+        "elapsed_seconds": 65.88057887501782,
+        "episodes_completed": 30,
+        "mean_episode_reward": 59.57326646666666,
+        "rollout_reward": 62.939387982245535
+      },
+      {
+        "decision_steps": 3200,
+        "elapsed_seconds": 68.70908695802791,
+        "episodes_completed": 31,
+        "mean_episode_reward": 57.43881506451613,
+        "rollout_reward": -2.610393565148115
+      },
+      {
+        "decision_steps": 3328,
+        "elapsed_seconds": 71.3913365000044,
+        "episodes_completed": 33,
+        "mean_episode_reward": 57.914436939393944,
+        "rollout_reward": 129.96203073114157
+      },
+      {
+        "decision_steps": 3456,
+        "elapsed_seconds": 74.16523116600001,
+        "episodes_completed": 34,
+        "mean_episode_reward": 56.03652229411765,
+        "rollout_reward": -6.208494758233428
+      },
+      {
+        "decision_steps": 3584,
+        "elapsed_seconds": 77.04800670803525,
+        "episodes_completed": 35,
+        "mean_episode_reward": 54.298673542857145,
+        "rollout_reward": -15.232826792635024
+      },
+      {
+        "decision_steps": 3712,
+        "elapsed_seconds": 79.78115770802833,
+        "episodes_completed": 37,
+        "mean_episode_reward": 54.925787837837845,
+        "rollout_reward": 146.1992905382067
+      },
+      {
+        "decision_steps": 3840,
+        "elapsed_seconds": 82.48751229100162,
+        "episodes_completed": 38,
+        "mean_episode_reward": 57.582293868421054,
+        "rollout_reward": 155.74470599927008
+      },
+      {
+        "decision_steps": 3968,
+        "elapsed_seconds": 85.3016891660518,
+        "episodes_completed": 39,
+        "mean_episode_reward": 56.990489410256416,
+        "rollout_reward": 23.77199386432767
+      },
+      {
+        "decision_steps": 4096,
+        "elapsed_seconds": 88.08401462505572,
+        "episodes_completed": 40,
+        "mean_episode_reward": 56.2808182,
+        "rollout_reward": 128.5311967562884
+      }
+    ],
+    "learning_rate": 0.0003,
+    "max_grad_norm": 0.5,
+    "n_epochs": 4,
+    "optimizer": "Adam",
+    "threads": 1,
+    "vf_coef": 0.5
+  },
+  "training_scenarios": [
+    [
+      1101,
+      "faster_pursuer"
+    ],
+    [
+      1101,
+      "off_line_recovery"
+    ],
+    [
+      1101,
+      "slower_lead"
+    ],
+    [
+      1707,
+      "faster_pursuer"
+    ],
+    [
+      1707,
+      "off_line_recovery"
+    ],
+    [
+      1707,
+      "slower_lead"
+    ],
+    [
+      5505,
+      "faster_pursuer"
+    ],
+    [
+      5505,
+      "off_line_recovery"
+    ],
+    [
+      5505,
+      "slower_lead"
+    ]
+  ],
+  "training_wall_seconds": 88.08881150005618,
+  "transport": "regular-file stdin spool with synchronous stdout JSONL responses; no network listener; frozen while optimizing",
+  "wall_cap_seconds": 600.0
+}

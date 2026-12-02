@@ -25,6 +25,7 @@ from torch import nn
 import pilot
 from bridge_env import PreparedProject, RaceBridgeEnv
 from pilot import Actor
+from style_env import STYLE_PATH, StyleTrainingEnv, training_scenarios
 
 PPO_MODEL_SCHEMA = "roadstorm.learning_pilot.actor.ppo.v1"
 DEFAULT_STEPS = 512
@@ -157,6 +158,7 @@ def main() -> int:
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--work", type=Path, default=pilot_root_work())
     parser.add_argument("--bc-actor", type=Path, default=Path(__file__).with_name("artifacts") / "actor.json")
+    parser.add_argument("--style", choices=("none", "surge", "switch"), default="none")
     parser.add_argument("--check-only", action="store_true", help="run bridge reset/replay/checker without PPO")
     parser.add_argument("--validate-transfer-only", action="store_true", help="shape-check BC transfer without launching Godot")
     args = parser.parse_args()
@@ -187,6 +189,13 @@ def main() -> int:
         env = RaceBridgeEnv(prepared.project, args.godot, seed=args.seed,
                             max_episode_steps=args.max_episode_steps)
         env = TimeLimit(env, max_episode_steps=args.max_episode_steps)
+        style_config = None
+        if args.style != "none":
+            style_config = json.loads(STYLE_PATH.read_text())
+            env = StyleTrainingEnv(env.unwrapped, args.style,
+                                   training_scenarios(Path(__file__).resolve().parents[2]),
+                                   style_config, args.max_episode_steps)
+            env = TimeLimit(env, max_episode_steps=args.max_episode_steps)
         if args.check_only:
             from gymnasium.utils.env_checker import check_env
             check_env(env, skip_render_check=True)
@@ -242,7 +251,9 @@ def main() -> int:
             raise RuntimeError(f"export parity failed: {parity_error}")
         total_wall = time.perf_counter() - started
         source_paths = [Path(__file__), Path(__file__).with_name("bridge_env.py"),
+                        Path(__file__).with_name("style_env.py"),
                         Path(__file__).with_name("bridge_transport.gd"), Path(__file__).with_name("pilot.py"),
+                        STYLE_PATH,
                         Path(__file__).resolve().parents[2] / "src/learning/race_training_bridge.gd",
                         args.bc_actor, bc_summary_path, args.output / "actor.json"]
         source_hashes = {path.name: pilot.sha256(path) for path in source_paths}
@@ -251,6 +262,9 @@ def main() -> int:
             "status": "bounded_ppo_pilot_completed_not_m4b_acceptance",
             "algorithm": "SB3 PPO with exact BC actor architecture and separate critic",
             "seed": args.seed, "episode_seed": args.seed,
+            "style": args.style, "style_inputs": style_config["styles"][args.style]["style_inputs"] if style_config else [0.0, 0.0],
+            "style_definition_sha256": pilot.sha256(STYLE_PATH) if style_config else None,
+            "training_scenarios": training_scenarios(Path(__file__).resolve().parents[2]) if style_config else [],
             "decision_step_cap": args.steps, "decision_steps_completed": completed_steps,
             "optimized_decision_steps": callback.curve[-1]["decision_steps"] if callback.curve else 0,
             "final_reward": final_reward, "stop_reason": stop_reason,
@@ -279,6 +293,7 @@ def main() -> int:
                        "numpy_max_abs_error_10000_observations": parity_error,
                        "normalization": exported["normalization"], "action": exported["action"]},
             "hardware": pilot.hardware_record(), "revision": pilot.revision(Path(__file__).resolve().parents[2]),
+            "reward_weighting": style_config["styles"][args.style] if style_config else None,
             "environment_record": "tools/learning_pilot/artifacts/environment.json",
             "lock_sha256": pilot.sha256(Path(__file__).with_name("requirements.lock")),
             "source_sha256": source_hashes,
@@ -289,10 +304,15 @@ def main() -> int:
                             "No grade/bank/yaw-rate/long lane-target history; several observation features are zeros",
                             "Single environment, one trainable slot, no curriculum randomization or opponent-mix rotation",
                             "No held-out tactical evaluation, style evaluation, completion or pace acceptance",
-                            "Not Surge or Switch; M4B acceptance is not met"],
+                            ("Bounded style-conditioned pilot; tactical quality and M4B acceptance are not established"
+                             if style_config else "Not Surge or Switch; M4B acceptance is not met")],
         }
         card = {
             "schema": "roadstorm.learning_pilot.ppo_model_card.v1", "status": summary["status"],
+            "style": summary["style"], "style_inputs": summary["style_inputs"],
+            "style_definition_sha256": summary["style_definition_sha256"],
+            "reward_weighting": summary["reward_weighting"],
+            "training_scenarios": summary["training_scenarios"],
             "model_sha256": summary["export"]["model_sha256"], "initialization": transfer,
             "seed": args.seed, "decision_steps_completed": completed_steps, "final_reward": final_reward,
             "stop_reason": stop_reason, "training_wall_seconds": training_wall, "total_wall_seconds": total_wall,

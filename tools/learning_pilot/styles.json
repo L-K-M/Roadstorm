@@ -1,0 +1,36 @@
+{
+  "schema": "roadstorm.learning_pilot.styles.v1",
+  "feature_indices": {"pressure_commitment": 60, "patience_cutback": 61},
+  "styles": {
+    "surge": {
+      "label": "Surge",
+      "description": "Pressure-oriented, earlier and more committed passes",
+      "style_inputs": [1.0, 0.0],
+      "reward_weights": {
+        "progress": 1.0,
+        "clean_pass": 1.0,
+        "proximity_contact": 0.0,
+        "recovery": 1.0,
+        "off_road_decision": 1.0,
+        "valid_finish": 1.0
+      },
+      "feature_weights": {"all_bridge_features": 1.0, "pressure_commitment": 1.0, "patience_cutback": 1.0},
+      "note": "Uses the committed clean-pass reward without a proximity penalty; the learned commitment input is fixed at one. Pressure duration is measured, not rewarded, because bridge proximity_contact is unavailable and always zero."
+    },
+    "switch": {
+      "label": "Switch",
+      "description": "Patient cutback, waiting for a legal opening",
+      "style_inputs": [0.0, 1.0],
+      "reward_weights": {
+        "progress": 0.5,
+        "clean_pass": 0.25,
+        "proximity_contact": 0.0,
+        "recovery": 1.0,
+        "off_road_decision": 2.0,
+        "valid_finish": 1.0
+      },
+      "feature_weights": {"all_bridge_features": 1.0, "pressure_commitment": 1.0, "patience_cutback": 1.0},
+      "note": "Downweights progress and clean pass, doubles the committed off-road penalty, and fixes the patience input at one. No proximity reward or penalty is invented."
+    }
+  }
+}
