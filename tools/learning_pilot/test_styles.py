@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -48,6 +49,16 @@ class StyleTests(unittest.TestCase):
             self.assertEqual(actor["checksum"], summary["export"]["tensor_checksum"])
             self.assertLessEqual(summary["export"]["numpy_max_abs_error_10000_observations"], 1e-4)
             self.assertFalse(any(seed in (2202, 3303, 6606) for seed, _ in summary["training_scenarios"]))
+
+    def test_overlay_generator_refuses_tracked_output(self) -> None:
+        result = subprocess.run(
+            ["python3", str(Path(__file__).with_name("prepare_style_policy.py")),
+             "--output", str(ROOT / "tools/learning_pilot/artifacts/style-eval/roadstormer_policy.gd")],
+            cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ignored work/ directory", result.stdout)
 
 
 if __name__ == "__main__":

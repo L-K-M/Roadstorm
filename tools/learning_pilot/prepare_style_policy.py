@@ -32,12 +32,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    output = args.output.resolve()
+    try:
+        relative = output.relative_to(ROOT)
+    except ValueError:
+        relative = None
+    if relative is not None and relative.parts and relative.parts[0] != "work":
+        raise SystemExit("evaluation overlay must be generated under the ignored work/ directory")
     source = (ROOT / "src/learning/roadstormer_policy.gd").read_text()
     if source.count(ANCHOR) != 1:
         raise SystemExit("policy anchor is not unique")
     generated = source.replace(ANCHOR, INSERT + ANCHOR)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(generated)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(generated)
     print(json.dumps({"path": str(args.output), "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
                       "generated_sha256": hashlib.sha256(generated.encode()).hexdigest()}, sort_keys=True))
 

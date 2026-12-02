@@ -64,25 +64,27 @@ work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py \
 tools/learning_eval_lab/run_validation.sh --timeout 1200 \
   --log tools/learning_pilot/artifacts/style-eval/committed-lab.log
 work/learning-venv/bin/python tools/learning_pilot/prepare_style_policy.py \
-  --output tools/learning_pilot/artifacts/style-eval/roadstormer_policy.gd
+  --output work/style-eval-roadstormer_policy.gd
 ```
 
 For each style, the owned runner overlays that actor/card at the lab's PPO path,
 plus the generated evaluation-only policy seam. The seam runs the committed
 observation validator first, then replaces only features 60/61 from the model
-card before inference. Product code and the lab are not modified.
+card before inference. The generator refuses outputs outside ignored `work/`,
+preventing the seam's global class from being committed beside the product
+class. Product code and the lab are not modified.
 
 ```sh
 ROADSTORM_STYLE_NAME=surge \
 ROADSTORM_STYLE_ACTOR=$PWD/tools/learning_pilot/artifacts/styles/surge/actor.json \
 ROADSTORM_STYLE_CARD=$PWD/tools/learning_pilot/artifacts/styles/surge/model_card.json \
-ROADSTORM_STYLE_POLICY=$PWD/tools/learning_pilot/artifacts/style-eval/roadstormer_policy.gd \
+ROADSTORM_STYLE_POLICY=$PWD/work/style-eval-roadstormer_policy.gd \
 ROADSTORM_STYLE_RESULTS=$PWD/tools/learning_pilot/artifacts/style-eval \
 tools/learning_pilot/run_style_eval.sh --timeout 1200 \
   --log tools/learning_pilot/artifacts/style-eval/surge.log
 # Same command with switch paths and switch.log for Switch.
 ROADSTORM_STYLE_NAME=all \
-ROADSTORM_STYLE_POLICY=$PWD/tools/learning_pilot/artifacts/style-eval/roadstormer_policy.gd \
+ROADSTORM_STYLE_POLICY=$PWD/work/style-eval-roadstormer_policy.gd \
 ROADSTORM_STYLE_RESULTS=$PWD/tools/learning_pilot/artifacts/style-eval \
 tools/learning_pilot/run_style_tactics.sh --timeout 1200 \
   --log tools/learning_pilot/artifacts/style-eval/tactics.log

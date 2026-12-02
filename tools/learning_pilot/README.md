@@ -182,6 +182,9 @@ work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py --style switch \
 `run_style_eval.sh` runs the unchanged committed lab with an owned actor/card
 overlay. `prepare_style_policy.py` generates a test-only policy seam that
 validates the observation before replacing features 60/61 from the model card.
+The generated seam is ignored and must be created under `work/` before a style
+run; committing it would duplicate the product's global `RoadstormerPolicy`
+class in archived test projects.
 `run_style_tactics.sh` adds explicitly defined pass/commit/pressure counters to
 the lab's held-out scenarios. Neither modifies product code or the lab. See
 [`docs/evidence/learning-styles-20261202.md`](../../docs/evidence/learning-styles-20261202.md)
