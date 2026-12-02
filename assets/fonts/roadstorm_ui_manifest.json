@@ -1,0 +1,521 @@
+{
+  "artifact": "roadstorm-ui-font",
+  "artifact_date_utc": "2026-12-02T00:00:00Z",
+  "determinism": {
+    "font_timestamp_mac_epoch": 3870492800,
+    "seed": null,
+    "seed_note": "No randomness is used. Every coordinate is explicitly authored."
+  },
+  "family": "Roadstorm Geometric UI",
+  "font": {
+    "ascender": 800,
+    "cap_height": 700,
+    "characters": " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;-/()%+'?!_",
+    "cmap_character_count": 77,
+    "descender": -200,
+    "family": "Roadstorm Geometric UI",
+    "glyph_bounds": {
+      " ": null,
+      "!": {
+        "xMax": 210,
+        "xMin": 90,
+        "yMax": 700,
+        "yMin": 75
+      },
+      "%": {
+        "xMax": 780,
+        "xMin": 80,
+        "yMax": 720,
+        "yMin": -20
+      },
+      "'": {
+        "xMax": 150,
+        "xMin": 55,
+        "yMax": 700,
+        "yMin": 520
+      },
+      "(": {
+        "xMax": 293,
+        "xMin": 60,
+        "yMax": 770,
+        "yMin": -70
+      },
+      ")": {
+        "xMax": 280,
+        "xMin": 47,
+        "yMax": 770,
+        "yMin": -70
+      },
+      "+": {
+        "xMax": 510,
+        "xMin": 90,
+        "yMax": 600,
+        "yMin": 180
+      },
+      ",": {
+        "xMax": 190,
+        "xMin": 70,
+        "yMax": 70,
+        "yMin": -85
+      },
+      "-": {
+        "xMax": 375,
+        "xMin": 45,
+        "yMax": 365,
+        "yMin": 285
+      },
+      ".": {
+        "xMax": 175,
+        "xMin": 105,
+        "yMax": 70,
+        "yMin": 0
+      },
+      ".notdef": {
+        "xMax": 580,
+        "xMin": 60,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "/": {
+        "xMax": 480,
+        "xMin": 40,
+        "yMax": 740,
+        "yMin": -40
+      },
+      "0": {
+        "xMax": 570,
+        "xMin": 70,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "1": {
+        "xMax": 390,
+        "xMin": 110,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "2": {
+        "xMax": 573,
+        "xMin": 61,
+        "yMax": 715,
+        "yMin": 0
+      },
+      "3": {
+        "xMax": 575,
+        "xMin": 76,
+        "yMax": 736,
+        "yMin": -71
+      },
+      "4": {
+        "xMax": 585,
+        "xMin": 70,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "5": {
+        "xMax": 560,
+        "xMin": 105,
+        "yMax": 700,
+        "yMin": 15
+      },
+      "6": {
+        "xMax": 601,
+        "xMin": 63,
+        "yMax": 744,
+        "yMin": -20
+      },
+      "7": {
+        "xMax": 550,
+        "xMin": 90,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "8": {
+        "xMax": 555,
+        "xMin": 85,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "9": {
+        "xMax": 577,
+        "xMin": 39,
+        "yMax": 720,
+        "yMin": -44
+      },
+      ":": {
+        "xMax": 175,
+        "xMin": 105,
+        "yMax": 400,
+        "yMin": 40
+      },
+      ";": {
+        "xMax": 190,
+        "xMin": 70,
+        "yMax": 400,
+        "yMin": -75
+      },
+      "?": {
+        "xMax": 546,
+        "xMin": 53,
+        "yMax": 743,
+        "yMin": 115
+      },
+      "A": {
+        "xMax": 710,
+        "xMin": 50,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "B": {
+        "xMax": 710,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "C": {
+        "xMax": 584,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "D": {
+        "xMax": 745,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "E": {
+        "xMax": 650,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "F": {
+        "xMax": 650,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "G": {
+        "xMax": 790,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "H": {
+        "xMax": 700,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "I": {
+        "xMax": 210,
+        "xMin": 110,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "J": {
+        "xMax": 470,
+        "xMin": 100,
+        "yMax": 700,
+        "yMin": 20
+      },
+      "K": {
+        "xMax": 730,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "L": {
+        "xMax": 650,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "M": {
+        "xMax": 890,
+        "xMin": 70,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "N": {
+        "xMax": 760,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "O": {
+        "xMax": 750,
+        "xMin": 70,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "P": {
+        "xMax": 710,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "Q": {
+        "xMax": 790,
+        "xMin": 70,
+        "yMax": 700,
+        "yMin": -40
+      },
+      "R": {
+        "xMax": 715,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "S": {
+        "xMax": 670,
+        "xMin": 84,
+        "yMax": 705,
+        "yMin": -86
+      },
+      "T": {
+        "xMax": 770,
+        "xMin": 50,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "U": {
+        "xMax": 640,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "V": {
+        "xMax": 770,
+        "xMin": 50,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "W": {
+        "xMax": 925,
+        "xMin": 35,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "X": {
+        "xMax": 740,
+        "xMin": 60,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "Y": {
+        "xMax": 770,
+        "xMin": 50,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "Z": {
+        "xMax": 740,
+        "xMin": 60,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "_": {
+        "xMax": 460,
+        "xMin": 40,
+        "yMax": -50,
+        "yMin": -110
+      },
+      "a": {
+        "xMax": 550,
+        "xMin": 125,
+        "yMax": 500,
+        "yMin": 0
+      },
+      "b": {
+        "xMax": 560,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "c": {
+        "xMax": 432,
+        "xMin": 70,
+        "yMax": 500,
+        "yMin": 0
+      },
+      "d": {
+        "xMax": 540,
+        "xMin": 125,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "e": {
+        "xMax": 500,
+        "xMin": 75,
+        "yMax": 510,
+        "yMin": 0
+      },
+      "f": {
+        "xMax": 365,
+        "xMin": 35,
+        "yMax": 729,
+        "yMin": 0
+      },
+      "g": {
+        "xMax": 550,
+        "xMin": 75,
+        "yMax": 500,
+        "yMin": -55
+      },
+      "h": {
+        "xMax": 550,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "i": {
+        "xMax": 192,
+        "xMin": 108,
+        "yMax": 692,
+        "yMin": 0
+      },
+      "j": {
+        "xMax": 250,
+        "xMin": 113,
+        "yMax": 692,
+        "yMin": -180
+      },
+      "k": {
+        "xMax": 575,
+        "xMin": 80,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "l": {
+        "xMax": 190,
+        "xMin": 110,
+        "yMax": 700,
+        "yMin": 0
+      },
+      "m": {
+        "xMax": 885,
+        "xMin": 80,
+        "yMax": 500,
+        "yMin": 0
+      },
+      "n": {
+        "xMax": 550,
+        "xMin": 80,
+        "yMax": 520,
+        "yMin": 0
+      },
+      "o": {
+        "xMax": 535,
+        "xMin": 65,
+        "yMax": 500,
+        "yMin": 0
+      },
+      "p": {
+        "xMax": 560,
+        "xMin": 80,
+        "yMax": 500,
+        "yMin": -180
+      },
+      "q": {
+        "xMax": 540,
+        "xMin": 145,
+        "yMax": 500,
+        "yMin": -180
+      },
+      "r": {
+        "xMax": 400,
+        "xMin": 80,
+        "yMax": 500,
+        "yMin": 0
+      },
+      "s": {
+        "xMax": 486,
+        "xMin": 77,
+        "yMax": 535,
+        "yMin": -45
+      },
+      "t": {
+        "xMax": 385,
+        "xMin": 20,
+        "yMax": 680,
+        "yMin": -30
+      },
+      "u": {
+        "xMax": 560,
+        "xMin": 80,
+        "yMax": 500,
+        "yMin": 0
+      },
+      "v": {
+        "xMax": 530,
+        "xMin": 50,
+        "yMax": 500,
+        "yMin": 0
+      },
+      "w": {
+        "xMax": 785,
+        "xMin": 35,
+        "yMax": 500,
+        "yMin": 0
+      },
+      "x": {
+        "xMax": 510,
+        "xMin": 50,
+        "yMax": 500,
+        "yMin": 0
+      },
+      "y": {
+        "xMax": 530,
+        "xMin": 50,
+        "yMax": 500,
+        "yMin": -180
+      },
+      "z": {
+        "xMax": 490,
+        "xMin": 50,
+        "yMax": 500,
+        "yMin": 0
+      }
+    },
+    "glyph_count": 78,
+    "style": "Regular",
+    "units_per_em": 1000,
+    "version": "1.000",
+    "x_height": 500
+  },
+  "generator": {
+    "fonttools_version": "4.69.1",
+    "path": "tools/font_lab/generate_font.py",
+    "sha256": "1adb79c73c294da04b6dab66e2b474a58ca9ba2a64a8e510d48d80281f438695"
+  },
+  "inputs": [
+    {
+      "path": "assets/fonts/roadstorm_ui_glyphs.json",
+      "role": "editable polygon and quadratic glyph recipes",
+      "sha256": "c742f890440541a4254cfdfb5bd5255baa60858ef08ed84a9f3b02c306d7df28"
+    }
+  ],
+  "limits": [
+    "The font covers the authored Latin UI inventory, not general Unicode or localization.",
+    "The generator validates recipe presence, advance containment, winding, and build determinism; it does not prove perceptual readability or accessibility."
+  ],
+  "outputs": [
+    {
+      "bytes": 7700,
+      "path": "assets/fonts/roadstorm_ui.ttf",
+      "sha256": "f976a079c977a6df9d44bb08ef77eb4613b0c404ed6c593bc6718f14719b2a50"
+    }
+  ],
+  "postscript_name": "RoadstormGeometricUI-Regular",
+  "repository_source_sha": "cca8423e610a3839f87545f6415f687ca041166b",
+  "rights": {
+    "note": "Original project-authored recipes; no system font, font download, or named typeface copy was used.",
+    "status": "candidate-for-later-CC0-dedication"
+  },
+  "schema_version": 1,
+  "style": "Regular",
+  "unique_font_identifier": "RoadstormGeometricUI-Regular-1.000-20261202",
+  "version": "1.000"
+}
