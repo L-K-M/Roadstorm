@@ -149,7 +149,7 @@ static func _arrange_traffic(bridge: RaceTrainingBridge, seed: int, family: Stri
 			lateral = -1.2 if seed % 2 == 0 else 1.2
 		"off_line_recovery":
 			lateral = (width - 1.8) * 0.5 - 0.5 + 0.8
-	_place(bridge, station, lateral, 22.0)
+	_place_participant(bridge, bridge.training_id, station, station, lateral, 22.0)
 	var others: Array = bridge.simulation.cars.keys()
 	others.erase(bridge.training_id)
 	others.sort()
@@ -167,34 +167,29 @@ static func _arrange_traffic(bridge: RaceTrainingBridge, seed: int, family: Stri
 			gap = -12.0 - traffic_index * 8.0
 			speed = 32.0 if traffic_index == 0 else 24.0
 			other_lateral = -lateral if traffic_index == 0 else 0.0
-		runtime.station_m = fmod(station + gap, 1000.0)
-		runtime.distance_m = station + gap
-		runtime.lateral_m = other_lateral
-		runtime.car.position_m = Vector2(other_lateral, runtime.station_m)
-		runtime.car.velocity_m_s = Vector2(0.0, speed)
-		runtime.car.heading_rad = 0.0
-		runtime.car.valid_progress_m = runtime.distance_m
-		var participant := bridge.simulation.state.participant(str(id))
-		participant._progress_m = runtime.distance_m
+		_place_participant(bridge, str(id), fmod(station + gap, 1000.0), station + gap, other_lateral, speed)
 		traffic_index += 1
 	bridge._record_traffic()
 
 
-static func _place(bridge: RaceTrainingBridge, station: float, lateral: float, speed: float) -> void:
-	var runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[bridge.training_id]
+static func _place_participant(bridge: RaceTrainingBridge, id: String, station: float, distance: float, lateral: float, speed: float) -> void:
+	var runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[id]
 	runtime.station_m = station
-	runtime.distance_m = station
+	runtime.distance_m = distance
 	runtime.lateral_m = lateral
 	runtime.car.position_m = Vector2(lateral, station)
 	runtime.car.velocity_m_s = Vector2(0.0, speed)
 	runtime.car.heading_rad = 0.0
-	runtime.car.valid_progress_m = station
-	var participant := bridge.simulation.state.participant(bridge.training_id)
+	runtime.car.valid_progress_m = distance
+	var participant := bridge.simulation.state.participant(id)
 	participant._progress_m = station
+	participant._next_gate_index = 1
+	participant._crossed_gates = {0: true}
 	while true:
 		var gate: CourseProgress.Gate = bridge.simulation.progress.gate(participant.next_gate_index)
 		if gate == null or float(gate.station_s) > station:
 			break
+		participant._crossed_gates[participant.next_gate_index] = true
 		participant._next_gate_index += 1
 
 
@@ -249,6 +244,8 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 	var speed_samples := 0
 	var refusal_count := 0
 	var last_refusal := ""
+	var intervention_count := 0
+	var last_intervention := ""
 	var consumed_ticks := 0
 	var command_abs_sum := 0.0
 	while not bridge.terminal and decisions < FULL_EPISODE_DECISION_GUARD:
@@ -263,11 +260,16 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 				"usable_half_width_m": float(observation["raw_inputs"]["14"]) * 0.5}
 			var classic := Planner.ClassicObservation.from_record(observation, context)
 			var plan := planner.plan(classic, personality)
-			if plan.command == null or plan.refusal_label != "none":
+			if plan.command == null:
 				refusal_count += 1
 				last_refusal = "%s: %s" % [plan.refusal_label, plan.refusal_detail]
 				break
 			command = plan.command
+			if plan.refusal_label != "none":
+				# Safety substitutions are non-null executable commands, not
+				# evaluator refusals. Execute them and expose their frequency.
+				intervention_count += 1
+				last_intervention = "%s: %s" % [plan.refusal_label, plan.refusal_detail]
 		else:
 			command = policy.predict(observation)
 			if command == null:
@@ -323,7 +325,8 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 		"route_local_proximity_tick_fraction": float(runtime.proximity_ticks) / float(maxi(speed_samples, 1)),
 		"contact_channel": "route_local_proximity_only", "physical_contact_available": false,
 		"recovery_count": runtime.recovery_count, "refusals": refusal_count,
-		"last_refusal": last_refusal, "state_digest": bridge.state_digest(),
+		"last_refusal": last_refusal, "safety_interventions": intervention_count,
+		"last_safety_intervention": last_intervention, "state_digest": bridge.state_digest(),
 		"mean_command_magnitude": command_abs_sum / float(maxi(decisions * 4, 1)),
 	}
 
@@ -338,11 +341,12 @@ static func aggregate(episodes: Array[Dictionary]) -> Dictionary:
 		"route_local_proximity_ticks": 0.0, "route_local_proximity_seconds": 0.0,
 		"route_local_proximity_tick_fraction": 0.0, "recovery_count": 0.0,
 		"decisions": 0.0, "consumed_ticks": 0.0, "consumed_seconds": 0.0,
-		"logical_ticks": 0.0}
+		"logical_ticks": 0.0, "safety_interventions": 0.0}
 	var finishes := 0
 	var truncations := 0
 	var errors := 0
 	var refusals := 0
+	var intervention_episodes := 0
 	var proximity_episodes := 0
 	var seeds := {}
 	var termination_reasons := {}
@@ -353,6 +357,7 @@ static func aggregate(episodes: Array[Dictionary]) -> Dictionary:
 		truncations += int(bool(episode.get("bridge_truncated", false)))
 		errors += int(not bool(episode.get("ok", false)))
 		refusals += int(episode.get("refusals", 0))
+		intervention_episodes += int(int(episode.get("safety_interventions", 0)) > 0)
 		proximity_episodes += int(int(episode.get("route_local_proximity_ticks", 0)) > 0)
 		seeds[int(episode["seed"])] = true
 		var reason := str(episode.get("termination_reason", ""))
@@ -368,7 +373,8 @@ static func aggregate(episodes: Array[Dictionary]) -> Dictionary:
 		"termination_reasons": termination_reasons,
 		"route_local_proximity_episodes": proximity_episodes,
 		"route_local_proximity_episode_rate": float(proximity_episodes) / float(maxi(count, 1)),
-		"refusals": refusals, "contact_channel": "route_local_proximity_only_not_jolt_collision_count",
+		"refusals": refusals, "safety_intervention_episodes": intervention_episodes,
+		"contact_channel": "route_local_proximity_only_not_jolt_collision_count",
 		"physical_contact_available": false}
 	for key in sum:
 		result["mean_" + key] = sum[key] / float(maxi(count, 1))

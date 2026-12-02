@@ -296,6 +296,7 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		runtime.last_rules = decision.to_dictionary()
 		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck:
 			_recover(participant, runtime, decision)
+			tick_inputs[id] = {"progress_m": runtime.station_m, "gate_indices": []}
 			continue
 		var next_station: float = proposed[id]["station"]
 		var old_station := runtime.station_m
@@ -308,6 +309,13 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 	var advanced := state.advance_tick(tick_inputs)
 	if not bool(advanced["ok"]):
 		return advanced
+	# A recovery must rewind the rules' progress as well as the runtime car.
+	# Otherwise the next tick sees the pre-recovery overshoot and resets again.
+	for id in tick_inputs:
+		var participant: RaceState.RaceParticipant = state.participant(id)
+		var runtime: CarRuntime = cars[id]
+		assert(participant.progress_m == runtime.station_m,
+			"participant/runtime progress diverged after tick commit")
 	var tick_record := {
 		"tick": state.race_ticks,
 		"phase_before": "running" if not proposed.is_empty() else "countdown",

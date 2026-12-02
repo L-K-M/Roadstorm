@@ -9,7 +9,8 @@ TIMEOUT_S=${ROADSTORM_TEST_TIMEOUT:-1200}
 LOCK_FILE=${ROADSTORM_GODOT_LOCK:-$PROJECT/work/agents/coordinator/godot-test.lock}
 LOG_FILE=""
 SEEDS=""
-usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--seeds 2202,3303,6606]'; }
+REGRESSIONS_ONLY=0
+usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--seeds 2202,3303,6606] [--regressions-only]'; }
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--project) PROJECT=$2; shift 2 ;;
@@ -18,6 +19,7 @@ while [ $# -gt 0 ]; do
 	--timeout) TIMEOUT_S=$2; shift 2 ;;
 	--log) LOG_FILE=$2; shift 2 ;;
 	--seeds) SEEDS=$2; shift 2 ;;
+	--regressions-only) REGRESSIONS_ONLY=1; shift ;;
 	-h|--help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
 	esac
@@ -35,12 +37,13 @@ cleanup() { [ "${KEEP_SCRATCH:-0}" = 1 ] || rm -rf "$stage"; }
 trap cleanup EXIT HUP INT TERM
 mkdir -p "$stage/src" "$stage/home" "$stage/tmp" "$stage/xdg_cache" "$stage/xdg_data" "$stage/xdg_config" || exit 2
 # Git is read only here. The archive excludes uncommitted work; the allowlisted
-# owned overlay below is the complete candidate delta.
+# owned policy, simulation and lab overlays are the complete candidate delta.
 source_sha=$(git -C "$PROJECT" rev-parse --verify HEAD^{commit}) || exit 2
 git -C "$PROJECT" archive --format=tar "$source_sha" >"$stage/source.tar" || exit 2
 tar -xf "$stage/source.tar" -C "$stage/src" || exit 2
 rm -rf "$stage/src/tools/learning_eval_lab" || exit 2
 cp "$PROJECT/src/learning/roadstormer_policy.gd" "$stage/src/src/learning/roadstormer_policy.gd" || exit 2
+cp "$PROJECT/src/race/race_simulation.gd" "$stage/src/src/race/race_simulation.gd" || exit 2
 cp -R "$SCRIPT_DIR" "$stage/src/tools/learning_eval_lab" || exit 2
 find "$stage/src" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null
 run_godot() {
@@ -71,6 +74,7 @@ status=0
 summary="$stage/learning_eval_summary.json"
 seed_arg=""
 [ -z "$SEEDS" ] || seed_arg="--seeds=$SEEDS"
+[ "$REGRESSIONS_ONLY" -eq 0 ] || seed_arg="$seed_arg --regressions-only"
 started_at=$(date +%s)
 run_godot "$stage/validate.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
 	--script res://tools/learning_eval_lab/validate_learning_eval_lab.gd -- --summary-out="$summary" $seed_arg >>"$stage/validate.log" 2>&1 || status=1

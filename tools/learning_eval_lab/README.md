@@ -19,9 +19,14 @@ representative subset is available when a full matrix is too slow:
 tools/learning_eval_lab/run_validation.sh --seeds 6606 --timeout 1200
 ```
 
+Use `--regressions-only` to skip full episode evaluation while retaining the
+contract, arrangement/recovery regressions, safety-command execution regression
+and deliberate failure probe.
+
 The runner requires the pinned Godot `4.7.2.stable.official.ed1daf0bf`. It
-creates a plain `git archive` of the current committed source, overlays only
-`src/learning/roadstormer_policy.gd` and `tools/learning_eval_lab/**`, extracts
+creates a plain `git archive` of the current committed source, overlays
+`src/learning/roadstormer_policy.gd`, `src/race/race_simulation.gd` and
+`tools/learning_eval_lab/**`, extracts
 to a private stage, and imports with private HOME/TMPDIR/XDG paths. It never
 uses the checkout's shared `.godot` cache and never mutates Git. Normal
 completion removes the stage; `KEEP_SCRATCH=1` preserves it. The runner prints
@@ -68,6 +73,19 @@ Classic uses a fresh external planner with the scenario personality. PPO and BC
 use `RoadstormerPolicy`. Opponents retain their integrated planners. One episode
 per policy is repeated to check deterministic state digests.
 
+Arrangement aligns ego and traffic station, distance, participant progress,
+next-gate cursor and accepted-gate history before the first tick. Recovery
+commits the recovered station through `RaceState.advance_tick()` in the same
+atomic tick as the runtime reset. The lab checks coherent placement, zero
+first-decision traffic recovery for seed 2202, one recovery for a genuine missed
+gate, and participant/runtime progress equality after each committed tick.
+
+A non-null Classic safety substitution (for example an emergency stop) is
+executed and counted as `safety_interventions`, with its final label preserved.
+It is not a refusal. Null commands and bridge step errors remain fatal. This
+keeps executable planner safety behavior visible without treating it as a clean
+accepted plan or discarding it.
+
 The validation requires every evaluated episode to finish or truncate, records
 the exact seeds in the summary, and checks that unfinished episodes exceed the
 former 1,200-tick decision cap. A subset is explicitly labelled with its
@@ -96,25 +114,28 @@ seed, family, difficulty, personality, outcome and metrics.
 
 ## Measured result
 
-The all-seed private plain-source run on pinned Godot
-`4.7.2.stable.official.ed1daf0bf` completed 8/8 cases and 2,427/2,427 checks
-with zero failed checks. Evaluation took 661 wall seconds and covered 81
-episodes per policy, 243 policy-episodes plus three deterministic repeats.
-The deliberate probe passed with expected exit code 74.
+After the arrangement and recovery repairs, the all-seed private plain-source
+run on pinned Godot `4.7.2.stable.official.ed1daf0bf` completed 11/11 cases and
+10,142/10,142 checks with zero failed checks. Evaluation took 355 wall seconds
+and covered 81 episodes per policy, 243 policy-episodes plus three deterministic
+repeats. The deliberate probe passed with expected exit code 74. The prior
+all-zero proximity table came from corrupt traffic placement and is superseded.
 
 | Policy | Finished | Truncated | Mean decisions | Mean ticks | Mean final course progress | Mean peak distance fraction | Mean distance gained (m) | Mean speed (m/s) | Mean top-speed fraction | Proximity ticks |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Classic | 81/81 | 0 | 110.852 | 1,330.222 | 0.000301 | 1.000301 | 820.301 | 39.6640 | 0.793281 | 0 |
-| PPO | 81/81 | 0 | 147.148 | 1,765.778 | 0.000318 | 1.000318 | 820.318 | 31.2266 | 0.624532 | 0 |
-| BC | 81/81 | 0 | 112.037 | 1,344.444 | 0.000286 | 1.000286 | 820.286 | 39.1385 | 0.782769 | 0 |
+| Classic | 81/81 | 0 | 116.321 | 1,394.975 | 0.000338 | 1.000338 | 820.338 | 38.1215 | 0.762430 | 18,561 |
+| PPO | 81/81 | 0 | 165.889 | 1,986.444 | 0.000309 | 1.000309 | 820.309 | 28.0376 | 0.560752 | 13,827 |
+| BC | 81/81 | 0 | 162.333 | 1,942.370 | 0.000360 | 1.000360 | 820.360 | 29.7133 | 0.594266 | 5,916 |
 
 Each family contributed 27 episodes per policy and all finished. Peak distance
 fraction slightly exceeds one because distance includes the finish-crossing
 overshoot; distance gained starts at each scenario's arranged station. Final
 progress is near zero because crossing the finish resets the participant's lap
 progress.
-All route-local proximity totals and affected-episode counts were zero. PPO
-took longer and had lower mean speed/top-speed fraction than Classic and BC.
+All episodes had zero errors and zero refusals. Classic used explicit safety
+substitutions in 19 episodes (0.271605 mean substitutions per episode); PPO and BC
+had none. Route-local proximity affected 81 Classic, 81 PPO and 63 BC episodes.
+PPO took longer and had lower mean speed/top-speed fraction than Classic and BC.
 The validation log contains exact floating-point values and the complete
 per-family and per-episode breakdown.
 

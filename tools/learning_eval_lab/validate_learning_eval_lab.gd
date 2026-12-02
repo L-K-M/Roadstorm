@@ -38,6 +38,7 @@ var actor_summary: Dictionary = {}
 var summary_path := ""
 var selected_seeds: Array[int] = []
 var evaluation_ids: Array[String] = []
+var regressions_only := false
 
 
 func _init() -> void:
@@ -47,6 +48,8 @@ func _init() -> void:
 			summary_path = args[index].trim_prefix("--summary-out=")
 		elif args[index] == "--summary-out" and index + 1 < args.size():
 			summary_path = args[index + 1]
+		elif args[index] == "--regressions-only":
+			regressions_only = true
 		elif args[index].begins_with("--seeds="):
 			selected_seeds.clear()
 			for value in args[index].trim_prefix("--seeds=").split(",", true):
@@ -88,9 +91,13 @@ func _init() -> void:
 		"full_episode_cap_seconds": Lab.EPISODE_MAX_TICKS / 60.0,
 		"subset_reason": "all held-out seeds" if evaluation_ids.size() == scenarios.size() else "explicit --seeds representative subset"}
 	_run_contract_case(scenarios)
-	_run_runtime_cases(scenarios)
-	_run_replay_case(scenarios)
-	_run_policy_cases(scenarios)
+	_run_arrangement_case(scenarios)
+	_run_recovery_case(scenarios)
+	_run_safety_case(scenarios)
+	if not regressions_only:
+		_run_runtime_cases(scenarios)
+		_run_replay_case(scenarios)
+		_run_policy_cases(scenarios)
 	_finish(total_failures == 0, "")
 
 
@@ -219,8 +226,113 @@ func _run_replay_case(scenarios: Dictionary) -> void:
 		if not bool(made.get("ok", false)):
 			continue
 		var bridge: RaceTrainingBridge = made["bridge"]
+		_check_gate_alignment(test, bridge, id)
 		test.check(Lab.observation_matches(bridge.observation(), scenario.first_record["observation"]),
 			"%s initial observation matches committed record" % id)
+	_add_case(test)
+
+
+func _check_gate_alignment(test: Case, bridge: RaceTrainingBridge, label: String) -> void:
+	for id in bridge.simulation.cars:
+		var runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[id]
+		var participant := bridge.simulation.state.participant(id)
+		var next_gate: CourseProgress.Gate = bridge.simulation.progress.gate(participant.next_gate_index)
+		test.check(next_gate == null or float(next_gate.station_s) > runtime.station_m,
+			"%s %s next gate is ahead of placed station" % [label, id])
+		test.check(is_equal_approx(participant.progress_m, runtime.station_m),
+			"%s %s participant progress matches placed station" % [label, id])
+		var expected_indices: Array = [0]
+		for index in range(1, participant.next_gate_index):
+			expected_indices.append(index)
+		test.equal(participant.crossed_gate_indices, expected_indices,
+			"%s %s accepted history matches next-gate cursor" % [label, id])
+
+
+func _run_arrangement_case(scenarios: Dictionary) -> void:
+	var test := Case.new()
+	test.name = "arranged_traffic_first_tick"
+	for id in scenarios:
+		var scenario = scenarios[id]
+		if scenario.seed != 2202:
+			continue
+		var made := Lab.make_scenario_bridge(scenario)
+		test.check(bool(made.get("ok", false)), "%s builds" % id)
+		if not bool(made.get("ok", false)):
+			continue
+		var bridge: RaceTrainingBridge = made["bridge"]
+		_check_gate_alignment(test, bridge, id)
+		var before := {}
+		for car_id in bridge.simulation.cars:
+			before[car_id] = float(bridge.simulation.cars[car_id].distance_m)
+		var result := bridge.step([0.0, 1.0, 0.0, 0.0])
+		test.check(bool(result.get("ok", false)), "%s first decision steps" % id)
+		for tick in bridge.simulation.telemetry.slice(-int(result.get("consumed_ticks", 0))):
+			for car_id in tick["cars"]:
+				test.equal(int(tick["cars"][car_id].get("recovery_count", -1)), 0,
+					"%s %s has no first-decision recovery: %s" % [id, car_id, str(tick["cars"][car_id].get("rules", {}).get("shortcut_reason", ""))])
+				if car_id != bridge.training_id:
+					test.check(float(bridge.simulation.cars[car_id].distance_m) > float(before[car_id]),
+						"%s %s does not teleport backwards" % [id, car_id])
+	_add_case(test)
+
+
+func _run_recovery_case(scenarios: Dictionary) -> void:
+	var test := Case.new()
+	test.name = "genuine_missed_gate_recovery_commit"
+	var made := Lab.make_scenario_bridge(scenarios.values()[0])
+	test.check(bool(made.get("ok", false)), "recovery fixture builds")
+	if bool(made.get("ok", false)):
+		var bridge: RaceTrainingBridge = made["bridge"]
+		var runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[bridge.training_id]
+		var participant := bridge.simulation.state.participant(bridge.training_id)
+		# Coherent gate history and progress, but genuinely 120 m beyond gate 2.
+		runtime.station_m = 320.0
+		runtime.distance_m = 320.0
+		runtime.car.position_m = Vector2(0.0, 320.0)
+		runtime.car.valid_progress_m = 320.0
+		participant._progress_m = 320.0
+		participant._next_gate_index = 2
+		participant._crossed_gates = {0: true, 1: true}
+		test.equal(int(bridge.simulation.progress.gate(participant.next_gate_index).station_s), 200,
+			"missed-gate probe next gate is at 200 m")
+		var first := bridge.step([0.0, 1.0, 0.0, 0.0])
+		test.check(bool(first.get("ok", false)), "first recovery decision succeeds")
+		test.equal(runtime.recovery_count, 1, "genuine missed gate recovers exactly once")
+		test.equal(participant.progress_m, runtime.station_m, "recovery commits participant/runtime station together")
+		test.check(runtime.station_m >= 99.0 and runtime.station_m < 100.0,
+			"recovery starts at the existing 99 m station, then advances within the decision")
+		var second := bridge.step([0.0, 1.0, 0.0, 0.0])
+		test.check(bool(second.get("ok", false)), "second decision succeeds")
+		test.equal(runtime.recovery_count, 1, "second decision does not recover again")
+		test.equal(participant.progress_m, runtime.station_m, "normal advancement keeps progress coherent")
+		test.check(runtime.distance_m > 99.0, "car advances after recovery")
+		for tick in bridge.simulation.telemetry:
+			for id in tick["cars"]:
+				test.check(is_equal_approx(float(tick["cars"][id]["progress_m"]), float(tick["cars"][id]["station_m"])),
+					"postcondition: participant/runtime progress coherent after tick %d for %s" % [tick["tick"], id])
+	_add_case(test)
+
+
+func _run_safety_case(scenarios: Dictionary) -> void:
+	var test := Case.new()
+	test.name = "classic_safety_substitution_execution"
+	# This valid arranged episode requires an emergency-stop substitution.
+	# It must execute that command and finish, not discard it as a refusal.
+	var id := "2202/slower_lead/racer/balanced"
+	if scenarios.has(id):
+		var episode := Lab.run_episode(scenarios[id], "classic", null)
+		test.check(bool(episode.get("ok", false)), "episode with safety substitution completes: %s" % episode.get("last_refusal", ""))
+		test.check(int(episode.get("safety_interventions", 0)) > 0,
+			"valid emergency command is counted as an explicit intervention")
+		test.equal(int(episode.get("refusals", -1)), 0, "executable safety substitution is not a refusal")
+		test.check(str(episode.get("last_safety_intervention", "")).begins_with("emergency_stop:"),
+			"intervention identity is preserved")
+		test.check(int(episode.get("decisions", 0)) > 9,
+			"execution continues beyond the first emergency command")
+		test.check(bool(episode.get("participant_finished", false)),
+			"episode executes substitutions through to completion")
+	else:
+		test.check(false, "seed-2202 safety regression scenario is present")
 	_add_case(test)
 
 
@@ -266,6 +378,9 @@ func _run_policy_cases(scenarios: Dictionary) -> void:
 			evaluation_ids.size(), "%s finish/truncate accounting" % policy_name)
 		test.equal(int(aggregate["errors"]), 0, "%s episode errors" % policy_name)
 		test.equal(int(aggregate["refusals"]), 0, "%s aggregate refusals" % policy_name)
+		if policy_name == "classic":
+			test.check(float(aggregate.get("mean_safety_interventions", 0.0)) > 0,
+				"classic safety interventions are measured rather than hidden")
 		test.check(not bool(aggregate["physical_contact_available"]),
 			"%s does not claim physical contact measurement" % policy_name)
 		var repeat := Lab.run_episode(scenarios[ids[0]], policy_name, policies[policy_name])
