@@ -1,0 +1,89 @@
+{
+  "artifact_date_utc": "2026-12-03",
+  "artifact_id": "roadstorm-original-race-theme-candidate-01",
+  "authoring": {
+    "agent": "pi implementation worker 0de970cd-cd26-44e3-9ded-f478d5f3fe60",
+    "provider_model": "not recorded in task metadata",
+    "task": "M5.4 original race theme candidate"
+  },
+  "generator_version": "roadstorm-music-lab-1",
+  "license": {
+    "note": "Rights dedication and provenance OI-02 remain release gates.",
+    "scope": "Original score and synthesis program; no external creative inputs.",
+    "spdx": "CC0-1.0",
+    "status": "candidate-for-later-CC0-dedication"
+  },
+  "limitations": [
+    "RMS is not LUFS; no LUFS or true-peak measurement is claimed.",
+    "WAV sample checks do not establish audible seam quality or musical quality.",
+    "No Godot decoder, in-game loop, bus mix or runtime integration is tested."
+  ],
+  "manifest_content_sha256": "4c0486397c9750bdecc71cad457d4be8e392d5f58cfc89928a4fc8c285e26a59",
+  "origin": "llm_script_generated",
+  "outputs": [
+    {
+      "bytes": 11520044,
+      "path": "assets/audio/race_theme_candidate.wav",
+      "sha256": "7e8367391e0a8c7f119c0a5789f381d0688e3fa1eddc9534e7e57bbc2925d841"
+    }
+  ],
+  "regeneration_command": "python3 tools/music_lab/render_music.py",
+  "reproducibility": "canonical_deterministic on the tested Python host",
+  "review": {
+    "in_game_mix": "not tested",
+    "listening": "not performed",
+    "m5_acceptance": "not claimed",
+    "technical": "pass"
+  },
+  "schema_version": 1,
+  "seed": 541904,
+  "source_hashes": {
+    "tools/music_lab/README.md": "b67d8008031a75e439bb67b23c89813224cee3d59d691f9757afbb1e8b54a962",
+    "tools/music_lab/check_music.py": "05280e60ff8a4edc1d4877345105ae26e5c54ed01de21928b043e52e57a8e2be",
+    "tools/music_lab/race_theme_score.json": "da43f5a4984f510342748e5418f3d563213469ac4693323a0ee1cc5ffa1ce0ff",
+    "tools/music_lab/render_music.py": "0d9e7a0e1da77525ed870e2dc73a56f766694521ea6fa64256ef8ddb74d6b981",
+    "tools/music_lab/run_validation.sh": "0372c6c8d5cd71f8c58cb1eb1b1533755e91e332ae77b97a03f3ada0112f82f5"
+  },
+  "technical": {
+    "bits_per_sample": 2,
+    "boundary_derivative_limit": 0.005,
+    "boundary_step_limit": 0.01,
+    "channels": 2,
+    "dc_limit": 0.001,
+    "duration_seconds": 60,
+    "loop_end_seconds": 60,
+    "loop_start_seconds": 0,
+    "peak_ceiling_dbfs": -1.0,
+    "sample_rate": 48000
+  },
+  "technical_results": {
+    "bits_per_sample": 2,
+    "channels": 2,
+    "dc_offset": [
+      7.947285970052084e-10,
+      3.74052259657118e-09
+    ],
+    "duration_seconds": 60.0,
+    "finite_samples": true,
+    "frames": 2880000,
+    "loop_boundary": {
+      "left": {
+        "boundary_derivative": 0.0002288818359375,
+        "boundary_step": 0.00042724609375,
+        "first_sample": -0.039764404296875,
+        "last_sample": -0.039337158203125
+      },
+      "right": {
+        "boundary_derivative": 7.62939453125e-05,
+        "boundary_step": 0.0001220703125,
+        "first_sample": -0.040374755859375,
+        "last_sample": -0.040252685546875
+      }
+    },
+    "max_boundary_derivative": 0.0002288818359375,
+    "max_boundary_step": 0.00042724609375,
+    "peak_dbfs": -1.5002633770788845,
+    "rms_dbfs": -18.18953249458187,
+    "sample_rate": 48000
+  }
+}
