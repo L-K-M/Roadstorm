@@ -6,7 +6,7 @@ extends SceneTree
 ##       --script res://tools/hud_lab/validate_speed_hud.gd
 ##
 ## Exercises the presentation-only `SpeedHud` component: scene/script wiring,
-## 960x540 layout at 100% and 150% HUD scale, zero/forward/reverse label text,
+## 960x540 layout at 100%, 125% and 150% HUD scale, zero/forward/reverse label text,
 ## committed gear indication (`R` and `1`..`8`) with its independent REVERSE
 ## travel text, km/h and mph conversion, all five drift phases plus qualifying
 ## gating, invalid/out-of-domain gear atomicity, instance independence, no node
@@ -18,12 +18,15 @@ extends SceneTree
 ##
 ## Scope: structural/behavioural headless checks only. No rendering, visual
 ## readability, split-screen performance, audio, controller, integrated-race or
-## M1.5/M1 acceptance claim.
+## M1.5/M1 acceptance claim. The separate rendered proof captures the actual
+## scene but does not turn these structural checks into visual approval.
 
 const HUD_SCRIPT_PATH := "res://src/presentation/speed_hud.gd"
 const HUD_SCENE_PATH := "res://scenes/ui/speed_hud.tscn"
+const UI_FONT_PATH := "res://assets/fonts/roadstorm_ui.ttf"
 const HudScript := preload("res://src/presentation/speed_hud.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
+const UiFont := preload(UI_FONT_PATH) as FontFile
 
 const EXPECTED_MAJOR := 4
 const EXPECTED_MINOR := 7
@@ -78,6 +81,23 @@ const PHASE_COLORS: Array[Color] = [
 const UNIT_LABELS := ["km/h", "mph"]
 const REVERSE_TEXT := "REVERSE"
 const QUALIFYING_TEXT := "QUALIFYING DRIFT"
+const REQUIRED_HUD_CHARACTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /°-"
+## Longest representative values for every label, including runtime-formatted
+## drift angles. Empty or hidden initial text is not sufficient fit evidence.
+const LABEL_STRESS_TEXTS := {
+	"SpeedLabel": ["0", "888"],
+	"UnitLabel": UNIT_LABELS,
+	"GearLabel": GEAR_STRESS_TEXTS,
+	"ReverseLabel": [REVERSE_TEXT],
+	"DriftLabel": [
+		"GRIP",
+		"DRIFT ENTRY -999°",
+		"SUSTAINED DRIFT -999°",
+		"RECOVERY -999°",
+		"AIRBORNE",
+	],
+	"QualifyingLabel": [QUALIFYING_TEXT],
+}
 const FORBIDDEN_WORDS := ["point", "score", "style", "reward", "bonus"]
 
 const PANEL_SIZE := Vector2(960.0, 540.0)
@@ -149,6 +169,7 @@ func _on_first_frame() -> void:
 func _run_checks() -> void:
 	_check_structure()
 	_check_layout_at_scale(1.0, "layout_100")
+	_check_layout_at_scale(1.25, "layout_125")
 	_check_layout_at_scale(1.5, "layout_150")
 	_check_speed_labels()
 	_check_gear_indication()
@@ -171,8 +192,46 @@ func _check_structure() -> void:
 	var contents := _hud.get_node_or_null("Contents")
 	_check(contents != null and contents is Control, "structure.contents", str(contents))
 	for label_name in LABEL_NAMES:
-		var label := _hud.get_node_or_null("Contents/%s" % label_name)
+		var label := _hud.get_node_or_null("Contents/%s" % label_name) as Label
 		_check(label != null and label is Label, "structure.%s" % label_name.to_snake_case(), str(label))
+		if label == null:
+			continue
+		_check(
+			label.has_theme_font_override("font"),
+			"typography.%s.explicit_font_override" % label_name.to_snake_case(),
+			""
+		)
+		var font := label.get_theme_font("font")
+		_check(
+			font == UiFont and font.resource_path == UI_FONT_PATH,
+			"typography.%s.committed_ttf" % label_name.to_snake_case(),
+			font.resource_path
+		)
+		_check(font is FontFile, "typography.%s.font_file" % label_name.to_snake_case(), str(font))
+		if font is FontFile:
+			_check(
+				not font.is_allow_system_fallback(),
+				"typography.%s.system_fallback_disabled" % label_name.to_snake_case(),
+				str(font.is_allow_system_fallback())
+			)
+			_check(
+				font.get_fallbacks().is_empty(),
+				"typography.%s.fallback_list_empty" % label_name.to_snake_case(),
+				str(font.get_fallbacks())
+			)
+
+	var missing_characters: Array[String] = []
+	for index in REQUIRED_HUD_CHARACTERS.length():
+		var character := REQUIRED_HUD_CHARACTERS[index]
+		var codepoint := character.unicode_at(0)
+		if not UiFont.has_char(codepoint) or UiFont.get_glyph_index(32, codepoint, 0) == 0:
+			missing_characters.append("%s (U+%04X)" % [character, codepoint])
+	_check(
+		missing_characters.is_empty(),
+		"typography.required_characters_resolve",
+		"missing=" + ", ".join(missing_characters)
+	)
+
 	var marker := _hud.get_marker()
 	_check(marker != null and marker is Control, "structure.marker_owned", str(marker))
 	_check(marker != null and marker.get_parent() == contents, "structure.marker_under_contents", "")
@@ -222,6 +281,11 @@ func _check_layout_at_scale(scale: float, prefix: String) -> void:
 			prefix + ".%s_within_panel" % LABEL_NAMES[index].to_snake_case(),
 			str(global_rect)
 		)
+		_check(
+			_rect_within(global_rect, contents.get_global_rect()),
+			prefix + ".%s_within_contents" % LABEL_NAMES[index].to_snake_case(),
+			str(global_rect)
+		)
 		var effective_font := int(round(BASE_FONTS[index] * scale))
 		_check(
 			label.get_theme_font_size("font_size") == effective_font,
@@ -230,24 +294,17 @@ func _check_layout_at_scale(scale: float, prefix: String) -> void:
 		)
 		var font := label.get_theme_font("font")
 		var font_size := label.get_theme_font_size("font_size")
-		var text_size := font.get_string_size(
-			label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
-		)
-		_check(
-			text_size.x <= label.size.x + 0.5 and text_size.y <= label.size.y + 0.5,
-			prefix + ".%s_text_fits" % LABEL_NAMES[index].to_snake_case(),
-			"text=%s rect=%s" % [text_size, label.size]
-		)
-		if LABEL_NAMES[index] == "GearLabel":
-			for stress in GEAR_STRESS_TEXTS:
-				var stress_size := font.get_string_size(
-					stress, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
-				)
-				_check(
-					stress_size.x <= label.size.x + 0.5 and stress_size.y <= label.size.y + 0.5,
-					prefix + ".gear_stress_fit_%s" % stress,
-					"text=%s rect=%s" % [stress_size, label.size]
-				)
+		var stress_texts: Array = LABEL_STRESS_TEXTS[LABEL_NAMES[index]]
+		for stress_value in stress_texts:
+			var stress := String(stress_value)
+			var text_size := font.get_string_size(
+				stress, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
+			)
+			_check(
+				text_size.x <= label.size.x + 0.5 and text_size.y <= label.size.y + 0.5,
+				prefix + ".%s_text_fits_%s" % [LABEL_NAMES[index].to_snake_case(), stress.hash()],
+				"text='%s' size=%s rect=%s" % [stress, text_size, label.size]
+			)
 
 	_check(
 		_hud.get_node("Contents/SpeedLabel").get_theme_font_size("font_size") >= MIN_SPEED_PX,
@@ -644,7 +701,7 @@ func _finish() -> void:
 		"backend": str(ProjectSettings.get_setting("physics/3d/physics_engine")),
 		"engine_version": Engine.get_version_info(),
 		"panel_size": PANEL_SIZE,
-		"scales_checked": [1.0, 1.5],
+		"scales_checked": [1.0, 1.25, 1.5],
 		"checks_total": _checks,
 		"checks_failed": _failures.size(),
 		"failures": _failures,
@@ -654,7 +711,8 @@ func _finish() -> void:
 			"No SubViewport, split-screen, four-player performance or frame-cost exercise.",
 			"No integrated race/panel wiring, input, audio, controller or localization check.",
 			"All positions, font sizes and colors are provisional M1.5 authored values pending visual review.",
-			"No M1.5 or M1 acceptance claim; the coordinator integrates and judges the component.",
+			"Rendered proof is captured separately and does not constitute visual approval.",
+			"No M5.5, M1.5 or M1 acceptance claim; the coordinator integrates and judges the component.",
 		],
 	}
 	print("HUD_RESULT ", JSON.stringify(report))

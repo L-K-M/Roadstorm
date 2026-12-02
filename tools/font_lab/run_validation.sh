@@ -76,7 +76,8 @@ XDG_CACHE="$RUN_DIR/xdg-cache"
 rm -rf "$RUN_DIR"
 mkdir -p "$STAGE/assets/fonts" "$LOGS" "$HOME_DIR" "$TMP_DIR" "$XDG_DATA" "$XDG_CONFIG" "$XDG_CACHE"
 
-SOURCE_SHA=$(git -C "$PROJECT" rev-parse HEAD)
+CHECKOUT_SHA=$(git -C "$PROJECT" rev-parse HEAD)
+SOURCE_SHA=$($PYTHON_BIN -c 'import json, sys; print(json.load(open(sys.argv[1]))["repository_source_sha"] or "")' "$PROJECT/assets/fonts/roadstorm_ui_manifest.json")
 FONT_SHA=$(shasum -a 256 "$PROJECT/assets/fonts/roadstorm_ui.ttf" | awk '{print $1}')
 GLYPH_SHA=$(shasum -a 256 "$PROJECT/assets/fonts/roadstorm_ui_glyphs.json" | awk '{print $1}')
 GENERATOR_SHA=$(shasum -a 256 "$PROJECT/tools/font_lab/generate_font.py" | awk '{print $1}')
@@ -93,7 +94,8 @@ FONTTOOLS_VERSION=$($PYTHON_BIN -c 'import fontTools; print(fontTools.__version_
 	exit 2
 }
 
-echo "[font-lab] source sha: $SOURCE_SHA"
+echo "[font-lab] checkout sha: $CHECKOUT_SHA"
+echo "[font-lab] recorded font source sha (provenance): $SOURCE_SHA"
 echo "[font-lab] font sha256: $FONT_SHA"
 echo "[font-lab] scratch: $RUN_DIR"
 
@@ -101,7 +103,10 @@ $PYTHON_BIN "$PROJECT/tools/font_lab/generate_font.py" \
 	--glyphs "$PROJECT/assets/fonts/roadstorm_ui_glyphs.json" \
 	--output "$PROJECT/assets/fonts/roadstorm_ui.ttf" \
 	--manifest "$PROJECT/assets/fonts/roadstorm_ui_manifest.json" \
-	--source-sha "$SOURCE_SHA" --verify >"$LOGS/generator-verify.json"
+	--verify >"$LOGS/generator-verify.json"
+
+TMPDIR="$TMP_DIR" $PYTHON_BIN -m unittest discover \
+	-s "$PROJECT/tools/font_lab" -p 'test_*.py' -v >"$LOGS/verification-tests.txt" 2>&1
 
 $PYTHON_BIN "$PROJECT/tools/font_lab/validate_coverage.py" \
 	--root "$PROJECT" --font "$PROJECT/assets/fonts/roadstorm_ui.ttf" --json \
@@ -162,7 +167,7 @@ fi
 
 set +e
 run_engine "$LOGS/font-lab-negative.txt" --headless --fixed-fps 60 --path "$STAGE" \
-	--script res://font_lab.gd -- --expected-glyph-count=79
+	--script res://font_lab.gd -- --expected-glyph-count=80
 GODOT_NEGATIVE_RC=$?
 set -e
 [ "$GODOT_NEGATIVE_RC" -eq 3 ] || {
@@ -185,7 +190,9 @@ MANIFEST_SHA=$(shasum -a 256 "$PROJECT/assets/fonts/roadstorm_ui_manifest.json" 
 cat >"$JOB_DIR/font-lab-summary.json" <<EOF
 {
   "status": "pass",
-  "source_sha": "$SOURCE_SHA",
+  "checkout_sha": "$CHECKOUT_SHA",
+  "recorded_font_source_sha": "$SOURCE_SHA",
+  "source_sha_role": "provenance; not substituted during deterministic verification",
   "godot_version": "$ACTUAL_VERSION",
   "fonttools_version": "$FONTTOOLS_VERSION",
   "font_sha256": "$FONT_SHA",

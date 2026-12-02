@@ -23,7 +23,7 @@ REQUIRED_CHARACTERS = (
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     "abcdefghijklmnopqrstuvwxyz"
     "0123456789"
-    " .,:;-/()%+'?!_"
+    " .,:;-/()%+'?!_°"
 )
 UI_NAME_TOKENS = ("LABEL", "TEXT", "HINT")
 STRING_PATTERN = r'''(?P<quote>["'])(?P<value>(?:\\.|(?!(?P=quote)).)*)(?P=quote)'''

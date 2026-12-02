@@ -15,13 +15,15 @@ from PIL import Image, ImageDraw, ImageFont
 ALPHABET_UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 ALPHABET_LOWER = "abcdefghijklmnopqrstuvwxyz"
 DIGITS = "0123456789"
-PUNCTUATION = ".,:;-/()%+'?!_"
+PUNCTUATION = ".,:;-/()%+'?!_°"
 HUD_STRINGS = [
     "km/h   mph   R",
     "GRIP   DRIFT ENTRY   SUSTAINED DRIFT",
     "RECOVERY   AIRBORNE",
     "QUALIFYING DRIFT   REVERSE",
     "0   1   2   3   4   5   6   7   8   9",
+    "SUSTAINED DRIFT -999°",
+    "125% stress",
 ]
 MENU_STRINGS = [
     "Roadstorm Racer!",

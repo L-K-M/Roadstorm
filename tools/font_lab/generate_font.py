@@ -33,7 +33,7 @@ REQUIRED_CHARACTERS = (
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     "abcdefghijklmnopqrstuvwxyz"
     "0123456789"
-    " .,:;-/()%+'?!_"
+    " .,:;-/()%+'?!_°"
 )
 
 
@@ -347,6 +347,16 @@ def main() -> int:
     generator_path = Path(__file__).resolve()
     try:
         recipe = _load_recipe(args.glyphs)
+        source_sha = args.source_sha
+        if args.verify and source_sha is None:
+            if not args.manifest.is_file():
+                raise ValueError("verification without --source-sha requires an existing manifest")
+            recorded_manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+            if not isinstance(recorded_manifest, dict):
+                raise ValueError("recorded manifest must be a JSON object")
+            if "repository_source_sha" not in recorded_manifest:
+                raise ValueError("recorded manifest lacks repository_source_sha provenance")
+            source_sha = recorded_manifest["repository_source_sha"]
         font_bytes, font_summary = build_font(recipe)
         manifest = make_manifest(
             generator_path=generator_path,
@@ -354,7 +364,7 @@ def main() -> int:
             recipe=recipe,
             font_bytes=font_bytes,
             font_summary=font_summary,
-            source_sha=args.source_sha,
+            source_sha=source_sha,
         )
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         if args.verify:
@@ -378,6 +388,8 @@ def main() -> int:
             "manifest_sha256": sha256_bytes(manifest_bytes),
             "glyph_count": font_summary["glyph_count"],
             "cmap_character_count": font_summary["cmap_character_count"],
+            "repository_source_sha": source_sha,
+            "source_sha_role": "provenance; preserved from the recorded manifest during implicit verification",
             "fonttools_version": fontTools.__version__,
         }, indent=2, sort_keys=True))
         return 0

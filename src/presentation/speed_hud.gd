@@ -236,6 +236,7 @@ var _marker: PhaseMarker = null
 
 
 func _ready() -> void:
+	_configure_typography()
 	_marker = PhaseMarker.new()
 	_marker.name = "PhaseMarker"
 	_contents.add_child(_marker)
@@ -322,6 +323,17 @@ func get_marker() -> PhaseMarker:
 
 
 # --- Internals -------------------------------------------------------------
+
+
+func _configure_typography() -> void:
+	# The scene assigns the committed TTF explicitly to every label. Keep that
+	# resource self-contained: no engine or system fallback may silently replace
+	# an unsupported authored character.
+	for label in [_speed_label, _unit_label, _gear_label, _reverse_label, _drift_label, _qualifying_label]:
+		var font: Font = label.get_theme_font("font")
+		if font is FontFile:
+			font.allow_system_fallback = false
+			font.fallbacks = []
 
 
 func _has_widgets() -> bool:

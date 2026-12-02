@@ -14,8 +14,10 @@ importing the shared project or writing its `.godot/` cache.
   resolution, fallback, and draw-call proof.
 - `render_proof.py`: renders the actual TTF with Pillow at 32 px and 48 px
   (150%) into an ignored proof/contact sheet.
+- `test_verification.py`: source-SHA provenance preservation, changed-font
+  rejection, and explicit-provenance mismatch regressions.
 - `run_validation.sh`: isolated staging, bounded engine calls, shared-lock
-  serialization by default, and deliberate failure controls.
+  serialization by default, Python regressions, and deliberate failure controls.
 
 ## Run
 
@@ -39,12 +41,19 @@ Environment equivalents are `ROADSTORM_GODOT`, `ROADSTORM_PYTHON`,
 
 The runner requires all of the following:
 
-1. The TTF and manifest match a deterministic rebuild.
-2. Required and extracted literal characters are present in the cmap.
+1. The TTF and manifest match a deterministic rebuild using the manifest's
+   recorded source SHA as provenance, not current checkout HEAD.
+2. Required and extracted literal characters, including U+00B0, are present in
+   the cmap.
 3. A synthetic scene containing `☃` fails coverage with exit 1.
 4. Pinned Godot imports the isolated project and passes 19 `FontFile` checks.
 5. A wrong expected glyph count fails exactly one Godot check and exits 3.
+6. Three Python verification regressions pass.
 6. Pillow renders the actual TTF proof sheet at native and 150% sizes.
+
+The runner prints checkout identity separately from the font's recorded source
+SHA. Neither value is passed to deterministic verification. `--source-sha`
+remains an explicit generation/provenance override.
 
 ## Coverage extraction limits
 

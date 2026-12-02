@@ -10,8 +10,8 @@
   "font": {
     "ascender": 800,
     "cap_height": 700,
-    "characters": " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;-/()%+'?!_",
-    "cmap_character_count": 77,
+    "characters": " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;-/()%+'?!_\u00b0",
+    "cmap_character_count": 78,
     "descender": -200,
     "family": "Roadstorm Geometric UI",
     "glyph_bounds": {
@@ -477,9 +477,15 @@
         "xMin": 50,
         "yMax": 500,
         "yMin": 0
+      },
+      "\u00b0": {
+        "xMax": 266,
+        "xMin": 190,
+        "yMax": 720,
+        "yMin": 440
       }
     },
-    "glyph_count": 78,
+    "glyph_count": 79,
     "style": "Regular",
     "units_per_em": 1000,
     "version": "1.000",
@@ -488,13 +494,13 @@
   "generator": {
     "fonttools_version": "4.69.1",
     "path": "tools/font_lab/generate_font.py",
-    "sha256": "1adb79c73c294da04b6dab66e2b474a58ca9ba2a64a8e510d48d80281f438695"
+    "sha256": "f7abf9e4229167912789c39458804f6f1f25dc2b92caf33486c923d82788da84"
   },
   "inputs": [
     {
       "path": "assets/fonts/roadstorm_ui_glyphs.json",
       "role": "editable polygon and quadratic glyph recipes",
-      "sha256": "c742f890440541a4254cfdfb5bd5255baa60858ef08ed84a9f3b02c306d7df28"
+      "sha256": "5450d7bdac197deb17383ec11949c0ee76126aa1cedc200417388a85cb5e1c04"
     }
   ],
   "limits": [
@@ -503,13 +509,13 @@
   ],
   "outputs": [
     {
-      "bytes": 7700,
+      "bytes": 7784,
       "path": "assets/fonts/roadstorm_ui.ttf",
-      "sha256": "f976a079c977a6df9d44bb08ef77eb4613b0c404ed6c593bc6718f14719b2a50"
+      "sha256": "dfcd9b5a2e11555b520f06ca3929c68d982aa960d116aef422971e062f8287bf"
     }
   ],
   "postscript_name": "RoadstormGeometricUI-Regular",
-  "repository_source_sha": "cca8423e610a3839f87545f6415f687ca041166b",
+  "repository_source_sha": "b1b2857b15f35750c4bf7a676e37ae3affefb750",
   "rights": {
     "note": "Original project-authored recipes; no system font, font download, or named typeface copy was used.",
     "status": "candidate-for-later-CC0-dedication"

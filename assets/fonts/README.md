@@ -8,16 +8,16 @@ release asset.
 
 - `roadstorm_ui_glyphs.json`: editable polygon and quadratic Bezier glyph
   recipes. Coordinates use a 1000 units-per-em grid.
-- `roadstorm_ui.ttf`: deterministic TrueType output with 78 glyphs, including
-  `.notdef` and 77 mapped characters.
+- `roadstorm_ui.ttf`: deterministic TrueType output with 79 glyphs, including
+  `.notdef` and 78 mapped characters.
 - `roadstorm_ui_manifest.json`: generator/input/output hashes, fontTools
   version, metrics, glyph bounds, deterministic timestamp, seed state, and
   provenance limits.
 
 The mapped inventory is A-Z, a-z, 0-9, space, period, comma, colon, semicolon,
 hyphen, slash, parentheses, percent, plus, apostrophe, question mark,
-exclamation mark, and underscore. The underscore is an extra diagnostic/UI
-character beyond the task minimum.
+exclamation mark, underscore, and degree sign. The underscore is an extra
+diagnostic/UI character; U+00B0 supports the HUD drift label.
 
 ## Design and metrics
 
@@ -35,8 +35,7 @@ From the repository root, using the committed learning environment:
 SOURCE_SHA=$(git rev-parse HEAD)
 work/learning-venv/bin/python tools/font_lab/generate_font.py \
   --source-sha "$SOURCE_SHA"
-work/learning-venv/bin/python tools/font_lab/generate_font.py \
-  --source-sha "$SOURCE_SHA" --verify
+work/learning-venv/bin/python tools/font_lab/generate_font.py --verify
 ```
 
 Run the complete isolated coverage, pinned-Godot, negative-control, and
@@ -48,6 +47,11 @@ tools/font_lab/run_validation.sh
 
 The runner writes logs and the proof sheet under the ignored job directory
 `work/agents/3e7670db-5597-4d7b-97f3-2eb438be9cdc/`.
+
+`repository_source_sha` is provenance, not a mutable deterministic input.
+Regeneration may record the current checkout explicitly; verification without
+`--source-sha` preserves the existing manifest's recorded SHA. An explicit
+`--source-sha` still replaces that provenance and must match the manifest.
 
 ## Rights and review status
 

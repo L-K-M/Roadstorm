@@ -73,7 +73,7 @@ removed unless `KEEP_SCRATCH=1`. The deliberate probe exits 3 after a distinctiv
 
 `deterministic_repeat`, `eight_car_voices`, `priority_eviction`,
 `listener_attenuation`, `pause_mute`, `atomic_refusals`, `extreme_limiting`,
-`steady_state`, `teardown_reset`.
+`steady_state`, `teardown_reset`, `unsorted_tie_break`.
 
 The lab checks real component behavior, including identical repeated snapshots,
 16 active voices and 16 global headroom, a five-voice pool's exact priority

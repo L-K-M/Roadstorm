@@ -48,8 +48,8 @@ git -C "$PROJECT" archive --format=tar "$source_sha" >"$stage/source.tar" || exi
 tar -xf "$stage/source.tar" -C "$stage/src" || exit 2
 rm -rf "$stage/src/tools/learning_eval_lab" || exit 2
 cp "$POLICY_SOURCE" "$stage/src/src/learning/roadstormer_policy.gd" || exit 2
-# The recovery repair is uncommitted product source during this implementation
-# run. Include its exact current file rather than silently evaluating HEAD's bug.
+# Overlay the current simulation explicitly so this runner can evaluate a
+# pending repair without silently staging an older HEAD implementation.
 cp "$PROJECT/src/race/race_simulation.gd" "$stage/src/src/race/race_simulation.gd" || exit 2
 cp "$ACTOR_SOURCE" "$stage/src/tools/learning_pilot/artifacts/ppo/actor.json" || exit 2
 cp "$CARD_SOURCE" "$stage/src/tools/learning_pilot/artifacts/ppo/model_card.json" || exit 2
