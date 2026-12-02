@@ -217,6 +217,19 @@ so that run is a misconfigured baseline pending the deadline repair. These
 corrected metrics supersede the supplemental tables above but do not establish
 desirable style behavior or M4B acceptance.
 
+The deadline-disabled main-lab rerun still leaves Switch at 63/81. The remaining
+18 episodes now terminate at the 600-second safety cap, with zero refusals,
+zero errors and a mean 25.33 recoveries per episode. Surge finishes 81/81. This
+is a genuine bounded-pilot failure for Switch, not a deadline-configuration
+artifact. No further training run was launched: the next M4B decision requires
+a revised observation/reward/curriculum proposal and review within the pilot
+compute cap. The current Switch artifact is retained as failed evidence and is
+not an acceptable learned rival.
+Final deadline-disabled summaries are retained at
+`tools/learning_pilot/artifacts/style-eval/surge-deadline-disabled-summary.json`
+and
+`tools/learning_pilot/artifacts/style-eval/switch-deadline-disabled-summary.json`.
+
 Supplemental summary SHA-256:
 `46f7b142d6478aeea068a73f99090c020743918b5a27aed0952e40f349a5160f`.
 Surge lab summary SHA-256:

@@ -3,6 +3,27 @@ extends SceneTree
 
 const Lab := preload("res://tools/learning_eval_lab/learning_eval_lab.gd")
 const PolicyScript := preload("res://src/learning/roadstormer_policy.gd")
+const Planner := preload("res://src/race/classic_planner.gd")
+const DriverCommand := preload("res://src/simulation/driver_command.gd")
+
+class SlowValidPolicy extends PolicyScript:
+	# Follow the route with Classic while governing forward speed near 3 m/s.
+	# Commands remain normalized and non-refusing throughout the episode.
+	var predictions := 0
+
+	func predict(observation: Variant) -> DriverCommand:
+		var context := {"road_width_m": float(observation["raw_inputs"]["14"]),
+			"car_width_m": 1.8, "top_speed_m_s": 50.0,
+			"usable_half_width_m": float(observation["raw_inputs"]["14"]) * 0.5}
+		var classic := Planner.ClassicObservation.from_record(observation, context)
+		var plan := Planner.new().plan(classic, Planner.Personality.BALANCED)
+		if plan.command == null:
+			return _refuse(plan.refusal_label, plan.refusal_detail)
+		predictions += 1
+		var speed := absf(float(observation["raw_inputs"]["0"]))
+		if speed > 3.5:
+			return DriverCommand.create(plan.command.steer, 0.0, clampf((speed - 3.0) * 0.1, 0.05, 0.2), 0.0)
+		return DriverCommand.create(plan.command.steer, 0.1, 0.0, 0.0)
 
 const SUMMARY_SCHEMA := "roadstorm.learning_eval_lab.summary.v2"
 const POLICY_NAMES := ["classic", "ppo", "bc"]
@@ -87,6 +108,8 @@ func _init() -> void:
 		"sha256": loaded["sha256"], "manifest": loaded["manifest"],
 		"evaluated_scenarios": evaluation_ids.size(), "evaluated_seeds": selected_seeds,
 		"episode_max_ticks": Lab.EPISODE_MAX_TICKS,
+		"standard_deadline_seconds": Lab.STANDARD_DEADLINE_SECONDS,
+		"safety_cap_seconds": Lab.SAFETY_CAP_SECONDS,
 		"decision_limit_seconds": Lab.DEMONSTRATION_DECISIONS_PER_EPISODE * 12 / 60.0,
 		"full_episode_cap_seconds": Lab.EPISODE_MAX_TICKS / 60.0,
 		"subset_reason": "all held-out seeds" if evaluation_ids.size() == scenarios.size() else "explicit --seeds representative subset"}
@@ -94,6 +117,7 @@ func _init() -> void:
 	_run_arrangement_case(scenarios)
 	_run_recovery_case(scenarios)
 	_run_safety_case(scenarios)
+	_run_deadline_case(scenarios)
 	if not regressions_only:
 		_run_runtime_cases(scenarios)
 		_run_replay_case(scenarios)
@@ -336,6 +360,48 @@ func _run_safety_case(scenarios: Dictionary) -> void:
 	_add_case(test)
 
 
+func _run_deadline_case(scenarios: Dictionary) -> void:
+	var test := Case.new()
+	test.name = "mechanical_completion_disables_production_deadline"
+	var id := "2202/slower_lead/racer/balanced"
+	if not scenarios.has(id):
+		test.check(false, "slow-policy deadline regression scenario is present")
+		_add_case(test)
+		return
+	var made := Lab.make_scenario_bridge(scenarios[id])
+	test.check(bool(made.get("ok", false)), "deadline regression bridge builds")
+	if not bool(made.get("ok", false)):
+		_add_case(test)
+		return
+	var bridge: RaceTrainingBridge = made["bridge"]
+	var options: Dictionary = bridge.simulation.initial_state()["options"]
+	test.equal(float(options["standard_deadline_seconds"]), 1000000000.0,
+		"standard finish deadline matches seeded mechanical lab")
+	test.check(float(options["standard_deadline_seconds"]) > Lab.EPISODE_MAX_TICKS / 60.0,
+		"standard finish deadline is beyond the episode cap")
+	test.equal(float(options["safety_cap_seconds"]), 600.0, "safety cap remains enabled")
+	test.equal(int(options["max_ticks"]), Lab.EPISODE_MAX_TICKS, "episode cap remains unchanged")
+	var policy := SlowValidPolicy.new()
+	var episode := Lab.run_episode(scenarios[id], "slow_valid", policy)
+	test.check(bool(episode.get("ok", false)), "slow valid policy completes without refusal or error")
+	test.check(policy.predictions > 0, "slow valid policy supplies normalized commands")
+	test.check(float(episode.get("consumed_seconds", 0.0)) > 120.0,
+		"slow valid policy runs beyond the production finish deadline")
+	test.check(float(episode.get("consumed_seconds", 0.0)) < Lab.SAFETY_CAP_SECONDS,
+		"slow valid policy finishes before the safety cap")
+	test.check(bool(episode.get("participant_finished", false)),
+		"slow valid policy is not DNFed by the production deadline")
+	test.equal(str(episode.get("termination_reason", "")), "participant_finished",
+		"slow valid policy termination is participant finish")
+	test.equal(int(episode.get("bridge_truncated", -1)), 0, "slow valid policy is not truncated")
+	test.equal(int(episode.get("refusals", -1)), 0, "slow valid policy refusal count")
+	test.measurements = {"scenario": id, "consumed_seconds": episode.get("consumed_seconds"),
+		"decisions": episode.get("decisions"), "standard_deadline_seconds": episode.get("standard_deadline_seconds"),
+		"safety_cap_seconds": episode.get("safety_cap_seconds"),
+		"termination_reason": episode.get("termination_reason"), "participant_status": episode.get("participant_status")}
+	_add_case(test)
+
+
 func _run_policy_cases(scenarios: Dictionary) -> void:
 	var policies := {"classic": null, "ppo": PolicyScript.new(), "bc": PolicyScript.new()}
 	policies["ppo"].load_from_file(Lab.PPO_ACTOR_PATH)
@@ -360,6 +426,10 @@ func _run_policy_cases(scenarios: Dictionary) -> void:
 			test.equal(bool(episode.get("guard_exhausted", true)), false, "%s does not hit decision guard" % id)
 			test.check(int(episode.get("episode_max_ticks", 0)) == Lab.EPISODE_MAX_TICKS,
 				"%s uses full bridge episode cap" % id)
+			test.check(float(episode.get("standard_deadline_seconds", 0.0)) > Lab.EPISODE_MAX_TICKS / 60.0,
+				"%s disables the production finish deadline" % id)
+			test.equal(float(episode.get("safety_cap_seconds", 0.0)), Lab.SAFETY_CAP_SECONDS,
+				"%s retains the safety cap" % id)
 			test.equal(int(episode.get("refusals", -1)), 0, "%s refusal count" % id)
 			test.check(is_finite(float(episode.get("mean_speed_m_s", INF))), "%s pace is finite" % id)
 			test.check(is_finite(float(episode.get("distance_gained_m", INF))), "%s progress is finite" % id)

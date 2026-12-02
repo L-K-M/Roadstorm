@@ -65,10 +65,14 @@ episode; this is a corpus property, not an evaluation limit.
 
 For every policy and episode, the lab reconstructs the exact committed traffic
 setup and runs the real `RaceTrainingBridge` until the training participant
-finishes or the bridge truncates at 36,000 ticks (600 seconds). The simulation's
-600-second safety cap remains enabled. A 3,001-decision internal invariant
-guard catches nontermination without silently producing a bounded partial
-result. No policy or seed is dropped when the full matrix fits the timeout.
+finishes, the bridge truncates at 36,000 ticks (600 seconds), or the simulation's
+600-second safety cap terminates the race. Mechanical completion evaluation sets
+`standard_deadline_seconds` to `1000000000.0`, matching the seeded mechanical
+lab and effectively disabling the production 120-second finish deadline. The
+safety cap remains enabled. A 3,001-decision internal invariant guard catches
+nontermination without silently producing a bounded partial result. Production
+finish-deadline DNF measurement is a separate protocol and is not reported by
+this lab. No policy or seed is dropped when the full matrix fits the timeout.
 Classic uses a fresh external planner with the scenario personality. PPO and BC
 use `RoadstormerPolicy`. Opponents retain their integrated planners. One episode
 per policy is repeated to check deterministic state digests.
@@ -88,15 +92,22 @@ accepted plan or discarding it.
 
 The validation requires every evaluated episode to finish or truncate, records
 the exact seeds in the summary, and checks that unfinished episodes exceed the
-former 1,200-tick decision cap. A subset is explicitly labelled with its
+former 1,200-tick decision cap. Safety-cap terminations are recorded explicitly
+and fail completion validation rather than being relabelled as bridge
+truncations. The deadline regression builds the real scenario, verifies the
+configured deadline exceeds the 600-second episode cap, and runs a normalized
+speed-governed policy that finishes after 210.67 simulated seconds. Omitting the
+deadline option makes that policy DNF with `standard_deadline` after 139.88
+seconds. A subset is explicitly labelled with its
 reason, evaluated seed list and episode count; it never substitutes for the
 default all-seed run.
 
 ## Metrics
 
-- **Completion:** participant finishes, bridge truncations, errors, termination
-  reasons, mean decisions, consumed ticks and consumed seconds. Finished and
-  truncated counts are separate and must account for every episode.
+- **Completion:** participant finishes, bridge truncations, safety-cap and other
+  termination reasons, errors, mean decisions, consumed ticks and consumed
+  seconds. Finished and truncated counts are separate; safety-cap terminations
+  remain visible instead of being counted as finishes or bridge truncations.
 - **Pace:** mean final course progress, peak distance fraction, distance gained,
   tick-sampled mean speed, mean top-speed fraction, peak speed and peak
   top-speed fraction. Final course progress is the participant's lap progress
@@ -114,36 +125,34 @@ seed, family, difficulty, personality, outcome and metrics.
 
 ## Measured result
 
-After the arrangement and recovery repairs, the all-seed private plain-source
-run on pinned Godot `4.7.2.stable.official.ed1daf0bf` completed 11/11 cases and
-10,142/10,142 checks with zero failed checks. Evaluation took 355 wall seconds
-and covered 81 episodes per policy, 243 policy-episodes plus three deterministic
-repeats. The deliberate probe passed with expected exit code 74. The prior
-all-zero proximity table came from corrupt traffic placement and is superseded.
+After disabling the production finish deadline, the all-seed private
+plain-source runs used pinned Godot `4.7.2.stable.official.ed1daf0bf` and frozen
+source `a4edff7d75d3e22a0dd0c6fed4f7a2932837a9d5` (archive SHA-256
+`ee4b4a7d3e9eaf353c25ee03c44be48c9185ca9ce1bafd00e31239ecaf472a15`). Each
+run covered 81 episodes per policy, 243 policy-episodes plus three deterministic
+repeats. The held-out corpus SHA-256 was
+`9b87baafff6b074be33e87fd890cc452a0fc757c52c547d20a57381612caa4b1`.
 
-| Policy | Finished | Truncated | Mean decisions | Mean ticks | Mean final course progress | Mean peak distance fraction | Mean distance gained (m) | Mean speed (m/s) | Mean top-speed fraction | Proximity ticks |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Classic | 81/81 | 0 | 116.321 | 1,394.975 | 0.000338 | 1.000338 | 820.338 | 38.1215 | 0.762430 | 18,561 |
-| PPO | 81/81 | 0 | 165.889 | 1,986.444 | 0.000309 | 1.000309 | 820.309 | 28.0376 | 0.560752 | 13,827 |
-| BC | 81/81 | 0 | 162.333 | 1,942.370 | 0.000360 | 1.000360 | 820.360 | 29.7133 | 0.594266 | 5,916 |
+| Run | Primary actor | Finished | Bridge truncations | Safety-cap terminations | Errors | Refusals | Validation |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Committed actor | PPO | 81/81 | 0 | 0 | 0 | 0 | PASS, 12/12 cases, 10,641 checks |
+| Surge style | Surge PPO | 81/81 | 0 | 0 | 0 | 0 | PASS, 12/12 cases, 10,641 checks |
+| Switch style | Switch PPO | 63/81 | 0 | 18 | 0 | 0 | FAIL, 11/12 cases, 19 completion checks failed |
 
-Each family contributed 27 episodes per policy and all finished. Peak distance
-fraction slightly exceeds one because distance includes the finish-crossing
-overshoot; distance gained starts at each scenario's arranged station. Final
-progress is near zero because crossing the finish resets the participant's lap
-progress.
-All episodes had zero errors and zero refusals. Classic used explicit safety
-substitutions in 19 episodes (0.271605 mean substitutions per episode); PPO and BC
-had none. Route-local proximity affected 81 Classic, 81 PPO and 63 BC episodes.
-PPO took longer and had lower mean speed/top-speed fraction than Classic and BC.
-The validation log contains exact floating-point values and the complete
-per-family and per-episode breakdown.
+Classic and BC finished 81/81 with zero truncations, safety-cap terminations,
+errors and refusals in all three runs. Switch's 18 non-finishes all terminate as
+`safety_cap`, not `standard_deadline`. The runner correctly leaves those
+episodes incomplete; this is not a policy acceptance result. The prior 63/81
+Switch result with 18 `standard_deadline` terminations is retained in the
+evidence document as the misconfigured baseline, not as final acceptance.
 
-The PPO artifact is the committed historical pilot actor and predates the
-scaled corpus and bridge observation fix. BC excludes the held-out seeds by
-its training split, but both actors remain development artifacts with narrow
-teacher-decision coverage. This comparison is a closed-loop laboratory
-measurement, not an M4B acceptance or style-quality result.
+The committed and Surge runs took 324 and 312 wall seconds respectively;
+Switch took 554 seconds. Every run passed the deliberate failure probe with
+expected exit code 74. Exact actor/model-card hashes, per-episode outcomes and
+commands are recorded in
+[`docs/evidence/learning-eval-deadline-fix-20261202.md`](../../docs/evidence/learning-eval-deadline-fix-20261202.md).
+These are closed-loop laboratory measurements, not M4B acceptance, production
+deadline-DNF measurement or style-quality results.
 
 ## Deliberate failure probe
 

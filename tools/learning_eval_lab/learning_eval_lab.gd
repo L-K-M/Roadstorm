@@ -19,6 +19,10 @@ const PPO_MODEL_CARD_PATH := "res://tools/learning_pilot/artifacts/ppo/model_car
 const BC_MODEL_CARD_PATH := "res://tools/learning_pilot/artifacts/model_card.json"
 const DEMONSTRATION_DECISIONS_PER_EPISODE := 100
 const EPISODE_MAX_TICKS := 36000
+# Mechanical completion disables the production finish deadline, as in the
+# seeded mechanical lab. The separate safety cap still bounds evaluation.
+const STANDARD_DEADLINE_SECONDS := 1000000000.0
+const SAFETY_CAP_SECONDS := 600.0
 # The bridge commits twelve ticks per decision and can stop early on a cap or
 # finish tick. This is an invariant guard, never an evaluation outcome limit.
 const FULL_EPISODE_DECISION_GUARD := 3001
@@ -128,7 +132,8 @@ static func command_to_action(command: DriverCommand) -> Array:
 
 static func make_scenario_bridge(scenario: Scenario) -> Dictionary:
 	var options := {"difficulty": scenario.difficulty, "max_ticks": EPISODE_MAX_TICKS,
-		"countdown_seconds": 0.0, "safety_cap_seconds": 600.0}
+		"countdown_seconds": 0.0, "standard_deadline_seconds": STANDARD_DEADLINE_SECONDS,
+		"safety_cap_seconds": SAFETY_CAP_SECONDS}
 	var made := Fixture.make_bridge(1000.0, options)
 	if not bool(made.get("ok", false)):
 		return made
@@ -237,6 +242,7 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 	var top_speed := float(bridge.tuning_by_id[bridge.training_id].acceleration_curve.back().speed_m_s)
 	var initial_station := float(bridge.simulation.cars[bridge.training_id].station_m)
 	var initial_progress := float(bridge.simulation.state.participant(bridge.training_id).progress_m)
+	var configured_options: Dictionary = bridge.simulation.initial_state()["options"]
 	var decisions := 0
 	var peak_speed := 0.0
 	var speed_sum := 0.0
@@ -306,6 +312,8 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 		"consumed_ticks": consumed_ticks, "consumed_seconds": consumed_ticks / 60.0,
 		"logical_ticks": bridge.simulation._logical_ticks(),
 		"episode_max_ticks": EPISODE_MAX_TICKS, "decision_guard": FULL_EPISODE_DECISION_GUARD,
+		"standard_deadline_seconds": float(configured_options["standard_deadline_seconds"]),
+		"safety_cap_seconds": float(configured_options["safety_cap_seconds"]),
 		"participant_finished": finished, "participant_status": participant.status,
 		"bridge_truncated": truncated, "truncated": truncated, "guard_exhausted": guard_exhausted,
 		"bridge_terminated": bridge.terminal,
@@ -368,6 +376,8 @@ static func aggregate(episodes: Array[Dictionary]) -> Dictionary:
 		"participant_finishes": finishes, "bridge_truncations": truncations,
 		"unfinished_not_truncated": count - finishes - truncations - errors,
 		"errors": errors, "episode_max_ticks": EPISODE_MAX_TICKS,
+		"standard_deadline_seconds": STANDARD_DEADLINE_SECONDS,
+		"safety_cap_seconds": SAFETY_CAP_SECONDS,
 		"completion_rate": float(finishes) / float(maxi(count, 1)),
 		"truncation_rate": float(truncations) / float(maxi(count, 1)),
 		"termination_reasons": termination_reasons,

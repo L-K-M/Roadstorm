@@ -135,6 +135,11 @@ The main-lab deadline-enabled baseline is stored at
 with SHA-256
 `f845fcfcb4daba6a5fe30c7f76e3c736ad2aa14fa64902fef4c1420cfe0a281b`.
 
+The subsequent deadline-disabled main-lab rerun still finishes Switch 63/81.
+Its remaining 18 episodes terminate at the 600-second safety cap, with zero
+refusals/errors and mean recovery count 25.33. Surge finishes 81/81. The current
+Switch actor is therefore a failed bounded pilot, not an acceptable M4B result.
+
 ### Exact old/new aggregates
 
 Values are totals over each policy's 81 rows. The comparison combines the
