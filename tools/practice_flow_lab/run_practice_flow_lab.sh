@@ -3,8 +3,8 @@
 #
 # Ownership: tools/practice_flow_lab/**.
 #
-# Stages a private copy of the project (project.godot, src/, scenes/, this
-# tool and the engine pin), imports it headless, then runs:
+# Stages a private copy of the project (project.godot, src/, scenes/, the
+# committed UI font, this tool and the engine pin), imports it headless, then runs:
 #   * the normal boot -> menu -> practice flow (exit 0 expected);
 #   * the deliberate failure proof (`--expect-failure`, nonzero exit and a
 #     recorded CHECKS_FAILED greater than zero).
@@ -121,7 +121,7 @@ PROJECT_DIR=$(CDPATH= cd -- "$PROJECT_DIR" 2>/dev/null && pwd -P) || {
 	echo "[practice-flow-lab] cannot resolve project root" >&2
 	exit 2
 }
-for required in src scenes tools/practice_flow_lab; do
+for required in src scenes tools/practice_flow_lab assets/fonts/roadstorm_ui.ttf; do
 	[ -e "$PROJECT_DIR/$required" ] || {
 		echo "[practice-flow-lab] missing staged path: $PROJECT_DIR/$required" >&2
 		exit 2
@@ -207,6 +207,14 @@ echo "[practice-flow-lab] staging isolated project copy in $STAGE"
 cp "$PROJECT_DIR/project.godot" "$STAGE/" || exit 2
 cp -R "$PROJECT_DIR/src" "$STAGE/src" || exit 2
 cp -R "$PROJECT_DIR/scenes" "$STAGE/scenes" || exit 2
+# The committed menu and speed HUD reference this font. Stage only that asset,
+# not the rest of assets/ or any source-only generation material.
+mkdir -p "$STAGE/assets/fonts" || exit 2
+cp "$PROJECT_DIR/assets/fonts/roadstorm_ui.ttf" "$STAGE/assets/fonts/roadstorm_ui.ttf" || exit 2
+[ -f "$STAGE/assets/fonts/roadstorm_ui.ttf" ] || {
+	echo "[practice-flow-lab] staged UI font is missing" >&2
+	exit 2
+}
 mkdir -p "$STAGE/tools" || exit 2
 cp -R "$PROJECT_DIR/tools/practice_flow_lab" "$STAGE/tools/practice_flow_lab" || exit 2
 if [ -f "$PROJECT_DIR/tools/toolchain/pin/engine.txt" ]; then

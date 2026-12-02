@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless practice-flow lab for the M0.2/M1 graybox driving entry.
 ##
 ## It exercises the real boot -> menu -> practice path in one process:
-##   * the boot scene hands off to the committed menu;
+##   * the boot scene hands off to the committed menu with its staged UI font;
 ##   * the menu offers the labelled "Driving Lab (graybox)" entry;
 ##   * pressing it loads scenes/game.tscn, which hosts exactly one committed
 ##     scenes/laboratory/drive_lab.tscn instance with one body, one chase
@@ -44,6 +44,7 @@ extends SceneTree
 const BOOT_SCENE_PATH := "res://scenes/boot.tscn"
 const MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 const GAME_SCENE_PATH := "res://scenes/game.tscn"
+const UI_FONT_PATH := "res://assets/fonts/roadstorm_ui.ttf"
 
 const DRIVE_LAB_SCRIPT_PATH := "res://src/laboratory/drive_lab.gd"
 const DriveLabScript := preload("res://src/laboratory/drive_lab.gd")
@@ -309,6 +310,19 @@ func _check_menu(menu: Node, prefix: String) -> Button:
 		_record_failure(prefix + ".menu.title_missing", "Center/Panel/Title not found")
 	elif title.text != "Roadstorm Racer!":
 		_record_failure(prefix + ".menu.title_changed", "'%s'" % title.text)
+	var font := load(UI_FONT_PATH) as FontFile
+	_check(font != null, prefix + ".menu.staged_font_loads (" + UI_FONT_PATH + ")")
+	var menu_font: Font = null
+	if menu is Control:
+		menu_font = (menu as Control).theme.default_font
+	_check(
+		font != null and menu_font == font,
+		prefix + ".menu.handoff_uses_staged_font"
+	)
+	_check(
+		font != null and not font.allow_system_fallback,
+		prefix + ".menu.handoff_font_disables_system_fallback"
+	)
 	var quit_button := menu.get_node_or_null("Center/Panel/QuitButton") as Button
 	if quit_button == null:
 		_record_failure(prefix + ".menu.quit_missing", "Center/Panel/QuitButton not found")
@@ -592,7 +606,7 @@ func _check_engine() -> void:
 
 
 func _check_resources() -> void:
-	for path in [BOOT_SCENE_PATH, MENU_SCENE_PATH, GAME_SCENE_PATH]:
+	for path in [BOOT_SCENE_PATH, MENU_SCENE_PATH, GAME_SCENE_PATH, UI_FONT_PATH]:
 		if not ResourceLoader.exists(path):
 			_record_failure("resource.missing", path)
 	if not ResourceLoader.exists(DRIVE_LAB_SCRIPT_PATH):
@@ -607,6 +621,7 @@ func _finish() -> void:
 		"schema": "roadstorm.practice_flow_lab.v1",
 		"boot_scene": BOOT_SCENE_PATH,
 		"menu_scene": MENU_SCENE_PATH,
+		"ui_font": UI_FONT_PATH,
 		"game_scene": GAME_SCENE_PATH,
 		"cycles": CYCLES,
 		"checks_total": _checks,
