@@ -421,8 +421,8 @@ static func _valid_track_metadata(entry: Dictionary, cup_id: String) -> bool:
 			if results.size() != scheduled or entry["pending_token"] != "complete":
 				return false
 			return _derived_place(entry) == entry["award_place"]
-		_:
-			# Active: rounds remain and nothing is earned yet.
+		"active":
+			# Rounds remain and nothing is earned yet.
 			if results.size() >= scheduled or entry["award_place"] != LAST_PLACE:
 				return false
 			return _is_pending_token(entry["pending_token"], cup_id, results.size())
