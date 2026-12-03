@@ -43,6 +43,7 @@ enum Event {
 	ABANDON,
 	REMATCH,
 	RETURN_TO_MENU,
+	RESTART_PRACTICE,
 }
 
 ## Result modes from GAME_DESIGN. LOCAL_CUP is distinct from solo Career:
@@ -106,6 +107,7 @@ const EVENT_NAMES := {
 	Event.ABANDON: "abandon",
 	Event.REMATCH: "rematch",
 	Event.RETURN_TO_MENU: "return_to_menu",
+	Event.RESTART_PRACTICE: "restart_practice",
 }
 const READY_NAMES := {
 	ReadyState.UNSET: "unset",
@@ -158,6 +160,11 @@ var _attempt_sequence := 0
 var _attempt_id := 0
 var _outcome: Outcome = Outcome.NONE
 var _accepted_result: Dictionary = {}
+var _attempt_mode: Mode
+
+
+func _init(attempt_mode: Mode = Mode.QUICK_RACE) -> void:
+	_attempt_mode = attempt_mode
 
 
 static func state_name(value: int) -> String:
@@ -223,6 +230,8 @@ func apply_event(event: int, payload: Dictionary = {}) -> Dictionary:
 			return _abandon(event)
 		Event.REMATCH:
 			return _rematch(event)
+		Event.RESTART_PRACTICE:
+			return _restart_practice(event)
 		Event.RETURN_TO_MENU:
 			return _return_to_menu(event)
 	return _refuse(Refusal.INVALID_EVENT, "Unsupported flow event.", event)
@@ -354,6 +363,14 @@ func _abandon(event: Event) -> Dictionary:
 	_outcome = Outcome.ABANDONED
 	_state = State.MENU
 	return _accept(event, "abandon")
+
+
+func _restart_practice(event: Event) -> Dictionary:
+	if _state != State.RACING or _attempt_mode != Mode.PRACTICE:
+		return _refuse(Refusal.WRONG_STATE, "Restart requires an active Practice attempt.", event)
+	_attempt_sequence += 1
+	_attempt_id = _attempt_sequence
+	return _accept(event, "restart_practice")
 
 
 func _rematch(event: Event) -> Dictionary:

@@ -45,6 +45,7 @@ const JoltBackend := preload("res://src/race/race_jolt_backend.gd")
 
 const SCHEMA := "roadstorm.race_simulation.v1"
 const DEFAULT_MAX_TICKS := 36000
+const PRACTICE_TELEMETRY_LIMIT := 600
 const GRID_STATION_OFFSET_M := 0.5
 const RECOVERY_SPEED_M_S := 2.0
 const CONTACT_DISTANCE_M := 3.8
@@ -202,7 +203,7 @@ static func build(
 		"standard_finish_deadline_seconds": float(p_options.get("standard_finish_deadline_seconds", p_options.get("standard_deadline_seconds", 120.0))),
 		"wait_for_humans_deadline_seconds": float(p_options.get("wait_for_humans_deadline_seconds", RaceState.DEFAULT_WAIT_FOR_HUMANS_DEADLINE_SECONDS)),
 		"reference_event_seconds": float(p_options.get("reference_event_seconds", 0.0)),
-		"safety_cap_seconds": float(p_options.get("safety_cap_seconds", 600.0)),
+		"safety_cap_seconds": p_options.get("safety_cap_seconds", 600.0),
 	})
 	if not bool(built_state["ok"]):
 		return built_state
@@ -289,7 +290,7 @@ func initial_state() -> Dictionary:
 			"wait_for_humans_deadline_seconds": float(state.snapshot()["wait_for_humans_deadline_ticks"]) / state.tick_rate_hz,
 			"reference_event_seconds": _reference_event_seconds,
 			"seeded_grid": _seeded_grid,
-			"safety_cap_seconds": float(state.safety_cap_tick) / state.tick_rate_hz,
+			"safety_cap_seconds": null if state.safety_cap_tick < 0 else float(state.safety_cap_tick) / state.tick_rate_hz,
 		},
 		"tuning_identity": tuning_identity,
 		"course": progress.summary(),
@@ -462,6 +463,11 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		"events": advanced["events"].duplicate(true),
 		"proximity_pairs": _proximity_pairs(),
 	}
+	if state.finish_policy == RaceState.FinishPolicy.FREE_RUN:
+		# Interactive Practice streams indefinitely. Keep only a bounded recent
+		# diagnostic window rather than retaining every committed tick.
+		if telemetry.size() >= PRACTICE_TELEMETRY_LIMIT:
+			telemetry.pop_front()
 	telemetry.append(tick_record)
 	return {"ok": true}
 

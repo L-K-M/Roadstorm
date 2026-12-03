@@ -436,27 +436,27 @@ func _open_solo_race(configuration: EventConfig.Config) -> void:
 		_course_status.text = "Could not start the race. " + error_string(changed)
 
 
-func _practice_car_id() -> String:
-	var selected := _selected_car_id()
-	for entry in _car_catalog:
-		if str(entry["car_id"]) == selected and str(entry["role"]) == "starter":
-			return selected
-	if selected != DEFAULT_CAR_ID and not _car_catalog_error.is_empty():
-		return ""
-	return DEFAULT_CAR_ID
-
-
 func _on_practice_pressed() -> void:
-	# Practice and Tutorial share Join -> Select; readiness explicitly starts
-	# DriveLab. Tutorial only enables optional prompts inside that same run.
-	var car_id := _practice_car_id()
-	if car_id.is_empty():
-		_car_status.visible = true
-		_car_status.text = "Practice refused: no valid starter selected"
+	if _profile_write_refused or _profile_load_refused:
+		_profile_status.text = "Practice refused: resolve or restore the profile first."
 		return
-	FlowSceneScript.selected_car_id = car_id
+	var course_id := _selected_course_id()
+	var car_id := _selected_car_id()
+	if course_id.is_empty() or car_id.is_empty() or not _profile.get("unlocked_car_ids", []).has(car_id):
+		_course_status.visible = true
+		_course_status.text = "Practice needs a selected course and an unlocked garage car."
+		return
 	FlowSceneScript.tutorial_enabled = false
-	_on_join_pressed()
+	FlowSceneScript.selected_course_id = course_id
+	FlowSceneScript.selected_car_id = car_id
+	var configuration := EventConfig.default_config()
+	configuration.mode = "practice"
+	configuration.course_id = course_id
+	configuration.car_id = car_id
+	configuration.participant_count = 1
+	configuration.seeded_grid = false
+	configuration.finish_policy = "free_run"
+	_open_solo_race(configuration)
 
 
 func _on_tutorial_pressed() -> void:

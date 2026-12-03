@@ -5,10 +5,10 @@ extends RefCounted
 
 const RaceState := preload("res://src/race/race_state.gd")
 const SCHEMA := "roadstorm.event_config.v1"
-const MODES := ["quick_race", "local_exhibition", "time_attack"]
+const MODES := ["quick_race", "local_exhibition", "time_attack", "practice"]
 const DIFFICULTIES := ["rookie", "racer", "expert"]
 const CONFIGURATIONS := ["stock", "garage"]
-const FINISH_POLICIES := ["standard", "wait_for_humans"]
+const FINISH_POLICIES := ["standard", "wait_for_humans", "free_run"]
 const LAP_OPTIONS := [1, 3, 5]
 
 class Config extends RefCounted:
@@ -81,7 +81,7 @@ static func validate(p_config: Config) -> Dictionary:
 	if p_config == null:
 		return _refuse("bad_type", "event config is null")
 	if p_config.mode not in MODES:
-		return _refuse("bad_mode", "mode must be quick_race, local_exhibition or time_attack")
+		return _refuse("bad_mode", "mode must be quick_race, local_exhibition, time_attack or practice")
 	if not _valid_catalog_id(p_config.course_id) or not p_config.course_id.begins_with("course."):
 		return _refuse("bad_course", "course_id must be a course.* catalog id")
 	if not _valid_catalog_id(p_config.car_id) or not p_config.car_id.begins_with("car."):
@@ -95,12 +95,17 @@ static func validate(p_config: Config) -> Dictionary:
 	if p_config.mode == "local_exhibition" and p_config.configuration != "stock":
 		return _refuse("bad_configuration", "local exhibition uses stock loaners")
 	if p_config.finish_policy not in FINISH_POLICIES:
-		return _refuse("bad_finish_policy", "finish policy must be standard or wait_for_humans")
+		return _refuse("bad_finish_policy", "finish policy must be standard, wait_for_humans or free_run")
+	if p_config.mode != "practice" and p_config.finish_policy == "free_run":
+		return _refuse("bad_finish_policy", "free_run is reserved for Practice")
 	if not is_finite(p_config.reference_event_seconds) or p_config.reference_event_seconds < 0.0 or p_config.reference_event_seconds > 3600.0:
 		return _refuse("bad_reference", "reference event duration must be in 0..3600 seconds")
 	if p_config.mode == "time_attack":
 		if p_config.participant_count != 1 or p_config.laps != 1 or p_config.configuration != "stock":
 			return _refuse("bad_time_attack", "Time Attack starts one stock car for one flying lap")
+	elif p_config.mode == "practice":
+		if p_config.participant_count != 1 or p_config.configuration != "stock" or p_config.finish_policy != "free_run":
+			return _refuse("bad_practice", "Practice starts one stock car with unlimited free laps")
 	elif p_config.participant_count != 8:
 		return _refuse("bad_participants", "Circuit races must fill all eight grid slots")
 	return {"ok": true}

@@ -318,14 +318,17 @@ func _initialize() -> bool:
 			return false
 		add_child(visual)
 		_car_nodes[id] = visual
-	var safety_seconds := _active_event.safety_cap_seconds()
+	var free_run := _active_event.mode == "practice"
+	# Null is RaceState's explicit no-cap value. Never cast it to float or
+	# manufacture a very large deadline: Practice is an indefinite live session.
+	var safety_seconds: Variant = null if free_run else _active_event.safety_cap_seconds()
 	var built_sim := Simulation.build(progress, participants, tuning_by_id, {
 		"seed": _active_event.seed, "laps": _active_event.laps, "tick_rate_hz": 60.0, "countdown_seconds": 3.0,
 		"difficulty": _active_event.difficulty, "finish_policy": _active_event.finish_policy,
 		"standard_finish_deadline_seconds": 45.0, "wait_for_humans_deadline_seconds": 300.0,
 		"reference_event_seconds": _active_event.reference_event_seconds,
 		"safety_cap_seconds": safety_seconds, "seeded_grid": _active_event.seeded_grid,
-		"max_ticks": int(ceil((safety_seconds + 45.0) * 60.0)),
+		"max_ticks": 1 if free_run else int(ceil((float(safety_seconds) + 45.0) * 60.0)),
 	})
 	if not bool(built_sim.get("ok", false)):
 		setup_error = "RaceSimulation build failed: " + str(built_sim.get("error", ""))
@@ -817,7 +820,8 @@ func _profile_id() -> String:
 
 
 func _initialize_flow() -> void:
-	flow = Flow.new()
+	var mode := Flow.Mode.PRACTICE if _active_event.mode == "practice" else Flow.Mode.QUICK_RACE
+	flow = Flow.new(mode)
 	flow.apply_event(Flow.Event.JOIN)
 	flow.apply_event(Flow.Event.SELECT_PROFILE, {"profile_id": _profile_id(), "car_id": str(_human_car.get("car_id", ""))})
 	flow.apply_event(Flow.Event.SET_READY, {"ready_state": Flow.ReadyState.READY})
@@ -829,7 +833,10 @@ func _begin_attempt() -> void:
 		_local_notice = last_step_error
 		_update_status()
 		return
-	var result := flow.apply_event(Flow.Event.START_RACE if attempt_id == 0 else Flow.Event.REMATCH)
+	var start_event := Flow.Event.START_RACE
+	if attempt_id > 0:
+		start_event = Flow.Event.RESTART_PRACTICE if _active_event.mode == "practice" else Flow.Event.REMATCH
+	var result := flow.apply_event(start_event)
 	if not bool(result.get("ok", false)):
 		last_step_error = "flow start refused: " + str(result.get("error", ""))
 		return
@@ -949,7 +956,7 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 		_capture_ghost_tick(timed)
 		if timed["state"] in ["completed", "invalid"] or simulation.state.is_finished:
 			_submit_time_attack_result(timed)
-	elif simulation.state.is_finished:
+	elif simulation.state.is_finished and _active_event.mode != "practice":
 		_submit_results()
 	if _ticks_advanced % MINIMAP_TICK_INTERVAL == 0 or simulation.state.is_finished:
 		_update_minimap()
@@ -1373,6 +1380,11 @@ func _restart_time_attack() -> void:
 			rematch()
 
 
+func _restart_practice() -> void:
+	if _active_event.mode == "practice" and not _confirm_open and flow.snapshot()["state"] == Flow.State.RACING:
+		_begin_attempt()
+
+
 func _show_finish_results(entries: Array, human: Dictionary = {}, payout: String = "") -> void:
 	var lines: Array[String] = ["%s - RESULTS" % _course_display_name.to_upper()]
 	if local_config == null and not human.is_empty() and str(human.get("status", "")) != STATUS_FINISHED:
@@ -1419,6 +1431,8 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 			_add_button("Restart Run (R)", "restart_time_attack")
 			if _ghost_playback.is_visible():
 				_add_button("Hide Ghost (G)" if _ghost_enabled else "Show Ghost (G)", "toggle_ghost")
+		elif _active_event.mode == "practice":
+			_add_button("Reset / Restart (R)", "restart_practice")
 	elif button_set == ButtonSet.RESULTS:
 		_add_button("Retry (R)" if _time_attack != null else "Rematch (R)", "rematch")
 	_add_button("Return to Menu (Esc)", "menu")
@@ -1451,6 +1465,9 @@ func _update_status() -> void:
 	if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
 		_status.text = "GET READY  %d" % ceili(float(countdown) / 60.0)
 	elif simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+		if _active_event.mode == "practice":
+			_status.text = "PRACTICE    FREE LAP %d    ATTEMPT %d" % [int(participant.lap_index) + 1, attempt_id]
+			return
 		# lap_index counts completed laps, so a finished car would read N+1.
 		var laps := maxi(1, int(simulation.state.laps))
 		var lap := clampi(int(participant.lap_index) + 1, 1, laps)
@@ -1490,6 +1507,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.pressed and action == ControllerMap.ACTION_REMATCH:
 			if flow.snapshot()["state"] == Flow.State.RESULTS:
 				rematch()
+			elif _active_event.mode == "practice":
+				_restart_practice()
 			else:
 				_restart_time_attack()
 		get_viewport().set_input_as_handled()
@@ -1503,6 +1522,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("race_rematch"):
 		if flow.snapshot()["state"] == Flow.State.RESULTS:
 			rematch()
+			get_viewport().set_input_as_handled()
+		elif _active_event.mode == "practice":
+			_restart_practice()
 			get_viewport().set_input_as_handled()
 		elif _time_attack != null:
 			_restart_time_attack()
@@ -1789,6 +1811,7 @@ func _on_button(action: String) -> void:
 		"menu": request_menu()
 		"rematch": rematch()
 		"restart_time_attack": _restart_time_attack()
+		"restart_practice": _restart_practice()
 		"toggle_ghost": _toggle_ghost()
 		"confirm_keep": _cancel_abandon_confirm()
 		"confirm_abandon": _confirm_abandon()

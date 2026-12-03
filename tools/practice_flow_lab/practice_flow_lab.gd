@@ -135,12 +135,12 @@ func _run_cycle(index: int) -> Dictionary:
 	var record := {"index": index}
 
 	var menu := current_scene
-	var practice_button := _check_menu(menu, prefix)
-	if practice_button == null:
+	var tutorial_button := _check_menu(menu, prefix)
+	if tutorial_button == null:
 		return record
-	practice_button.pressed.emit()
+	tutorial_button.pressed.emit()
 	if not await _wait_for_scene(JOIN_SCENE_PATH, MAX_TRANSITION_FRAMES):
-		_record_failure(prefix + ".transition", "Practice entry did not load Join")
+		_record_failure(prefix + ".transition", "Tutorial entry did not load Join")
 		return record
 	var join := current_scene as FlowScene
 	_check(join != null, prefix + ".authorized.join_screen")
@@ -362,7 +362,9 @@ func _check_menu(menu: Node, prefix: String) -> Button:
 		)
 	if practice_button.pressed.get_connections().is_empty():
 		_record_failure(prefix + ".menu.practice_entry_not_connected", "no pressed connection")
-	return practice_button
+	var tutorial_button := menu.get_node_or_null("Center/Panel/TutorialButton") as Button
+	_check(tutorial_button != null and tutorial_button.is_visible_in_tree(), prefix + ".menu.tutorial_entry")
+	return tutorial_button
 
 
 func _check_game_structure(game: Node, failures: Array[String]) -> DriveLab:
@@ -376,7 +378,7 @@ func _check_game_structure(game: Node, failures: Array[String]) -> DriveLab:
 	var lab := labs[0] as DriveLab
 	var selected_car := String(FlowSceneScript.flow.snapshot().car_id)
 	_check(String(lab.get_meta(&"catalog_car_id", "")) == selected_car, "selected catalog identity reaches DriveLab")
-	_check(selected_car in ["car.sparrow", "car.balanced_starter", "car.slidewinder"], "Practice uses catalog starter identity")
+	_check(selected_car in ["car.sparrow", "car.balanced_starter", "car.slidewinder"], "Tutorial uses catalog starter identity")
 	if lab.body == null:
 		failures.append("DriveLab has no CharacterBody3D body")
 	if lab.camera_rig == null or lab.camera_rig.get_camera() == null:

@@ -1,5 +1,5 @@
 extends SceneTree
-## Deterministic focused lab for the playable graybox Practice UI flow.
+## Deterministic focused lab for the playable Tutorial UI flow.
 ## Real scenes and DriveLab are instantiated; completion is injected through
 ## DriveLab's existing halt reason so the lab does not take 30 seconds to drive.
 
@@ -85,8 +85,8 @@ func _profile_boundary_cases() -> void:
 	_check(FlowSceneScript.profile_snapshot["profile_id"] == "player_one", "corrupt JSON uses disclosed defaults only")
 	menu.get_node("Center/Panel/JoinButton").pressed.emit()
 	await _frames(1)
-	_check(current_scene == null, "corrupt profile Join is refused before screen navigation")
-	_check(menu._profile_status.text.contains("Join refused"), "corrupt profile Join refusal is visible")
+	_check(current_scene == null, "corrupt profile Practice is refused before screen navigation")
+	_check(menu._profile_status.text.contains("Practice refused"), "corrupt profile Practice refusal is visible")
 	_check(FileAccess.get_file_as_string(primary) == "{broken", "corrupt profile preserved for diagnosis")
 	menu.queue_free()
 	await _frames(2)
@@ -114,13 +114,12 @@ func _navigation_case() -> void:
 	_check(menu.get_node("Center/Panel/TutorialButton") != null, "menu tutorial entry")
 	_check(menu.get_node("Center/Panel/SaveButton") != null, "menu preserves settings save")
 	_check(menu.get_node("Center/Panel/QuitButton") != null, "menu quit")
-	menu.get_node("Center/Panel/JoinButton").pressed.emit()
+	menu.get_node("Center/Panel/TutorialButton").pressed.emit()
 	await _wait(JOIN)
-	_check(not FlowSceneScript.tutorial_enabled, "ordinary Practice entry clears tutorial flag")
+	_check(FlowSceneScript.tutorial_enabled, "Tutorial entry enables prompts")
 	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.JOIN, "real join scene")
 	(current_scene as FlowScene)._confirm_profile()
 	await _wait(SELECT)
-	_check(FlowSceneScript.flow.snapshot().car_id == "car.balanced_starter", "menu catalog starter reaches flow")
 	(current_scene as FlowScene)._select_car(2)
 	_check(FlowSceneScript.flow.snapshot().car_id == "car.slidewinder", "catalog starter selection")
 	_check((current_scene as FlowScene).apply(GameFlow.Event.START_RACE).code == GameFlow.Refusal.NOT_READY, "UI start refusal before ready")
@@ -134,21 +133,6 @@ func _navigation_case() -> void:
 	var lab := game._drive_lab
 	_check(String(lab.get_meta(&"catalog_car_id", "")) == "car.slidewinder", "selected catalog starter reaches DriveLab identity")
 	_check(String(lab.get_meta(&"flow_profile_id", "")) == "player_one", "active profile reaches DriveLab identity")
-	_check(game._tutorial == null and not FlowSceneScript.tutorial_enabled, "ordinary Practice has no tutorial prompts")
-	# Re-enter through the distinct Tutorial button. It shares Practice's one
-	# DriveLab path but must explicitly re-enable the optional prompts.
-	game.return_to_menu()
-	await _wait(MENU)
-	(current_scene as MainMenuPlaceholder).get_node("Center/Panel/TutorialButton").pressed.emit()
-	await _wait(JOIN)
-	_check(FlowSceneScript.tutorial_enabled, "Tutorial entry enables prompts")
-	(current_scene as FlowScene)._confirm_profile()
-	await _wait(SELECT)
-	(current_scene as FlowScene)._select_car(2)
-	(current_scene as FlowScene)._set_ready()
-	await _wait(GAME)
-	game = current_scene as GamePlaceholder
-	lab = game._drive_lab
 	_check(game._tutorial != null, "tutorial prompts attached over same DriveLab")
 	if game._tutorial != null:
 		game._tutorial._skip()

@@ -132,17 +132,19 @@ const ROLE_FINISH := "finish"
 const FINISH_POLICY_STANDARD := "standard"
 const FINISH_POLICY_WAIT_FOR_HUMANS := "wait_for_humans"
 const FINISH_POLICY_NONE := "none"
+const FINISH_POLICY_FREE_RUN := "free_run"
 const FINISH_POLICY_NAMES_MAP := {
 	FinishPolicy.STANDARD: FINISH_POLICY_STANDARD,
 	FinishPolicy.WAIT_FOR_HUMANS: FINISH_POLICY_WAIT_FOR_HUMANS,
 	FinishPolicy.NONE: FINISH_POLICY_NONE,
+	FinishPolicy.FREE_RUN: FINISH_POLICY_FREE_RUN,
 }
 
 enum Phase { GRID, COUNTDOWN, RUNNING, FINISHED }
 
 enum ParticipantStatus { ACTIVE, FINISHED, DNF, WITHDRAWN, UNCLASSIFIED }
 
-enum FinishPolicy { STANDARD, WAIT_FOR_HUMANS, NONE }
+enum FinishPolicy { STANDARD, WAIT_FOR_HUMANS, NONE, FREE_RUN }
 
 enum Refusal {
 	NONE = 0,
@@ -1153,6 +1155,16 @@ func _complete_lap(
 	if lap_ticks < 0:
 		lap_ticks = 0
 	var lap_us := _ticks_to_microseconds(lap_ticks)
+	if _finish_policy == FinishPolicy.FREE_RUN:
+		# Keep the ordered gate cycle coherent without retaining an unbounded
+		# lap-time history or turning Practice into a timed event.
+		p_participant._lap_index += 1
+		p_participant._lap_start_tick = p_tick
+		p_participant._next_gate_index = 1
+		p_participant._crossed_gates = {0: true}
+		p_events.append({"type": "lap_completed", "participant_id": p_participant._participant_id,
+			"lap_index": p_participant._lap_index, "lap_time_us": lap_us, "tick": p_tick})
+		return
 	p_participant._lap_times_us.append(lap_us)
 	p_participant._lap_index += 1
 	if p_participant._lap_index >= _laps:
@@ -1192,7 +1204,7 @@ func _complete_lap(
 
 
 func _configure_deadline() -> void:
-	if _finish_policy == FinishPolicy.NONE:
+	if _finish_policy in [FinishPolicy.NONE, FinishPolicy.FREE_RUN]:
 		_deadline_tick = -1
 		_deadline_reason = ""
 		return
@@ -1856,6 +1868,8 @@ static func _resolve_options(p_options: Variant) -> Dictionary:
 			if not bool(cap["ok"]):
 				return {"ok": false, "refusal": _refuse(Refusal.BAD_OPTIONS, str(cap["error"]), {"received": str(raw[OPTION_SAFETY_CAP_SECONDS])})}
 			safety_cap_tick = _seconds_to_ticks(float(cap["value"]), tick_rate)
+	if finish_policy == FinishPolicy.FREE_RUN:
+		safety_cap_tick = -1
 
 	var min_participating_slots := 0
 	if raw.has(OPTION_MIN_PARTICIPATING_SLOTS):
@@ -2223,7 +2237,7 @@ func _validate_invariants() -> Dictionary:
 		return _refuse(Refusal.BAD_SNAPSHOT, "snapshot finish count is negative", {})
 	for participant in _participants:
 		var p: RaceParticipant = participant
-		if p.lap_index < 0 or p.lap_index > _laps:
+		if p.lap_index < 0 or (_finish_policy != FinishPolicy.FREE_RUN and p.lap_index > _laps):
 			return _refuse(
 				Refusal.BAD_SNAPSHOT,
 				"snapshot lap index is outside the permitted range",
