@@ -52,6 +52,7 @@ headroom accessors, remain documented and unreviewed by this scoped recheck.
 
 This closes the reviewed implementation/evidence checkpoint only. It does not
 accept M4B, Switch, gameplay, hardware/controller/audio/visual quality, M5, any
-other milestone, or release readiness. Later save, car, music and menu commits
-are outside the `a2e2896` review candidate and require their own relevant
-verification and future checkpoint coverage.
+other milestone, or release readiness. Save, music, menu and other later commits
+are outside the `a2e2896` candidate. Car/audio/font changes were present in that
+candidate but outside its narrow scoped recheck; the next checkpoint covers
+those areas together with the later M5 work.
