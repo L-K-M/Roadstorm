@@ -222,6 +222,7 @@ func _run() -> void:
 	metrics["correction_seen"] = correction_seen
 	metrics["invalid_world_recoveries"] = sim.jolt_backend.invalid_world_recoveries
 	metrics["physics_objects"] = world.ownership_report()["physics_objects"]
+	_check_elevated_anchors(world)
 	_shutdown_world(world)
 	sim = null
 	await process_frame
@@ -230,6 +231,18 @@ func _run() -> void:
 	await _wall_case()
 	await _rematch_case()
 	_finish()
+
+func _check_elevated_anchors(world: WorldScript) -> void:
+	var backend := world.simulation.jolt_backend
+	var item := backend.body_for(world.HUMAN_ID)
+	for lateral in [-3.0, 0.0, 3.0]:
+		var label := "Riviera elevated 2120 m anchor at lateral %.1f m" % lateral
+		var error := backend.place_on_route(world.HUMAN_ID, 2120.0, lateral)
+		_check(error.is_empty(), label + ": " + error)
+		# A fallback to the previous safe pose must never count as placement.
+		var position: Vector3 = item.body.global_position
+		_check(position.y > 34.0 and position.y < 38.0, label + " uses the high road surface")
+
 
 func _control_case() -> void:
 	var world := _instantiate()

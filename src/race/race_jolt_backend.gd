@@ -536,10 +536,12 @@ func _route_heading(station: float) -> float:
 func _route_transform(station: float, lateral: float, heading: float) -> Transform3D:
 	var pose = owner_simulation()._route_pose_at(station)
 	var right := Vector3(pose["forward"].y, 0.0, pose["forward"].x)
-	var position := Vector3(pose["position"].x, 0.0, -pose["position"].y) + right * lateral
-	var projection := route.project(station, position)
-	if projection.get_ok():
-		position.y = projection.height_m
+	# Progress positions are absolute world-space samples. RouteProjection
+	# height_m is relative to the support plane and cannot place an elevated
+	# road from a ground-level ray. Bank only affects side offset height here;
+	# the hull basis remains horizontal, as before.
+	var height := float(pose["height_m"]) + float(pose["banked_right_y"]) * lateral
+	var position := Vector3(pose["position"].x, height, -pose["position"].y) + right * lateral
 	return Transform3D(MotorBody.basis_from_heading(heading), position)
 
 func _frame_at_station(station: float) -> Dictionary:

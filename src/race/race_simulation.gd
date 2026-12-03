@@ -607,8 +607,9 @@ func _lookup_station(p_station: float) -> float:
 	return clampf(p_station, 0.0, progress.lap_length_m)
 
 
-## Interpolated route pose in the world road plane: forward is the projected
-## course tangent `(x, -z)`, position the projected centreline point.
+## Interpolated route pose from the committed progress samples. Position
+## remains the horizontal `(x, -z)` point for existing consumers; absolute
+## world height and bank are exposed separately for vertical placement.
 func _route_pose_at(p_station: float) -> Dictionary:
 	# Indexed access avoids copying the sample array once per car and tick.
 	var count := progress.progress_sample_count
@@ -629,7 +630,9 @@ func _route_pose_at(p_station: float) -> Dictionary:
 	var forward := Vector2(tangent.x, -tangent.z)
 	forward = Vector2(0.0, 1.0) if forward.length() <= 1.0e-9 else forward.normalized()
 	var point := a.position.lerp(b.position, weight)
-	return {"forward": forward, "position": Vector2(point.x, -point.z)}
+	var banked_right_y := lerpf(a.right.y, b.right.y, weight)
+	return {"forward": forward, "position": Vector2(point.x, -point.z),
+		"height_m": point.y, "banked_right_y": banked_right_y}
 
 
 func _frame_at(p_station: float) -> Dictionary:
