@@ -87,11 +87,19 @@ The worker ran each affected regression in the same private candidate stage:
 The coordinator independently reproduced the focused 680-check lab; its summary
 is `work/agents/race-world-car-coordinator/summary.json`.
 
+The first stock RaceWorld regression then found that starter human selections
+stored `car.sparrow` instead of the legacy `sparrow` recipe key, producing a
+fourth recipe bucket. Starter keys are now mapped back to `sparrow`, `comet` and
+`slidewinder` while full catalog IDs remain in human-car metadata. The corrected
+focused lab passes 680 checks in
+`work/agents/race-world-car-coordinator-final/summary.json`, and the stock
+RaceWorld runner passes again.
+
 ## Final input hashes
 
 | Path | SHA-256 |
 | --- | --- |
-| `src/presentation/race_world.gd` | `a63db266b5c683fe8cdc25e25e6c6f67886d0cc6896a10e4af330456e8601745` |
+| `src/presentation/race_world.gd` | `e4b6b30aca10a07e163dad9e8ee6d5d116d947d2b634c956b836a288d0873bfc` |
 | `src/presentation/flow_scene.gd` | `61becc6611069e239af6242a3ad7387cf89a7beb76592b44fbf8d3648687052f` |
 | `src/boot/main_menu.gd` | `00a3824b168dc85dbc7ff8b29c5d1320bd3f8c6cfaaefb37337e5e6064b370c8` |
 | `scenes/main_menu.tscn` | `2b0153b1f17b60d2d9223d25ae9237aba9dd466d966494d100fdd377c0050d8a` |

@@ -207,7 +207,8 @@ func _initialize() -> bool:
 		return false
 	for slot in range(8):
 		var is_human := slot == 0
-		var recipe_name: String = str(_human_car["car_id"]) if is_human else RECIPES[slot % RECIPES.size()]
+		var starter_keys := {"car.sparrow": "sparrow", "car.balanced_starter": "comet", "car.slidewinder": "slidewinder"}
+		var recipe_name: String = str(starter_keys.get(_human_car["car_id"], _human_car["car_id"])) if is_human else RECIPES[slot % RECIPES.size()]
 		var id := HUMAN_ID if is_human else "%s.ai%d" % [recipe_name, (slot - 1) / RECIPES.size() + 1]
 		participants.append({"participant_id": id, "display_name": "You" if is_human else "%s %d" % [recipe_name.capitalize(), slot], "is_human": is_human, "grid_slot": slot})
 		tuning_by_id[id] = human_car["tuning"] if is_human else recipes["tuning"][recipe_name]
