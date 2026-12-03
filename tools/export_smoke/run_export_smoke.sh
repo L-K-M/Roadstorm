@@ -34,17 +34,31 @@
 #        entry's MD-5 does not match the bytes stored for it. The exclusion is
 #        therefore VERIFIED, not assumed.
 #   Selected notices are staged outside the .pck in each package-<platform>/
-#   distribution root and hash/platform verified. Release-excluded candidate
-#   assets fail closed. Packaging does NOT verify target launch beyond the
-#   recorded macOS probe, signature/notarization, gameplay, M8.6/M9 acceptance
-#   or release readiness.
+#   distribution root and hash/platform verified. The Licenses screen's legal
+#   texts (LICENSE, licenses/**/*.txt) must also be inside every .pck,
+#   byte-identical to the frozen candidate. Release-excluded candidate assets
+#   fail closed under --purpose release and are recorded under a
+#   NOT_FOR_DISTRIBUTION stamp under --purpose smoke. Packaging does NOT verify
+#   target launch beyond the recorded macOS probe, signature/notarization,
+#   gameplay, M8.6/M9 acceptance or release readiness.
 #
 # Usage:
 #   run_export_smoke.sh [--out <dir>] [--platform macOS|Windows|Linux]...
+#                       [--purpose release|smoke]
 #                       [--diagnostic-enable-etc2-astc]
 #                       [--launch-probe headless|full]
 #                       [--export-timeout N] [--launch-timeout N]
 #   Repeat --platform to choose a subset; default is all three.
+#
+#   --purpose release|smoke
+#       release (the default here) fails closed: any output of an asset whose
+#       registry review says release_inclusion=false fails the package check.
+#       smoke (the default of scripts/build.sh --export) allows those
+#       candidates, records every release_inclusion=false registry entry and
+#       each packaged path in the report and inventories, writes
+#       NOT_FOR_DISTRIBUTION.txt into every package-<platform>/ distribution
+#       root and stamps the report distribution=NOT_FOR_DISTRIBUTION. Neither
+#       purpose is release approval.
 #
 #   --out <dir>
 #       The output directory must NOT already exist (not as a directory, file
@@ -80,8 +94,10 @@
 #
 # Outputs (in --out): export-<platform>.log, export-smoke-report.txt,
 #   package-<platform>/ (artifact(s), selected external notices and selection
-#   manifest), package-inventory-<platform>.txt and .json (every component's
-#   SHA-256 and the full res:// tree), SHA256SUMS.txt (every component; macOS
+#   manifest, plus NOT_FOR_DISTRIBUTION.txt under --purpose smoke),
+#   package-inventory-<platform>.txt and .json (every component's SHA-256,
+#   the full res:// tree, packed legal texts and release-excluded candidates),
+#   SHA256SUMS.txt (every component; macOS
 #   .app paths are relative to the extracted bundle, so `shasum -c` only checks
 #   top-level artifacts), and the macOS launch logs. Exclusive files are opened
 #   once with O_CREAT|O_EXCL and written through that descriptor; no output is
@@ -106,6 +122,7 @@ PINNED_VERSION_STRING="$(es_pinned_version "$PROJECT_DIR")"
 
 OUT_DIR="${OUT_DIR:-}"
 PLATFORMS=""
+PURPOSE="release"
 DIAG_ETC2=0
 LAUNCH_PROBE="headless"
 EXPORT_TIMEOUT=120
@@ -124,6 +141,8 @@ while [ $# -gt 0 ]; do
 	--out=*) OUT_DIR="${1#--out=}"; shift ;;
 	--platform) [ $# -ge 2 ] || die 2 "--platform needs macOS|Windows|Linux"; PLATFORMS="$PLATFORMS $2"; shift 2 ;;
 	--platform=*) PLATFORMS="$PLATFORMS ${1#--platform=}"; shift ;;
+	--purpose) [ $# -ge 2 ] || die 2 "--purpose needs release|smoke"; PURPOSE="$2"; shift 2 ;;
+	--purpose=*) PURPOSE="${1#--purpose=}"; shift ;;
 	--diagnostic-enable-etc2-astc) DIAG_ETC2=1; shift ;;
 	--launch-probe) [ $# -ge 2 ] || die 2 "--launch-probe needs headless|full"; LAUNCH_PROBE="$2"; shift 2 ;;
 	--launch-probe=*) LAUNCH_PROBE="${1#--launch-probe=}"; shift ;;
@@ -131,7 +150,7 @@ while [ $# -gt 0 ]; do
 	--export-timeout=*) EXPORT_TIMEOUT="${1#--export-timeout=}"; shift ;;
 	--launch-timeout) [ $# -ge 2 ] || die 2 "--launch-timeout needs seconds"; LAUNCH_TIMEOUT="$2"; shift 2 ;;
 	--launch-timeout=*) LAUNCH_TIMEOUT="${1#--launch-timeout=}"; shift ;;
-	-h|--help) sed -n '2,75p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h|--help) sed -n '2,93p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die 2 "unknown argument: $1" ;;
 	esac
 done
@@ -139,6 +158,10 @@ done
 case "$LAUNCH_PROBE" in
 headless|full) : ;;
 *) die 2 "--launch-probe needs headless|full, got '$LAUNCH_PROBE'" ;;
+esac
+case "$PURPOSE" in
+release|smoke) : ;;
+*) die 2 "--purpose needs release|smoke, got '$PURPOSE'" ;;
 esac
 [ -f "$PACK_INVENTORY" ] || die 2 "missing $PACK_INVENTORY"
 
@@ -388,11 +411,13 @@ es_check_package() {
 	_package_root="$(dirname "$_main")"
 	_summary="$(python3 "$PACK_INVENTORY" check --platform "$_plat" --main "$_main" \
 		--package-root "$_package_root" --notice-manifest "$_notice_manifest" \
+		--purpose "$PURPOSE" \
 		--snapshot "$SNAP" --report "$_inv" --json "$_json" --sums "$SUMS" --quiet 2>>"$OUT_DIR/package-inventory-$_plat.log")"
 	_pstatus=$?
 	if [ -n "$_summary" ]; then
 		printf '  %s\n' "$_summary" >>"$REPORT"
 	fi
+	es_report_inventory_details "$_plat" "$_json"
 	if [ "$_pstatus" -ne 0 ]; then
 		printf '  package_inventory=FAIL (exit %s)\n' "$_pstatus" >>"$REPORT"
 		log "package inventory check FAILED for $_plat (see $_inv)"
@@ -403,6 +428,51 @@ es_check_package() {
 		log "package inventory check passed for $_plat (see $_inv)"
 	fi
 	return 0
+}
+
+# es_report_inventory_details <platform> <inventory-json>
+# Copies the purpose-relevant inventory results into the report and the log:
+# the packed legal-text verdict, the stamp verdict, and every
+# release_inclusion=false registry entry with its packaged path count. Both
+# purposes record the candidates; pack_inventory.py alone decides the verdict.
+es_report_inventory_details() {
+	_rd_plat="$1"; _rd_json="$2"
+	_rd_lines="$(python3 - "$_rd_json" <<'PY' 2>/dev/null
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as fh:
+    data = json.load(fh)
+policy = data.get("policy") or {}
+legal = policy.get("legal_texts")
+if legal:
+    print("legal_texts=%s required_by=%s expected=%d missing=%d mismatched=%d" % (
+        legal.get("verdict"), legal.get("required_by"), len(legal.get("expected", [])),
+        len(legal.get("missing", [])), len(legal.get("mismatched", []))))
+else:
+    print("legal_texts=NOT_CHECKED")
+stamp = policy.get("stamp")
+if stamp:
+    print("distribution_stamp=%s verdict=%s" % (stamp.get("name"), stamp.get("verdict")))
+found = policy.get("release_candidates")
+if not found:
+    print("release_excluded_candidates=NOT_CHECKED")
+    sys.exit(0)
+entries = found.get("candidates", [])
+packaged = [e for e in entries if e.get("packaged_paths")]
+print("release_excluded_candidates=%d packaged_assets=%d packaged_paths=%d verdict=%s" % (
+    len(entries), len(packaged), len(found.get("present", [])), found.get("verdict")))
+for entry in entries:
+    print("release_excluded_candidate=%s packaged_paths=%d" % (
+        entry.get("asset_id"), len(entry.get("packaged_paths", []))))
+PY
+)" || _rd_lines=""
+	if [ -z "$_rd_lines" ]; then
+		printf '  inventory_details=NOT_RECORDED (inventory JSON missing or unreadable)\n' >>"$REPORT"
+		return 0
+	fi
+	printf '%s\n' "$_rd_lines" | sed 's/^/  /' >>"$REPORT"
+	printf '%s\n' "$_rd_lines" | while IFS= read -r _rd_line; do
+		log "$_rd_plat: $_rd_line"
+	done
 }
 
 {
@@ -420,9 +490,16 @@ es_check_package() {
 	printf 'presets_live_matches_commit=%s\n' "$PRESETS_LIVE_MATCH"
 	printf 'candidate_digest=%s\n' "$CANDIDATE_SHA"
 	printf 'diagnostic_enable_etc2_astc=%s\n' "$DIAG_ETC2"
+	printf 'purpose=%s\n' "$PURPOSE"
+	if [ "$PURPOSE" = smoke ]; then
+		printf 'distribution=NOT_FOR_DISTRIBUTION  # smoke purpose: release_inclusion=false candidates may be packaged\n'
+	else
+		printf 'release_excluded_candidates_policy=fail-closed  # release purpose; a PASS is still not release approval\n'
+	fi
 	printf 'launch_probe=%s\n' "$LAUNCH_PROBE"
 	printf 'requested_platforms=%s\n' "$PLATFORMS"
 	printf 'presets_exclude_filter=%s\n' "$(sed -n 's/^exclude_filter="\(.*\)"$/\1/p' "$SNAP/export_presets.cfg" 2>/dev/null | head -n 1)"
+	printf 'presets_include_filter=%s\n' "$(sed -n 's/^include_filter="\(.*\)"$/\1/p' "$SNAP/export_presets.cfg" 2>/dev/null | head -n 1)"
 	printf '\n'
 } >>"$REPORT"
 
@@ -441,6 +518,15 @@ for plat in $PLATFORMS; do
 	fi
 	out="$package_dir/$outname"
 	elog="$OUT_DIR/export-$plat.log"
+	# Smoke purpose stamps the distribution root before anything else lands in
+	# it, so no smoke package directory exists without the stamp.
+	# pack_inventory.py --purpose smoke fails the package if it is missing.
+	if [ "$PURPOSE" = smoke ]; then
+		_stamp_text="$(printf 'NOT FOR DISTRIBUTION\n\nBuilt by tools/export_smoke/run_export_smoke.sh --purpose smoke.\nSmoke purpose allows assets whose registry review says\nrelease_inclusion=false (unapproved candidates) inside this package; they\nare listed in package-inventory-%s.txt beside this directory. This is an\nad-hoc signed, unnotarized smoke build: not a release, not release\napproval and not a platform verification.\n\nplatform=%s\nsource_commit=%s\ncandidate_digest=%s' "$plat" "$plat" "$SRC_SHA" "$CANDIDATE_SHA")"
+		if ! _es_create_exclusive "$package_dir/NOT_FOR_DISTRIBUTION.txt" "$_stamp_text"; then
+			die 2 "cannot create the NOT_FOR_DISTRIBUTION stamp exclusively: $package_dir/NOT_FOR_DISTRIBUTION.txt"
+		fi
+	fi
 
 	log "export $plat: preset '$preset' -> $outname"
 	es_run_bounded "$EXPORT_TIMEOUT" "$elog" -- "$GODOT_BIN" --headless --path "$SNAP" --export-release "$preset" "$out"
@@ -575,6 +661,9 @@ done
 	fi
 	printf '\n# Honest status\n'
 	printf 'm0_smoke_only=true  # placeholder shell; NOT final M0, NOT gameplay\n'
+	if [ "$PURPOSE" = smoke ]; then
+		printf 'not_for_distribution=true  # smoke purpose; every package-<platform>/ carries NOT_FOR_DISTRIBUTION.txt\n'
+	fi
 	printf 'notarized=false  # no Developer ID/notarization credentials exist; not claimed as a release\n'
 	printf 'windows_launched=false\n'
 	printf 'linux_launched=false\n'
@@ -586,7 +675,11 @@ done
 		printf 'all_package_components_checksummed=NOT_VERIFIED  # exports %s/%s requested platforms\n' "$_exp_n" "$_req_n"
 	fi
 	printf 'packaging_checks_complete=%s\n' "$packaging_complete"
-	printf 'packaging_verifies=component checksums, pack MD-5s, no dev-only content, required runtime resources, external notice hashes/platform selection, release-excluded candidate absence (when complete)\n'
+	if [ "$PURPOSE" = smoke ]; then
+		printf 'packaging_verifies=component checksums, pack MD-5s, no dev-only content, required runtime resources, packed legal texts byte-identical to the candidate, external notice hashes/platform selection, release-excluded candidates recorded and NOT_FOR_DISTRIBUTION stamp present (when complete)\n'
+	else
+		printf 'packaging_verifies=component checksums, pack MD-5s, no dev-only content, required runtime resources, packed legal texts byte-identical to the candidate, external notice hashes/platform selection, release-excluded candidate absence (when complete)\n'
+	fi
 	printf 'packaging_does_not_verify=target-OS launch (only what the recorded probe observed), signature/notarization, gameplay, M8.6/M9 acceptance or release readiness\n'
 } >>"$REPORT"
 
@@ -595,7 +688,11 @@ log "checksums: $SUMS"
 log "package inventories: $OUT_DIR/package-inventory-<platform>.txt/.json"
 
 if [ "$FAILED" -eq 0 ]; then
-	log "PASS: every requested platform exported (macOS launched if requested)"
+	if [ "$PURPOSE" = smoke ]; then
+		log "PASS (smoke purpose, NOT_FOR_DISTRIBUTION): every requested platform exported (macOS launched if requested)"
+	else
+		log "PASS (release purpose gates only; not release approval): every requested platform exported (macOS launched if requested)"
+	fi
 	exit 0
 fi
 log "one or more requested platforms were blocked/failed; see $REPORT"

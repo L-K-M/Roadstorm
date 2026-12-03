@@ -21,7 +21,12 @@ tools/smoke/run_boot_smoke.sh
 2. imports a private project copy (so a cold checkout with no `.godot/` cache
    works) and runs the check headless on that copy;
 3. fails if the engine log reports a script error, if the check exits nonzero,
-   or if the required `[boot-smoke] PASS:` completion marker is absent.
+   or if the required `[boot-smoke] PASS:` completion marker is absent;
+4. fails unless the engine log contains the menu's stable ready marker
+   `[menu] main menu ready` exactly once, as a whole line, after the
+   `[boot] handing off to menu` line. `main_menu.gd::_ready` prints it as its
+   last statement, and the exported-package launch probe
+   (`tools/export_smoke/launch_macos_app.sh`) requires the same line.
 
 Expected result: `PASS` and exit code `0`. Exit codes: `0` = passed,
 `1` = a check failed, `2` = the wrapper could not run. `GODOT_BIN` selects the
@@ -68,6 +73,7 @@ tools/smoke/fault_injection.sh
 | detached script | `game.tscn` points at a script that does not exist | fail |
 | absent setting | `3d/physics_engine` removed from the snapshot's `project.godot` | fail |
 | misspelled setting | `3d/physics_engine="Jolt Phsyics"` in the snapshot's `project.godot` | fail |
+| missing ready marker | the `[menu] main menu ready` print removed from `main_menu.gd::_ready` | fail |
 
 Cases 7 and 8 only touch the snapshot's `project.godot`; the live file is
 read once at harness start and restored into the snapshot before every case,
@@ -100,6 +106,9 @@ expected, `1` = a case misbehaved, `2` = the harness could not run.
   (`can_instantiate()`), so a parse error or a detached script fails.
 - The menu's quit button has its `pressed` signal connected: the observable
   side effect of `main_menu.gd::_ready` completing.
+- The wrapper (not the in-process script, which cannot read its own output)
+  finds the `[menu] main menu ready` line exactly once in the real engine log,
+  after the boot handoff.
 - The boot scene hands off to the menu, and the game scene loads hosting
   exactly one committed `scenes/laboratory/drive_lab.tscn` instance.
 - The game scene exposes the DriveLab's single chase camera (body, camera and

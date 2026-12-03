@@ -20,6 +20,9 @@
 #                                                no longer named explicitly)
 #   8. physics/3d/physics_engine misspelled  -> expect FAIL (a typo is not the
 #                                                pinned backend name)
+#   9. menu ready marker removed from        -> expect FAIL (the wrapper reads
+#      main_menu.gd::_ready                      the real engine log and the
+#                                                stable '[menu]' line is gone)
 #
 # Isolation: every case runs against a throwaway snapshot copy of the
 # checkout (no .git, no .godot, no work/) in a private temporary directory
@@ -165,6 +168,24 @@ with open(path, "w", encoding="utf-8") as handle:
 PYEOF
 }
 
+# Remove the stable menu ready marker from the snapshot's main_menu.gd. The
+# script still parses and _ready still completes, so only the wrapper's
+# engine-log marker assertion can catch the mutant.
+inject_marker_removal() {
+	python3 - "$SNAPSHOT/src/boot/main_menu.gd" <<'PYEOF' || die 2 "could not remove the menu ready marker"
+import sys
+
+path = sys.argv[1]
+marker = '\tprint("[menu] main menu ready")\n'
+with open(path, "r", encoding="utf-8") as handle:
+	source = handle.read()
+if source.count(marker) != 1:
+	sys.exit("expected exactly one ready-marker line in %s" % path)
+with open(path, "w", encoding="utf-8") as handle:
+	handle.write(source.replace(marker, "", 1))
+PYEOF
+}
+
 CASES_RUN=0
 CASES_OK=0
 
@@ -275,6 +296,12 @@ run_case "physics/3d/physics_engine absent fails" 1 "physics/3d/physics_engine i
 reset_snapshot
 inject_setting_change misspelled
 run_case "physics/3d/physics_engine misspelled fails" 1 "Jolt Phsyics"
+
+# 9. Ready marker removed: the menu still loads and wires its buttons, but the
+#    stable '[menu]' line never reaches the engine log.
+reset_snapshot
+inject_marker_removal
+run_case "menu ready marker removed from main_menu.gd fails" 1 "menu ready marker '[menu] main menu ready' appears 0 time(s)"
 
 # --- isolation verification ---------------------------------------------------
 

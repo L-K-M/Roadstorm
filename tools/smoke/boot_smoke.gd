@@ -28,7 +28,9 @@ extends SceneTree
 ## parses, e.g. inside _ready) cannot be observed from inside the engine
 ## process. The supported entry point is therefore the wrapper
 ## tools/smoke/run_boot_smoke.sh, which also fails on SCRIPT ERROR / ERROR:
-## lines in the engine output. tools/smoke/fault_injection.sh proves all of
+## lines in the engine output and requires the menu's stable
+## `[menu] main menu ready` line exactly once in that output (this script
+## cannot read its own log). tools/smoke/fault_injection.sh proves all of
 ## the failing paths on isolated snapshot copies.
 ##
 ## Usage:

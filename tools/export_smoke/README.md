@@ -19,16 +19,18 @@ exactly what it did and refuses to claim anything it did not run.
 | Checksum **every** produced package component, including the `.pck` (sidecar for Windows/Linux, embedded in the `.app` for macOS) and, for macOS, every file inside the bundle | Verify the code signature chain, notarization, or Developer ID identity |
 | Re-read the `res://` tree inside each produced `.pck` and prove that no development-only path is packaged and that every required runtime resource still is | Verify that the package launches on its target OS (only macOS is launched, and only as this tool launches it) |
 | Verify every pack entry's MD-5 against the bytes stored for it, and that the pack's own file table is self-consistent | Verify gameplay, final M0 content, target launch, signing, notarization, or M8.6/M9 acceptance |
-| Stage and verify 26 selected external notices per platform, including project Unlicense/CC0 and the engine inventory | Put notice texts inside Godot's `.pck`; the distribution boundary includes sibling notice files |
-| Fail closed when a `review.release_inclusion=false` asset output or its imported payload is packaged | Approve or relabel any candidate asset |
+| Stage and verify 26 selected external notices per platform, including project Unlicense/CC0 and the engine inventory | Prove the in-game Licenses screen renders in the exported build (only that its documents are packed) |
+| Require `LICENSE` and every `licenses/**/*.txt` inside each `.pck`, byte-identical to the frozen candidate, because the Licenses screen reads them from `res://` | Claim the legal texts are complete or correct; that is `tools/export_notices` and M9 work |
+| `--purpose release` (the runner default): fail closed when a `review.release_inclusion=false` asset output or its imported payload is packaged | Approve or relabel any candidate asset |
+| `--purpose smoke` (the `scripts/build.sh --export` default): allow those candidates, list every one, and stamp the report and each `package-<platform>/` with `NOT_FOR_DISTRIBUTION` | Make a smoke package distributable; neither purpose is release approval |
 | Record the candidate digest and every artifact's SHA-256 | Claim that the excluded development tooling still works |
 
 ## Files
 
 | Path | Purpose |
 | --- | --- |
-| `run_export_smoke.sh` | Entry point: frozen snapshot → export requested platforms into `package-<platform>/` → deterministic external notice staging → package inventory/checksum/candidate checks → (macOS) launch → report, per-platform inventories and `SHA256SUMS.txt`. |
-| `launch_macos_app.sh` | Reusable macOS launch test for an exported `.app`/`.zip`: checks the code signature, runs a bounded headless launch and — unless `--skip-windowed` — a bounded windowed launch with a screenshot, then terminates what it launched. It prints bare `WINDOWED=`/`SCREENSHOT=`/`SIGNATURE=`/`VERDICT=` evidence lines; the verdict requires the observed signature and, for a full probe, an observed windowed run plus a non-empty screenshot. |
+| `run_export_smoke.sh` | Entry point: frozen snapshot → (smoke purpose) `NOT_FOR_DISTRIBUTION.txt` stamp → export requested platforms into `package-<platform>/` → deterministic external notice staging → package inventory/checksum/legal-text/candidate checks → (macOS) launch → report, per-platform inventories and `SHA256SUMS.txt`. |
+| `launch_macos_app.sh` | Reusable macOS launch test for an exported `.app`/`.zip`: checks the code signature, runs a bounded headless launch that must print a `[boot]` line and the exact whole line `[menu] main menu ready` (`ES_MENU_READY_MARKER` in `lib/common.sh`, printed last by `src/boot/main_menu.gd::_ready`), and — unless `--skip-windowed` — a bounded windowed launch with a screenshot, then terminates what it launched. It prints bare `WINDOWED=`/`SCREENSHOT=`/`SIGNATURE=`/`VERDICT=` evidence lines; the verdict requires the observed signature and, for a full probe, an observed windowed run plus a non-empty screenshot. |
 | `lib/pack_inventory.py` | Package inventory and checksum tool. `list` prints and verifies a `.pck`; `check` enumerates and checksums every component of a produced package, parses and MD-5-verifies the pack's `res://` tree, applies the E4 content policy, and writes a report, JSON and `SHA256SUMS` lines. |
 | `lib/common.sh` | Shared helpers: Godot discovery, pinned-version read, portable bounded-run, sha256, and the frozen-snapshot builder. |
 | `../export_notices/select.py` | Deterministic per-platform notice manifest generation, create-only staging and package verification. |
@@ -36,8 +38,13 @@ exactly what it did and refuses to claim anything it did not run.
 ## Usage
 
 ```sh
-# All three targets from the current committed candidate.
+# All three targets from the current committed candidate. Release purpose is
+# the default and fails closed on release_inclusion=false candidates.
 tools/export_smoke/run_export_smoke.sh --out work/agents/<id>/outputs
+
+# Smoke purpose (what scripts/build.sh --export runs): candidates are allowed,
+# listed, and every package and the report are stamped NOT_FOR_DISTRIBUTION.
+tools/export_smoke/run_export_smoke.sh --purpose smoke --out work/agents/<id>/outputs-smoke
 
 # A single target (use a --out that does not exist yet; omit --out for a
 # unique fresh directory per run):
@@ -112,10 +119,33 @@ each exported package it:
    boot. `REQUIRED_RUNTIME` in the tool is a floor: update it when the project's
    runtime resources change;
 4. with `--snapshot` (which `run_export_smoke.sh` always passes) compares every
-   pack entry that is not engine-generated (`.remap`, `.gdc`, `project.binary`,
-   the `.godot` caches) byte-for-byte against the frozen candidate, so a
-   packaged source file cannot differ from the candidate it claims to come
-   from.
+   pack entry that is not engine-generated (`.remap`, `.gdc`, `.import`,
+   `project.binary`, the `.godot` caches) byte-for-byte against the frozen
+   candidate, so a packaged source file cannot differ from the candidate it
+   claims to come from. `<asset>.import` files are never committed: the
+   export's own import pass writes them into the snapshot and the exporter
+   packs a rewritten `[remap]`-only copy, so they cannot match. Each packed
+   `.import` entry must instead have its source asset in the candidate;
+5. requires the legal texts the in-game Licenses screen reads from `res://`.
+   With `--snapshot`, `LICENSE` and every `licenses/**/*.txt` in the candidate
+   (73 files at the time of writing) must be packed with an identical SHA-256,
+   and the four fixed-path texts (`LICENSE`, `CC0-1.0-legalcode.txt`,
+   `GODOT-COPYRIGHT-INVENTORY.txt`, `GODOT-LICENSE-MIT.txt`) must exist in the
+   candidate. Without `--snapshot` (the `ci.sh export` call), the rule applies
+   when the package ships the Licenses screen: those four texts and every
+   notice listed in the packed `licenses/notices/index.json` must be packed,
+   each notice with the SHA-256 the index records. A package without the screen
+   and without a snapshot reports `legal_verdict=NOT_REQUIRED`. The texts get
+   into the `.pck` through the presets'
+   `include_filter="LICENSE,licenses/*.txt,licenses/notices/*/*.txt"`; Godot
+   does not export plain text on its own;
+6. applies the build purpose (`--purpose`, default `release`). Release fails on
+   any packaged `release_inclusion=false` output and on a package root that
+   carries `NOT_FOR_DISTRIBUTION.txt`. Smoke records the same outputs
+   (`candidate_verdict=ALLOWED_NOT_FOR_DISTRIBUTION`) and requires
+   `NOT_FOR_DISTRIBUTION.txt` in the package root, which it checksums as a
+   component. Both list every `release_inclusion=false` registry entry with its
+   packaged path count.
 
 Each exported artifact and sidecar `.pck` now lives in
 `package-<platform>/`. After export, `select.py stage` copies the 26 selected
@@ -123,15 +153,22 @@ notices into that directory without changing their bytes and writes
 `NOTICE_SELECTION.json`. `pack_inventory.py check` verifies the selection with
 `--package-root` and `--notice-manifest`, reports missing/extra/corrupt/
 wrong-platform/provenance controls separately, and adds the notice components
-to the inventory and checksum list. Godot cannot express this selection as a
-resource filter because these text files are not imported resources; the exact
-boundary is the exported artifact(s) plus sibling `LICENSE`, `licenses/`, and
-`NOTICE_SELECTION.json`.
+to the inventory and checksum list. This per-platform selection stays outside
+the `.pck`; the distribution boundary is the exported artifact(s) plus sibling
+`LICENSE`, `licenses/`, and `NOTICE_SELECTION.json`. Separately, the presets'
+include filter packs the full committed legal set (all three platforms'
+notices, because the Licenses screen lists the whole index) inside every
+`.pck`, and check 5 above verifies it.
 
-The registry at `<snapshot>/assets/manifest.json` is also enforced. Any output
-of an entry with `review.release_inclusion=false` fails the package gate,
-including its `.import` metadata and conservative `.godot/imported/<stem>-*`
-payload match. Candidates remain unapproved.
+The registry at `<snapshot>/assets/manifest.json` is also enforced. Under
+`--purpose release`, any output of an entry with
+`review.release_inclusion=false` fails the package gate, including its
+`.import` metadata and its imported payload
+(`.godot/imported/<file name>-<hash>.<type>`, or the bare `<stem>-<hash>`
+spelling). Under `--purpose smoke` the same matches are recorded per asset in
+the inventory and the runner report (`release_excluded_candidate=<id>
+packaged_paths=<n>`) and the package is stamped `NOT_FOR_DISTRIBUTION`.
+Candidates remain unapproved in both purposes.
 
 Outputs per platform: `package-inventory-<platform>.txt` (human-readable, with
 the full `res://` tree, notice and candidate results, and the explicit "what
@@ -240,8 +277,10 @@ closed on every identity change it can observe.
    launches is terminated before it returns (desktop hygiene). The default
    launch probe is `headless`; `--launch-probe full` is opt-in and its PASS additionally requires an observed windowed run and a captured screenshot (`--launch-timeout` bounds the launch).
 5. **No installs, no downloads, no git mutations, no publishing.**
-6. **Package content is checked, not assumed.** The exclude filter lives in the
-   presets, but `lib/pack_inventory.py` re-reads what actually landed in each
-   `.pck`; a package with development-only content, a missing runtime resource,
-   an unverified pack entry, an empty component, a release-excluded candidate,
-   or a missing/corrupt/extra/wrong-platform notice fails the run.
+6. **Package content is checked, not assumed.** The exclude and include filters
+   live in the presets, but `lib/pack_inventory.py` re-reads what actually
+   landed in each `.pck`; a package with development-only content, a missing
+   runtime resource, a missing or changed legal text, an unverified pack
+   entry, an empty component, a release-excluded candidate (release purpose),
+   a missing stamp (smoke purpose), or a missing/corrupt/extra/wrong-platform
+   notice fails the run.

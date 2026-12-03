@@ -132,10 +132,13 @@ if grep -Eqi 'SCRIPT ERROR|Parse Error|Failed to load script' "$HEAD_LOG"; then
 	log "engine reported script errors during headless launch"
 	rc=1
 fi
-if grep -q '\[boot\]' "$HEAD_LOG" && grep -q '\[menu\]' "$HEAD_LOG"; then
-	log "headless launch booted the M0 shell and reached the menu"
+# The menu marker must be the exact whole line main_menu.gd::_ready prints
+# last (ES_MENU_READY_MARKER in lib/common.sh); any other '[menu]' text, such
+# as a partial or renamed line, does not prove the menu finished _ready.
+if grep -q '\[boot\]' "$HEAD_LOG" && grep -Fqx "$ES_MENU_READY_MARKER" "$HEAD_LOG"; then
+	log "headless launch booted the shell and reached the menu ready marker"
 else
-	log "headless launch did not show the expected boot/menu handoff; see $HEAD_LOG"
+	log "headless launch did not show the boot line and the exact menu ready marker '$ES_MENU_READY_MARKER'; see $HEAD_LOG"
 	rc=1
 fi
 

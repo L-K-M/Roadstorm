@@ -10,6 +10,14 @@
 # tools/toolchain/pin/engine.txt when present, mirroring that value as a
 # fallback, exactly like tools/smoke/run_boot_smoke.sh.
 
+# The stable line src/boot/main_menu.gd::_ready prints as its last statement.
+# launch_macos_app.sh requires it as a whole line in the exported package's
+# headless log; tools/smoke/run_boot_smoke.sh asserts the same line against the
+# editor-run engine log. tests/test_common.sh checks that this value still
+# matches the print in main_menu.gd.
+# shellcheck disable=SC2034 # read by the scripts that source this library
+ES_MENU_READY_MARKER='[menu] main menu ready'
+
 # es_default_godot : print the Godot binary to use.
 #   $GODOT_BIN if set, else the first `godot` on PATH, else the Homebrew path.
 es_default_godot() {

@@ -70,6 +70,9 @@ func _ready() -> void:
 	_licenses_button.pressed.connect(_on_licenses_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
 	_save_button.pressed.connect(_on_save_pressed)
+	# Stable ready marker, printed last so it proves _ready completed. The boot
+	# smoke wrapper and the exported-package launch probe require this exact line.
+	print("[menu] main menu ready")
 
 
 func _load_course_catalog() -> void:

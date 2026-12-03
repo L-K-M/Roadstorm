@@ -11,6 +11,11 @@
 # Run:
 #   sh tools/export_smoke/tests/test_common.sh
 #   EXPORT_SMOKE_TEST_WORK=/private/scratch sh tools/export_smoke/tests/test_common.sh
+#   EXPORT_SMOKE_TEST_SHELL=dash dash tools/export_smoke/tests/test_common.sh
+#
+# EXPORT_SMOKE_TEST_SHELL (default sh) is the shell the --purpose cases use to
+# run run_export_smoke.sh, so a dash run of the suite also runs the runner
+# under dash for both purposes.
 #
 # Exit: 0 = every assertion passed, 1 = at least one failed, 2 = harness error.
 # Original project code under the Unlicense.
@@ -94,6 +99,9 @@ if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1
 	printf 'a SHA-256 utility (shasum, sha256sum or openssl) is required\n' >&2
 	exit 2
 fi
+
+TEST_SH="${EXPORT_SMOKE_TEST_SHELL:-sh}"
+command -v "$TEST_SH" >/dev/null 2>&1 || { printf 'EXPORT_SMOKE_TEST_SHELL is not runnable: %s\n' "$TEST_SH" >&2; exit 2; }
 
 PASS=0
 FAIL=0
@@ -871,16 +879,31 @@ assert_absent "no destination created through a symlink source" "$FIFO_OUT/dst2"
 # --- 22. platform validation, duplicates, macOS probe verdicts --------------
 APP_SRC="$WORK/fake-app-bin/FakeApp"
 mkdir -p "$(dirname "$APP_SRC")"
-cat >"$APP_SRC" <<'APP_EOF'
+# The fake package mirrors the real engine output the launch probe reads: the
+# boot handoff line src/boot/boot.gd prints and the exact ready marker that
+# src/boot/main_menu.gd::_ready prints last (ES_MENU_READY_MARKER from
+# lib/common.sh, expanded into the fake here). The assertion right below
+# proves main_menu.gd still prints that marker, so the fake cannot drift from
+# the game silently. FAKE_APP_MENU_LINE replaces the marker for negative cases.
+cat >"$APP_SRC" <<APP_EOF
 #!/bin/sh
-if [ "$1" = "--headless" ]; then
-	printf '[boot]\n[menu]\n'
-	exit "${FAKE_APP_HEADLESS_EXIT:-0}"
+if [ "\$1" = "--headless" ]; then
+	printf '%s\\n' '[boot] handing off to menu: res://scenes/main_menu.tscn'
+	printf '%s\\n' "\${FAKE_APP_MENU_LINE:-$ES_MENU_READY_MARKER}"
+	exit "\${FAKE_APP_HEADLESS_EXIT:-0}"
 fi
-sleep "${FAKE_APP_WINDOWED_SLEEP:-3}"
-exit "${FAKE_APP_WINDOWED_EXIT:-0}"
+sleep "\${FAKE_APP_WINDOWED_SLEEP:-3}"
+exit "\${FAKE_APP_WINDOWED_EXIT:-0}"
 APP_EOF
 chmod +x "$APP_SRC"
+REAL_MENU_SCRIPT="$TESTS_DIR/../../../src/boot/main_menu.gd"
+if [ -f "$REAL_MENU_SCRIPT" ]; then
+	_real_marker_n="$(grep -Fc "print(\"$ES_MENU_READY_MARKER\")" "$REAL_MENU_SCRIPT")"
+	assert_eq "fake app marker mirrors the one print in src/boot/main_menu.gd" "1" "$_real_marker_n"
+else
+	bad "src/boot/main_menu.gd is missing beside the suite; the fake marker cannot be tied to the game"
+fi
+assert_eq "fake app prints the exact ready marker as a whole line" "$ES_MENU_READY_MARKER" "$("$APP_SRC" --headless | sed -n 2p)"
 LAUNCH_SHIM="$WORK/fake-launch-bin"
 mkdir -p "$LAUNCH_SHIM"
 cat >"$LAUNCH_SHIM/screencapture" <<'SHOT_EOF'
@@ -995,6 +1018,18 @@ assert_eq "headless probe records windowed skipped" "skipped" "$(_rep_val macos_
 assert_contains "headless probe records screenshot not run" "$(_rep_val macos_screenshot "$MAC_H_REP")" "not-attempted"
 assert_absent "headless probe creates no screenshot" "$MAC_H/macos-launch-windowed.png"
 assert_contains "headless note makes no window/arm64 claim" "$(_rep_val macos_launch_note "$MAC_H_REP")" "NOT_RUN"
+
+# (h) A bare or renamed '[menu]' line is not the ready marker: the probe needs
+# the exact whole line main_menu.gd prints, so the old loose match cannot pass.
+for _bad_menu in '[menu]' '[menu] placeholder menu shown' "$ES_MENU_READY_MARKER (late)"; do
+	MAC_BM="$WORK/out-mac-badmenu-$(printf '%s' "$_bad_menu" | cksum | cut -d' ' -f1)"
+	_out="$( PROJECT_DIR="$REPO" GODOT_BIN="$FAKEGODOT_DIR/godot" FAKE_GODOT_EXPORT_MODE=app \
+		FAKE_APP_SRC="$APP_SRC" FAKE_APP_HEADLESS_EXIT=0 FAKE_APP_MENU_LINE="$_bad_menu" PATH="$LAUNCH_SHIM:$PATH" \
+		sh "$RUNNER" --platform macOS --launch-probe headless --out "$MAC_BM" 2>&1 )"; _rc=$?
+	assert_rc_nonzero "non-exact menu line '$_bad_menu' fails the run" "$_rc"
+	assert_eq "non-exact menu line '$_bad_menu' fails the launch verdict" "FAIL" "$(_rep_val macos_launch "$MAC_BM/export-smoke-report.txt")"
+	assert_contains "non-exact menu line '$_bad_menu' names the marker" "$(cat "$MAC_BM/macos-launch.log" 2>/dev/null)" "exact menu ready marker '$ES_MENU_READY_MARKER'"
+done
 
 # --- 23. launch verdict requires exit status AND a PASS marker -------------
 # A private copy of the runner with a replaceable launcher proves the two
@@ -1129,6 +1164,51 @@ assert_eq "live checkout project.godot unchanged by diagnostic flag" "$DG_LIVE_B
 DG_R_OUT="$WORK/out-diag-repeat"
 _out="$( PROJECT_DIR="$DG_REPO" GODOT_BIN="$FAKEGODOT_DIR/godot" sh "$RUNNER" --platform Linux --out "$DG_R_OUT" 2>&1 )"; _rc=$?
 assert_eq "repeated normal run candidate digest is identical" "$DG_N_CAND" "$(_rep_val candidate_digest "$DG_R_OUT/export-smoke-report.txt")"
+
+# --- 25. --purpose smoke|release --------------------------------------------
+# The fake engine exports a .zip without a .pck, so the package inventory fails
+# in both purposes; these cases pin the purpose plumbing, the stamp and the
+# report labels. lib/pack_inventory.py's own suite covers the verdicts.
+# (a) An invalid purpose is refused before any output.
+_out="$( PROJECT_DIR="$REPO" GODOT_BIN="$FAKEGODOT_DIR/godot" "$TEST_SH" "$RUNNER" --platform Linux --purpose ship --out "$WORK/out-badpurpose" 2>&1 )"; _rc=$?
+assert_eq "unknown purpose is a usage error" "2" "$_rc"
+assert_contains "unknown purpose diagnostic" "$_out" "--purpose needs release|smoke, got 'ship'"
+assert_absent "unknown purpose reserves no output dir" "$WORK/out-badpurpose"
+
+# (b) Smoke purpose: stamp in the distribution root, report labels, launch PASS.
+PS_OUT="$WORK/out-purpose-smoke"
+_out="$( PROJECT_DIR="$REPO" GODOT_BIN="$FAKEGODOT_DIR/godot" FAKE_GODOT_EXPORT_MODE=app \
+	FAKE_APP_SRC="$APP_SRC" FAKE_APP_HEADLESS_EXIT=0 PATH="$LAUNCH_SHIM:$PATH" \
+	"$TEST_SH" "$RUNNER" --platform macOS --purpose smoke --launch-probe headless --out "$PS_OUT" 2>&1 )"; _rc=$?
+PS_REP="$PS_OUT/export-smoke-report.txt"
+PS_SHA="$(es_resolve_head "$REPO")"
+assert_eq "smoke purpose: fake package inventory still fails the run" "1" "$_rc"
+assert_eq "smoke purpose recorded in the report" "smoke" "$(_rep_val purpose "$PS_REP")"
+assert_contains "smoke report stamped NOT_FOR_DISTRIBUTION" "$(_rep_val distribution "$PS_REP")" "NOT_FOR_DISTRIBUTION"
+assert_contains "smoke honest status says not for distribution" "$(_rep_val not_for_distribution "$PS_REP")" "true"
+assert_exists "smoke package root carries the stamp" "$PS_OUT/package-macOS/NOT_FOR_DISTRIBUTION.txt"
+assert_contains "stamp says NOT FOR DISTRIBUTION" "$(cat "$PS_OUT/package-macOS/NOT_FOR_DISTRIBUTION.txt" 2>/dev/null)" "NOT FOR DISTRIBUTION"
+assert_contains "stamp binds the source commit" "$(cat "$PS_OUT/package-macOS/NOT_FOR_DISTRIBUTION.txt" 2>/dev/null)" "source_commit=$PS_SHA"
+assert_eq "smoke purpose macOS launch still PASSes on the real marker" "PASS" "$(_rep_val macos_launch "$PS_REP")"
+assert_contains "smoke purpose is forwarded to the inventory" "$(cat "$PS_OUT/package-inventory-macOS.log" 2>/dev/null)$(cat "$PS_OUT/package-inventory-macOS.txt" 2>/dev/null)" "purpose=smoke"
+if grep -q '^release_excluded_candidates_policy=' "$PS_REP"; then bad "smoke report claims the release candidate policy"; else ok "smoke report makes no release-policy claim"; fi
+
+# (c) Release purpose, explicit and default: fail-closed label, no stamp.
+for _rel_mode in explicit default; do
+	PR_OUT="$WORK/out-purpose-release-$_rel_mode"
+	if [ "$_rel_mode" = explicit ]; then set -- --purpose release; else set --; fi
+	_out="$( PROJECT_DIR="$REPO" GODOT_BIN="$FAKEGODOT_DIR/godot" FAKE_GODOT_EXPORT_MODE=app \
+		FAKE_APP_SRC="$APP_SRC" FAKE_APP_HEADLESS_EXIT=0 PATH="$LAUNCH_SHIM:$PATH" \
+		"$TEST_SH" "$RUNNER" --platform macOS "$@" --launch-probe headless --out "$PR_OUT" 2>&1 )"; _rc=$?
+	PR_REP="$PR_OUT/export-smoke-report.txt"
+	assert_eq "release purpose ($_rel_mode) fails closed on the fake package" "1" "$_rc"
+	assert_eq "release purpose ($_rel_mode) recorded" "release" "$(_rep_val purpose "$PR_REP")"
+	assert_contains "release purpose ($_rel_mode) labels the candidate gate" "$(_rep_val release_excluded_candidates_policy "$PR_REP")" "fail-closed"
+	assert_absent "release purpose ($_rel_mode) writes no stamp" "$PR_OUT/package-macOS/NOT_FOR_DISTRIBUTION.txt"
+	if grep -q '^distribution=NOT_FOR_DISTRIBUTION' "$PR_REP"; then bad "release report ($_rel_mode) stamped NOT_FOR_DISTRIBUTION"; else ok "release report ($_rel_mode) carries no smoke stamp"; fi
+	assert_contains "release purpose ($_rel_mode) forwarded to the inventory" "$(cat "$PR_OUT/package-inventory-macOS.txt" 2>/dev/null)" "purpose=release"
+done
+set --
 
 printf '[export-smoke-tests] summary pass=%s fail=%s\n' "$PASS" "$FAIL"
 if [ "$FAIL" -gt 0 ]; then

@@ -14,7 +14,9 @@
 #      tools/toolchain/pin/engine.txt, mirrored below as a fallback);
 #   2. imports a private project copy to build Godot's script-class cache;
 #   3. runs the smoke check headless on that copy and requires its completion
-#      marker, a zero exit and an engine log free of script errors.
+#      marker, a zero exit and an engine log free of script errors;
+#   4. requires the menu's stable ready marker (MENU_READY_MARKER below)
+#      exactly once in the real engine log, after the boot handoff line.
 #
 # tools/smoke/fault_injection.sh proves the failing paths (parse error,
 # runtime errors, detached script) on isolated snapshot copies.
@@ -47,6 +49,13 @@ PINNED_VERSION_STRING="4.7.2.stable.official.ed1daf0bf"
 # these; tools/smoke/fault_injection.sh verifies that on every case.
 ERROR_PATTERN='SCRIPT ERROR|Failed to load script|Parse Error|^ERROR:|^USER ERROR:'
 
+# The single line main_menu.gd::_ready prints as its last statement. The
+# exported-package launch probe requires the same line
+# (tools/export_smoke/lib/common.sh ES_MENU_READY_MARKER). The smoke flow
+# enters the menu exactly once, so exactly one occurrence is expected.
+MENU_READY_MARKER='[menu] main menu ready'
+BOOT_HANDOFF_PREFIX='[boot] handing off to menu'
+
 log() {
 	echo "[run-boot-smoke] $*"
 }
@@ -72,7 +81,7 @@ while [ $# -gt 0 ]; do
 		shift
 		;;
 	-h|--help)
-		sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
 		exit 0
 		;;
 	*)
@@ -143,6 +152,20 @@ if [ "$status" -ne 0 ]; then
 fi
 grep -q '^\[boot-smoke\] PASS:' "$LOG_FILE" ||
 	die 1 "engine exited before the boot check reported completion"
+
+# The in-process check cannot read its own output, so the ready marker is
+# asserted here against the captured engine log: present exactly once, as a
+# whole line, and after the boot scene handed off to the menu.
+marker_count="$(grep -Fxc "$MENU_READY_MARKER" "$LOG_FILE")"
+[ "$marker_count" -eq 1 ] ||
+	die 1 "menu ready marker '$MENU_READY_MARKER' appears $marker_count time(s) in the engine log, expected exactly 1"
+handoff_line="$(grep -Fn "$BOOT_HANDOFF_PREFIX" "$LOG_FILE" | head -n 1 | cut -d: -f1)"
+marker_line="$(grep -Fxn "$MENU_READY_MARKER" "$LOG_FILE" | head -n 1 | cut -d: -f1)"
+[ -n "$handoff_line" ] ||
+	die 1 "boot handoff line '$BOOT_HANDOFF_PREFIX' is missing from the engine log"
+[ "$marker_line" -gt "$handoff_line" ] ||
+	die 1 "menu ready marker (line $marker_line) precedes the boot handoff (line $handoff_line)"
+log "menu ready marker found once, after the boot handoff (log line $marker_line)"
 
 log "PASS: boot smoke check passed with no script errors in the engine output"
 exit 0
