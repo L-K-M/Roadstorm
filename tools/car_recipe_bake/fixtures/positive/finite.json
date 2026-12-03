@@ -56,7 +56,7 @@
     ],
     "braking_acceleration_m_s2": 9.0,
     "drag": {
-      "aerodynamic": 0.35,
+      "aerodynamic": 0.00035,
       "rolling": 0.012
     },
     "yaw_gain": {
@@ -195,5 +195,5 @@
     "date_utc": "2026-11-28",
     "note": "Synthetic bake fixture; not measured handling."
   },
-  "content_hash": "sha256:69415df735ac9b489a5f2e31b9ff8e24ddf462cb24a59872639806c3c53df814"
+  "content_hash": "sha256:9ea10e8c0636a3fa371d7c7dcd810c72cda78f8a45da0912e1f69ed11fbdbc71"
 }

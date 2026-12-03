@@ -56,7 +56,7 @@
     ],
     "braking_acceleration_m_s2": 9.0,
     "drag": {
-      "aerodynamic": 0.35,
+      "aerodynamic": 0.00035,
       "rolling": 0.012
     },
     "yaw_gain": {
