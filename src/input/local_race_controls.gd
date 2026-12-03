@@ -1,0 +1,304 @@
+class_name LocalRaceControls
+extends RefCounted
+## Race-owned local seats created from an already validated LocalRaceConfig.
+##
+## `from_config()` revalidates the complete handoff before constructing any
+## roster/router state. It preserves sparse slots, host, exact device identity,
+## per-slot settings and per-device presets. It never joins the lobby or mutates
+## a profile. There is no global input singleton.
+##
+## `sample_tick(dt, samples)` is the bounded deterministic raw-sample seam:
+## samples maps configured slot indices to complete InputRouter frames. Missing
+## seats use fresh neutral input. `sample_os_tick(dt)` reads the configured
+## keyboard/gamepads through Godot Input. Both return exactly one record per
+## configured slot, including a neutral command when lifecycle suppresses that
+## seat. Device loss and focus are explicit notifications routed through the
+## existing SessionLifecycle. Reconnect requires fresh neutral input before a
+## slot can drive; no disconnected sample is retained.
+
+const SCHEMA := "roadstorm.local_race_controls.result.v1"
+
+class Result extends RefCounted:
+	var ok := false
+	var code := ""
+	var message := ""
+	var controls: LocalRaceControls
+
+
+static func from_config(p_config: LocalRaceConfig) -> Result:
+	var result := Result.new()
+	if p_config == null:
+		return _fail(result, "invalid_type", "a validated LocalRaceConfig is required")
+	var checked := LocalRaceConfig.validate(p_config.to_dictionary())
+	if not checked.ok:
+		return _fail(result, checked.code, checked.message)
+	var controls := LocalRaceControls.new()
+	controls._config = p_config.to_dictionary()
+	controls._configured_slots.clear()
+	# Joining through the router preserves its preset/controls configuration.
+	# Configure in slot order so a failure cannot depend on player array order.
+	var players: Array = checked.config.players.duplicate(true)
+	players.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["slot"]) < int(b["slot"]))
+	for player: Variant in players:
+		var data: Dictionary = player
+		var slot := int(data["slot"])
+		var device := _device_from(data)
+		var kind := device.kind
+		var preset := BindingPreset.from_bindings(
+			kind, data["binding_preset"]["bindings"],
+			float(data["binding_preset"]["deadzone"]),
+			float(data["binding_preset"]["sensitivity"])
+		)
+		var refusal := controls._router.connect_with_preset(device, preset)
+		if refusal != InputRouter.Refusal.NONE:
+			return _fail(result, "connect_" + InputRouter.refusal_name(refusal), "could not connect configured device")
+		refusal = controls._router.accept_join(device, slot)
+		if refusal != InputRouter.Refusal.NONE:
+			return _fail(result, "join_" + InputRouter.refusal_name(refusal), "could not claim configured slot")
+		var settings := PlayerRoster.SlotSettings.new()
+		settings.stability_assist = String(data["settings"]["stability_assist"])
+		settings.auto_accelerate = bool(data["settings"]["auto_accelerate"])
+		settings.steering_smoothing = float(data["settings"]["steering_smoothing"])
+		settings.camera_mode = String(data["settings"]["camera_mode"])
+		settings.fov_deg = float(data["settings"]["fov_deg"])
+		settings.hud_scale = float(data["settings"]["hud_scale"])
+		if controls._roster.set_slot_settings(slot, settings) != PlayerRoster.Refusal.NONE:
+			return _fail(result, "invalid_settings", "could not restore configured slot settings")
+		if controls._roster.set_ready(slot, true) != PlayerRoster.Refusal.NONE:
+			return _fail(result, "not_ready", "could not restore ready state")
+		controls._configured_slots.append(slot)
+		controls._frame_validator.attach_device(device)
+	if controls._roster.transfer_host(int(checked.config.host_slot)) != PlayerRoster.Refusal.NONE:
+		return _fail(result, "invalid_host", "could not restore host slot")
+	result.ok = true
+	result.controls = controls
+	return result
+
+
+var _config: Dictionary = {}
+var _configured_slots: Array[int] = []
+var _roster := PlayerRoster.new()
+var _lifecycle := SessionLifecycle.new(_roster)
+var _router := InputRouter.new(_roster, _lifecycle)
+var _frame_validator := InputRouter.new(PlayerRoster.new())
+var _fresh_neutral_slots: Dictionary = {}
+
+
+func roster() -> PlayerRoster:
+	return _roster
+
+
+func lifecycle() -> SessionLifecycle:
+	return _lifecycle
+
+
+func router() -> InputRouter:
+	return _router
+
+
+func configured_slots() -> Array[int]:
+	return _configured_slots.duplicate()
+
+
+func config() -> Dictionary:
+	return _config.duplicate(true)
+
+
+## Return the exact configured owner of a slot, or null. Copies prevent a
+## caller from changing the adapter's roster through a Device reference.
+func device_for_slot(p_slot: int) -> PlayerRoster.Device:
+	if not _configured_slots.has(p_slot):
+		return null
+	return _roster.device_at(p_slot)
+
+
+## Sample only configured seats. Unknown/extra slots, malformed frames and
+## reused routing indices with different GUIDs refuse the whole tick atomically.
+## A sample is raw state, not an impulse: callers replace it each tick.
+func sample_tick(p_dt: float, p_samples: Dictionary = {}) -> Dictionary:
+	if not is_finite(p_dt) or p_dt < 0.0:
+		return _refuse("invalid_dt", "dt must be finite and nonnegative")
+	if p_samples.size() > _configured_slots.size():
+		return _refuse("invalid_samples", "too many raw samples")
+	# Validate every supplied frame on an isolated router before mutating this
+	# race's retained frames. This keeps deliberate refusals atomic.
+	for key: Variant in p_samples:
+		if not key is int or not _configured_slots.has(key):
+			return _refuse("invalid_slot", "sample does not name a configured seat")
+		var device := device_for_slot(key)
+		if device == null:
+			return _refuse("empty_slot", "configured seat no longer has its original owner")
+		if not p_samples[key] is Dictionary:
+			return _refuse("invalid_frame", "raw sample must be a dictionary")
+		var check_code := _frame_validator.set_raw(device, p_samples[key])
+		if check_code != InputRouter.Refusal.NONE:
+			return _refuse("invalid_frame", InputRouter.refusal_name(check_code))
+	for slot in _configured_slots:
+		if _lifecycle.is_slot_unavailable(slot):
+			continue
+		var frame: Dictionary = p_samples.get(slot, InputRouter.neutral_frame())
+		if _lifecycle.is_paused():
+			frame = InputRouter.neutral_frame()
+		elif _fresh_neutral_slots.has(slot):
+			if p_samples.has(slot) and _is_neutral_frame(frame, _router.preset_for(device_for_slot(slot)).deadzone):
+				_fresh_neutral_slots.erase(slot)
+			else:
+				frame = InputRouter.neutral_frame()
+		var code := _router.set_raw(device_for_slot(slot), frame)
+		if code != InputRouter.Refusal.NONE:
+			return _refuse("invalid_frame", InputRouter.refusal_name(code))
+	return _finish_tick(p_dt)
+
+
+func _is_neutral_frame(p_frame: Dictionary, p_deadzone: float) -> bool:
+	return (
+		absf(float(p_frame["steer"])) <= p_deadzone
+		and float(p_frame["throttle"]) == 0.0
+		and float(p_frame["brake"]) == 0.0
+		and not bool(p_frame["handbrake"])
+		and int(p_frame["buttons"]) == 0
+		and (p_frame["keys"] as Array).is_empty()
+	)
+
+
+## Production OS sample for the exact configured fingerprints. A missing or
+## fingerprint-mismatched gamepad is refused, never mapped to another slot.
+## No InputMap or menu binding is changed. Buttons come from the device preset;
+## axes follow ControllerMap's existing single-seat radial convention.
+func sample_os_tick(p_dt: float) -> Dictionary:
+	if not is_finite(p_dt) or p_dt < 0.0:
+		return _refuse("invalid_dt", "dt must be finite and nonnegative")
+	var samples: Dictionary = {}
+	for slot in _configured_slots:
+		if _lifecycle.is_slot_unavailable(slot) or _lifecycle.is_slot_retired(slot):
+			continue
+		var device := device_for_slot(slot)
+		if device == null:
+			return _refuse("empty_slot", "configured seat no longer has its original owner")
+		if device.kind == PlayerRoster.Device.DeviceKind.GAMEPAD:
+			if not Input.get_connected_joypads().has(device.index):
+				return _refuse("device_unavailable", "configured gamepad is not connected")
+			if String(Input.get_joy_guid(device.index)) != device.guid:
+				return _refuse("fingerprint_mismatch", "configured gamepad GUID changed")
+		samples[slot] = _os_frame(device)
+	return sample_tick(p_dt, samples)
+
+
+## Report loss of a configured seat's device through SessionLifecycle. The
+## router drops its retained frame and lifecycle pauses a live attempt.
+func device_disconnected(p_slot: int) -> Dictionary:
+	var device := device_for_slot(p_slot)
+	if device == null:
+		return _refuse("invalid_slot", "slot is not configured")
+	var result: Dictionary = _router.detach_device(device).duplicate(true)
+	if bool(result.get("ok", false)) and _lifecycle.is_paused():
+		_require_neutral_input()
+	return result
+
+
+## Restore only the recorded fingerprint. The next sample must be neutral.
+func device_reconnected(p_slot: int) -> Dictionary:
+	var device := device_for_slot(p_slot)
+	if device == null:
+		return _refuse("invalid_slot", "slot is not configured")
+	var result: Dictionary = _router.reconnect(device).duplicate(true)
+	if bool(result.get("ok", false)):
+		_fresh_neutral_slots[p_slot] = true
+	return result
+
+
+## Explicit OS focus notifications, forwarded to the existing lifecycle.
+func focus_lost() -> Dictionary:
+	_require_neutral_input()
+	return _lifecycle.on_focus_lost()
+
+
+func focus_gained() -> Dictionary:
+	return _lifecycle.on_focus_gained()
+
+
+func request_pause(p_slot: int = PlayerRoster.NO_HOST) -> Dictionary:
+	var result := _lifecycle.request_pause(p_slot)
+	if bool(result.get("ok", false)):
+		_require_neutral_input()
+	return result
+
+
+func request_resume() -> Dictionary:
+	return _lifecycle.request_resume()
+
+
+func _require_neutral_input() -> void:
+	for slot in _configured_slots:
+		_fresh_neutral_slots[slot] = true
+
+
+func _finish_tick(p_dt: float) -> Dictionary:
+	var tick: Dictionary = _router.tick(p_dt)
+	var paused := _lifecycle.is_paused()
+	if paused:
+		_require_neutral_input()
+	var records: Array[Dictionary] = []
+	var by_slot: Dictionary = {}
+	for record: Variant in tick["commands"]:
+		by_slot[int(record["slot"])] = record
+	for slot in _configured_slots:
+		var record: Dictionary = by_slot.get(slot, {})
+		var authorized := not paused and not _fresh_neutral_slots.has(slot) and by_slot.has(slot)
+		var command: DriverCommand = record["command"].copy() if authorized else DriverCommand.create()
+		var reason := String(_lifecycle.input_decision(slot)["reason"])
+		if reason == "allowed" and _fresh_neutral_slots.has(slot):
+			reason = "neutral_required"
+		records.append({
+			"slot": slot,
+			"command": command,
+			"authorized": authorized,
+			"reason": reason,
+		})
+	return {
+		"schema": SCHEMA, "ok": true, "tick": int(tick["tick"]),
+		"commands": records, "events": tick["events"],
+	}
+
+
+func _os_frame(p_device: PlayerRoster.Device) -> Dictionary:
+	var frame := InputRouter.neutral_frame()
+	var preset := _router.preset_for(p_device)
+	if preset == null:
+		return frame
+	if p_device.kind == PlayerRoster.Device.DeviceKind.KEYBOARD:
+		var keys: Array[int] = []
+		for action: Variant in preset.bindings:
+			for key: Variant in preset.bindings[action]:
+				if Input.is_physical_key_pressed(int(key)) and not keys.has(int(key)):
+					keys.append(int(key))
+		frame["keys"] = keys
+	else:
+		var buttons := 0
+		for action: Variant in preset.bindings:
+			for button: Variant in preset.bindings[action]:
+				if Input.is_joy_button_pressed(p_device.index, int(button)):
+					buttons |= 1 << int(button)
+		frame["buttons"] = buttons
+		frame["steer"] = Input.get_joy_axis(p_device.index, JOY_AXIS_LEFT_X)
+		frame["throttle"] = Input.get_joy_axis(p_device.index, JOY_AXIS_TRIGGER_RIGHT)
+		frame["brake"] = Input.get_joy_axis(p_device.index, JOY_AXIS_TRIGGER_LEFT)
+	return frame
+
+
+static func _device_from(p_data: Dictionary) -> PlayerRoster.Device:
+	if String(p_data["device_kind"]) == "keyboard":
+		return PlayerRoster.Device.keyboard()
+	return PlayerRoster.Device.gamepad(
+		int(p_data["device_index"]), String(p_data["device_guid"]), String(p_data["device_name"])
+	)
+
+
+func _refuse(p_code: String, p_message: String) -> Dictionary:
+	return {"schema": SCHEMA, "ok": false, "code": p_code, "message": p_message, "commands": [], "events": []}
+
+
+static func _fail(p_result: Result, p_code: String, p_message: String) -> Result:
+	p_result.code = p_code
+	p_result.message = p_message
+	return p_result
