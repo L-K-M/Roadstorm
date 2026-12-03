@@ -20,6 +20,8 @@ from pathlib import Path
 SAMPLE_RATE = 48000
 CHANNELS = 2
 SAMPLE_WIDTH = 2
+BITS_PER_SAMPLE = SAMPLE_WIDTH * 8
+assert BITS_PER_SAMPLE == 16, "candidate WAV must be 16-bit PCM"
 PEAK_LIMIT = 0.891250938  # -1 dBFS
 DC_LIMIT = 0.001
 BOUNDARY_STEP_LIMIT = 0.01
@@ -37,7 +39,7 @@ def canonical(value: object) -> bytes:
 def validate_score(score: dict) -> None:
     if score.get("schema_version") != 1 or score.get("sample_rate") != SAMPLE_RATE:
         raise ValueError("unsupported score schema or sample rate")
-    if score.get("channels") != CHANNELS or score.get("bits_per_sample") != SAMPLE_WIDTH * 8:
+    if score.get("channels") != CHANNELS or score.get("bits_per_sample") != BITS_PER_SAMPLE:
         raise ValueError("score must request stereo 16-bit PCM")
     if score.get("tempo_bpm") != 120 or score.get("meter") != [4, 4]:
         raise ValueError("candidate requires 120 BPM and 4/4")
@@ -195,7 +197,7 @@ def wav_bytes(left: array.array, right: array.array) -> bytes:
     output = bytearray(b"RIFF\x00\x00\x00\x00WAVEfmt ")
     output.extend(b"\x00" * 20)
     struct.pack_into("<IHHIIHH", output, 16, 16, 1, CHANNELS, SAMPLE_RATE,
-                     SAMPLE_RATE * CHANNELS * SAMPLE_WIDTH, CHANNELS * SAMPLE_WIDTH, SAMPLE_WIDTH * 8)
+                     SAMPLE_RATE * CHANNELS * SAMPLE_WIDTH, CHANNELS * SAMPLE_WIDTH, BITS_PER_SAMPLE)
     output.extend(b"data")
     output.extend(struct.pack("<I", len(pcm) * 2))
     output.extend(pcm.tobytes())
@@ -232,7 +234,7 @@ def metrics(wav_path: Path) -> dict:
         "duration_seconds": frames / SAMPLE_RATE,
         "sample_rate": SAMPLE_RATE,
         "channels": CHANNELS,
-        "bits_per_sample": SAMPLE_WIDTH,
+        "bits_per_sample": BITS_PER_SAMPLE,
         "finite_samples": all(math.isfinite(value) for value in all_samples),
         "peak_dbfs": 20.0 * math.log10(peak) if peak else -math.inf,
         "rms_dbfs": 20.0 * math.log10(rms) if rms else -math.inf,
@@ -249,6 +251,8 @@ def check_metrics(measured: dict) -> list[str]:
         failures.append("duration/frame count")
     if not measured["finite_samples"]:
         failures.append("nonfinite samples")
+    if measured["bits_per_sample"] != BITS_PER_SAMPLE:
+        failures.append("bits per sample")
     if measured["peak_dbfs"] > -1.0:
         failures.append("peak exceeds -1 dBFS")
     if any(abs(value) > DC_LIMIT for value in measured["dc_offset"]):
@@ -271,6 +275,12 @@ def verify(score_path: Path, wav_path: Path, manifest_path: Path) -> dict:
     score = load_json(score_path)
     validate_score(score)
     manifest = load_json(manifest_path)
+    technical = manifest.get("technical", {})
+    technical_results = manifest.get("technical_results", {})
+    if technical.get("bits_per_sample") != BITS_PER_SAMPLE:
+        raise ValueError("manifest technical bits_per_sample mismatch")
+    if technical_results.get("bits_per_sample") != BITS_PER_SAMPLE:
+        raise ValueError("manifest technical_results bits_per_sample mismatch")
     sources = manifest.get("source_hashes", {})
     expected_sources = {
         "tools/music_lab/render_music.py": Path(__file__).resolve(),
@@ -336,7 +346,7 @@ def main() -> int:
             },
             "outputs": [{"path": str(args.output), "sha256": digest(data), "bytes": len(data)}],
             "technical": {"duration_seconds": 60, "sample_rate": SAMPLE_RATE, "channels": CHANNELS,
-                          "bits_per_sample": SAMPLE_WIDTH, "loop_start_seconds": 0, "loop_end_seconds": 60,
+                          "bits_per_sample": BITS_PER_SAMPLE, "loop_start_seconds": 0, "loop_end_seconds": 60,
                           "peak_ceiling_dbfs": -1.0, "dc_limit": DC_LIMIT,
                           "boundary_step_limit": BOUNDARY_STEP_LIMIT,
                           "boundary_derivative_limit": BOUNDARY_DERIVATIVE_LIMIT},
@@ -346,8 +356,10 @@ def main() -> int:
             "technical_results": measured,
             "limitations": ["RMS is not LUFS; no LUFS or true-peak measurement is claimed.",
                             "WAV sample checks do not establish audible seam quality or musical quality.",
-                            "No Godot decoder, in-game loop, bus mix or runtime integration is tested."],
+                            "An isolated pinned-Godot import and loop-configuration check passed (47 checks, 0 failed); listening, audible seam quality, the default compressed-import decoder, in-game bus mix and runtime integration remain untested."],
         }
+        assert manifest["technical"]["bits_per_sample"] == 16
+        assert manifest["technical_results"]["bits_per_sample"] == 16
         manifest["manifest_content_sha256"] = digest(canonical(manifest))
         args.manifest.parent.mkdir(parents=True, exist_ok=True)
         args.manifest.write_bytes(canonical(manifest))

@@ -81,7 +81,7 @@ cp "$ROOT/tools/music_lab/render_music.py" "$ROOT/tools/music_lab/check_music.py
 	"$ROOT/tools/music_lab/run_validation.sh" \
 	"$PRIVATE/tools/music_lab/" || exit 2
 if [ -d "$ROOT/assets/audio" ]; then
-	cp "$ROOT"/assets/audio/* "$PRIVATE/assets/audio/" || exit 2
+	cp -R "$ROOT/assets/audio/." "$PRIVATE/assets/audio/" || exit 2
 fi
 STATUS=0
 run_step render python3 tools/music_lab/render_music.py --repeat-to repeat_render.wav || STATUS=1

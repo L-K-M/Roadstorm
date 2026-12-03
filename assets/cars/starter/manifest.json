@@ -437,7 +437,7 @@
     "name": "roadstorm_starter_car_visual_generator",
     "path": "tools/car_visual_lab/generate.py",
     "seed": 0,
-    "sha256": "sha256:c333d3946f18b8f7d3ee0dd498c34b2481115e4e4b8dd362b7141b335e8e4ef3",
+    "sha256": "sha256:116c74032ec9aab5c2f8030a340638fc64cab5ebeaa64bcfa6d166b5dbc5fc2f",
     "version": "1.0.0"
   },
   "limitations": [
@@ -461,7 +461,7 @@
     "approval_revision": null,
     "release_inclusion": false,
     "reviewer": null,
-    "technical": "pending_pinned_godot_lab",
+    "technical": "pass in the pinned-Godot car visual lab (369 checks, 0 failed; see docs/evidence/starter-car-visuals-20261202.md)",
     "visual": "pending_coordinator_review"
   },
   "schema_version": "roadstorm.starter_car_visual_manifest.v1"

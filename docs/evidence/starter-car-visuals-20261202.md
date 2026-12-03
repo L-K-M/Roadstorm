@@ -121,12 +121,14 @@ Structured summary:
 
 | Record | SHA-256 |
 | --- | --- |
-| Generator `tools/car_visual_lab/generate.py` | `c333d3946f18b8f7d3ee0dd498c34b2481115e4e4b8dd362b7141b335e8e4ef3` |
-| Asset manifest `assets/cars/starter/manifest.json` | `f68440dba701e2595fed77e74a3b3fb3dc3bd2404b7a43c85cceab145bc34bc3` |
+| Generator `tools/car_visual_lab/generate.py` | `116c74032ec9aab5c2f8030a340638fc64cab5ebeaa64bcfa6d166b5dbc5fc2f` |
+| Asset manifest `assets/cars/starter/manifest.json` | `2066830da8ee2a5ff60871c19fb611045bdd127ce227657830a7600513ce284f` |
 | Contact sheet PNG | `3a49106fbf8d49540d514fc196e529bf4986ea9e38a71f09055cd424ad3d8e03` |
 
 The asset manifest itself records the handling-recipe, visual-recipe, MTL and
-OBJ hashes for every car and LOD.
+OBJ hashes for every car and LOD. Its `review.technical` field records the
+passing 369-check pinned-Godot lab result; `review.visual` remains
+`pending_coordinator_review`.
 
 Hosted strict CI exposed 36 OBJ import warnings because the MTL files used `Ka`
 ambient terms that Godot ignores in PBR. The generator and all three MTL files

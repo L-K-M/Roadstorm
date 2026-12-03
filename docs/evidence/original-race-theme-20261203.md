@@ -27,19 +27,29 @@ candidate title, not a cleared final branding decision.
 | File | SHA-256 |
 | --- | --- |
 | `assets/audio/race_theme_candidate.wav` | `7e8367391e0a8c7f119c0a5789f381d0688e3fa1eddc9534e7e57bbc2925d841` |
-| `assets/audio/race_theme_manifest.json` | `8e44ebf5bd7dea85e3c1bfa817b6d1f0ce7f3938e70adda2eacb5eda4d1bb522` |
+| `assets/audio/race_theme_manifest.json` | `0d5c978909cc16e32b8993de5b45efd5bfe803433242755a7c71838e9a751eca` |
 | `tools/music_lab/race_theme_score.json` | `da43f5a4984f510342748e5418f3d563213469ac4693323a0ee1cc5ffa1ce0ff` |
-| `tools/music_lab/render_music.py` | `0d9e7a0e1da77525ed870e2dc73a56f766694521ea6fa64256ef8ddb74d6b981` |
+| `tools/music_lab/render_music.py` | `8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde` |
 | `tools/music_lab/check_music.py` | `05280e60ff8a4edc1d4877345105ae26e5c54ed01de21928b043e52e57a8e2be` |
-| `tools/music_lab/run_validation.sh` | `0372c6c8d5cd71f8c58cb1eb1b1533755e91e332ae77b97a03f3ada0112f82f5` |
-| `tools/music_lab/README.md` | `b67d8008031a75e439bb67b23c89813224cee3d59d691f9757afbb1e8b54a962` |
+| `tools/music_lab/run_validation.sh` | `707a81986087ea12e89af02e6a2ac8d4f1f5974ed6ce7e16e533c7f295e816ab` |
+| `tools/music_lab/README.md` | `f206583943d61deaf7dac3de1604a8ece0886c5977d14eca6ce957ed48ed66c8` |
 
 The WAV is 11,520,064 bytes. The manifest's canonical content hash (excluding
 its self-hash field) is
-`4c0486397c9750bdecc71cad457d4be8e392d5f58cfc89928a4fc8c285e26a59`.
+`3d33a8ac1c564ac6d074b9c9ab2e8307a3724455f6a3933529eeab1b2568a4a4`.
 `check_music.py` verifies all five source hashes, that content hash and the WAV
 hash before decoding PCM. The manifest records unknown provider/model metadata
 explicitly rather than inventing it.
+
+## Post-review metadata correction
+
+The first committed manifest wrote the byte sample width (`SAMPLE_WIDTH = 2`)
+into `technical.bits_per_sample` and `technical_results.bits_per_sample`. The
+renderer now derives `BITS_PER_SAMPLE = SAMPLE_WIDTH * 8`, asserts it is 16, and
+`render_music.py`/`check_music.py` reject a manifest whose bit-depth fields are
+not 16. The nested manifest was regenerated and the WAV stayed byte-identical
+(`7e836739...`). The registry entry now also records the passing pinned-Godot
+import/loop lab (47 checks, 0 failed) and refreshed source hashes.
 
 ## Exact final commands and results
 

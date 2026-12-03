@@ -194,7 +194,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "f68440dba701e2595fed77e74a3b3fb3dc3bd2404b7a43c85cceab145bc34bc3"
+          "sha256": "a2ac2de0c260838a0cdecca6884833ea0b10158f7e5ff32ae80ad393df74c6b9"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -328,7 +328,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "f68440dba701e2595fed77e74a3b3fb3dc3bd2404b7a43c85cceab145bc34bc3"
+          "sha256": "a2ac2de0c260838a0cdecca6884833ea0b10158f7e5ff32ae80ad393df74c6b9"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -462,7 +462,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "f68440dba701e2595fed77e74a3b3fb3dc3bd2404b7a43c85cceab145bc34bc3"
+          "sha256": "a2ac2de0c260838a0cdecca6884833ea0b10158f7e5ff32ae80ad393df74c6b9"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -563,15 +563,16 @@
           "key": "D major"
         },
         "source_sha256": {
-          "assets/audio/race_theme_manifest.json": "8e44ebf5bd7dea85e3c1bfa817b6d1f0ce7f3938e70adda2eacb5eda4d1bb522",
+          "assets/audio/race_theme_manifest.json": "0d5c978909cc16e32b8993de5b45efd5bfe803433242755a7c71838e9a751eca",
           "tools/music_lab/race_theme_score.json": "da43f5a4984f510342748e5418f3d563213469ac4693323a0ee1cc5ffa1ce0ff",
-          "tools/music_lab/render_music.py": "0d9e7a0e1da77525ed870e2dc73a56f766694521ea6fa64256ef8ddb74d6b981",
+          "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
           "tools/music_lab/check_music.py": "05280e60ff8a4edc1d4877345105ae26e5c54ed01de21928b043e52e57a8e2be",
-          "tools/music_lab/run_validation.sh": "0372c6c8d5cd71f8c58cb1eb1b1533755e91e332ae77b97a03f3ada0112f82f5"
+          "tools/music_lab/run_validation.sh": "707a81986087ea12e89af02e6a2ac8d4f1f5974ed6ce7e16e533c7f295e816ab",
+          "tools/music_lab/README.md": "f206583943d61deaf7dac3de1604a8ece0886c5977d14eca6ce957ed48ed66c8"
         },
-        "manifest_content_sha256": "4c0486397c9750bdecc71cad457d4be8e392d5f58cfc89928a4fc8c285e26a59",
+        "manifest_content_sha256": "d81ede34f5588229830b06174629b4a153dbaa718da8d3e298d49dfd36e11633",
         "evidence": "docs/evidence/original-race-theme-20261203.md",
-        "measured_checks": "repeat render byte-identical; technical check pass; 5/5 deliberate-failure probes detected"
+        "measured_checks": "repeat render byte-identical; technical check pass with bits_per_sample 16; 5/5 deliberate-failure probes detected; pinned-Godot import/loop lab 47 checks, 0 failed"
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -582,10 +583,10 @@
       "review": {
         "status": "pending",
         "reviewer": "unknown",
-        "technical_check": "pass in the music lab (see docs/evidence/original-race-theme-20261203.md); sample peak -1.500 dBFS, RMS -18.190 dBFS",
+        "technical_check": "pass in the music lab (see docs/evidence/original-race-theme-20261203.md); sample peak -1.500 dBFS, RMS -18.190 dBFS; pinned-Godot import/loop lab 47 checks, 0 failed",
         "perceptual_review": "not performed; no capable independent listener or human has heard and approved the file",
         "limitations": [
-          "No listening approval, musical-quality approval, in-game mix test, Godot decoder/loop test or M5 acceptance is claimed.",
+          "No listening approval, musical-quality approval or M5 acceptance is claimed. An isolated pinned-Godot import and loop-configuration lab passed (47 checks, 0 failed); audible seam quality, the default compressed-import decoder, in-game bus mix and runtime integration remain untested.",
           "RMS is not integrated LUFS and sample peak is not true peak.",
           "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
         ],

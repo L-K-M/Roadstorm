@@ -684,7 +684,7 @@ def generate(output_root: Path, repo_root: Path) -> dict:
             "reproducibility": "canonical_deterministic",
         },
         "review": {
-            "technical": "pending_pinned_godot_lab",
+            "technical": "pass in the pinned-Godot car visual lab (369 checks, 0 failed; see docs/evidence/starter-car-visuals-20261202.md)",
             "visual": "pending_coordinator_review",
             "reviewer": None,
             "approval_revision": None,

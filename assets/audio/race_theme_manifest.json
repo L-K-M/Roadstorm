@@ -16,9 +16,9 @@
   "limitations": [
     "RMS is not LUFS; no LUFS or true-peak measurement is claimed.",
     "WAV sample checks do not establish audible seam quality or musical quality.",
-    "No Godot decoder, in-game loop, bus mix or runtime integration is tested."
+    "An isolated pinned-Godot import and loop-configuration check passed (47 checks, 0 failed); listening, audible seam quality, the default compressed-import decoder, in-game bus mix and runtime integration remain untested."
   ],
-  "manifest_content_sha256": "4c0486397c9750bdecc71cad457d4be8e392d5f58cfc89928a4fc8c285e26a59",
+  "manifest_content_sha256": "3d33a8ac1c564ac6d074b9c9ab2e8307a3724455f6a3933529eeab1b2568a4a4",
   "origin": "llm_script_generated",
   "outputs": [
     {
@@ -38,14 +38,14 @@
   "schema_version": 1,
   "seed": 541904,
   "source_hashes": {
-    "tools/music_lab/README.md": "b67d8008031a75e439bb67b23c89813224cee3d59d691f9757afbb1e8b54a962",
+    "tools/music_lab/README.md": "f206583943d61deaf7dac3de1604a8ece0886c5977d14eca6ce957ed48ed66c8",
     "tools/music_lab/check_music.py": "05280e60ff8a4edc1d4877345105ae26e5c54ed01de21928b043e52e57a8e2be",
     "tools/music_lab/race_theme_score.json": "da43f5a4984f510342748e5418f3d563213469ac4693323a0ee1cc5ffa1ce0ff",
-    "tools/music_lab/render_music.py": "0d9e7a0e1da77525ed870e2dc73a56f766694521ea6fa64256ef8ddb74d6b981",
-    "tools/music_lab/run_validation.sh": "0372c6c8d5cd71f8c58cb1eb1b1533755e91e332ae77b97a03f3ada0112f82f5"
+    "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
+    "tools/music_lab/run_validation.sh": "707a81986087ea12e89af02e6a2ac8d4f1f5974ed6ce7e16e533c7f295e816ab"
   },
   "technical": {
-    "bits_per_sample": 2,
+    "bits_per_sample": 16,
     "boundary_derivative_limit": 0.005,
     "boundary_step_limit": 0.01,
     "channels": 2,
@@ -57,7 +57,7 @@
     "sample_rate": 48000
   },
   "technical_results": {
-    "bits_per_sample": 2,
+    "bits_per_sample": 16,
     "channels": 2,
     "dc_offset": [
       7.947285970052084e-10,

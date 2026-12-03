@@ -79,10 +79,12 @@ Sample peak is not true peak; no intersample/true-peak meter is implemented.
 
 ## Limits
 
-No human or capable independent listener has approved this candidate. Musical
-quality, orchestration balance, comfort, actual speaker playback, engine-loop
-seeking, compressed-decoder cost, Godot import, bus balance and four-player mix
-are unverified. The score uses a small additive oscillator vocabulary and simple
-noise percussion, not a full production synth engine. Rights remain a candidate
-for later CC0 dedication; the manifest does not resolve provenance gate OI-02 or
-establish third-party-rights clearance.
+No human or capable independent listener has approved this candidate. An
+isolated pinned-Godot import and loop-configuration check passed (47 checks,
+0 failed). Musical quality, orchestration balance, comfort, actual speaker
+playback, audible seam quality, runtime loop seeking, compressed-decoder cost,
+bus balance and four-player mix remain unverified. The score uses a small
+additive oscillator vocabulary and simple noise percussion, not a full
+production synth engine. Rights remain a candidate for later CC0 dedication;
+the manifest does not resolve provenance gate OI-02 or establish
+third-party-rights clearance.

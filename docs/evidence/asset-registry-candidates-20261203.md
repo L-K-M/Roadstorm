@@ -100,8 +100,11 @@ being misrepresented as shipped outputs.
   handling, physics or scene integration. The coordinator review covers only
   static software proofs; final in-engine review remains open.
 - **Race theme:** no capable independent listener or human has approved the
-  file; no Godot decoder/loop test, in-game mix or LUFS/true-peak measurement is
-  claimed.
+  file. An isolated pinned-Godot import and loop-configuration lab passed
+  (47 checks, 0 failed); audible seam quality, the default compressed-import
+  decoder, in-game mix and LUFS/true-peak measurement remain unverified. The
+  nested manifest now records `bits_per_sample: 16`, matching the actual
+  16-bit PCM WAV.
 - **Learned actors:** bounded PPO pilot. Surge finished 81/81 held-out
   episodes; Switch finished 63/81 and is retained as failed evidence, not an
   acceptable learned rival. No desirable tactical style, integrated-runtime
