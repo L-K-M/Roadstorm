@@ -1,0 +1,125 @@
+{
+  "schema": "roadstorm.car_catalog.v1",
+  "entries": [
+    {
+      "car_id": "car.sparrow",
+      "display_name": "Sparrow",
+      "role": "starter",
+      "source_path": "content/cars/starter/sparrow.json",
+      "revision": "0.1.0",
+      "file_sha256": "a41edc143a5468a1e27509e1cae15a2b785ba9bd1442f054f42040ee4fd29d60",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.balanced_starter",
+      "display_name": "Comet",
+      "role": "starter",
+      "source_path": "content/cars/starter/comet.json",
+      "revision": "0.1.0",
+      "file_sha256": "cd7460f7dd961d6ad5c580508054e828f81e3eaeb6f56773e8c8073b39fc2423",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.slidewinder",
+      "display_name": "Slidewinder",
+      "role": "starter",
+      "source_path": "content/cars/starter/slidewinder.json",
+      "revision": "0.1.0",
+      "file_sha256": "3178c71dd8d0caa7549d9ea1bf1d221d3cfc454879339741cac0257da4c1121b",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.trailbox",
+      "display_name": "Trailbox",
+      "role": "rally",
+      "source_path": "content/cars/rewards_a/trailbox.json",
+      "revision": "0.1.0",
+      "file_sha256": "833f22e25fc6d574aa1f6450bdaa8a5d6473b1ac6a88018db433e99024100d09",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.longshot",
+      "display_name": "Longshot",
+      "role": "muscle",
+      "source_path": "content/cars/rewards_a/longshot.json",
+      "revision": "0.1.0",
+      "file_sha256": "4a434e947ee7f94e67ae3111439850fb414a6f9d769494e507db3d7ba1cd5d70",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.meridian",
+      "display_name": "Meridian",
+      "role": "exotic",
+      "source_path": "content/cars/rewards_a/meridian.json",
+      "revision": "0.1.0",
+      "file_sha256": "edc27b7fe65e89b407bf2c5fb103cf6a4dfcb3b10c5de31e248be9700f674e3f",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.prism",
+      "display_name": "Prism",
+      "role": "exotic",
+      "source_path": "content/cars/rewards_b/prism.json",
+      "revision": "0.1.0",
+      "file_sha256": "fccca5e3bfb484db2f8e96508ec27b55911296e0a636ebbc822c169a2bdfdc19",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.rook",
+      "display_name": "Rook",
+      "role": "rally",
+      "source_path": "content/cars/rewards_b/rook.json",
+      "revision": "0.1.0",
+      "file_sha256": "102b79056dac9c473b48dcda695bd0f5d1200ec0a3c0dfaf6378336812629a55",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.sandhammer",
+      "display_name": "Sandhammer",
+      "role": "muscle",
+      "source_path": "content/cars/rewards_b/sandhammer.json",
+      "revision": "0.1.0",
+      "file_sha256": "dd49f0cb76a2bac94865097503070cbf98c9bb701b8de8463fac53b1050d4433",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.arrowhead",
+      "display_name": "Arrowhead",
+      "role": "exotic",
+      "source_path": "content/cars/rewards_c/arrowhead.json",
+      "revision": "0.1.0",
+      "file_sha256": "5b9ac5cafd0e1b93e72163690fbb91fd38a607ff0abd0d827dbfb4099f12efa7",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.thunderbrick",
+      "display_name": "Thunderbrick",
+      "role": "balanced",
+      "source_path": "content/cars/rewards_c/thunderbrick.json",
+      "revision": "0.1.0",
+      "file_sha256": "9949bbaed5ff43a8248ed08d7d0279246389313300203b7f41cdf37f5134b56b",
+      "status": "provisional",
+      "release_included": false
+    },
+    {
+      "car_id": "car.vortex",
+      "display_name": "Vortex",
+      "role": "exotic",
+      "source_path": "content/cars/rewards_c/vortex.json",
+      "revision": "0.1.0",
+      "file_sha256": "d80ec74a4005660633cfbebe999f87f7d30d8c2f1e774b5c7ec20a2792db132e",
+      "status": "provisional",
+      "release_included": false
+    }
+  ]
+}
