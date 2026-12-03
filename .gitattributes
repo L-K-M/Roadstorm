@@ -1,0 +1,6 @@
+# Registry-hashed text assets must keep identical bytes on every checkout.
+assets/**/*.json text eol=lf
+assets/**/*.obj text eol=lf
+assets/**/*.mtl text eol=lf
+tools/learning_pilot/artifacts/**/*.json text eol=lf
+tools/learning_pilot/styles.json text eol=lf

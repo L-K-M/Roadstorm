@@ -502,6 +502,137 @@
       }
     },
     {
+      "id": "audio.engine_family_loops_candidate_01",
+      "display_name": "Four original engine-family loop candidates",
+      "category": "vehicle_engine_audio",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "four original engine-family loop candidates",
+        "prompt_ref": "docs/evidence/engine-family-loops-20261203.md",
+        "agent": "pi implementation worker ff26a92c-b073-4cdf-bc35-ed55f5f8fbfc",
+        "provider": "opencode",
+        "model": "deepseek-v4.1-flash-free",
+        "date": "2026-12-03",
+        "route": "opencode"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/engine_audio_lab/engine_family_recipes.json",
+          "tools/engine_audio_lab/render_engine_loops.py",
+          "tools/engine_audio_lab/check_engine_loops.py",
+          "tools/engine_audio_lab/run_validation.sh"
+        ],
+        "output_paths": [
+          "assets/audio/engines/engine_light_high_rev_idle.wav",
+          "assets/audio/engines/engine_light_high_rev_load.wav",
+          "assets/audio/engines/engine_light_high_rev_coast.wav",
+          "assets/audio/engines/engine_rally_raspy_idle.wav",
+          "assets/audio/engines/engine_rally_raspy_load.wav",
+          "assets/audio/engines/engine_rally_raspy_coast.wav",
+          "assets/audio/engines/engine_muscle_low_idle.wav",
+          "assets/audio/engines/engine_muscle_low_load.wav",
+          "assets/audio/engines/engine_muscle_low_coast.wav",
+          "assets/audio/engines/engine_exotic_smooth_idle.wav",
+          "assets/audio/engines/engine_exotic_smooth_load.wav",
+          "assets/audio/engines/engine_exotic_smooth_coast.wav",
+          "assets/audio/engines/engine_family_manifest.json"
+        ],
+        "schema": "roadstorm.engine_family_manifest.v1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/audio/engines/engine_light_high_rev_idle.wav": "sha256:00fd129c421e09e2dd18a5737474e7e251aaa11b4b2a53b61aad1cfea175873d",
+        "assets/audio/engines/engine_light_high_rev_load.wav": "sha256:516b0eeeb2f9db59818d3264a1f9a6a189f48ffc4b5e037a257ee01c7eea7354",
+        "assets/audio/engines/engine_light_high_rev_coast.wav": "sha256:89b26f6dd8eb53f513f5c3a201befe27f704fa7ced18f72c40a9ac2e693b5bca",
+        "assets/audio/engines/engine_rally_raspy_idle.wav": "sha256:b79263354870127736495744da48b94a5cbe03ae99f4a514d5cf15eb8f64c87a",
+        "assets/audio/engines/engine_rally_raspy_load.wav": "sha256:e85aeda99c92360a960328b3bc82efcfa4516e3101da072f765562cff1b944e5",
+        "assets/audio/engines/engine_rally_raspy_coast.wav": "sha256:daa9d7528a7f61895f4d3e4d09af215cc8b73d7842686eca2bc975dbec2aff16",
+        "assets/audio/engines/engine_muscle_low_idle.wav": "sha256:b889e36e9085d5a87ae7a4d76397939879734403c9c17d54ee1d41e5bd59339a",
+        "assets/audio/engines/engine_muscle_low_load.wav": "sha256:37a78c7c360f8146b322ec0a52d61779d2f844e866994cfe064798de3748144a",
+        "assets/audio/engines/engine_muscle_low_coast.wav": "sha256:88f9509fa86da2fd45ab00c62b5dfe103e4175f751d4f8faebc95647294f47c4",
+        "assets/audio/engines/engine_exotic_smooth_idle.wav": "sha256:616ae9557d53436edd9130b7509f8b4879cb06e4288e111cef8e7be9f79f4e2a",
+        "assets/audio/engines/engine_exotic_smooth_load.wav": "sha256:bdefcaa9d7cf62aff8e17be365d26616afe7a09cac38de6b438ec8334accddf2",
+        "assets/audio/engines/engine_exotic_smooth_coast.wav": "sha256:f362f570d2d6e8310abc80b7a56eaebb1b34ec2b2f02d06946d915304115a7c3",
+        "assets/audio/engines/engine_family_manifest.json": "sha256:293c366519907f807864de3e6aa1f86d3495bcea7f9524f675b76651910b74cf"
+      },
+      "generation": {
+        "generator": "tools/engine_audio_lab/render_engine_loops.py",
+        "generator_version": "roadstorm-engine-audio-lab-1",
+        "recipe_path": "tools/engine_audio_lab/engine_family_recipes.json",
+        "seed": 20261203,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/engine_audio_lab/render_engine_loops.py",
+        "tool_versions": {
+          "python": "3.15.2"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "duration_seconds": 2.0,
+        "sample_rate_hz": 48000,
+        "channels": 1,
+        "bit_depth": 16,
+        "frames_per_loop": 96000,
+        "loop_start_seconds": 0.0,
+        "loop_end_seconds": 2.0,
+        "sample_peak_dbfs": -1.5,
+        "families": ["light_high_rev", "rally_raspy", "muscle_low", "exotic_smooth"],
+        "variants_per_family": ["idle", "load", "coast"],
+        "loop_construction": "Integer-cycle oscillators and modulation, circular one-pole filtered seeded noise, DC removal and periodic lowpass; no endpoint fade.",
+        "per_loop": [
+          {"family": "light_high_rev", "variant": "idle", "fundamental_hz": 92.0, "rms_dbfs": -10.865169234150327, "dc_offset": 5.95879788634427e-18, "centroid_hz": 575.8, "dominant_hz": 90.8, "crest": 2.94, "seam_step": 0.06876, "seam_second_diff": 0.20908},
+          {"family": "light_high_rev", "variant": "load", "fundamental_hz": 402.0, "rms_dbfs": -11.955524833000537, "dc_offset": -2.988699117881711e-18, "centroid_hz": 2032.6, "dominant_hz": 401.4, "crest": 3.33, "seam_step": -0.07834, "seam_second_diff": 0.24313},
+          {"family": "light_high_rev", "variant": "coast", "fundamental_hz": 193.0, "rms_dbfs": -10.594181999267857, "dc_offset": 1.1729800521469264e-17, "centroid_hz": 637.3, "dominant_hz": 193.4, "crest": 2.85, "seam_step": -0.03439, "seam_second_diff": 0.18219},
+          {"family": "rally_raspy", "variant": "idle", "fundamental_hz": 58.0, "rms_dbfs": -11.7882431834798, "dc_offset": -4.52798820836249e-18, "centroid_hz": 668.2, "dominant_hz": 58.6, "crest": 3.27, "seam_step": 0.10614, "seam_second_diff": 0.15228},
+          {"family": "rally_raspy", "variant": "load", "fundamental_hz": 224.0, "rms_dbfs": -11.721850372387276, "dc_offset": -2.9955469469205285e-18, "centroid_hz": 1057.4, "dominant_hz": 225.6, "crest": 3.24, "seam_step": 0.06360, "seam_second_diff": 0.19461},
+          {"family": "rally_raspy", "variant": "coast", "fundamental_hz": 108.5, "rms_dbfs": -13.636012479949757, "dc_offset": -2.7557021784253346e-18, "centroid_hz": 694.3, "dominant_hz": 108.4, "crest": 4.04, "seam_step": 0.02377, "seam_second_diff": 0.10333},
+          {"family": "muscle_low", "variant": "idle", "fundamental_hz": 36.0, "rms_dbfs": -7.585815437001047, "dc_offset": 6.8963555166610535e-18, "centroid_hz": 52.4, "dominant_hz": 35.2, "crest": 2.02, "seam_step": 0.01337, "seam_second_diff": 0.02411},
+          {"family": "muscle_low", "variant": "load", "fundamental_hz": 85.5, "rms_dbfs": -9.603092289238688, "dc_offset": -9.636797316243722e-18, "centroid_hz": 131.5, "dominant_hz": 85.0, "crest": 2.54, "seam_step": 0.01282, "seam_second_diff": 0.00830},
+          {"family": "muscle_low", "variant": "coast", "fundamental_hz": 52.5, "rms_dbfs": -9.264054602785505, "dc_offset": -8.650869913038827e-19, "centroid_hz": 57.7, "dominant_hz": 52.7, "crest": 2.44, "seam_step": 0.01132, "seam_second_diff": 0.01358},
+          {"family": "exotic_smooth", "variant": "idle", "fundamental_hz": 72.0, "rms_dbfs": -9.194561485473958, "dc_offset": -2.899673273957192e-18, "centroid_hz": 250.0, "dominant_hz": 35.2, "crest": 2.43, "seam_step": 0.05908, "seam_second_diff": 0.00751},
+          {"family": "exotic_smooth", "variant": "load", "fundamental_hz": 233.5, "rms_dbfs": -10.452698096852057, "dc_offset": 4.5485166085317504e-18, "centroid_hz": 313.3, "dominant_hz": 234.4, "crest": 2.80, "seam_step": -0.03650, "seam_second_diff": 0.02997},
+          {"family": "exotic_smooth", "variant": "coast", "fundamental_hz": 138.0, "rms_dbfs": -8.781690260017784, "dc_offset": -5.548408883740715e-18, "centroid_hz": 267.6, "dominant_hz": 70.3, "crest": 2.31, "seam_step": 0.03372, "seam_second_diff": 0.05646}
+        ],
+        "source_sha256": {
+          "tools/engine_audio_lab/README.md": "d0c657e2988d3f44a3ce1bc6adf0933814905d93ee79d90a785ff0a8d8e9efb4",
+          "tools/engine_audio_lab/check_engine_loops.py": "f3b25a3c8fdb9ffb551767278708ce81a13aa02fcfc9a34179c85d3d9fef400e",
+          "tools/engine_audio_lab/engine_family_recipes.json": "0457e7ef9d264a9961e2b123c2a348e4191f553aa5f725bd8ec5d34c08ea2417",
+          "tools/engine_audio_lab/render_engine_loops.py": "3bc2c245f1056c13df1cb1a14a6fd20a3bc49a6ff04fbb5a842ccc9e9f2b38f0",
+          "tools/engine_audio_lab/run_validation.sh": "60f8b2bdc382a0dbd9363dbd608e210a224989da4188c3e3511c016c9a21fd3e"
+        },
+        "manifest_content_sha256": "e070a9f6151d2cafeb0187569a0656000528ba18ad4a1fe5bf6ab72833b084aa",
+        "evidence": "docs/evidence/engine-family-loops-20261203.md",
+        "measured_checks": "render exit 0, 12 loops; technical check pass 1/1; deliberate-failure 9/9 detected; isolated runner pass with repeat_byte_identical true"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored recipes and deterministic synthesis program. No external samples, soundfonts, downloads or generation services were used. Intended CC0-1.0 dedication only; the opencode / deepseek-v4.1-flash-free authoring route and output-rights disposition remain unresolved.",
+        "service_terms_ref": "provenance/PROVIDER_TERMS.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "pass in the engine audio lab: 1/1 technical checks, 9/9 deliberate-failure probes detected, repeat render byte-identical on the tested Python host; all 12 numerical seam gates passed",
+        "perceptual_review": "not performed; no human or capable independent listener approval; two diagnostic nearest-centroid misclassifications remain",
+        "limitations": [
+          "No listening approval, Godot decoder/import, runtime loop or seek, compressed encoding, bus routing, four-player mix, in-engine gain staging or M5 acceptance is claimed.",
+          "RMS is not LUFS, sample peak is not true peak, and numerical seam continuity is not an audible-click guarantee; cross-host byte equivalence is not claimed.",
+          "The small additive synth vocabulary is not a production synth engine. Light idle is nearest the exotic centroid and rally load is nearest the light centroid; these diagnostic results require review.",
+          "Rights remain open: OI-01 remains open, OI-02 and OI-03 remain open for the opencode / deepseek-v4.1-flash-free route, which has no provider-terms row or captured terms in the register. No release-rights clearance is claimed."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [
+          "No modifications recorded after the passing render."
+        ],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
       "id": "music.race_theme_candidate_01",
       "display_name": "Original race theme candidate 01",
       "category": "race_theme_music",
@@ -838,7 +969,7 @@
     }
   ],
   "notes": [
-    "Populated on 2026-12-03 from the existing candidate artifacts produced by the font, starter-car visual, music and learned-style pilot tasks. Registration records provenance only; it does not create approval, grant rights or resolve open items.",
+    "Populated on 2026-12-03 from the existing candidate artifacts produced by the font, starter-car visual, engine-family audio, music and learned-style pilot tasks. Registration records provenance only; it does not create approval, grant rights or resolve open items.",
     "Every entry has release_inclusion false. No release-rights clearance, final visual or audio approval, M4B acceptance, M5 acceptance or release readiness is claimed.",
     "Candidate entries may retain unknown authoring provider/model facts. Unknown legal origin remains blocking, and OI-01, OI-02 and OI-03 remain open.",
     "The nested family manifests under assets/fonts, assets/cars/starter and assets/audio remain the detailed per-family records; this manifest exposes the stable asset IDs, output paths and SHA-256 values.",

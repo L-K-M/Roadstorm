@@ -10,9 +10,12 @@ tools/asset_manifest validator. It proves the properties this task requires:
 * every recorded output path exists and has a matching SHA-256;
 * every entry excludes itself from release (release_inclusion false);
 * rights records resolve and the OI-01/OI-02/OI-03 references stay visible.
+* the engine-family entry covers exactly twelve WAV outputs and its manifest;
+* engine-family route, recipe, technical metrics and evidence counts agree with
+  the committed family manifest and evidence record.
 
 It does not replace the full manifest contract validator and does not verify
-technical metadata or legal adequacy.
+legal adequacy, listening quality or runtime behavior.
 
 Usage:
     python3 tools/asset_manifest_lab/check_candidates.py [--root <dir>]
@@ -47,6 +50,11 @@ ENTRY_REQUIRED_KEYS = (
 )
 AUTHORING_KEYS = ("task", "prompt_ref", "agent", "provider", "model", "date", "route")
 OPEN_ITEMS = ("OI-01", "OI-02", "OI-03")
+ENGINE_ENTRY_ID = "audio.engine_family_loops_candidate_01"
+ENGINE_FAMILIES = ("light_high_rev", "rally_raspy", "muscle_low", "exotic_smooth")
+ENGINE_VARIANTS = ("idle", "load", "coast")
+ENGINE_MANIFEST_PATH = "assets/audio/engines/engine_family_manifest.json"
+ENGINE_EVIDENCE_PATH = "docs/evidence/engine-family-loops-20261203.md"
 
 
 class Checker:
@@ -71,6 +79,103 @@ class Checker:
             self.fail("output path is missing or not a regular file: {}".format(relative))
             return None
         return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def check_engine_family(self, entry: dict, where: str) -> None:
+        expected_outputs = {
+            "assets/audio/engines/engine_{}_{}.wav".format(family, variant)
+            for family in ENGINE_FAMILIES
+            for variant in ENGINE_VARIANTS
+        }
+        expected_outputs.add(ENGINE_MANIFEST_PATH)
+        if set(entry.get("identity", {}).get("output_paths", [])) != expected_outputs:
+            self.fail("{} must register exactly twelve WAVs and the family manifest".format(where))
+
+        authoring = entry.get("authoring", {})
+        expected_authoring = {
+            "agent": "pi implementation worker ff26a92c-b073-4cdf-bc35-ed55f5f8fbfc",
+            "provider": "opencode",
+            "model": "deepseek-v4.1-flash-free",
+            "route": "opencode",
+        }
+        for key, value in expected_authoring.items():
+            if authoring.get(key) != value:
+                self.fail("{}.authoring.{} must be {!r}".format(where, key, value))
+
+        generation = entry.get("generation", {})
+        expected_generation = {
+            "generator": "tools/engine_audio_lab/render_engine_loops.py",
+            "recipe_path": "tools/engine_audio_lab/engine_family_recipes.json",
+            "regeneration_command": "python3 tools/engine_audio_lab/render_engine_loops.py",
+            "seed": 20261203,
+        }
+        for key, value in expected_generation.items():
+            if generation.get(key) != value:
+                self.fail("{}.generation.{} must be {!r}".format(where, key, value))
+
+        technical = entry.get("technical", {})
+        expected_common = {
+            "duration_seconds": 2.0,
+            "sample_rate_hz": 48000,
+            "channels": 1,
+            "bit_depth": 16,
+            "frames_per_loop": 96000,
+            "loop_start_seconds": 0.0,
+            "loop_end_seconds": 2.0,
+            "sample_peak_dbfs": -1.5,
+        }
+        for key, value in expected_common.items():
+            if technical.get(key) != value:
+                self.fail("{}.technical.{} must be {!r}".format(where, key, value))
+        if technical.get("evidence") != ENGINE_EVIDENCE_PATH:
+            self.fail("{}.technical.evidence must be {!r}".format(where, ENGINE_EVIDENCE_PATH))
+        if "1/1" not in technical.get("measured_checks", "") or "9/9" not in technical.get("measured_checks", ""):
+            self.fail("{}.technical.measured_checks must record 1/1 and 9/9".format(where))
+        try:
+            evidence = (self.root / ENGINE_EVIDENCE_PATH).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            self.fail("cannot read engine-family evidence: {}".format(exc))
+        else:
+            for fragment in ("CHECKS_TOTAL=1 CHECKS_FAILED=0", '"detected": 9', "repeat_byte_identical` was `true"):
+                if fragment not in evidence:
+                    self.fail("engine-family evidence is missing result {!r}".format(fragment))
+
+        try:
+            family_manifest = json.loads((self.root / ENGINE_MANIFEST_PATH).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            self.fail("cannot read engine-family manifest: {}".format(exc))
+            return
+        loops = family_manifest.get("loops", [])
+        if len(loops) != 12:
+            self.fail("engine-family manifest must contain twelve loops")
+        recorded_loops = technical.get("per_loop", [])
+        if len(recorded_loops) != len(loops):
+            self.fail("{}.technical.per_loop must contain twelve records".format(where))
+            return
+        recorded_by_path = {}
+        for record in recorded_loops:
+            if not isinstance(record, dict):
+                self.fail("{}.technical.per_loop records must be objects".format(where))
+                return
+            key = (record.get("family"), record.get("variant"))
+            if key in recorded_by_path:
+                self.fail("duplicate engine-family technical record: {!r}".format(key))
+            recorded_by_path[key] = record
+        for loop in loops:
+            key = (loop.get("family"), loop.get("variant"))
+            record = recorded_by_path.get(key)
+            if record is None:
+                self.fail("missing engine-family technical record: {!r}".format(key))
+                continue
+            for field in ("fundamental_hz", "rms_dbfs", "dc_offset", "peak_dbfs"):
+                expected = loop.get(field)
+                if field == "peak_dbfs":
+                    expected = technical.get("sample_peak_dbfs")
+                    if abs(expected - loop[field]) > 1e-12:
+                        self.fail("engine-family peak mismatch for {!r}".format(key))
+                elif record.get(field) != expected:
+                    self.fail("engine-family technical mismatch for {!r}: {}".format(key, field))
+        if technical.get("manifest_content_sha256") != family_manifest.get("manifest_content_sha256"):
+            self.fail("{}.technical.manifest_content_sha256 disagrees with family manifest".format(where))
 
     def check(self) -> None:
         manifest = self.load_manifest()
@@ -111,6 +216,8 @@ class Checker:
                     self.fail("{} is missing required field '{}'".format(where, key))
 
             entry_id = entry.get("id")
+            if entry_id == ENGINE_ENTRY_ID:
+                self.check_engine_family(entry, where)
             if not isinstance(entry_id, str) or not STABLE_ID_RE.match(entry_id):
                 self.fail("{} has invalid stable ID {!r}".format(where, entry_id))
             elif entry_id in ids:
@@ -239,6 +346,16 @@ class Checker:
                 self.fail("{}.lineage.upstream_inputs must be a list".format(where))
 
         print("checked {} entries, {} unique output paths".format(len(assets), len(output_owners)))
+        engine_entries = [entry for entry in assets if isinstance(entry, dict) and entry.get("id") == ENGINE_ENTRY_ID]
+        if len(engine_entries) != 1:
+            self.fail("exactly one engine-family candidate entry is required")
+        else:
+            entry = engine_entries[0]
+            wav_count = sum(path.endswith(".wav") for path in entry.get("identity", {}).get("output_paths", []))
+            family_count = len(entry.get("technical", {}).get("families", []))
+            if wav_count != 12 or family_count != 4:
+                self.fail("engine-family entry must record four families and twelve WAV outputs")
+        print("engine-family evidence: 4 families, 12 WAVs, 1 manifest, 1/1 technical checks, 9/9 deliberate-failure probes")
 
     def report(self) -> int:
         if self.failures:
