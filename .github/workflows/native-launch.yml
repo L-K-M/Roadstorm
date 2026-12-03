@@ -1,0 +1,85 @@
+name: Native headless launch
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    name: Headless boot on ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: Ubuntu 24.04 x86-64
+            runner: ubuntu-24.04
+            binary: Linux x86-64
+            id: linux
+          - host: Windows Server 2025 x86-64
+            runner: windows-2025
+            binary: Windows x86-64.exe
+            id: windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: export-packages
+          path: native-packages
+          digest-mismatch: error
+
+      - name: Launch the exported game with its adjacent PCK
+        shell: bash
+        env:
+          NATIVE_BINARY: ${{ matrix.binary }}
+        run: |
+          set -euo pipefail
+          package="native-packages/$NATIVE_BINARY"
+          if [ "$RUNNER_OS" = Linux ]; then
+            chmod u+x "$package"
+          fi
+          python tools/export_smoke/launch_native_package.py --binary "$package" --logs native-launch-logs
+
+      - name: Verify missing PCK is refused
+        shell: bash
+        env:
+          NATIVE_BINARY: ${{ matrix.binary }}
+        run: |
+          set -euo pipefail
+          mkdir -p missing-pack-probe
+          cp "native-packages/$NATIVE_BINARY" missing-pack-probe/
+          rc=0
+          python tools/export_smoke/launch_native_package.py \
+            --binary "missing-pack-probe/$NATIVE_BINARY" --logs missing-pack-probe/logs \
+            >native-launch-logs/missing-pack.log 2>&1 || rc=$?
+          test "$rc" -eq 2
+          grep -F 'Missing or empty adjacent PCK' native-launch-logs/missing-pack.log
+          test ! -e missing-pack-probe/logs
+
+      - name: Record scope
+        if: always()
+        shell: bash
+        env:
+          TARGET_HOST: ${{ matrix.host }}
+        run: |
+          {
+            echo "### Native headless boot"
+            echo ""
+            echo "- Host: $TARGET_HOST"
+            echo "- Source: $GITHUB_SHA"
+            echo "- Scope: exported binary and PCK, headless launch through menu initialization."
+            echo "- Windowed rendering, GPU behavior and physical input require separate tests."
+            echo "- Windows 11 coverage requires a separate desktop test."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload launch logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-launch-${{ matrix.id }}
+          path: native-launch-logs/*.log
+          if-no-files-found: warn
+          retention-days: 14

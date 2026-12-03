@@ -569,6 +569,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  native-headless:
+    name: Native launch checks
+    needs: export-preparation
+    uses: ./.github/workflows/native-launch.yml
+
   # Contract suites (M0.5: tests must run from the checked-out candidate).
   # These are standard-library Python/shell suites over schemas/, fixtures/,
   # tools/python_pin and tools/car_recipe_schema. This is deliberately a
