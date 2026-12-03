@@ -12,7 +12,14 @@ independent reviews on separate private `git archive` snapshots:
   review lenses, 37 findings surviving adversarial verification):
   [`m4b-v2-recheck-claude-opus-5-5-cdfa93f.md`](../../review/implementation/m4b-v2-recheck-claude-opus-5-5-cdfa93f.md), **changes required**.
 
-Neither reviewer saw the other's report before submitting. Both reproduced the
+Neither reviewer saw the other's report before submitting.
+
+Route deviation: the GPT-6.2 Sol review used an OpenAI model as a subagent, contrary
+to the owner's standing note of 2026-11-28 (recorded in
+[`m012-checkpoint-candidate-90a753d-20261128.md`](m012-checkpoint-candidate-90a753d-20261128.md))
+asking agents to stop using OpenAI models for subagents. The coordinator found the
+note after dispatch. The report is kept as review evidence; later checkpoints use a
+permitted non-OpenAI second reviewer instead. Both reproduced the
 coordinator's suite counts, which therefore do not establish launch readiness: the
 committed tests used doubles that hid the real reset, policy and matrix paths.
 
