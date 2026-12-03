@@ -1,0 +1,54 @@
+{
+  "schema": "roadstorm.jolt_full_race.recipe.v1",
+  "purpose": "Bounded isolated one-car full-Riviera Jolt laboratory; eight-car contact evidence remains in the separate start-span lab",
+  "engine_pin": "4.7.2.stable.official.ed1daf0bf",
+  "backend": "Jolt Physics",
+  "dt_s": 0.016666666666666666,
+  "worlds_per_scenario": 1,
+  "cars_per_world": 1,
+  "hull_m": [1.8, 1.0, 3.8],
+  "course": "content/courses/riviera_run.json",
+  "course_sampling_spacing_m": 2.0,
+  "course_collision_max_segments_per_chunk": 1024,
+  "adapter_calls_per_car_per_tick": 1,
+  "max_ticks_per_scenario": 24000,
+  "target_speed_m_s": 14.0,
+  "lookahead_m": 12.0,
+  "logical_steps_per_physics_frame": 4,
+  "car_ids": ["jolt_full.car_0"],
+  "grid": "CourseProgress default authored 2-column by 4-row Riviera grid, 3.2 m column spacing and 7 m row spacing",
+  "route": "Lab pure pursuit over the authored transported frame table; ordinary normalized DriverCommand inputs; explicit vertical/bank ground support before each sweep with no forward station or progress writes",
+  "motor": "Existing DriveLab laboratory tuning and MotorBodyAdapter.Config defaults with canonical 1.8 x 1.0 x 3.8 hull",
+  "scheduling": "Ordinary sequential adapter calls in stable car order; exactly one adapter call per car per tick; deterministic same-host replay",
+  "scenarios": [
+    {
+      "id": "full_race",
+      "ticks": 24000,
+      "collision_enabled": true,
+      "contact_demo": false,
+      "expect_contact": false,
+      "required": "car 0 crosses the start seam and every ordered gate, then completes one full post-grid lap without reset or teleport"
+    },
+    {
+      "id": "separated_negative",
+      "ticks": 300,
+      "collision_enabled": false,
+      "contact_demo": false,
+      "expect_contact": false,
+      "required": "course collision retained, car-car collision suppressed, no paired events"
+    }
+  ],
+  "publication": "CarCarImpactProducer.produce and publish into one ImpactEvent.Ledger; paired same-tick adapter wall-response witnesses only",
+  "replay": "Every scenario repeats in a newly built world and requires identical event, completion and bounded pose digests",
+  "limits": {
+    "events_per_scenario": 128,
+    "contacts_per_scenario": 64,
+    "pose_sample_stride_ticks": 300,
+    "capture_bytes": 524288,
+    "wall_timeout_seconds": 1200,
+    "production_integration": false,
+    "m1_8_acceptance": false,
+    "m4_5_acceptance": false,
+    "cross_platform_determinism": false
+  }
+}
