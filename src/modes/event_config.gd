@@ -5,7 +5,7 @@ extends RefCounted
 
 const RaceState := preload("res://src/race/race_state.gd")
 const SCHEMA := "roadstorm.event_config.v1"
-const MODES := ["quick_race", "local_exhibition", "time_attack", "practice"]
+const MODES := ["quick_race", "local_exhibition", "time_attack", "practice", "arcade_rush"]
 const DIFFICULTIES := ["rookie", "racer", "expert"]
 const CONFIGURATIONS := ["stock", "garage"]
 const FINISH_POLICIES := ["standard", "wait_for_humans", "free_run"]
@@ -81,7 +81,7 @@ static func validate(p_config: Config) -> Dictionary:
 	if p_config == null:
 		return _refuse("bad_type", "event config is null")
 	if p_config.mode not in MODES:
-		return _refuse("bad_mode", "mode must be quick_race, local_exhibition, time_attack or practice")
+		return _refuse("bad_mode", "mode must be quick_race, local_exhibition, time_attack, practice or arcade_rush")
 	if not _valid_catalog_id(p_config.course_id) or not p_config.course_id.begins_with("course."):
 		return _refuse("bad_course", "course_id must be a course.* catalog id")
 	if not _valid_catalog_id(p_config.car_id) or not p_config.car_id.begins_with("car."):
@@ -103,6 +103,9 @@ static func validate(p_config: Config) -> Dictionary:
 	if p_config.mode == "time_attack":
 		if p_config.participant_count != 1 or p_config.laps != 1 or p_config.configuration != "stock":
 			return _refuse("bad_time_attack", "Time Attack starts one stock car for one flying lap")
+	elif p_config.mode == "arcade_rush":
+		if p_config.participant_count != 1 or p_config.laps != 1 or p_config.configuration != "stock" or p_config.seeded_grid:
+			return _refuse("bad_arcade_rush", "Arcade Rush starts one stock car from the line for one lap")
 	elif p_config.mode == "practice":
 		if p_config.participant_count != 1 or p_config.configuration != "stock" or p_config.finish_policy != "free_run":
 			return _refuse("bad_practice", "Practice starts one stock car with unlimited free laps")

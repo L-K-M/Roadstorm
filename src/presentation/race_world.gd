@@ -91,6 +91,8 @@ var _participant_for_slot: Dictionary = {}
 var _slot_for_participant: Dictionary = {}
 var _local_notice := ""
 var _time_attack: TimeAttackRace = null
+var _arcade_rush: ArcadeRushRace
+var _rush_reference: Dictionary = {}
 var _ghost_node: MeshInstance3D = null
 var _ghost_playback: TimeAttackGhostPlayback = null
 var _ghost_samples: Array[Transform3D] = []
@@ -219,6 +221,15 @@ func _initialize() -> bool:
 		setup_error = "Local exhibition course revision changed after the lobby selection"
 		return false
 	_course_entry = entry
+	if _active_event.mode == "arcade_rush":
+		if backend_mode != BackendMode.KINEMATIC:
+			setup_error = "Arcade Rush requires the kinematic timing path"
+			return false
+		var measured := ArcadeRushReferences.for_event(entry, human_car, _active_event.difficulty)
+		if not measured["ok"]:
+			setup_error = measured["error"]
+			return false
+		_rush_reference = measured["reference"]
 	_course_display_name = str(entry["display_name"])
 	_course_source_sha256 = str(entry["file_sha256"])
 	var source_path := "res://" + str(entry["source_path"])
@@ -867,6 +878,12 @@ func _begin_attempt() -> void:
 			return
 		_time_attack = timed["drive"]
 		_prepare_trial_ghost()
+	elif _active_event.mode == "arcade_rush":
+		var timed := ArcadeRushRace.start(simulation, HUMAN_ID, _rush_reference["binding"], _rush_reference)
+		if not timed["ok"]:
+			last_step_error = timed["error"]
+			return
+		_arcade_rush = timed["drive"]
 	if _local_controls != null:
 		var lifecycle := _local_controls.lifecycle()
 		lifecycle.bind_race_state(simulation.state)
@@ -956,6 +973,13 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 		_capture_ghost_tick(timed)
 		if timed["state"] in ["completed", "invalid"] or simulation.state.is_finished:
 			_submit_time_attack_result(timed)
+	elif _arcade_rush != null:
+		var timed := _arcade_rush.consume_committed_tick()
+		if timed.get("ok", true) == false:
+			last_step_error = str(timed.get("error", "Arcade Rush tick refused"))
+			return
+		if timed["state"] != "running" or simulation.state.is_finished:
+			_submit_arcade_rush_result("missed_gate" if timed["state"] == "running" else "time_limit")
 	elif simulation.state.is_finished and _active_event.mode != "practice":
 		_submit_results()
 	if _ticks_advanced % MINIMAP_TICK_INTERVAL == 0 or simulation.state.is_finished:
@@ -1374,6 +1398,47 @@ func _submit_time_attack_result(timed: Dictionary, reason: String = "") -> bool:
 	return true
 
 
+func _submit_arcade_rush_result(reason := "time_limit") -> bool:
+	var timer := _arcade_rush.timer
+	var won := timer.state == ArcadeRushTimer.State.SUCCEEDED
+	var payload := {
+		"attempt_id": attempt_id, "mode": Flow.Mode.ARCADE_RUSH, "finish_position": 1,
+		"elapsed_ms": TimeAttackRecords.milliseconds_for(timer.clock_us), "reward_eligible": false,
+		"outcome": Flow.Outcome.COMPLETED if won else Flow.Outcome.DNF,
+	}
+	if not won:
+		payload["dnf_reason"] = reason
+	var accepted := flow.apply_event(Flow.Event.SUBMIT_RESULT, payload)
+	if not accepted["ok"]:
+		last_step_error = str(accepted["error"])
+		return false
+	var lines: Array[String] = [_course_display_name.to_upper(), "ARCADE RUSH"]
+	if won:
+		lines.append("Finish  " + _format_race_time(float(timer.clock_us) * 0.000001))
+		if _solo_profile_session != null:
+			var attempt := ArcadeRushRecords.record(_solo_profile, timer, _solo_event_id)
+			if attempt.get("ok", false) and attempt.has("profile"):
+				var saved := _publish_solo_profile(attempt["profile"])
+				lines.append(attempt["message"] if saved.ok else "Record save refused. " + saved.message)
+			else:
+				lines.append(attempt["message"])
+	else:
+		match reason:
+			"reset": lines.append("Run restarted")
+			"missed_gate": lines.append("A timing gate was missed.")
+			_: lines.append("Time expired")
+	_results.text = "\n".join(lines)
+	_results.visible = true
+	_rebuild_buttons(ButtonSet.RESULTS)
+	return true
+
+
+func _restart_arcade_rush() -> void:
+	if _arcade_rush != null and not _confirm_open and flow.snapshot()["state"] == Flow.State.RACING:
+		if _submit_arcade_rush_result("reset"):
+			rematch()
+
+
 func _restart_time_attack() -> void:
 	if _time_attack != null and not _confirm_open and flow.snapshot()["state"] == Flow.State.RACING:
 		if _submit_time_attack_result(_time_attack.session.snapshot(), "reset"):
@@ -1435,10 +1500,12 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 			_add_button("Restart Run (R)", "restart_time_attack")
 			if _ghost_playback.is_visible():
 				_add_button("Hide Ghost (G)" if _ghost_enabled else "Show Ghost (G)", "toggle_ghost")
+		elif _arcade_rush != null:
+			_add_button("Restart Run (R)", "restart_arcade_rush")
 		elif _active_event.mode == "practice":
 			_add_button("Reset / Restart (R)", "restart_practice")
 	elif button_set == ButtonSet.RESULTS:
-		var retry_label := "Retry (R)" if _time_attack != null else "Rematch (R)"
+		var retry_label := "Retry (R)" if _time_attack != null or _arcade_rush != null else "Rematch (R)"
 		_add_button("Rematch (Y)" if gamepad_host else retry_label, "rematch")
 	_add_button("Return to Menu (Back)" if gamepad_host else "Return to Menu (Esc)", "menu")
 
@@ -1454,6 +1521,11 @@ func _update_status() -> void:
 		_status.text = "PAUSED"
 		if not _local_notice.is_empty():
 			_status.text += "\n" + _local_notice
+		return
+	if _arcade_rush != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+		var timer := _arcade_rush.timer
+		var remaining := float(timer.deadline_us - timer.clock_us) * 0.000001
+		_status.text = "ARCADE RUSH  %s    GATE %d / 4" % [_format_race_time(remaining), timer.next_gate_index + 1]
 		return
 	if _time_attack != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 		var timed := _time_attack.session.snapshot()
@@ -1514,6 +1586,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				rematch()
 			elif _active_event.mode == "practice":
 				_restart_practice()
+			elif _arcade_rush != null:
+				_restart_arcade_rush()
 			else:
 				_restart_time_attack()
 		get_viewport().set_input_as_handled()
@@ -1530,6 +1604,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif _active_event.mode == "practice":
 			_restart_practice()
+			get_viewport().set_input_as_handled()
+		elif _arcade_rush != null:
+			_restart_arcade_rush()
 			get_viewport().set_input_as_handled()
 		elif _time_attack != null:
 			_restart_time_attack()
@@ -1820,6 +1897,7 @@ func _on_button(action: String) -> void:
 		"menu": request_menu()
 		"rematch": rematch()
 		"restart_time_attack": _restart_time_attack()
+		"restart_arcade_rush": _restart_arcade_rush()
 		"restart_practice": _restart_practice()
 		"toggle_ghost": _toggle_ghost()
 		"confirm_keep": _cancel_abandon_confirm()

@@ -216,6 +216,12 @@ layout_mode = 2
 size_flags_horizontal = 4
 text = "Time Attack"
 
+[node name="ArcadeRushButton" type="Button" parent="Center/Panel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Arcade Rush"
+
 [node name="PracticeButton" type="Button" parent="Center/Panel"]
 unique_name_in_owner = true
 layout_mode = 2

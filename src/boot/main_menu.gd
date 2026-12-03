@@ -23,6 +23,7 @@ const DEFAULT_CAR_ID := "car.sparrow"
 @onready var _practice_button: Button = %PracticeButton
 @onready var _race_graybox_button: Button = %RaceGrayboxButton
 @onready var _time_attack_button: Button = %TimeAttackButton
+@onready var _arcade_rush_button: Button = %ArcadeRushButton
 @onready var _quick_race_laps: OptionButton = %QuickRaceLaps
 @onready var _quick_race_difficulty: OptionButton = %QuickRaceDifficulty
 @onready var _credits: Label = %Credits
@@ -82,6 +83,7 @@ func _ready() -> void:
 	_load_profile()
 	_race_graybox_button.pressed.connect(_on_race_graybox_pressed)
 	_time_attack_button.pressed.connect(_on_time_attack_pressed)
+	_arcade_rush_button.pressed.connect(_on_arcade_rush_pressed)
 	_join_button.text = "Practice"
 	_join_button.pressed.connect(_on_practice_pressed)
 	_practice_button.text = "Local Multiplayer Lobby"
@@ -418,6 +420,30 @@ func _on_time_attack_pressed() -> void:
 	configuration.mode = "time_attack"
 	configuration.course_id = course_id
 	configuration.car_id = car_id
+	configuration.participant_count = 1
+	configuration.seeded_grid = false
+	_open_solo_race(configuration)
+
+
+func _on_arcade_rush_pressed() -> void:
+	var course_id := _selected_course_id()
+	var car_id := _selected_car_id()
+	if course_id.is_empty() or car_id.is_empty() or not _profile.get("unlocked_car_ids", []).has(car_id):
+		_course_status.visible = true
+		_course_status.text = "Select a course and an unlocked car for Arcade Rush."
+		return
+	if ArcadeRushReferences.lookup(course_id, car_id).is_empty():
+		_course_status.visible = true
+		_course_status.text = "Arcade Rush timing is unavailable for this course and car."
+		return
+	FlowSceneScript.tutorial_enabled = false
+	FlowSceneScript.selected_course_id = course_id
+	FlowSceneScript.selected_car_id = car_id
+	var configuration := EventConfig.default_config()
+	configuration.mode = "arcade_rush"
+	configuration.course_id = course_id
+	configuration.car_id = car_id
+	configuration.difficulty = EventConfig.DIFFICULTIES[_quick_race_difficulty.selected]
 	configuration.participant_count = 1
 	configuration.seeded_grid = false
 	_open_solo_race(configuration)
