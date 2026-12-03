@@ -4,6 +4,7 @@ extends Control
 
 const GAME_SCENE_PATH := "res://scenes/game.tscn"
 const JOIN_SCENE_PATH := "res://scenes/join.tscn"
+const LICENSES_SCENE_PATH := "res://scenes/licenses.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const PROFILE_PATH := "user://roadstorm-profile.json"
 const BACKUP_PATH := "user://roadstorm-profile.json.bak"
@@ -14,6 +15,7 @@ const DEFAULT_EFFECTS := 0.5
 @onready var _practice_button: Button = %PracticeButton
 @onready var _join_button: Button = %JoinButton
 @onready var _tutorial_button: Button = %TutorialButton
+@onready var _licenses_button: Button = %LicensesButton
 @onready var _quit_button: Button = %QuitButton
 @onready var _name_edit: LineEdit = %DisplayName
 @onready var _music_slider: HSlider = %MusicVolume
@@ -48,6 +50,7 @@ func _ready() -> void:
 	_practice_button.pressed.connect(_on_practice_pressed)
 	_join_button.pressed.connect(_on_join_pressed)
 	_tutorial_button.pressed.connect(_on_tutorial_pressed)
+	_licenses_button.pressed.connect(_on_licenses_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
 	_save_button.pressed.connect(_on_save_pressed)
 
@@ -145,6 +148,11 @@ func _on_practice_pressed() -> void:
 func _on_tutorial_pressed() -> void:
 	FlowSceneScript.tutorial_enabled = true
 	_on_join_pressed()
+
+
+func _on_licenses_pressed() -> void:
+	# Profile ownership and Practice/Tutorial state are untouched.
+	get_tree().change_scene_to_file(LICENSES_SCENE_PATH)
 
 
 func _on_quit_pressed() -> void:

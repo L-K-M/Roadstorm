@@ -1,0 +1,75 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/presentation/licenses_screen.gd" id="1_licenses"]
+[ext_resource type="FontFile" path="res://assets/fonts/roadstorm_ui.ttf" id="2_font"]
+
+[sub_resource type="Theme" id="Theme_licenses"]
+default_font = ExtResource("2_font")
+default_font_size = 16
+
+[node name="Licenses" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = SubResource("Theme_licenses")
+script = ExtResource("1_licenses")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 16
+
+[node name="Column" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeadingRow" type="HBoxContainer" parent="Margin/Column"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Margin/Column/HeadingRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 28
+text = "Licenses"
+
+[node name="BackButton" type="Button" parent="Margin/Column/HeadingRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+text = "Back to Menu"
+
+[node name="Status" type="Label" parent="Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Loading committed notices..."
+autowrap_mode = 3
+
+[node name="Help" type="Label" parent="Margin/Column"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Offline committed notices only. Up/Down scroll; Page Up/Down jump; Home/End; Tab focuses Back; Escape returns."
+autowrap_mode = 3
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+focus_mode = 2
+
+[node name="Entries" type="VBoxContainer" parent="Margin/Column/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
