@@ -113,6 +113,19 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("failure_probe_rc=3 (expected 3)", result.stdout)
         self.assertIn("timeout=37", result.stdout)
 
+    def test_full_route_delegates_without_staging(self):
+        result = self.run_runner("--route", "full", "--help")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("--source-sha SHA --simulation FILE", result.stdout)
+        self.assertFalse(self.stage.exists())
+        self.assertEqual(self.records(), [])
+
+    def test_invalid_route_fails_before_staging(self):
+        result = self.run_runner("--route", "fabricated")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("--route must be slice or full", result.stderr)
+        self.assertFalse(self.stage.exists())
+
     def test_default_timeout_is_600(self):
         result = self.run_runner()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

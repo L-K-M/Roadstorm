@@ -141,3 +141,23 @@ to their recorded conditions.
   future input starts as OI-07 and must pass intake.
 
 **OI-11 disposition:** corrected by the coordinator to record the actual Pi `--provider stepfun --model step-5-preview` invocation. This resolves the notation only; OI-03 was subsequently resolved `COMPATIBLE-WITH-CONDITIONS` on 2026-11-28, with its accepted-revision residue recorded.
+
+## Continuation path mapping for OI-12 and OI-13
+
+The continuation inherited the previous coordinator's uncommitted workflows
+at `2b1d73d`. The table records those authored inputs and later changes.
+Local verification and Git integration do not change an input's authoring
+route.
+
+| Commits or paths | Authored material | Recorded route |
+| --- | --- | --- |
+| `dfe05ed`, `91e77c8`, `e075af2`, `07c9058`, `d649c33`, `b495fc9` | Inherited contact resolver, course palettes, minimap, lifecycle, scenery source, reward-car tuning, and RaceWorld controls/results fixes | `claude-code-owner-personal`, with coordinator integration and checks |
+| `845cc44` | Riviera profiler and archived measurements, plus runner fix and backend decision | Inherited lab through `claude-code-owner-personal`; runner path fix and decision through `codex-coordinator` |
+| `489e5ac` | Inherited start/recovery and M4B repairs, including their lab tools | `claude-code-owner-personal` for original repairs; `pi-stepfun` for the recovery-bin fix and integration evidence; `codex-coordinator` for the seeded-lab expectation and coordinator evidence |
+| `c2a7d02`, `7086965` | Aerodynamic bound enforcement and schema/bake fixture updates | `codex-coordinator` from the inherited J02 schema change |
+| `f5e434b`, `1442c87`, `a191371`, `3c6d021`, `fca43ad`, `b90d546` | Input router, contact probe extraction, Practice and result modes, EventConfig, ground support, and profile v2 | `pi-stepfun`; the event result enum conversion, test assertions and integration evidence also use `codex-coordinator` |
+| `review/implementation/j16-j07-*-845cc44.md` | Independent backend checkpoint evidence | `pi-stepfun` and `pi-zai-glm`; actual invocation and the StepFun report's route-label correction appear in the backend disposition |
+| `assets/audio/themes/` and associated unintegrated J57 source | Inherited music compositions and renders | The manifest records `claude-code-owner-personal`. This material remains in the development checkout pending disposition or replacement. |
+
+The conditional disposition for `pi-stepfun` and the open disposition for
+inherited authoring and reviewer material continue to apply.

@@ -10,6 +10,20 @@ SEEDS=10
 TIMEOUT=600
 LOG_FILE=""
 KEEP_SCRATCH=0
+# Full closed-loop M4.5 mode uses the same private-archive/isolation contract;
+# the original slice validator below remains the default CI fixture.
+full_route=0
+previous=""
+for argument in "$@"; do
+	if [ "$previous" = "--route" ] && [ "$argument" = "full" ]; then
+		full_route=1
+		break
+	fi
+	previous=$argument
+done
+if [ "$full_route" -eq 1 ]; then
+	exec "$SCRIPT_DIR/run_full_loop.sh" "$@"
+fi
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--project) PROJECT=$2; shift 2 ;;
@@ -20,9 +34,12 @@ while [ $# -gt 0 ]; do
 	--timeout) TIMEOUT=$2; shift 2 ;;
 	--log) LOG_FILE=$2; shift 2 ;;
 	--keep-scratch) KEEP_SCRATCH=1; shift ;;
+	--route)
+		[ "$2" = "slice" ] || { echo "--route must be slice or full" >&2; exit 2; }
+		shift 2 ;;
 	-h | --help)
 		echo "Usage: run_validation.sh [--seeds N] [--timeout SECONDS] [--project DIR] [--godot BIN] [--lock FILE] [--stage-root DIR] [--log FILE] [--keep-scratch]"
-		echo "M4 acceptance-size command: $0 --seeds 100"
+		echo "Full closed-loop command: $0 --route full --source-sha SHA --simulation FILE --seeds 100 --seed-start 1000 --mode both --timeout 7200"
 		exit 0 ;;
 	*) echo "unknown option: $1" >&2; exit 2 ;;
 	esac

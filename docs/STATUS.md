@@ -1028,3 +1028,27 @@ a transient Linux import abort. The J10 event-config integration passed its
 configured RaceWorld scene checks. The coordinator reproduced a combined
 result refusal and verified the fix against the active Quick Race mode and
 reward classification. See [event integration evidence](evidence/wave2-j10-20261203.md).
+
+The integrated J10 candidate (`3c6d021`) passed 204 RaceWorld checks.
+J27 (`fca43ad`) adds an opt-in five-point grounding context to the
+Jolt adapter, with banking, airborne motion and bounded landing recovery.
+The focused support and body suites passed, including the grounding mutant
+and all 2,807 existing body checks. J24 will use this interface in the
+authoritative tick and measure the complete cost.
+
+J28 (`b90d546`) adds deterministic v1 migration, the v2 profile and
+integrity checksum, plus explicit quarantine recovery. The profile save
+and menu save suites passed 147 and 42 checks, including failure probes.
+The worst-case fixture is 59,516 bytes. Per-profile locking, injected
+power-loss and native replacement verification remain part of J40 and
+the final save checkpoint. Three development lanes are active:
+the seeded Riviera matrix (J18), shared multi-listener audio (J36),
+and the local lobby (J37).
+
+Hosted CI passed on `3c6d021` and `b90d546`. The J18 closed-loop
+Riviera harness is now available. Seed 1000 completed all 24 entries
+per pass with zero deadlocks, but the recovery and hotspot limits failed.
+Three 34/33/33-seed shards are running against frozen `b90d546`.
+The recorded limits still apply. Production query-phase work can start
+from this measured baseline while the aggregate is collected. In-race
+adoption and M4 acceptance still require the production measurements.

@@ -89,3 +89,71 @@ before rerunning. Production replay serialization is not implemented.
 The lab does not claim M4.5 acceptance. The post-recovery 100-seed mechanical
 result is recorded in `docs/evidence/m45-post-recovery-matrix-20261202.md`;
 paired vehicle contacts and production replay tooling remain separate work.
+
+## Full closed-loop mode
+
+`--route full` dispatches to `run_full_loop.sh`. The default slice fixture and
+its validator are unchanged. Full mode constructs Riviera through the same
+RoadSource -> 8 m RoadSampler -> closed RoadFrames -> CourseProgress path as
+RaceWorld, with gates at 0, 80, 160 ... and the explicit closing seam gate. It
+never slices the route or fabricates a results row. Each field has eight AI
+entries using the three starters. `cautious`, `balanced`, `assertive` rotate
+by requested seat and seed before RaceSimulation's seeded grid permutation.
+
+Small six-race smoke (one seed, three difficulties, two passes):
+
+```sh
+tools/seeded_race_lab/run_validation.sh --route full \
+  --source-sha a191371 \
+  --simulation work/agents/continuation-20261203/j10-final/project/src/race/race_simulation.gd \
+  --seeds 1 --seed-start 1000 --mode both --timeout 600 \
+  --output work/agents/continuation-20261203/j18/run1/matrix.json \
+  --log work/agents/continuation-20261203/j18/run1/matrix.log
+```
+
+Coordinator acceptance command on the integrated revision (600 races total):
+
+```sh
+tools/seeded_race_lab/run_validation.sh --route full \
+  --source-sha INTEGRATED_SHA --simulation src/race/race_simulation.gd \
+  --seeds 100 --seed-start 1000 --mode both --timeout 7200 \
+  --output work/agents/j18-full/matrix.json \
+  --log work/agents/j18-full/matrix.log
+```
+
+`--seeds N --seed-start S` selects exactly N independent, nonoverlapping seed
+values S through S+N-1 for every difficulty. Split a large batch into adjacent
+ranges and combine their JSON records; never overlap ranges when aggregating.
+`--mode mechanical` runs only deadline-disabled races. `--mode deadline` first
+runs an unrecorded reference field, then the 45-second pass. `both` records the
+reference field and the deadline field, so its six races per seed are all
+reproducible. Every seed emits `FULL_LOOP_SEED` and remains in the final JSON;
+per-race digests, entries, grids, personalities, gate histograms, resets by
+car, proximity counts and wrong-way counts are retained.
+
+The mechanical gate requires 100 or more seeds in `both` mode, zero bounded
+non-completions, at least one finisher per difficulty, at least 99% finishes,
+mean resets below 0.1 per entry, and no gate above 2% of entries. A bounded
+non-completion is reported as a deadlock for the gate, not proof of an
+infinite wait. Hotspots are attributed from pre-commit RaceRules progress,
+not the post-commit next-gate index.
+
+The deadline pass uses RaceState's standard policy: 45 seconds starts at the
+first finisher. The safety cap is a distinct `max(600, 3 x reference)` limit,
+where reference is the fastest full-loop lab-driver winner across the three
+difficulties for that seed. `cap_pass` requires no safety-cap DNF or bounded
+non-completion. `standard_pass` additionally requires zero 45-second deadline
+DNFs. The overall `acceptance_pass` requires the mechanical and cap gates;
+standard deadline DNFs are reported separately as required by PLAN M4. A
+sub-100-seed run can only emit `smoke_pass`, never acceptance.
+
+The runner requires the pinned Godot version, uses a private plain
+`git archive --source-sha` with only the named RaceSimulation overlay and this
+lab, isolates HOME/TMP/XDG and `.godot`, bounds every engine stage with both
+`timeout` and `lockf`, writes an input-hash receipt, and requires the deliberate
+full-loop probe to exit 3. It performs no Git mutations, clones or worktrees.
+
+See `docs/evidence/m45-full-loop-matrix-20261203.md` for the measured smoke and
+its failing design gate. This remains a route-local kinematic matrix:
+proximity pairs are telemetry only, with no collision impulses, Jolt contacts,
+paired-vehicle fidelity, driving-experience approval or release-readiness claim.

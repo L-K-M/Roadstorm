@@ -44,6 +44,38 @@ static func load_course(p_spacing_m: float = 4.0, p_slice_length_m: float = 1000
 	return {"ok": true, "progress": course["progress"], "table": slice}
 
 
+## RaceWorld's closed Riviera path: 8 m sampling and authored gates every 80 m,
+## including the explicit final seam gate. No slice or synthetic finish row.
+static func load_full_course() -> Dictionary:
+	var parsed: Dictionary = RoadSource.parse_json(FileAccess.get_file_as_string("res://content/courses/riviera_run.json"))
+	if not bool(parsed.get("ok", false)):
+		return {"ok": false, "error": "committed route parse failed"}
+	var sampled := RoadSampler.build_uniform_table(parsed["document"], 8.0)
+	if not bool(sampled.get("ok", false)):
+		return sampled
+	var closed := RoadFrames.build_closed_frame_table(sampled["table"])
+	if not bool(closed.get("ok", false)):
+		return closed
+	var table: RoadFrames.FrameTable = closed["frame_table"]
+	var stations: Array[float] = [0.0]
+	var station := 80.0
+	while station < table.total_length_m - 80.0:
+		stations.append(station)
+		station += 80.0
+	if table.total_length_m - stations[-1] > 100.0:
+		stations.append((stations[-1] + table.total_length_m) * 0.5)
+	stations.append(table.total_length_m)
+	var course := CourseProgress.build_progress(table, {CourseProgress.OPTION_GATE_STATIONS_M: stations})
+	if not bool(course.get("ok", false)):
+		return course
+	var full: CourseProgress.Progress = course["progress"]
+	return {"ok": true, "progress": full, "identity": {
+		"course_id": full.course_id, "closed": full.closed,
+		"lap_length_m": full.lap_length_m, "gate_count": full.gate_count,
+		"sample_spacing_m": table.sample_spacing_m, "source_summary": table.source_summary,
+	}}
+
+
 static func load_recipes() -> Dictionary:
 	var recipes: Dictionary = {}
 	var tuning: Dictionary = {}
@@ -92,6 +124,22 @@ static func participants(p_seed: int = 0) -> Array:
 		var slot := int(out[index]["grid_slot"])
 		out[index]["grid_slot"] = out[other]["grid_slot"]
 		out[other]["grid_slot"] = slot
+	return out
+
+
+## Full-loop field. Requested slots rotate personalities with both seat and seed;
+## RaceSimulation applies its seeded grid permutation on top of that request.
+static func full_participants(p_seed: int) -> Array:
+	var out: Array = []
+	var names := ["cautious", "balanced", "assertive"]
+	for slot in range(8):
+		var id: String = CAR_IDS[slot % CAR_IDS.size()]
+		var personality: String = names[(slot + p_seed) % names.size()]
+		out.append({
+			"participant_id": "%s.%d" % [id.trim_prefix("car."), slot / CAR_IDS.size()],
+			"display_name": "%s.%d" % [personality, slot], "is_human": false,
+			"grid_slot": slot, "personality": personality,
+		})
 	return out
 
 
