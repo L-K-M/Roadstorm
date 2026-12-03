@@ -1,0 +1,267 @@
+extends SceneTree
+## Deterministic focused lab for the playable graybox Practice UI flow.
+## Real scenes and DriveLab are instantiated; completion is injected through
+## DriveLab's existing halt reason so the lab does not take 30 seconds to drive.
+
+const MENU := "res://scenes/main_menu.tscn"
+const JOIN := "res://scenes/join.tscn"
+const SELECT := "res://scenes/select.tscn"
+const GAME := "res://scenes/game.tscn"
+const RESULTS := "res://scenes/results.tscn"
+const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
+
+var checks := 0
+var failures: Array[String] = []
+var records: Array = []
+var negative_mode := false
+
+
+func _initialize() -> void:
+	negative_mode = "--expect-failure" in OS.get_cmdline_user_args()
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_check(String(Engine.get_version_info()["hash"]).begins_with("ed1daf0bf"), "pinned engine")
+	for path in [MENU, JOIN, SELECT, GAME, RESULTS]:
+		_check(ResourceLoader.exists(path), "scene exists " + path)
+	_contract_cases()
+	if negative_mode:
+		_check(false, "deliberate failure proof")
+		_finish()
+		return
+	await _profile_boundary_cases()
+	_check(not FileAccess.get_file_as_string("res://src/presentation/flow_scene.gd").contains("FileAccess"), "FlowScene has no direct profile file I/O")
+	await _navigation_case()
+	await _restart_and_abandon_cases()
+	_layout_cases()
+	_finish()
+
+
+func _contract_cases() -> void:
+	var flow := GameFlow.new()
+	_check(not flow.apply_event(GameFlow.Event.START_RACE).ok, "illegal menu start refused")
+	_check(flow.apply_event(GameFlow.Event.JOIN).ok, "join accepted")
+	_check(flow.apply_event(GameFlow.Event.START_RACE).code == GameFlow.Refusal.WRONG_STATE, "start in join refused")
+	_check(flow.apply_event(GameFlow.Event.SELECT_PROFILE, {"profile_id": "player_one", "car_id": "comet"}).ok, "select accepted")
+	_check(flow.apply_event(GameFlow.Event.START_RACE).code == GameFlow.Refusal.NOT_READY, "not ready start refused")
+	_check(flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.UNSET}).ok == false, "unset ready refused")
+	_check(flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY}).ok, "ready accepted")
+	var started: Dictionary = flow.apply_event(GameFlow.Event.START_RACE)
+	_check(started.ok and started.state.attempt_id == 1, "attempt one")
+	var stale: int = started.state.attempt_id
+	_check(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": stale + 1, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1, "finish_position": 1}).code == GameFlow.Refusal.ATTEMPT_MISMATCH, "stale result refused")
+	_check(flow.snapshot().state == GameFlow.State.RACING, "stale result leaves racing")
+	_check(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": stale, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1200, "finish_position": 1}).ok, "result accepted")
+	var accepted := flow.accepted_result().duplicate(true)
+	var duplicate := flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": stale, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1200, "finish_position": 1})
+	_check(not duplicate.ok and duplicate.code == GameFlow.Refusal.WRONG_STATE, "duplicate result refused")
+	_check(flow.accepted_result() == accepted, "accepted result immutable after duplicate")
+	_check(flow.apply_event(GameFlow.Event.REMATCH).ok and flow.snapshot().attempt_id == 2, "rematch new attempt")
+	_check(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": stale, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1, "finish_position": 1}).code == GameFlow.Refusal.ATTEMPT_MISMATCH, "old result refused after rematch")
+	_check(flow.apply_event(GameFlow.Event.ABANDON).ok, "abandon accepted")
+	_check(flow.accepted_result().is_empty() and flow.snapshot().attempt_id == 0 and flow.snapshot().state == GameFlow.State.MENU, "abandon no result no credits")
+	var cancel_flow := GameFlow.new()
+	_check(cancel_flow.apply_event(GameFlow.Event.JOIN).ok and cancel_flow.apply_event(GameFlow.Event.CANCEL).ok, "join cancel")
+	_check(cancel_flow.accepted_result().is_empty(), "cancel no rewards")
+	records.append({"case": "contract", "checks": checks})
+
+
+func _profile_boundary_cases() -> void:
+	var primary := "user://ui-flow-corrupt-profile.json"
+	var backup := primary + ".bak"
+	for path in [primary, backup]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var file := FileAccess.open(primary, FileAccess.WRITE)
+	file.store_string("{broken")
+	file.close()
+	var menu := load(MENU).instantiate() as Control
+	menu._primary_path = primary
+	menu._backup_path = backup
+	root.add_child(menu)
+	await _frames(2)
+	_check(menu._profile_load_refused, "corrupt JSON is explicitly refused by ProfileStore")
+	_check(not FlowSceneScript.has_valid_profile, "corrupt JSON never published as a valid profile")
+	_check(FlowSceneScript.profile_snapshot["profile_id"] == "player_one", "corrupt JSON uses disclosed defaults only")
+	menu.get_node("Center/Panel/JoinButton").pressed.emit()
+	await _frames(1)
+	_check(current_scene == null, "corrupt profile Join is refused before screen navigation")
+	_check(menu._profile_status.text.contains("Join refused"), "corrupt profile Join refusal is visible")
+	_check(FileAccess.get_file_as_string(primary) == "{broken", "corrupt profile preserved for diagnosis")
+	menu.queue_free()
+	await _frames(2)
+	for path in [primary, backup]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _navigation_case() -> void:
+	FlowSceneScript.flow = GameFlow.new()
+	FlowSceneScript.tutorial_enabled = true
+	FlowSceneScript.practice_result = {}
+	FlowSceneScript.profile_snapshot = {"profile_id": "player_one", "display_name": "Racer One"}
+	FlowSceneScript.has_valid_profile = false
+	change_scene_to_file(MENU)
+	await _wait(MENU)
+	var menu := current_scene
+	_check(menu.get_node("Center/Panel/JoinButton") != null, "menu join entry")
+	_check(menu.get_node("Center/Panel/TutorialButton") != null, "menu tutorial entry")
+	_check(menu.get_node("Center/Panel/SaveButton") != null, "menu preserves settings save")
+	_check(menu.get_node("Center/Panel/QuitButton") != null, "menu quit")
+	menu.get_node("Center/Panel/JoinButton").pressed.emit()
+	await _wait(JOIN)
+	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.JOIN, "real join scene")
+	(current_scene as FlowScene)._confirm_profile()
+	await _wait(SELECT)
+	_check(FlowSceneScript.flow.snapshot().car_id == "comet", "default starter")
+	(current_scene as FlowScene)._select_car(2)
+	_check(FlowSceneScript.flow.snapshot().car_id == "sparrow", "sparrow selection")
+	_check((current_scene as FlowScene).apply(GameFlow.Event.START_RACE).code == GameFlow.Refusal.NOT_READY, "UI start refusal before ready")
+	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.SELECT, "UI refusal does not advance")
+	_check((current_scene as FlowScene).status_label.text.begins_with("Refused:"), "UI displays refusal")
+	(current_scene as FlowScene)._set_ready()
+	await _wait(GAME)
+	var game := current_scene as GamePlaceholder
+	_check(game != null and game._drive_lab != null and game._drive_lab.is_presentation_ready(), "real DriveLab presentation")
+	_check(game._drive_lab.command_mode == DriveLab.CommandMode.KEYBOARD, "keyboard mode")
+	var lab := game._drive_lab
+	_check(game._tutorial != null, "tutorial prompts attached over same DriveLab")
+	if game._tutorial != null:
+		game._tutorial._skip()
+		_check(game._tutorial.status_label.text.contains("skipped"), "tutorial skip honest")
+		game._tutorial.replay()
+		_check(game._tutorial.step == 0 and not game._tutorial.skipped, "tutorial replay")
+		game._tutorial.step = 4
+		game._tutorial._advance()
+		_check(game._tutorial.status_label.text.contains("unavailable in DriveLab"), "tutorial reset unmeasured status")
+	lab.set_auto_tick(false)
+	var moved := 0
+	while moved < 4:
+		var result: MotorBodyAdapter.Result = lab.step_once(DriverCommand.create(0.0, 1.0, 0.0, 0.0))
+		if result != null and result.status == MotorBodyAdapter.Status.COMMITTED:
+			moved += 1
+	_check(lab.total_accepted_motion_m > 0.0, "real DriveLab motion")
+	game._open_pause()
+	_check(game._paused and not lab._running, "pause stops lab")
+	game._resume()
+	_check(not game._paused and lab._running, "resume starts lab")
+	# Deterministic course-limit completion seam, then real UI submission.
+	lab._running = false
+	lab.halted = true
+	lab.halt_reason = "course limit reached"
+	await _frames(3)
+	await _wait(RESULTS)
+	_check(not FlowSceneScript.flow.accepted_result().is_empty() and FlowSceneScript.flow.accepted_result().outcome == GameFlow.Outcome.COMPLETED, "completed result accepted")
+	_check(FlowSceneScript.practice_result.size() == 5, "measured telemetry retained")
+	_check(FlowSceneScript.flow.accepted_result().finish_position == 1, "single player finish position one")
+	_check(FlowSceneScript.flow.accepted_result().elapsed_ms >= 0, "elapsed telemetry")
+	var first_attempt := int(FlowSceneScript.flow.accepted_result().attempt_id)
+	(current_scene as FlowScene)._rematch()
+	await _wait(GAME)
+	_check(int(FlowSceneScript.flow.snapshot().attempt_id) == first_attempt + 1, "real results rematch")
+	_check(FlowSceneScript.flow.snapshot().car_id == "sparrow" and FlowSceneScript.flow.snapshot().profile_id == "player_one", "rematch preserves exact profile/car")
+	var rematch := current_scene as GamePlaceholder
+	rematch._open_pause()
+	rematch._abandon()
+	await _wait(MENU)
+	_check(FlowSceneScript.flow.accepted_result().is_empty(), "real pause abandon no result")
+	_check(FlowSceneScript.flow.snapshot().outcome == GameFlow.Outcome.ABANDONED, "abandon outcome")
+
+
+func _restart_and_abandon_cases() -> void:
+	FlowSceneScript.flow = GameFlow.new()
+	FlowSceneScript.flow.apply_event(GameFlow.Event.JOIN)
+	FlowSceneScript.flow.apply_event(GameFlow.Event.SELECT_PROFILE, {"profile_id": "regression_driver", "car_id": "slidewinder"})
+	FlowSceneScript.flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY})
+	FlowSceneScript.flow.apply_event(GameFlow.Event.START_RACE)
+	var old_attempt := int(FlowSceneScript.flow.snapshot().attempt_id)
+	change_scene_to_file(GAME)
+	await _wait(GAME)
+	var game := current_scene as GamePlaceholder
+	game._open_pause()
+	game._restart()
+	var restart_status := String(game._pause_status.text)
+	# change_scene_to_file completes at frame end; the old scene still has
+	# the same path until then, so settle before checking the replacement.
+	await _frames(2)
+	await _wait(GAME)
+	var snapshot := FlowSceneScript.flow.snapshot()
+	_check(int(snapshot.attempt_id) == old_attempt + 1, "pause restart allocates new attempt (status=%s snapshot=%s)" % [restart_status, JSON.stringify(snapshot)])
+	_check(snapshot.car_id == "slidewinder" and snapshot.profile_id == "regression_driver", "non-Comet restart preserves exact profile/car")
+	_check(FlowSceneScript.flow.accepted_result().is_empty(), "restart abandons old result")
+	var stale := FlowSceneScript.flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": old_attempt, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1, "finish_position": 1})
+	_check(stale.code == GameFlow.Refusal.ATTEMPT_MISMATCH, "restart old attempt result refused")
+	(current_scene as GamePlaceholder).return_to_menu()
+	await _wait(MENU)
+	_check(FlowSceneScript.flow.apply_event(GameFlow.Event.JOIN).ok, "join for UI cancel case")
+	change_scene_to_file("res://scenes/join.tscn")
+	await _wait("res://scenes/join.tscn")
+	(current_scene as FlowScene)._cancel()
+	await _wait(MENU)
+	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.MENU, "real UI cancel returns to menu")
+	_check(FlowSceneScript.flow.accepted_result().is_empty(), "real UI cancel no rewards")
+
+
+func _layout_cases() -> void:
+	for scale in [1.0, 1.25, 1.5]:
+		root.content_scale_size = Vector2i(1920, 1080)
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		root.content_scale_factor = scale
+		for path in [JOIN, SELECT, RESULTS]:
+			FlowSceneScript.flow = GameFlow.new()
+			if path == RESULTS:
+				FlowSceneScript.flow.apply_event(GameFlow.Event.JOIN)
+				FlowSceneScript.flow.apply_event(GameFlow.Event.SELECT_PROFILE, {"profile_id": "player_one", "car_id": "comet"})
+				FlowSceneScript.flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY})
+				FlowSceneScript.flow.apply_event(GameFlow.Event.START_RACE)
+				FlowSceneScript.flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": 1, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1000, "finish_position": 1})
+				FlowSceneScript.practice_result = {"top_speed_m_s": 1.0, "distance_m": 2.0, "drift_sustained_ticks": 0, "max_drift_slip_deg": 0.0, "drift_active_s": 0.0}
+			else:
+				FlowSceneScript.flow.apply_event(GameFlow.Event.JOIN)
+			var scene := load(path).instantiate() as Control
+			root.add_child(scene)
+			await _frames(2)
+			_check(scene.size.x > 0 and scene.size.y > 0, "layout positive %.2f %s" % [scale, path])
+			var font := scene.theme.default_font as FontFile
+			_check(font != null and not font.allow_system_fallback, "no fallback %.2f %s" % [scale, path])
+			scene.queue_free()
+			await _frames(1)
+	root.content_scale_factor = 1.0
+
+
+func _wait(path: String) -> bool:
+	for _i in range(120):
+		if current_scene != null and current_scene.scene_file_path == path:
+			return true
+		await process_frame
+	return false
+
+
+func _frames(count: int) -> void:
+	for _i in range(count):
+		await process_frame
+
+
+func _check(condition: bool, label: String) -> void:
+	checks += 1
+	if not condition:
+		failures.append(label)
+		printerr("[ui-flow] FAIL: ", label)
+
+
+func _finish() -> void:
+	# Production teardown stops/detaches/frees voices synchronously. Give the
+	# audio server mix thread time to release its final playback handles before
+	# SceneTree shutdown. This drain is not audible approval.
+	await _frames(8)
+	# The dummy driver's audio thread is wall-clock driven; fixed-fps frame
+	# draining alone can outrun its final mix before process exit.
+	await create_timer(2.0).timeout
+	var report := {
+		"schema": "roadstorm.ui_flow_lab.v1", "pass": failures.is_empty(),
+		"checks_total": checks, "checks_failed": failures.size(), "failures": failures,
+		"negative_control": negative_mode, "cases": records,
+		"limitations": ["Automated lab; no visual or audible approval.", "Course completion injected through existing halt reason.", "No gamepad, reset, career rewards or full M5 acceptance."],
+	}
+	print("UI_FLOW_RESULT ", JSON.stringify(report))
+	print("CHECKS_TOTAL=", checks, " CHECKS_FAILED=", failures.size())
+	quit(1 if not failures.is_empty() else 0)

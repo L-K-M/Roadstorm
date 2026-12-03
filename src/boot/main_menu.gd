@@ -3,6 +3,8 @@ extends Control
 ## Main menu with the graybox practice entry and bounded profile settings.
 
 const GAME_SCENE_PATH := "res://scenes/game.tscn"
+const JOIN_SCENE_PATH := "res://scenes/join.tscn"
+const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const PROFILE_PATH := "user://roadstorm-profile.json"
 const BACKUP_PATH := "user://roadstorm-profile.json.bak"
 const DEFAULT_NAME := "Racer One"
@@ -10,6 +12,8 @@ const DEFAULT_MUSIC := 0.75
 const DEFAULT_EFFECTS := 0.5
 
 @onready var _practice_button: Button = %PracticeButton
+@onready var _join_button: Button = %JoinButton
+@onready var _tutorial_button: Button = %TutorialButton
 @onready var _quit_button: Button = %QuitButton
 @onready var _name_edit: LineEdit = %DisplayName
 @onready var _music_slider: HSlider = %MusicVolume
@@ -27,19 +31,23 @@ var _store := ProfileStore.new()
 var _profile: Dictionary = {}
 var _has_valid_profile := false
 var _recovered_primary := false
+var _profile_load_refused := false
 
 
 func _ready() -> void:
 	# The committed polygon font intentionally has a small glyph inventory.
 	# Missing glyphs must never silently switch to an unrelated system font.
-	var font := theme.default_font as FontFile
+	var font := FlowSceneScript.font() as FontFile
 	if font != null:
 		font.allow_system_fallback = false
 	_units_option.add_item("Metric")
 	_units_option.add_item("Imperial")
 	_apply_profile(_default_profile())
+	_publish_profile_snapshot(false)
 	_load_profile()
 	_practice_button.pressed.connect(_on_practice_pressed)
+	_join_button.pressed.connect(_on_join_pressed)
+	_tutorial_button.pressed.connect(_on_tutorial_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
 	_save_button.pressed.connect(_on_save_pressed)
 
@@ -57,10 +65,12 @@ func _default_profile() -> Dictionary:
 
 func _load_profile() -> void:
 	var result := _store.load(_primary_path, _backup_path, _filesystem)
+	_profile_load_refused = false
 	if result.ok:
 		_has_valid_profile = true
 		_recovered_primary = result.recovered
 		_apply_profile(result.profile)
+		_publish_profile_snapshot(true)
 		if result.recovered:
 			_profile_status.text = "Primary profile unavailable. Loaded backup generation %d. Save to repair it." % int(result.profile["generation"])
 		else:
@@ -68,9 +78,16 @@ func _load_profile() -> void:
 	elif result.code == ProfileStore.NOT_FOUND:
 		_profile_status.text = "No saved profile yet. Defaults shown; Save to create one."
 	else:
+		_profile_load_refused = true
+		_publish_profile_snapshot(false)
 		# Defaults (or the last successfully loaded/saved values) stay in the
 		# controls. A corrupt primary is never silently overwritten.
 		_profile_status.text = "Profile refused: %s. Last usable values kept; fix or remove the corrupt profile before saving." % result.message
+
+
+func _publish_profile_snapshot(valid: bool) -> void:
+	FlowSceneScript.profile_snapshot = _profile.duplicate(true)
+	FlowSceneScript.has_valid_profile = valid
 
 
 func _apply_profile(profile: Dictionary) -> void:
@@ -101,13 +118,33 @@ func _on_save_pressed() -> void:
 		return
 	_has_valid_profile = true
 	_recovered_primary = false
+	_profile_load_refused = false
 	_apply_profile(result.profile)
+	_publish_profile_snapshot(true)
 	_profile_status.text = "Profile saved. Generation %d." % int(result.profile["generation"])
 
 
+func _on_join_pressed() -> void:
+	if _profile_load_refused:
+		_profile_status.text = "Join refused: no valid profile. Fix or remove the corrupt profile first."
+		return
+	var decision := FlowSceneScript.ensure_flow().apply_event(GameFlow.Event.JOIN)
+	if not decision.ok:
+		_profile_status.text = "Refused: " + String(decision.error)
+		return
+	get_tree().change_scene_to_file(JOIN_SCENE_PATH)
+
+
 func _on_practice_pressed() -> void:
-	print("[menu] entering practice: ", GAME_SCENE_PATH)
-	get_tree().change_scene_to_file(GAME_SCENE_PATH)
+	# Practice and Tutorial share Join -> Select; readiness explicitly starts
+	# DriveLab. Tutorial only enables optional prompts inside that same run.
+	FlowSceneScript.tutorial_enabled = false
+	_on_join_pressed()
+
+
+func _on_tutorial_pressed() -> void:
+	FlowSceneScript.tutorial_enabled = true
+	_on_join_pressed()
 
 
 func _on_quit_pressed() -> void:

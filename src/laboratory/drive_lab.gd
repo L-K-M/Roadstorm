@@ -461,15 +461,12 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_stop_audio_playback()
 	if feedback_player != null and is_instance_valid(feedback_player):
-		var engine_player := feedback_player.get_engine_player()
-		var tire_player := feedback_player.get_tire_player()
-		if engine_player != null:
-			engine_player.stop()
-		if tire_player != null:
-			tire_player.stop()
 		feedback_player.teardown()
-		feedback_player.queue_free()
+		# teardown() synchronously stops/detaches/frees both voices and drops
+		# the WAV references. The owning feedback node has no deferred work.
+		feedback_player.free()
 		feedback_player = null
 	if camera_rig != null and is_instance_valid(camera_rig):
 		camera_rig.clear_target()
@@ -641,10 +638,36 @@ func start() -> void:
 	if _halt_for_pose_block():
 		return
 	_running = true
+	_start_audio_playback()
+
+
+func _start_audio_playback() -> void:
+	if feedback_player == null or not is_instance_valid(feedback_player):
+		return
+	var engine_player := feedback_player.get_engine_player()
+	var tire_player := feedback_player.get_tire_player()
+	if engine_player != null and not engine_player.playing:
+		engine_player.play()
+	if tire_player != null and not tire_player.playing:
+		tire_player.play()
 
 
 func stop() -> void:
 	_running = false
+	_stop_audio_playback()
+
+
+## Pause, completion and teardown must not leave the laboratory voices
+## running while their owning scene is being replaced.
+func _stop_audio_playback() -> void:
+	if feedback_player == null or not is_instance_valid(feedback_player):
+		return
+	var engine_player := feedback_player.get_engine_player()
+	var tire_player := feedback_player.get_tire_player()
+	if engine_player != null:
+		engine_player.stop()
+	if tire_player != null:
+		tire_player.stop()
 
 
 ## Enables or disables the per-physics-tick automatic path. Tests use the
@@ -2318,6 +2341,7 @@ func _fail(reason: String) -> void:
 	failure_reason = reason
 	halted = true
 	_running = false
+	_stop_audio_playback()
 	print("[drive_lab] REFUSED after %d committed ticks: %s" % [ticks_committed, reason])
 	_show_failure_visual()
 
@@ -2328,6 +2352,7 @@ func _halt(reason: String) -> void:
 	halted = true
 	halt_reason = reason
 	_running = false
+	_stop_audio_playback()
 	if not _end_reported:
 		print("[drive_lab] HALT: ", reason)
 		_end_reported = true

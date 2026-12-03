@@ -43,6 +43,8 @@ LOCK_FILE=${ROADSTORM_GODOT_LOCK:-}
 LOCKF_BIN=${LOCKF_BIN:-/usr/bin/lockf}
 LOG_FILE=""
 KEEP_SCRATCH=0
+AUDIO_DRIVER=Dummy
+[ "$(uname -s)" = Darwin ] && AUDIO_DRIVER=CoreAudio
 STAGE=""
 RUN_CACHE=""
 ENGINE_PID=""
@@ -95,6 +97,11 @@ while [ $# -gt 0 ]; do
 		LOG_FILE=${1#*=}; shift ;;
 	--keep-scratch)
 		KEEP_SCRATCH=1; shift ;;
+	--audio-driver)
+		[ $# -ge 2 ] || die_usage "--audio-driver needs a value"
+		AUDIO_DRIVER=$2; shift 2 ;;
+	--audio-driver=*)
+		AUDIO_DRIVER=${1#*=}; shift ;;
 	-h | --help)
 		usage; exit 0 ;;
 	*)
@@ -149,7 +156,7 @@ if [ -r "$PROJECT_DIR/tools/toolchain/pin/engine.txt" ]; then
 	[ -n "$recorded" ] && PINNED_VERSION_STRING="$recorded"
 fi
 
-ERROR_RE='^(ERROR|SCRIPT ERROR|FATAL|USER ERROR):|^Failed to load script|^Parse Error'
+ERROR_RE='^(ERROR|SCRIPT ERROR|FATAL|USER ERROR):|^Failed to load script|^Parse Error|ObjectDB instances were leaked'
 
 cleanup() {
 	[ "$KEEP_SCRATCH" -eq 1 ] && [ -n "$STAGE" ] && [ -d "$STAGE" ] && {
@@ -286,15 +293,16 @@ fi
 status=0
 PASS_LOG="$RUN_CACHE/pass.log"
 FAIL_LOG="$RUN_CACHE/failure.log"
+INJECT_LOG="$RUN_CACHE/inject.log"
 
 echo "[practice-flow-lab] running practice flow (pass case)"
 : >"$PASS_LOG"
-run_engine "$PASS_LOG" --headless --fixed-fps 60 --path "$STAGE" \
+run_engine "$PASS_LOG" --headless --audio-driver "$AUDIO_DRIVER" --fixed-fps 60 --path "$STAGE" \
 	--script res://tools/practice_flow_lab/practice_flow_lab.gd
 pass_status=$?
 cat "$PASS_LOG"
 if grep -nE "$ERROR_RE" "$PASS_LOG"; then
-	echo "[practice-flow-lab] pass log reported engine errors" >&2
+	echo "[practice-flow-lab] pass log reported engine errors or ObjectDB leaks" >&2
 	status=1
 fi
 if [ "$pass_status" -ne 0 ]; then
@@ -313,7 +321,7 @@ fi
 
 echo "[practice-flow-lab] running deliberate failure proof (--expect-failure)"
 : >"$FAIL_LOG"
-run_engine "$FAIL_LOG" --headless --fixed-fps 60 --path "$STAGE" \
+run_engine "$FAIL_LOG" --headless --audio-driver "$AUDIO_DRIVER" --fixed-fps 60 --path "$STAGE" \
 	--script res://tools/practice_flow_lab/practice_flow_lab.gd -- --expect-failure
 failure_status=$?
 cat "$FAIL_LOG"
@@ -333,8 +341,22 @@ if grep -nE "$ERROR_RE" "$FAIL_LOG"; then
 	status=1
 fi
 
+echo "[practice-flow-lab] running root-HUD mutation control (failure expected)"
+: >"$INJECT_LOG"
+run_engine "$INJECT_LOG" --headless --audio-driver "$AUDIO_DRIVER" --fixed-fps 60 --path "$STAGE" \
+	--script res://tools/practice_flow_lab/practice_flow_lab.gd -- --inject-root-hud
+inject_status=$?
+if [ "$inject_status" -eq 0 ]; then
+	echo "[practice-flow-lab] --inject-root-hud exited 0; mutation is not detected" >&2
+	status=1
+fi
+if ! grep -q 'unexpected root CanvasLayer outside the committed ownership' "$INJECT_LOG"; then
+	echo "[practice-flow-lab] mutation did not fail the distinctive ownership check" >&2
+	status=1
+fi
+
 if [ -n "$LOG_FILE" ]; then
-	cat "$PASS_LOG" "$FAIL_LOG" >"$LOG_FILE" 2>/dev/null || status=1
+	cat "$PASS_LOG" "$FAIL_LOG" "$INJECT_LOG" >"$LOG_FILE" 2>/dev/null || status=1
 	echo "[practice-flow-lab] combined log copied to $LOG_FILE"
 fi
 

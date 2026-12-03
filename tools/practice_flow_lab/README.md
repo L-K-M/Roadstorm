@@ -26,10 +26,12 @@ tools/practice_flow_lab/run_practice_flow_lab.sh \
 ```
 
 The validator verifies that the staged font loads, is the boot-to-menu
-handoff's theme font, and has system fallback disabled. It then enters the
-graybox Driving Lab from the boot menu, delivers
+handoff's theme font, and has system fallback disabled. It then follows the
+authorized Practice path: Join -> Select -> explicit Ready -> graybox Driving
+Lab, delivers
 synthetic keyboard input through Godot, observes finite motion and committed
-ticks, returns to the menu twice, checks camera and HUD teardown, and checks
+ticks, verifies visible pause/confirmation then Abandon in cycle one and public
+Abandon in cycle two, checks camera and HUD teardown, and checks
 that a forced laboratory halt appears on the game overlay. The camera rig is
 attached to the root viewport, so teardown checks inspect the full scene tree.
 While practice runs it also asserts the committed overlay ownership: exactly
@@ -39,6 +41,13 @@ is freed and no root-wide CanvasLayer survives. `--inject-root-hud` is the
 mutation control for those checks: it parks an extra CanvasLayer on the root
 during the first entry, which must fail both the active-ownership and the
 teardown checks.
+
+The old direct Escape-to-menu assertion is superseded and is not retained.
+The runner also executes `--inject-root-hud` and requires its distinctive
+root-CanvasLayer ownership failure, in addition to the deliberate failure proof.
+On macOS the headless display uses CoreAudio (`--audio-driver Dummy` overrides
+it); teardown waits for audio-server handles after production cleanup. This is
+not audible approval.
 
 This is a structural and headless behavior check. It does not establish
 handling quality, physical device input, rendered readability, split-screen,

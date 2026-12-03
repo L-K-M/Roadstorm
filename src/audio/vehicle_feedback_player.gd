@@ -347,6 +347,13 @@ func _commit_playback_targets(pitch: float, engine_db: float, tire_db: float) ->
 
 
 func _clear_playback() -> void:
+	# AudioServer may still own a playback handle for a just-stopped voice.
+	# Detach the stream before freeing either owner so no live player keeps
+	# the WAV alive while the server drains that handle.
+	for player in [_engine_player, _tire_player]:
+		if player != null:
+			player.stop()
+			player.stream = null
 	for player in [_engine_player, _tire_player]:
 		if player != null:
 			if player.get_parent() == self:

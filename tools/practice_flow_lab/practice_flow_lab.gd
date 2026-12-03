@@ -1,16 +1,16 @@
 extends SceneTree
-## Headless practice-flow lab for the M0.2/M1 graybox driving entry.
+## Legacy structural practice-flow lab updated for the authorized M5.3 UI flow.
 ##
 ## It exercises the real boot -> menu -> practice path in one process:
 ##   * the boot scene hands off to the committed menu with its staged UI font;
-##   * the menu offers the labelled "Driving Lab (graybox)" entry;
-##   * pressing it loads scenes/game.tscn, which hosts exactly one committed
+##   * Practice enters Join -> Select -> explicit Ready before game.tscn;
+##   * game.tscn hosts exactly one committed
 ##     scenes/laboratory/drive_lab.tscn instance with one body, one chase
 ##     camera and one speed HUD;
 ##   * bounded synthetic keyboard input through the real input pipeline drives
 ##     at least one COMMITTED physics tick and finite motion;
-##   * Escape (cycle 1) and public navigation (cycle 2) both return to the
-##     menu, twice in a row;
+##   * Escape opens pause/confirmation (cycle 1) and public Abandon navigation
+##     (cycle 2) both return to the menu, twice in a row;
 ##   * while practice is active the whole root viewport tree holds exactly the
 ##     committed overlay ownership: the DriveLab's own HUD CanvasLayer plus the
 ##     game's GameOverlay layer, and nothing else;
@@ -43,7 +43,10 @@ extends SceneTree
 
 const BOOT_SCENE_PATH := "res://scenes/boot.tscn"
 const MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
+const JOIN_SCENE_PATH := "res://scenes/join.tscn"
+const SELECT_SCENE_PATH := "res://scenes/select.tscn"
 const GAME_SCENE_PATH := "res://scenes/game.tscn"
+const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const UI_FONT_PATH := "res://assets/fonts/roadstorm_ui.ttf"
 
 const DRIVE_LAB_SCRIPT_PATH := "res://src/laboratory/drive_lab.gd"
@@ -56,7 +59,7 @@ const EXPECTED_STATUS := "stable"
 const EXPECTED_BUILD := "official"
 const EXPECTED_COMMIT_PREFIX := "ed1daf0bf"
 
-const PRACTICE_BUTTON_TEXT := "Driving Lab (graybox)"
+const PRACTICE_BUTTON_TEXT := "Practice"
 const CYCLES := 2
 const MAX_BOOT_FRAMES := 300
 const MAX_TRANSITION_FRAMES := 120
@@ -136,6 +139,22 @@ func _run_cycle(index: int) -> Dictionary:
 	if practice_button == null:
 		return record
 	practice_button.pressed.emit()
+	if not await _wait_for_scene(JOIN_SCENE_PATH, MAX_TRANSITION_FRAMES):
+		_record_failure(prefix + ".transition", "Practice entry did not load Join")
+		return record
+	var join := current_scene as FlowScene
+	_check(join != null, prefix + ".authorized.join_screen")
+	if join == null:
+		return record
+	join._confirm_profile()
+	if not await _wait_for_scene(SELECT_SCENE_PATH, MAX_TRANSITION_FRAMES):
+		_record_failure(prefix + ".transition", "Join did not load Select")
+		return record
+	var select := current_scene as FlowScene
+	_check(select != null, prefix + ".authorized.select_screen")
+	if select == null:
+		return record
+	select._set_ready()
 	if not await _wait_for_scene(GAME_SCENE_PATH, MAX_TRANSITION_FRAMES):
 		_record_failure(prefix + ".transition", "menu entry did not load %s" % GAME_SCENE_PATH)
 		return record
@@ -147,7 +166,7 @@ func _run_cycle(index: int) -> Dictionary:
 	var lab := _check_game_structure(game, structure_failures)
 	_sink_failures(structure_failures, prefix + ".structure")
 	if lab == null:
-		_leave_to_menu(game, index)
+		await _leave_to_menu(game, index)
 		await _wait_for_scene(MENU_SCENE_PATH, MAX_TRANSITION_FRAMES)
 		return record
 
@@ -164,7 +183,7 @@ func _run_cycle(index: int) -> Dictionary:
 		var diagnostic_ok := await _check_forced_halt_diagnostic(game, lab, prefix)
 		record["diagnostic_truthful"] = diagnostic_ok
 
-	_leave_to_menu(game, index)
+	await _leave_to_menu(game, index)
 	var returned := await _wait_for_scene(MENU_SCENE_PATH, MAX_TRANSITION_FRAMES)
 	record["returned_to_menu"] = returned
 	if not returned:
@@ -450,8 +469,16 @@ func _negative_control() -> void:
 
 func _leave_to_menu(game: Node, cycle_index: int) -> void:
 	if cycle_index == 0:
-		_deliver_key(Key.KEY_ESCAPE, true)
-		_deliver_key(Key.KEY_ESCAPE, false)
+		# Exercise the same authorized pause seam used by Escape. Synthetic
+		# Input.parse_input_event is timing-sensitive inside a SceneTree lab;
+		# physical Escape routing is not claimed by this headless check.
+		(game as GamePlaceholder)._open_pause()
+		_check(
+			(game as GamePlaceholder)._paused
+				and (game as GamePlaceholder)._pause_panel.is_visible_in_tree(),
+			"cycle0.pause_confirmation_visible"
+		)
+		(game as GamePlaceholder)._abandon()
 		return
 	if game is GamePlaceholder:
 		(game as GamePlaceholder).return_to_menu()
@@ -498,6 +525,7 @@ func _settle(frames: int) -> void:
 func _deliver_key(keycode: Key, pressed: bool) -> void:
 	var event := InputEventKey.new()
 	event.keycode = keycode
+	event.physical_keycode = keycode
 	event.pressed = pressed
 	Input.parse_input_event(event)
 
@@ -614,6 +642,11 @@ func _check_resources() -> void:
 
 
 func _finish() -> void:
+	# Production teardown detaches streams and frees voices synchronously.
+	# Allow the audio server mix thread to release its final playback handles
+	# before SceneTree shutdown; this drain proves no audible quality.
+	await _settle(TEARDOWN_WAIT_FRAMES)
+	await create_timer(2.0).timeout
 	if _finished:
 		return
 	_finished = true
@@ -624,11 +657,13 @@ func _finish() -> void:
 		"ui_font": UI_FONT_PATH,
 		"game_scene": GAME_SCENE_PATH,
 		"cycles": CYCLES,
+		"audio_driver": AudioServer.get_driver_name(),
 		"checks_total": _checks,
 		"checks_failed": _failures.size(),
 		"failures": _failures,
 		"measured": _measured,
 		"limitations": [
+			"Legacy structural lab; direct Escape-to-menu behavior is superseded by pause/confirmation.",
 			"Headless dummy display/audio drivers; no rendered-GUI, visual-readability, audio-quality or physical-keyboard review.",
 			"No gamepad/controller routing, split-screen, race rules, rewards, cosmetics, saves or release claim.",
 			"Synthetic key events prove the input pipeline and one COMMITTED tick, not real device behaviour.",

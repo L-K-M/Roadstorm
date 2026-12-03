@@ -50,7 +50,7 @@ horizontal_alignment = 1
 [node name="Status" type="Label" parent="Center/Panel"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "M0 shell - Driving Lab (graybox) is playable; other modes are not implemented yet."
+text = "Playable graybox Practice vertical slice - not full M5.3/M5 acceptance."
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -146,11 +146,23 @@ theme_override_font_sizes/font_size = 14
 text = "Loading profile..."
 autowrap_mode = 3
 
+[node name="JoinButton" type="Button" parent="Center/Panel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Join / Practice"
+
 [node name="PracticeButton" type="Button" parent="Center/Panel"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
-text = "Driving Lab (graybox)"
+text = "Practice"
+
+[node name="TutorialButton" type="Button" parent="Center/Panel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Tutorial"
 
 [node name="QuitButton" type="Button" parent="Center/Panel"]
 unique_name_in_owner = true
