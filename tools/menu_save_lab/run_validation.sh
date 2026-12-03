@@ -4,9 +4,11 @@
 set -u
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT=${ROADSTORM_PROJECT:-$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)}
-JOB_DIR="$PROJECT/work/agents/510f6518-97d8-4636-9fbf-5c3da47d7b1d"
-GODOT=${ROADSTORM_GODOT:-"$PROJECT/work/agents/coordinator/toolchain-m01/prefix/editor/Godot.app/Contents/MacOS/Godot"}
-LOCK=${ROADSTORM_GODOT_LOCK:-"$PROJECT/work/agents/coordinator/godot-test.lock"}
+JOB_DIR=${ROADSTORM_JOB_DIR:-"$PROJECT/private/menu-save"}
+PINNED_BIN="$PROJECT/work/agents/coordinator/toolchain-m01/prefix/editor/Godot.app/Contents/MacOS/Godot"
+if [ ! -x "$PINNED_BIN" ]; then PINNED_BIN=/opt/homebrew/bin/godot; fi
+GODOT=${ROADSTORM_GODOT:-"$PINNED_BIN"}
+LOCK=${ROADSTORM_GODOT_LOCK:-"$JOB_DIR/godot-test.lock"}
 TIMEOUT=${ROADSTORM_TEST_TIMEOUT:-120}
 KEEP=${KEEP_SCRATCH:-0}
 LOG=""
@@ -25,7 +27,7 @@ done
 case "$TIMEOUT" in ''|*[!0-9]*) echo "timeout must be a positive integer" >&2; exit 2 ;; esac
 [ "$TIMEOUT" -gt 0 ] && [ "$TIMEOUT" -le 120 ] || { echo "timeout must be in 1..120" >&2; exit 2; }
 [ -f "$PROJECT/project.godot" ] || { echo "not a project: $PROJECT" >&2; exit 2; }
-for path in src/boot/main_menu.gd src/save/profile_store.gd scenes/main_menu.tscn tools/menu_save_lab assets/fonts/roadstorm_ui.ttf; do
+for path in src/boot/main_menu.gd src/save/profile_store.gd src/save/profile_lock.gd src/save/profile_session.gd src/save/snapshot_recovery.gd scenes/main_menu.tscn tools/menu_save_lab assets/fonts/roadstorm_ui.ttf; do
 	[ -e "$PROJECT/$path" ] || { echo "missing staged path: $path" >&2; exit 2; }
 done
 [ -x "$GODOT" ] || { echo "Godot not executable: $GODOT" >&2; exit 2; }
@@ -86,12 +88,25 @@ echo "[menu-save-lab] engine $actual"
 run_godot "$STAGE/import.log" "$GODOT" --headless --path "$STAGE" --import || { tail -n 40 "$STAGE/import.log" >&2; exit 1; }
 if grep -nE "$error_re" "$STAGE/import.log"; then exit 1; fi
 status=0
+: >"$STAGE/runtime.log"
+run_godot "$STAGE/runtime.log" "$GODOT" --headless --fixed-fps 60 --path "$STAGE" --script res://tools/menu_save_lab/profile_runtime_checks.gd
+runtime_rc=$?
+grep -E '^J40_RUNTIME_SUMMARY |FAIL:' "$STAGE/runtime.log" || true
+if [ "$runtime_rc" -ne 0 ] || grep -nE "$error_re" "$STAGE/runtime.log" || ! grep -q '^J40_RUNTIME_SUMMARY .*"pass":true' "$STAGE/runtime.log"; then status=1; fi
 : >"$STAGE/validator.log"
 run_godot "$STAGE/validator.log" "$GODOT" --headless --fixed-fps 60 --path "$STAGE" --script res://tools/menu_save_lab/menu_profile_checks.gd
 rc=$?
 grep -E '^MENU_PROFILE_SUMMARY |FAIL:' "$STAGE/validator.log" || true
 if [ "$rc" -ne 0 ] || grep -nE "$error_re" "$STAGE/validator.log" || ! grep -q '^MENU_PROFILE_SUMMARY .*"pass":true' "$STAGE/validator.log"; then status=1; fi
 if [ "$status" -eq 0 ]; then
+	: >"$STAGE/runtime-proof.log"
+	run_godot "$STAGE/runtime-proof.log" "$GODOT" --headless --fixed-fps 60 --path "$STAGE" --script res://tools/menu_save_lab/profile_runtime_checks.gd -- --intentional-failure
+	runtime_proof_rc=$?
+	if [ "$runtime_proof_rc" -eq 0 ] || ! grep -q '^J40_RUNTIME_SUMMARY .*"pass":false' "$STAGE/runtime-proof.log" || ! grep -q 'deliberate failure control' "$STAGE/runtime-proof.log"; then
+		echo "[menu-save-lab] J40 deliberate failure control failed" >&2
+		status=1
+	fi
+	echo "[menu-save-lab] J40 deliberate failure rc=$runtime_proof_rc (nonzero expected)"
 	: >"$STAGE/proof.log"
 	run_godot "$STAGE/proof.log" "$GODOT" --headless --fixed-fps 60 --path "$STAGE" --script res://tools/menu_save_lab/menu_profile_checks.gd -- --intentional-failure
 	proof_rc=$?
@@ -104,7 +119,9 @@ else
 	echo "[menu-save-lab] skipped failure control after validator failure" >&2
 fi
 if [ -n "$LOG" ]; then
-	cp "$STAGE/validator.log" "$LOG" || status=1
+	cp "$STAGE/runtime.log" "$LOG" || status=1
+	cat "$STAGE/validator.log" >>"$LOG" || status=1
+	if [ -f "$STAGE/runtime-proof.log" ]; then cat "$STAGE/runtime-proof.log" >>"$LOG"; fi
 	if [ -f "$STAGE/proof.log" ]; then cat "$STAGE/proof.log" >>"$LOG"; fi
 fi
 if [ "$status" -eq 0 ]; then echo "[menu-save-lab] PASS"; else echo "[menu-save-lab] FAIL" >&2; fi

@@ -8,6 +8,8 @@ const JOIN_SCENE_PATH := "res://scenes/join.tscn"
 const LOBBY_SCENE_PATH := "res://scenes/lobby.tscn"
 const LICENSES_SCENE_PATH := "res://scenes/licenses.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
+const ProfileSessionScript := preload("res://src/save/profile_session.gd")
+const Recovery := preload("res://src/save/snapshot_recovery.gd")
 const PROFILE_PATH := "user://roadstorm-profile.json"
 const BACKUP_PATH := "user://roadstorm-profile.json.bak"
 const DEFAULT_NAME := "Racer One"
@@ -40,7 +42,11 @@ const DEFAULT_CAR_ID := "car.sparrow"
 var _primary_path := PROFILE_PATH
 var _backup_path := BACKUP_PATH
 var _filesystem: Variant
-var _store := ProfileStore.new()
+var _session: ProfileSession
+var _profile_write_refused := false
+var _conflict_choices: OptionButton
+var _resolve_button: Button
+var _reload_button: Button
 var _profile: Dictionary = {}
 var _has_valid_profile := false
 var _recovered_primary := false
@@ -64,6 +70,7 @@ func _ready() -> void:
 	_load_car_catalog()
 	_apply_profile(_default_profile())
 	_publish_profile_snapshot(false)
+	_build_recovery_controls()
 	_load_profile()
 	_race_graybox_button.pressed.connect(_on_race_graybox_pressed)
 	_join_button.text = "Practice"
@@ -80,6 +87,9 @@ func _ready() -> void:
 
 
 func _on_local_lobby_pressed() -> void:
+	if _profile_write_refused:
+		_profile_status.text = "Local lobby refused: profile is read-only. Resolve or reload the profile first."
+		return
 	if _profile_load_refused:
 		_profile_status.text = "Local lobby refused: no valid profile. Restore a backup or use the quarantine/create flow."
 		return
@@ -165,7 +175,11 @@ func _default_profile() -> Dictionary:
 
 
 func _load_profile() -> void:
-	var result := _store.load(_primary_path, _backup_path, _filesystem)
+	_new_session()
+	_profile_write_refused = false
+	_save_button.disabled = false
+	_clear_recovery_controls()
+	var result := _session.load()
 	_profile_load_refused = false
 	_quarantine_offered = false
 	_save_button.text = "Save profile"
@@ -173,14 +187,20 @@ func _load_profile() -> void:
 		_has_valid_profile = true
 		_recovered_primary = result.recovered
 		_apply_profile(result.profile)
-		_publish_profile_snapshot(true)
-		if result.recovered:
-			_profile_status.text = "Primary profile unavailable. Loaded backup generation %d. Save to repair it." % int(result.profile["generation"])
+		_publish_profile_snapshot(result.writable)
+		if result.promoted:
+			_profile_status.text = "Loaded backup generation %d from %s and promoted it under a profile lease." % [result.generation, result.selected_slot]
+		elif result.recovered:
+			_profile_status.text = "Loaded backup generation %d. Save to repair it." % result.generation
 		else:
-			_profile_status.text = "Loaded profile generation %d." % int(result.profile["generation"])
+			_profile_status.text = "Loaded profile generation %d." % result.generation
+		if not result.writable:
+			_refuse_writes(result)
 	elif result.code == ProfileStore.NOT_FOUND:
 		_profile_status.text = "No saved profile yet. Defaults shown; Save to create one."
-	elif result.code == ProfileStore.RECOVERY_FAILED and result.message.contains("no backup available"):
+	elif result.code in [ProfileSession.CONTESTED, ProfileSession.READ_ONLY, ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, "identity_mismatch"]:
+		_refuse_writes(result)
+	elif result.code == "no_valid_snapshot":
 		_profile_load_refused = true
 		_has_valid_profile = false
 		_publish_profile_snapshot(false)
@@ -189,9 +209,60 @@ func _load_profile() -> void:
 		_profile_load_refused = true
 		_has_valid_profile = false
 		_publish_profile_snapshot(false)
-		# Defaults (or the last successfully loaded/saved values) stay in the
-		# controls. A corrupt primary is never silently overwritten.
 		_profile_status.text = "Profile refused: %s. Last usable values kept; the corrupt profile is never deleted." % result.message
+
+func _new_session() -> void:
+	_session = ProfileSessionScript.new(_primary_path, _backup_path, str(_profile.get("profile_id", "player_one")), "menu", _filesystem)
+
+func _build_recovery_controls() -> void:
+	var row := HBoxContainer.new()
+	row.name = "ProfileRecovery"
+	_conflict_choices = OptionButton.new()
+	_conflict_choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_conflict_choices.tooltip_text = "Explicit conflict generation and slot"
+	row.add_child(_conflict_choices)
+	_resolve_button = Button.new()
+	_resolve_button.text = "Use selected snapshot"
+	_resolve_button.pressed.connect(_on_resolve_conflict)
+	row.add_child(_resolve_button)
+	_reload_button = Button.new()
+	_reload_button.text = "Reload latest"
+	_reload_button.pressed.connect(_load_profile)
+	row.add_child(_reload_button)
+	get_node("Center/Panel").add_child(row)
+	row.visible = false
+	_conflict_choices.set_meta(&"row", row)
+
+func _clear_recovery_controls() -> void:
+	if _conflict_choices != null:
+		(_conflict_choices.get_meta(&"row") as Control).visible = false
+
+func _refuse_writes(result: ProfileSession.Result) -> void:
+	_profile_write_refused = true
+	_has_valid_profile = result.ok
+	_publish_profile_snapshot(false)
+	_save_button.disabled = true
+	_profile_status.text = "Profile read-only (%s): %s" % [result.code, result.message]
+	if _conflict_choices == null:
+		return
+	var row := _conflict_choices.get_meta(&"row") as Control
+	row.visible = true
+	_conflict_choices.clear()
+	_conflict_choices.visible = not result.conflicts.is_empty()
+	_resolve_button.visible = _conflict_choices.visible
+	for conflict in result.conflicts:
+		for slot in conflict.get("slots", {}):
+			_conflict_choices.add_item("Generation %d: %s" % [int(conflict["generation"]), str(slot)])
+			_conflict_choices.set_item_metadata(_conflict_choices.item_count - 1, [int(conflict["generation"]), str(slot)])
+
+func _on_resolve_conflict() -> void:
+	if not _profile_write_refused or _conflict_choices.selected < 0:
+		return
+	var choice: Array = _conflict_choices.get_item_metadata(_conflict_choices.selected)
+	var result := _session.resolve_conflict(int(choice[0]), str(choice[1]))
+	_load_profile()
+	if not result.ok:
+		_profile_status.text = "Profile choice needs attention (%s). %s" % [result.code, result.message]
 
 
 func _publish_profile_snapshot(valid: bool) -> void:
@@ -208,6 +279,9 @@ func _apply_profile(profile: Dictionary) -> void:
 
 
 func _on_save_pressed() -> void:
+	if _profile_write_refused:
+		_profile_status.text = "Profile is read-only. Reload the latest snapshot or choose a conflicting snapshot explicitly; no progression was written."
+		return
 	if _profile_load_refused and _quarantine_offered:
 		_create_new_profile_after_quarantine()
 		return
@@ -224,14 +298,17 @@ func _on_save_pressed() -> void:
 		_profile_status.text = "Settings not saved: %s. Use a 1-32 character name without surrounding whitespace or control characters." % checked.message
 		return
 	# Save is the explicit recovery acceptance after the disclosed warning.
-	var result := _store.save(checked.profile, _primary_path, _backup_path, _filesystem, _recovered_primary)
+	_session.filesystem = _filesystem if _filesystem != null else Recovery.FileSystem.new()
+	var result := _session.save(checked.profile, _recovered_primary)
 	if not result.ok:
 		# Refuse once, then make the choice explicit on the existing button.
 		# No old bytes are touched by this offer.
-		if result.code == ProfileStore.PRIMARY_CORRUPT and not _has_valid_profile:
+		if result.code == "no_valid_snapshot" and not _has_valid_profile:
 			_quarantine_offered = true
 			_save_button.text = "Create new profile (quarantine old)"
 			_profile_status.text = "Profile not saved: %s. Choose Create new profile to quarantine the old bytes and start fresh." % result.message
+		elif result.code in [ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, ProfileSession.CONTESTED, ProfileSession.READ_ONLY, "identity_mismatch"]:
+			_refuse_writes(result)
 		else:
 			_profile_status.text = "Profile not saved: %s. Previous profile preserved; fix the problem and try again." % result.message
 		return
@@ -255,7 +332,8 @@ func _create_new_profile_after_quarantine() -> void:
 		"effects_volume": _effects_slider.value,
 		"units": _units_option.get_item_text(_units_option.selected).to_lower(),
 	}
-	var result := _store.create_new_profile_after_quarantine(candidate, _primary_path, _backup_path, _filesystem)
+	_session.filesystem = _filesystem if _filesystem != null else Recovery.FileSystem.new()
+	var result := _session.create_new_profile_after_quarantine(candidate)
 	if not result.ok:
 		_profile_status.text = "New profile not created: %s. Old bytes were not deleted." % result.message
 		return
@@ -270,6 +348,9 @@ func _create_new_profile_after_quarantine() -> void:
 
 
 func _on_join_pressed() -> void:
+	if _profile_write_refused:
+		_profile_status.text = "Practice/Join refused: profile is read-only. Resolve or reload the profile first."
+		return
 	if _profile_load_refused:
 		_profile_status.text = "Join refused: no valid profile. Use the quarantine/create flow or restore a valid backup."
 		return

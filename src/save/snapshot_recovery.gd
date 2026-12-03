@@ -41,9 +41,10 @@ class Result extends RefCounted:
 	var marker_path := ""
 
 class FileSystem extends Store.FileSystem:
-	## Same-directory publication. The selected temp is copied, never consumed
-	## before success. Displaced slots must already have byte-exact evidence
-	## copies. A valid prior backup is left in place when the primary is invalid.
+	## Same-directory publication. The selected slot is copied, never consumed
+	## before success. Primary publishes before backup rotation, so interruption
+	## cannot regress the newest generation. Displaced slots already have
+	## byte-exact evidence copies; invalid primary bytes never become backup.
 	## Flush/close and rename are not a cross-platform power-loss guarantee.
 	func publish_recovered(primary_path: String, backup_path: String, temp_path: String, new_text: String, old_text: String, injected_failure_stage := "") -> Error:
 		var primary_tmp := primary_path + ".publish.tmp"
@@ -63,15 +64,8 @@ class FileSystem extends Store.FileSystem:
 		var source_check := Store.parse_profile(buffer.get_string_from_utf8())
 		if not source_check.ok or Store.serialize_profile(source_check.profile).message != new_text:
 			return ERR_CANT_CREATE
-		if not old_text.is_empty():
-			if _write_recovery_temp(backup_tmp, old_text, "backup", injected_failure_stage) != 0:
-				return ERR_CANT_CREATE
-			if injected_failure_stage == "backup_rename":
-				_remove_if_present(backup_tmp)
-				return ERR_CANT_CREATE
-			if DirAccess.rename_absolute(backup_tmp, backup_path) != 0:
-				_remove_if_present(backup_tmp)
-				return ERR_CANT_CREATE
+		# Publish the selected copy first. In particular, a backup-selected
+		# source must survive every primary-rename interruption untouched.
 		var target := FileAccess.open(primary_tmp, FileAccess.WRITE)
 		if target == null:
 			return ERR_CANT_CREATE
@@ -88,6 +82,17 @@ class FileSystem extends Store.FileSystem:
 		if DirAccess.rename_absolute(primary_tmp, primary_path) != 0:
 			_remove_if_present(primary_tmp)
 			return ERR_CANT_CREATE
+		# Rotation is secondary. If it fails, the newest valid generation is
+		# already primary and the selected backup has not been consumed. The
+		# injection also covers a selected backup with no valid older primary.
+		if injected_failure_stage == "backup_rename":
+			return ERR_CANT_CREATE
+		if not old_text.is_empty():
+			if _write_recovery_temp(backup_tmp, old_text, "backup", injected_failure_stage) != 0:
+				return ERR_CANT_CREATE
+			if DirAccess.rename_absolute(backup_tmp, backup_path) != 0:
+				_remove_if_present(backup_tmp)
+				return ERR_CANT_CREATE
 		return 0
 
 	func _write_recovery_temp(path: String, text: String, prefix: String, injected: String) -> Error:
@@ -156,6 +161,22 @@ func recover(primary_path: String, expected_profile_id: String, lease: ProfileLo
 		result.code = IDENTITY_MISMATCH
 		result.message = "valid snapshot profile identity differs from expected %s; all slots retained" % expected_profile_id
 		return result
+	result.marker_path = primary_path + MARKER_SUFFIX
+	var existing_marker := _read_marker(result.marker_path)
+	var marker_status: String = existing_marker.get("status", "")
+	if marker_status in ["resolving", "resolved"]:
+		result.code = CONFLICT
+		result.read_only = true
+		result.message = "An explicit profile choice is pending. Retry the selected snapshot to finish recovery."
+		if existing_marker["profile_id"] == expected_profile_id:
+			var choice: String = existing_marker["selected_slot"]
+			result.conflicts.append({"generation": int(existing_marker["generation"]), "slots": {choice: existing_marker["selected_digest"]}})
+		return result
+	if valid_count == 0 and not existing_marker.is_empty():
+		result.code = CONFLICT
+		result.read_only = true
+		result.message = "Unresolved conflict evidence blocks automatic recovery."
+		return result
 	if valid_count == 0:
 		result.code = NOT_FOUND if _all_absent(result.slots) else NO_VALID_SNAPSHOT
 		result.message = "no valid snapshot for expected profile identity"
@@ -167,8 +188,6 @@ func recover(primary_path: String, expected_profile_id: String, lease: ProfileLo
 		var candidates: Array = by_generation[generation]
 		if _distinct_count(candidates) > 1:
 			result.conflicts.append(_conflict_record(int(generation), candidates))
-	var marker_path := primary_path + MARKER_SUFFIX
-	result.marker_path = marker_path
 	if not result.conflicts.is_empty():
 		var quarantine := _write_conflict_marker(result, expected_profile_id, lease.token)
 		if not quarantine.ok:
@@ -192,19 +211,11 @@ func recover(primary_path: String, expected_profile_id: String, lease: ProfileLo
 			result.writable = false
 			return result
 		return result
-	var existing_marker := _read_marker(marker_path)
 	if not existing_marker.is_empty():
-		# An open marker can survive a crash before all evidence copies finish.
-		# Never clear it implicitly or expose a winner.
-		if existing_marker.get("status") != "resolved":
-			result.code = CONFLICT
-			result.message = "unresolved conflict marker retained; explicit resolution required"
-			return result
-		var current := _marker_slots_match(existing_marker, result.slots)
-		if not current:
-			result.code = CONFLICT
-			result.message = "resolved marker no longer matches retained evidence; read-only refusal"
-			return result
+		result.code = CONFLICT
+		result.read_only = true
+		result.message = "Unresolved conflict marker retained. Explicit resolution is required."
+		return result
 	var selected: Dictionary = _preferred(by_generation[generations[0]])
 	if selected["slot"] == PRIMARY:
 		return _usable(result, selected, false)
@@ -227,10 +238,10 @@ func recover(primary_path: String, expected_profile_id: String, lease: ProfileLo
 		return result
 	return _usable(result, selected, true)
 
-## Explicit, caller-confirmed choice. No merging or repair. The marker and all
-## active slots must still match its recorded evidence. Conflicts other than the
-## selected slot are renamed to unique evidence paths, then the marker is removed.
-func resolve_conflict(primary_path: String, expected_profile_id: String, generation: int, selected_slot: String, lease: ProfileLock.Lease, backup_path := "", filesystem: Variant = null) -> Result:
+## Explicit, caller-confirmed choice. No merging or repair. Progress is recorded
+## before the first move and after publication. A retry must name the same slot;
+## missing losers count as preserved only through their marker-bound evidence.
+func resolve_conflict(primary_path: String, expected_profile_id: String, generation: int, selected_slot: String, lease: ProfileLock.Lease, backup_path := "", filesystem: Variant = null, injected_failure_stage := "") -> Result:
 	var result := Result.new()
 	if selected_slot not in [PRIMARY, TEMP, BACKUP] or not _valid_arguments(primary_path, expected_profile_id, lease):
 		result.code = INVALID_ARGUMENT
@@ -244,60 +255,110 @@ func resolve_conflict(primary_path: String, expected_profile_id: String, generat
 		return result
 	var marker_path := primary_path + MARKER_SUFFIX
 	var marker := _read_marker(marker_path)
-	if marker.is_empty() or marker.get("status") != "open" or marker.get("generation") != generation:
+	if marker.is_empty() or marker.get("profile_id") != expected_profile_id or marker.get("generation") != generation:
 		result.code = CONFLICT
-		result.message = "no matching open conflict marker"
+		result.message = "no matching conflict marker"
 		return result
 	var paths := {PRIMARY: primary_path, TEMP: primary_path + ".tmp", BACKUP: primary_path + ".bak" if backup_path.is_empty() else backup_path}
 	var expected: Dictionary = {}
 	for conflict in marker.get("conflicts", []):
 		if int(conflict.get("generation", -1)) == generation:
 			expected = conflict.get("slots", {})
+	var status: String = marker.get("status", "")
+	if not expected.has(selected_slot):
+		result.code = INVALID_ARGUMENT if status == "open" else CONFLICT
+		result.message = "Selected slot is absent from the conflict record."
+		return result
+	if status in ["resolving", "resolved"]:
+		if marker["selected_slot"] != selected_slot or marker["selected_digest"] != expected[selected_slot]:
+			result.code = CONFLICT
+			result.message = "The pending explicit snapshot choice changed."
+			return result
+		if not _resolution_evidence_valid(marker, paths) or not _untouched_primary_valid(marker, paths[PRIMARY]):
+			result.code = CONFLICT
+			result.message = "The conflict sources or retained evidence changed."
+			return result
 	var selected := {}
 	for slot in SLOT_ORDER:
 		if not expected.has(slot):
 			continue
 		var read: Dictionary = fs.read_file(paths[slot])
-		var digest := _text_digest(str(read.get("text", "")))
-		if not expected.has(slot) or read["code"] != Store.OK or digest != expected[slot]:
+		if read["code"] == Store.OK:
+			var checked := Store.parse_profile(read["text"])
+			if not checked.ok or checked.profile["profile_id"] != expected_profile_id or int(checked.profile["generation"]) != generation:
+				result.code = CONFLICT
+				result.message = "conflict evidence no longer validates for %s" % slot
+				return result
+			var digest := Schema.sha256_text(Store.serialize_profile(checked.profile).message)
+			var published_winner: bool = status != "open" and slot == PRIMARY and selected_slot != PRIMARY and digest == expected[selected_slot]
+			if digest != expected[slot] and not published_winner:
+				result.code = CONFLICT
+				result.message = "conflict evidence changed for %s; refusing resolution" % slot
+				return result
+			if slot == selected_slot:
+				selected = {"slot": slot, "profile": checked.profile, "canonical": Store.serialize_profile(checked.profile).message, "generation": generation, "path": paths[slot]}
+		elif status == "open" or read["code"] != Store.NOT_FOUND:
 			result.code = CONFLICT
-			result.message = "conflict evidence changed for %s; refusing resolution" % slot
+			result.message = "Conflicting %s is missing or unreadable." % slot
 			return result
-		var checked := Store.parse_profile(read["text"])
-		if not checked.ok or checked.profile["profile_id"] != expected_profile_id or int(checked.profile["generation"]) != generation:
-			result.code = CONFLICT
-			result.message = "selected evidence no longer validates"
-			return result
-		if slot == selected_slot:
-			selected = {"slot": slot, "profile": checked.profile, "canonical": Store.serialize_profile(checked.profile).message, "generation": generation, "path": paths[slot]}
 	if selected.is_empty():
-		result.code = INVALID_ARGUMENT
+		result.code = CONFLICT
+		result.message = "selected conflict evidence is missing or changed"
 		return result
-	for slot in SLOT_ORDER:
-		if slot == selected_slot or not expected.has(slot):
-			continue
-		var source: String = paths[slot]
-		var destination := _evidence_path(source, str(expected[slot]))
-		if DirAccess.rename_absolute(source, destination) != 0:
+	if status == "open":
+		marker = _begin_resolution(marker, selected_slot, expected, paths)
+		if marker.is_empty() or _write_resolution_marker(marker_path, marker, injected_failure_stage) != 0:
 			result.code = QUARANTINE_FAILED
-			result.message = "could not preserve conflicting %s; marker retained" % slot
+			result.message = "could not record explicit conflict choice; active slots retained"
 			return result
-		result.quarantined_paths.append(destination)
-	if selected_slot != PRIMARY:
-		var old := ""
-		if selected_slot == BACKUP:
-			old = Store.serialize_profile(selected["profile"]).message
-		var publication: Error = fs.publish_recovered(primary_path, paths[BACKUP], selected["path"], selected["canonical"], old)
-		if publication != 0:
-			result.code = PROMOTION_FAILED
-			result.message = "explicit selection promotion failed; marker and evidence retained"
+	if not str(marker["primary_evidence"]).is_empty():
+		result.quarantined_paths.append(marker["primary_evidence"])
+	if status == "resolved":
+		for destination in marker["evidence"].values():
+			result.quarantined_paths.append(destination)
+	else:
+		for slot in SLOT_ORDER:
+			if slot == selected_slot or not expected.has(slot):
+				continue
+			var source: String = paths[slot]
+			var destination: String = marker["evidence"][slot]
+			if slot == PRIMARY and status == "resolving" and _evidence_matches(source, expected[selected_slot], expected_profile_id, generation):
+				# Publication completed before the resolved marker update. The
+				# active loser slot now names the winner; its old bytes are already
+				# in the marker-bound evidence file and must not be moved over it.
+				result.quarantined_paths.append(destination)
+				continue
+			if FileAccess.file_exists(source):
+				if injected_failure_stage == "conflict_" + slot + "_rename" or DirAccess.rename_absolute(source, destination) != 0:
+					result.code = QUARANTINE_FAILED
+					result.message = "could not preserve conflicting %s; marker retained for retry" % slot
+					return result
+			elif not _evidence_matches(destination, expected[slot], expected_profile_id, generation):
+				result.code = CONFLICT
+				result.message = "missing conflicting %s lacks matching evidence; refusing resolution" % slot
+				return result
+			result.quarantined_paths.append(destination)
+		if selected_slot != PRIMARY:
+			var publication_stage := "primary_rename" if injected_failure_stage == "publication_primary_rename" else injected_failure_stage
+			var publication: Error = fs.publish_recovered(primary_path, paths[BACKUP], selected["path"], selected["canonical"], "", publication_stage)
+			if publication != 0:
+				result.code = PROMOTION_FAILED
+				result.message = "explicit selection promotion failed; marker and evidence retained for retry"
+				return result
+		if not lease.is_valid():
+			result.code = LEASE_REQUIRED
+			return result
+		marker["status"] = "resolved"
+		if _write_resolution_marker(marker_path, marker, injected_failure_stage) != 0:
+			result.code = QUARANTINE_FAILED
+			result.message = "selection published but resolved marker update failed; explicit retry required"
 			return result
 	if not lease.is_valid():
 		result.code = LEASE_REQUIRED
 		return result
-	if DirAccess.remove_absolute(marker_path) != 0:
+	if injected_failure_stage == "marker_remove" or DirAccess.remove_absolute(marker_path) != 0:
 		result.code = QUARANTINE_FAILED
-		result.message = "selection published but marker removal failed; read-only until explicit retry"
+		result.message = "selection published but marker removal failed; explicit retry required"
 		return result
 	return _usable(result, selected, selected_slot != PRIMARY)
 
@@ -514,7 +575,9 @@ static func _evidence_path(source: String, digest: String, prefix := ".conflict-
 	var base := source + prefix + digest.substr(0, 16)
 	var candidate := base
 	var index := 1
-	while FileAccess.file_exists(candidate):
+	while FileAccess.file_exists(candidate) or DirAccess.dir_exists_absolute(candidate):
+		if index > 1024:
+			return ""
 		candidate = base + "-" + str(index)
 		index += 1
 	return candidate
@@ -533,14 +596,154 @@ static func _read_marker(path: String) -> Dictionary:
 	if parser.parse(text) != 0:
 		return {"status": "invalid"}
 	var parsed: Variant = parser.data
-	if not parsed is Dictionary:
+	if not parsed is Dictionary or not _valid_marker_shape(parsed):
 		return {"status": "invalid"}
 	return parsed
 
-static func _marker_slots_match(marker: Dictionary, slots: Array) -> bool:
-	for conflict in marker.get("conflicts", []):
-		var expected: Dictionary = conflict.get("slots", {})
-		for entry in slots:
-			if expected.has(entry["slot"]) and entry.get("digest", "") != expected[entry["slot"]]:
+static func _valid_marker_shape(marker: Dictionary) -> bool:
+	var status: Variant = marker.get("status")
+	if status not in ["open", "resolving", "resolved"] or typeof(marker.get("profile_id")) != TYPE_STRING:
+		return false
+	if typeof(marker.get("generation")) not in [TYPE_INT, TYPE_FLOAT] or typeof(marker.get("conflicts")) != TYPE_ARRAY or marker["conflicts"].size() != 1:
+		return false
+	var conflict: Variant = marker["conflicts"][0]
+	if not conflict is Dictionary or conflict.get("generation") != marker["generation"] or not conflict.get("slots") is Dictionary:
+		return false
+	var expected: Dictionary = conflict["slots"]
+	if expected.size() < 2 or expected.size() > SLOT_ORDER.size():
+		return false
+	for slot in expected:
+		if slot not in SLOT_ORDER or not _is_sha256(expected[slot]):
+			return false
+	if status == "open":
+		return marker.get("version") == 1
+	var choice: Variant = marker.get("selected_slot")
+	return marker.get("version") == 2 and expected.has(choice) and expected[choice] == marker.get("selected_digest") and marker.get("evidence") is Dictionary and marker.get("prior_primary") is String and marker.get("primary_evidence") is String
+
+
+static func _is_sha256(value: Variant) -> bool:
+	return value is String and value.length() == 64 and value.is_valid_hex_number(false)
+
+
+static func _begin_resolution(marker: Dictionary, selected_slot: String, expected: Dictionary, paths: Dictionary) -> Dictionary:
+	marker["version"] = 2
+	marker["status"] = "resolving"
+	marker["selected_slot"] = selected_slot
+	marker["selected_digest"] = expected[selected_slot]
+	marker["primary_evidence"] = ""
+	marker["prior_primary"] = ""
+	if not expected.has(PRIMARY):
+		marker["prior_primary"] = _raw_fingerprint(paths[PRIMARY])
+		if marker["prior_primary"].is_empty():
+			return {}
+		if marker["prior_primary"] != "absent":
+			marker["primary_evidence"] = _quarantine_bytes(paths[PRIMARY], "")
+			if marker["primary_evidence"].is_empty():
+				return {}
+	var evidence := {}
+	for slot in expected:
+		if slot == selected_slot:
+			continue
+		var path := _evidence_path(paths[slot], expected[slot])
+		if path.is_empty():
+			return {}
+		evidence[slot] = path
+	marker["evidence"] = evidence
+	return marker
+
+
+## A complete private marker update is published by same-directory rename. A
+## leftover temporary is never read as authority; the retry rewrites it.
+static func _write_resolution_marker(path: String, marker: Dictionary, injected: String) -> Error:
+	var temporary := path + ".tmp"
+	if injected == "marker_temp_write" and marker.get("status") == "resolved":
+		return ERR_CANT_CREATE
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return ERR_CANT_CREATE
+	file.store_string(JSON.stringify(marker, "\t") + "\n")
+	file.flush()
+	var failed := file.get_error() != 0
+	file.close()
+	if failed:
+		return ERR_CANT_CREATE
+	if injected == "marker_rename" and marker.get("status") == "resolved":
+		return ERR_CANT_CREATE
+	var renamed: Error = DirAccess.rename_absolute(temporary, path)
+	return ERR_CANT_CREATE if renamed != 0 else 0
+
+static func _evidence_matches(path: String, digest: String, identity: String, generation: int) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() > Store.MAX_TEXT_LENGTH:
+		if file != null:
+			file.close()
+		return false
+	var text := file.get_as_text()
+	file.close()
+	var checked := Store.parse_profile(text)
+	if not checked.ok or checked.profile["profile_id"] != identity or int(checked.profile["generation"]) != generation:
+		return false
+	return Schema.sha256_text(Store.serialize_profile(checked.profile).message) == digest
+
+static func _resolution_evidence_valid(marker: Dictionary, paths: Dictionary) -> bool:
+	var expected: Dictionary = marker["conflicts"][0]["slots"]
+	var evidence: Dictionary = marker["evidence"]
+	var generation := int(marker["generation"])
+	var identity: String = marker["profile_id"]
+	if evidence.size() != expected.size() - 1:
+		return false
+	for slot in expected:
+		if slot == marker["selected_slot"]:
+			continue
+		var destination: Variant = evidence.get(slot)
+		if not _evidence_path_is_bound(destination, paths[slot], expected[slot], ".conflict-"):
+			return false
+		var source: String = paths[slot]
+		if _evidence_matches(source, expected[slot], identity, generation):
+			if FileAccess.file_exists(destination) or DirAccess.dir_exists_absolute(destination):
 				return false
+			continue
+		if not _evidence_matches(destination, expected[slot], identity, generation):
+			return false
+		if FileAccess.file_exists(source) and not (slot == PRIMARY and _evidence_matches(source, marker["selected_digest"], identity, generation)):
+			return false
 	return true
+
+
+static func _untouched_primary_valid(marker: Dictionary, primary_path: String) -> bool:
+	if marker["conflicts"][0]["slots"].has(PRIMARY):
+		return marker["prior_primary"].is_empty() and marker["primary_evidence"].is_empty()
+	var prior: String = marker["prior_primary"]
+	var retained: String = marker["primary_evidence"]
+	if prior == "absent":
+		if not retained.is_empty():
+			return false
+	elif not _is_sha256(prior) or not _evidence_path_is_bound(retained, primary_path, prior, ".recovery-") or _raw_fingerprint(retained) != prior:
+		return false
+	var current := _raw_fingerprint(primary_path)
+	if current == prior:
+		return true
+	return _evidence_matches(primary_path, marker["selected_digest"], marker["profile_id"], int(marker["generation"]))
+
+
+static func _evidence_path_is_bound(path: Variant, source: String, digest: String, prefix: String) -> bool:
+	if not path is String:
+		return false
+	var base := source + prefix + digest.substr(0, 16)
+	if path == base:
+		return true
+	if not path.begins_with(base + "-"):
+		return false
+	var suffix: String = path.trim_prefix(base + "-")
+	return suffix.is_valid_int() and suffix.to_int() >= 1 and suffix.to_int() <= 1024
+
+
+static func _raw_fingerprint(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return "" if DirAccess.dir_exists_absolute(path) else "absent"
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return ""
+	var size := file.get_length()
+	file.close()
+	return FileAccess.get_sha256(path) if size <= Store.MAX_TEXT_LENGTH else ""

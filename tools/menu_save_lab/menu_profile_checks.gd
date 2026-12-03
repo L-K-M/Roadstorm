@@ -2,6 +2,7 @@ extends SceneTree
 ## Headless integration proof for main-menu profile settings and persistence.
 
 const Store = preload("res://src/save/profile_store.gd")
+const Recovery = preload("res://src/save/snapshot_recovery.gd")
 const Schema = preload("res://src/save/profile_schema_v2.gd")
 const MENU := preload("res://scenes/main_menu.tscn")
 const PROFILE_PATH := "user://roadstorm-profile.json"
@@ -13,7 +14,7 @@ var primary := ""
 var backup_file := ""
 
 
-class InjectedFileSystem extends RefCounted:
+class InjectedFileSystem extends Recovery.FileSystem:
 	var injection := ""
 	var inner := Store.FileSystem.new()
 
@@ -99,17 +100,22 @@ func _run() -> void:
 	corrupt_file.store_string("{broken")
 	corrupt_file.close()
 	menu._on_save_pressed()
-	_check(menu._profile_status.text.begins_with("Profile not saved"), "newly corrupt primary refuses in-place save")
-	_check(menu._profile["generation"] == 2 and menu._profile["display_name"] == "Racer Three", "corrupt save preserves last usable in-memory profile")
-	_check(menu._name_edit.text == "Unsaved", "corrupt save preserves editable control values")
+	_check(menu._profile_status.text.contains("read-only (stale_writer)"), "newly corrupt primary with older backup refuses generation regression")
+	_check(menu._profile.get("generation") == 2 and menu._profile["display_name"] == "Racer Three", "stale refusal retains last usable in-memory baseline")
+	_check(menu._name_edit.text == "Unsaved", "stale refusal preserves editable control values")
+	_check(menu._reload_button.visible and menu._save_button.disabled, "stale refusal offers explicit reload and disables writes")
+	var retained_corrupt := false
+	for name in DirAccess.get_files_at(primary.get_base_dir()):
+		if name.begins_with("roadstorm-profile.json.recovery-"):
+			retained_corrupt = retained_corrupt or FileAccess.get_file_as_string(primary.get_base_dir().path_join(name)) == "{broken"
+	_check(retained_corrupt, "newly corrupt primary bytes retained before recovery publication")
 	_destroy(menu)
 	menu = _spawn()
-	_check(menu._name_edit.text == "Racer Two", "corrupt primary explicitly recovers valid backup")
+	_check(menu._name_edit.text == "Racer Two", "promoted backup survives menu reinstantiation")
 	_check(menu._profile["generation"] == 1, "recovered backup generation is the save baseline")
-	_check(menu._profile_status.text.contains("Loaded backup"), "recovery is disclosed")
+	_check(menu._profile_status.text.contains("Loaded profile generation 1"), "promotion result is disclosed on next startup")
 	menu._on_save_pressed()
 	_check(menu._profile_status.text.contains("Profile saved. Generation 2"), "explicit save repairs corrupt primary")
-	_destroy(menu)
 	var corrupt_again := FileAccess.open(primary, FileAccess.WRITE)
 	corrupt_again.store_string("{broken")
 	corrupt_again.close()

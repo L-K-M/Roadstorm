@@ -41,6 +41,9 @@ func run_all(intentional_failure := false) -> Dictionary:
 	_run("lease_guard_and_observed_slots", _lease_guard_and_observed_slots)
 	_run("explicit_primary_and_backup_resolution", _explicit_primary_and_backup_resolution)
 	_run("stale_reclaim_races", _stale_reclaim_races)
+	_run("backup_selected_promotion_interruption", _backup_selected_promotion_interruption)
+	_run("conflict_resolution_interruption", _conflict_resolution_interruption)
+	_run("retry_marker_and_older_primary", _retry_marker_and_older_primary)
 	var total := 0
 	var failures := 0
 	var failure_names: Array[String] = []
@@ -522,6 +525,131 @@ func _stale_reclaim_races() -> void:
 	var replacement: Lock.Result = replacement_holder[0]
 	current.check(replacement.code == Lock.OK and replacement.lease.is_valid(), "replacement owner survives stale reclaim race")
 	replacement.lease.release()
+
+func _backup_selected_promotion_interruption() -> void:
+	for stage in ["primary_rename", "backup_rename"]:
+		for valid_primary in [false, true]:
+			var primary := _folder("backup-selected-%s-%s" % [stage, valid_primary]).path_join("profile.json")
+			var backup := primary + ".bak"
+			var lease := _acquire(primary)
+			var corrupt: String = "CORRUPT-PRIMARY-" + stage
+			var old_primary: String = _profile(1, 10) if valid_primary else corrupt
+			var selected := _profile(3, 30)
+			_write(primary, old_primary)
+			_write(backup, selected)
+			var recovery := Recovery.new()
+			var result := recovery.recover(primary, ID, lease, backup, null, stage)
+			current.check(not result.ok and result.code == Recovery.PROMOTION_FAILED, "%s valid=%s exact failure" % [stage, valid_primary])
+			current.check(_read(backup) == selected, "%s valid=%s selected backup byte-safe" % [stage, valid_primary])
+			current.check(_read(primary) == (selected if stage == "backup_rename" else old_primary), "%s valid=%s primary publication state" % [stage, valid_primary])
+			current.check(_retained_bytes(result.quarantined_paths, old_primary), "%s valid=%s old primary retained" % [stage, valid_primary])
+			var retry := Recovery.new().recover(primary, ID, lease, backup)
+			current.check(retry.ok and retry.generation == 3 and retry.profile["credits"] == 30, "%s valid=%s retry has no silent regression" % [stage, valid_primary])
+			var expected_backup: String = old_primary if valid_primary and stage == "primary_rename" else selected
+			current.check(_read(primary) == selected and _read(backup) == expected_backup, "%s valid=%s retry keeps newest active" % [stage, valid_primary])
+			lease.release()
+
+func _conflict_resolution_interruption() -> void:
+	for stage in ["conflict_primary_rename", "conflict_temp_rename", "publication_primary_rename", "marker_temp_write", "marker_rename", "marker_remove"]:
+		var primary := _folder("resolve-retry-" + stage).path_join("profile.json")
+		var backup := primary + ".bak"
+		var lease := _acquire(primary)
+		var a := _profile(5, 100)
+		var b := _profile(5, 200)
+		var older := _profile(3, 30)
+		var third := _profile(5, 300)
+		var choice := "backup" if stage == "conflict_temp_rename" else "temp"
+		var other_choice := "primary" if choice == "temp" else "temp"
+		var winner := third if choice == "backup" else b
+		var credits := 300 if choice == "backup" else 200
+		_write(primary, a)
+		_write(primary + ".tmp", b)
+		_write(backup, third if choice == "backup" else older)
+		var recovery := Recovery.new()
+		var conflicted := recovery.recover(primary, ID, lease, backup)
+		current.check(conflicted.read_only, stage + " starts ambiguous read-only")
+		var failed := recovery.resolve_conflict(primary, ID, 5, choice, lease, backup, null, stage)
+		current.check(not failed.ok, stage + " reports interruption: " + failed.code + " " + failed.message)
+		if stage == "conflict_primary_rename":
+			current.check(_read(primary) == a and _read(primary + ".tmp") == b, stage + " first move retains both sources")
+		if stage == "conflict_temp_rename":
+			current.check(not FileAccess.file_exists(primary) and _read(primary + ".tmp") == b and _read(backup) == third, stage + " replay retains moved winner and selected source")
+			current.check(_retained_bytes(failed.quarantined_paths, a), stage + " replay has byte-exact moved loser")
+		if stage == "marker_rename":
+			current.check(FileAccess.file_exists(primary + Recovery.MARKER_SUFFIX + ".tmp"), stage + " leaves complete resolved update")
+			var pending: Variant = JSON.parse_string(_read(primary + Recovery.MARKER_SUFFIX + ".tmp"))
+			current.check(pending is Dictionary and pending.get("status") == "resolved" and pending.get("selected_slot") == choice, stage + " pending marker binds explicit choice")
+			_write(primary + Recovery.MARKER_SUFFIX, _read(primary + Recovery.MARKER_SUFFIX + ".tmp"))
+		var changed := Recovery.new().resolve_conflict(primary, ID, 5, other_choice, lease, backup)
+		current.check(not changed.ok and changed.code == Recovery.CONFLICT, stage + " changed choice refused")
+		var startup := Recovery.new().recover(primary, ID, lease, backup)
+		current.check(startup.code == Recovery.CONFLICT and startup.read_only and not startup.writable, stage + " interrupted startup blocks writes until cleanup")
+		var actions := startup.conflicts
+		current.check(actions.size() == 1 and actions[0]["generation"] == 5 and actions[0]["slots"].keys() == [choice], stage + " startup offers the unchanged explicit retry")
+		var retried := Recovery.new().resolve_conflict(primary, ID, 5, choice, lease, backup)
+		current.check(retried.ok and retried.generation == 5 and retried.profile["credits"] == credits, stage + " explicit retry completes")
+		current.check(_read(primary) == winner and not FileAccess.file_exists(primary + Recovery.MARKER_SUFFIX), stage + " retry publishes and clears marker")
+		current.check(_retained_bytes(retried.quarantined_paths, a), stage + " retry preserves loser")
+		lease.release()
+
+	# A missing slot is not proof of preservation. Require the marker-bound
+	# evidence digest and reject unrelated replacement bytes.
+	var primary := _folder("resolve-missing-evidence").path_join("profile.json")
+	var lease := _acquire(primary)
+	var a := _profile(5, 100)
+	var b := _profile(5, 200)
+	_write(primary, a)
+	_write(primary + ".tmp", b)
+	var conflicted := Recovery.new().recover(primary, ID, lease)
+	var marker: Variant = JSON.parse_string(_read(primary + Recovery.MARKER_SUFFIX))
+	var begun := Recovery.new().resolve_conflict(primary, ID, 5, "temp", lease, "", null, "conflict_primary_rename")
+	current.check(not begun.ok and begun.code == Recovery.QUARANTINE_FAILED, "missing-slot replay records explicit choice first")
+	var resolving: Variant = JSON.parse_string(_read(primary + Recovery.MARKER_SUFFIX))
+	var destination: String = resolving["evidence"]["primary"]
+	current.check(DirAccess.rename_absolute(primary, destination) == OK, "missing-slot replay moves the real primary")
+	_write(destination, "UNRELATED-REPLACEMENT")
+	var refused := Recovery.new().resolve_conflict(primary, ID, 5, "temp", lease)
+	current.check(not refused.ok and refused.code == Recovery.CONFLICT, "missing slot with unrelated evidence refused")
+	_write(destination, a)
+	var accepted := Recovery.new().resolve_conflict(primary, ID, 5, "temp", lease)
+	current.check(accepted.ok and accepted.profile["credits"] == 200, "missing slot with marker-bound evidence resumes")
+	current.check(_read(destination) == a, "accepted evidence remains byte-exact")
+	lease.release()
+
+func _retry_marker_and_older_primary() -> void:
+	var primary := _folder("older-primary-retained").path_join("profile.json")
+	var backup := primary + ".bak"
+	var lease := _acquire(primary)
+	var older := _profile(3, 30)
+	var temp := _profile(5, 100)
+	var selected := _profile(5, 200)
+	_write(primary, older)
+	_write(primary + ".tmp", temp)
+	_write(backup, selected)
+	var recovery := Recovery.new()
+	var initial := recovery.recover(primary, ID, lease)
+	current.check(initial.code == Recovery.CONFLICT and initial.generation == 3, "older primary usable read-only")
+	var failed := recovery.resolve_conflict(primary, ID, 5, "backup", lease, "", null, "conflict_temp_rename")
+	current.check(not failed.ok, "pending choice recorded before conflict move")
+	var marker_path := primary + Recovery.MARKER_SUFFIX
+	var marker_text := _read(marker_path)
+	var marker: Dictionary = JSON.parse_string(marker_text)
+	var unrelated := primary.get_base_dir().path_join("unrelated.json")
+	_write(unrelated, "unrelated retained evidence")
+	marker["evidence"]["temp"] = unrelated
+	_write(marker_path, JSON.stringify(marker))
+	var unsafe_path := recovery.resolve_conflict(primary, ID, 5, "backup", lease)
+	current.check(not unsafe_path.ok and _read(unrelated) == "unrelated retained evidence", "retry refuses an unrelated evidence destination without overwrite")
+	_write(marker_path, marker_text)
+	_write(primary, _profile(4, 40))
+	var modified := recovery.resolve_conflict(primary, ID, 5, "backup", lease)
+	current.check(not modified.ok and _read(primary) == _profile(4, 40), "retry refuses replaced unambiguous primary")
+	_write(primary, older)
+	var accepted := recovery.resolve_conflict(primary, ID, 5, "backup", lease)
+	current.check(accepted.ok and _read(primary) == selected, "unchanged explicit selection publishes")
+	current.check(_retained_bytes(accepted.quarantined_paths, older), "older displaced primary survives byte-exact")
+	lease.release()
+
 
 func _profile(generation: int, credits := 0) -> String:
 	var profile := Schema.default_profile(ID, "Racer One", generation)

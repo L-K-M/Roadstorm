@@ -1,0 +1,405 @@
+extends SceneTree
+## J40 live-session acceptance checks. Real files, real leases, no mocked I/O.
+
+const Store = preload("res://src/save/profile_store.gd")
+const Recovery = preload("res://src/save/snapshot_recovery.gd")
+const Lock = preload("res://src/save/profile_lock.gd")
+const Session = preload("res://src/save/profile_session.gd")
+const MENU := preload("res://scenes/main_menu.tscn")
+const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
+const ID := "player_one"
+
+var scratch := ""
+var checks := 0
+var failures: Array[String] = []
+var serial := 0
+
+class InjectedFileSystem extends Recovery.FileSystem:
+	var injection := ""
+	func write_bundle(primary: String, backup: String, new_text: String, old_text: String, _ignored := "") -> Error:
+		return super.write_bundle(primary, backup, new_text, old_text, injection)
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(ok: bool, message: String) -> void:
+	checks += 1
+	if not ok:
+		failures.append(message)
+		print("[j40-runtime] FAIL: ", message)
+
+func _folder(name: String) -> String:
+	serial += 1
+	var path := scratch.path_join("%02d-%s" % [serial, name])
+	DirAccess.make_dir_recursive_absolute(path)
+	return path
+
+func _profile(generation: int, credits := 0) -> Dictionary:
+	var value := ProfileSchemaV2.default_profile(ID, "Racer %d" % generation, generation)
+	value["credits"] = credits
+	return Store.serialize_profile(value).profile
+
+func _text(profile: Dictionary) -> String:
+	return Store.serialize_profile(profile).message
+
+func _write(path: String, text: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.flush()
+	file.close()
+
+func _read(path: String) -> String:
+	return FileAccess.get_file_as_string(path)
+
+func _bytes(path: String) -> PackedByteArray:
+	return FileAccess.get_file_as_bytes(path)
+
+func _session(folder: String, name := "a", fs: Variant = null) -> Session:
+	return Session.new(folder.path_join(name + ".json"), folder.path_join(name + ".json.bak"), ID, "test-" + name, fs)
+
+func _run() -> void:
+	if "--intentional-failure" in OS.get_cmdline_user_args():
+		_check(false, "deliberate failure control: this check must fail")
+		print("J40_RUNTIME_SUMMARY ", JSON.stringify({"pass": false, "checks": checks, "failed": failures.size(), "failures": failures}))
+		quit(1)
+		return
+	if "--hold-lock" in OS.get_cmdline_user_args():
+		_hold_child()
+		return
+	if "--contend" in OS.get_cmdline_user_args():
+		_contend_child()
+		return
+	scratch = ProjectSettings.globalize_path("res://../j40-private-data")
+	_remove_tree(scratch)
+	DirAccess.make_dir_recursive_absolute(scratch)
+	_fresh_and_v1()
+	_newer_temp_and_bytes()
+	_interleaved_and_same_generation()
+	_contested_and_processes()
+	await _conflict_and_menu_selection()
+	await _interrupted_choice_in_menu()
+	_corruption_and_failure()
+	_interrupted_invalid_temp()
+	var passed := failures.is_empty()
+	print("J40_RUNTIME_SUMMARY ", JSON.stringify({"pass": passed, "checks": checks, "failed": failures.size(), "failures": failures}))
+	_remove_tree(scratch)
+	quit(0 if passed else 1)
+
+func _fresh_and_v1() -> void:
+	var folder := _folder("fresh")
+	var service := _session(folder)
+	var loaded := service.load()
+	_check(not loaded.ok and loaded.code == Store.NOT_FOUND, "fresh load is not_found")
+	_check(not DirAccess.dir_exists_absolute(folder.path_join("a.json.lock")), "fresh failure releases lease")
+	var first := service.save(_profile(1))
+	_check(first.ok and first.generation == 1 and first.writable, "fresh save generation 1")
+	_check(not DirAccess.dir_exists_absolute(folder.path_join("a.json.lock")), "fresh save releases lease")
+	var reloaded := service.load()
+	_check(reloaded.ok and reloaded.profile["display_name"] == "Racer 1", "same session reload baseline")
+	_check(reloaded.profile["credits"] == 0 and reloaded.profile["unlocked_car_ids"] == ProfileSchemaV2.STARTER_CAR_IDS, "fresh defaults preserve zero progression")
+	var v1 := {"schema_version": 1, "profile_id": ID, "display_name": "Legacy", "generation": 4, "settings": {"music_volume": 0.1, "effects_volume": 0.2, "units": "imperial"}, "progress": {"races_completed": 2, "wins": 1, "best_lap_ms": 1234}}
+	var legacy_folder := _folder("v1")
+	_write(legacy_folder.path_join("a.json"), JSON.stringify(v1) + "\n")
+	var legacy := _session(legacy_folder).load()
+	_check(legacy.ok and legacy.migrated and legacy.profile["schema_version"] == 2, "v1 migration exposed by session")
+	_check(legacy.profile["generation"] == 4 and legacy.profile["progress"]["races_completed"] == 2, "v1 generation and progress retained")
+	_check(legacy.profile["credits"] == 0 and legacy.profile["unlocked_car_ids"] == ProfileSchemaV2.STARTER_CAR_IDS, "v1 migration invents no progression")
+	var migrated_service := _session(legacy_folder)
+	migrated_service.load()
+	var migrated_save := migrated_service.save(_profile(5))
+	_check(migrated_save.ok, "migrated profile saves as v2")
+	_check(JSON.parse_string(_read(legacy_folder.path_join("a.json")))["schema_version"] == 2, "v2 publication")
+
+func _newer_temp_and_bytes() -> void:
+	var folder := _folder("temp")
+	var primary := folder.path_join("a.json")
+	var backup := primary + ".bak"
+	var old_primary := "{broken primary bytes\n"
+	var old_backup := "{broken backup bytes\n"
+	_write(primary, old_primary)
+	_write(backup, old_backup)
+	_write(primary + ".tmp", _text(_profile(3, 300)))
+	var service := _session(folder)
+	var loaded := service.load()
+	_check(loaded.ok and loaded.promoted and loaded.generation == 3 and loaded.selected_slot == "temp", "complete newer temp wins before startup publication")
+	_check(loaded.profile["credits"] == 300, "newer temp progression used")
+	_check(_read(primary) == _text(loaded.profile), "canonical v2 primary published")
+	var preserved_primary := false
+	var preserved_backup := false
+	for name in DirAccess.get_files_at(folder):
+		if name.begins_with("a.json.recovery-"):
+			preserved_primary = preserved_primary or _bytes(folder.path_join(name)) == old_primary.to_utf8_buffer()
+		if name.begins_with("a.json.bak.recovery-"):
+			preserved_backup = preserved_backup or _bytes(folder.path_join(name)) == old_backup.to_utf8_buffer()
+	_check(preserved_primary and preserved_backup, "invalid primary and backup preserved byte-for-byte")
+	_check(_read(primary + ".tmp") == _text(_profile(3, 300)), "selected temp retained after promotion")
+	var saved := service.save(_profile(4, 400))
+	_check(saved.ok and saved.generation == 4, "optimistic save follows promoted generation")
+	_check(_read(backup) == _text(_profile(3, 300)), "promoted generation becomes byte-exact backup")
+	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "temp promotion and save release lease")
+
+func _interleaved_and_same_generation() -> void:
+	var folder := _folder("writers")
+	var primary := folder.path_join("a.json")
+	_write(primary, _text(_profile(1)))
+	var a := _session(folder, "a")
+	var b := _session(folder, "a")
+	var al := a.load()
+	var bl := b.load()
+	_check(al.ok and bl.ok, "two sessions load same baseline")
+	_check(a.save(_profile(2)).ok, "first interleaved writer commits generation 2")
+	var before := _bytes(primary)
+	var stale := b.save(_profile(2))
+	_check(not stale.ok and stale.code == Session.STALE_WRITER and stale.read_only, "stale generation writer refused read-only")
+	_check(_bytes(primary) == before, "stale writer preserves primary")
+	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "stale writer releases lease")
+	var fresh := _session(folder, "a")
+	var fresh_load := fresh.load()
+	_check(fresh_load.ok, "reload accepts generation 2")
+	# Simulate an old writer that does not honor leases, changing the same
+	# generation's payload without advancing it.
+	_write(primary, _text(_profile(2, 999)))
+	var changed := fresh.save(_profile(3))
+	_check(not changed.ok and changed.code == Session.CONFLICT and changed.read_only, "same-generation payload change refused")
+	_check(_read(primary) == _text(_profile(2, 999)), "same-generation conflict preserves changed bytes")
+	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "same-generation conflict releases lease")
+
+func _contested_and_processes() -> void:
+	var folder := _folder("processes")
+	var primary := folder.path_join("a.json")
+	_write(primary, _text(_profile(7)))
+	var service := _session(folder)
+	var held := Lock.acquire(primary, ID, "observed-holder")
+	_check(held.code == Lock.OK, "holder acquires real lock")
+	var before := _bytes(primary)
+	var contested := service.load()
+	_check(not contested.ok and contested.code == Session.CONTESTED and contested.read_only, "live lock is actionable read-only refusal")
+	_check(_bytes(primary) == before, "contested startup writes nothing")
+	_check(held.lease.is_valid(), "contested startup does not release another owner's lease")
+	var release := held.lease.release()
+	_check(release.ok, "holder releases lock")
+	var executable := OS.get_executable_path()
+	var ready := folder.path_join("ready.json")
+	var go := folder.path_join("go")
+	var release_file := folder.path_join("release")
+	var result_path := folder.path_join("result.json")
+	var pid := OS.create_process(executable, ["--headless", "--fixed-fps", "60", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tools/menu_save_lab/profile_runtime_checks.gd", "--", "--hold-lock", primary, ready, release_file], false)
+	_check(pid > 0 and await _wait_file(ready, 600), "lock-holder process observed ready")
+	var record: Dictionary = JSON.parse_string(_read(ready))
+	_check(int(record.get("pid", 0)) == pid and OS.is_process_running(pid), "holder PID observed in owner record")
+	var contender := OS.create_process(executable, ["--headless", "--fixed-fps", "60", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tools/menu_save_lab/profile_runtime_checks.gd", "--", "--contend", primary, go, result_path], false)
+	_check(contender > 0, "contender process started")
+	_write(go, "go")
+	_check(await _wait_process(contender, 600), "contender process exits")
+	var result: Dictionary = JSON.parse_string(_read(result_path))
+	_check(result.get("code") == Session.CONTESTED and result.get("writable") == false, "two-instance process contention observed")
+	_check(_bytes(primary) == before and DirAccess.dir_exists_absolute(primary + ".lock"), "process contention preserves bytes and live lease")
+	_write(release_file, "release")
+	_check(await _wait_process(pid, 600) and not DirAccess.dir_exists_absolute(primary + ".lock"), "holder normal completion releases process lease")
+	# Death reclamation is permitted only after this test observes the exact
+	# owner PID/token, terminates that PID, and observes process exit.
+	var dead_ready := folder.path_join("dead-ready.json")
+	var dead_release := folder.path_join("dead-release")
+	var dead_result := folder.path_join("dead-result.json")
+	pid = OS.create_process(executable, ["--headless", "--fixed-fps", "60", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tools/menu_save_lab/profile_runtime_checks.gd", "--", "--hold-lock", primary, dead_ready, dead_release], false)
+	_check(pid > 0 and await _wait_file(dead_ready, 600), "second holder observed ready")
+	record = JSON.parse_string(_read(dead_ready))
+	var owner: Dictionary = JSON.parse_string(_read(primary + ".lock/owner.json"))
+	_check(int(record["pid"]) == pid and owner["pid"] == pid and owner["token"] == record["token"], "exact dead-candidate owner token observed")
+	_check(OS.kill(pid) and await _wait_process(pid, 600), "observed holder terminated")
+	contender = OS.create_process(executable, ["--headless", "--fixed-fps", "60", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tools/menu_save_lab/profile_runtime_checks.gd", "--", "--contend", primary, go, dead_result, str(pid), str(owner["token"])], false)
+	_check(contender > 0 and await _wait_process(contender, 600), "verified-dead contender exits")
+	result = JSON.parse_string(_read(dead_result))
+	_check(result.get("ok") == true and result.get("reclaimed") == true, "only observed dead owner reclaimed")
+	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "reclaim operation releases new lease")
+
+func _conflict_and_menu_selection() -> void:
+	var folder := _folder("conflict")
+	var primary := folder.path_join("a.json")
+	_write(primary, _text(_profile(5, 100)))
+	_write(primary + ".tmp", _text(_profile(5, 200)))
+	var service := _session(folder)
+	var conflict := service.load()
+	_check(not conflict.ok and conflict.read_only and not conflict.writable and conflict.code == Session.CONFLICT, "same-generation conflict is read-only")
+	_check(conflict.profile.is_empty() and conflict.conflicts.size() == 1, "no older fallback means no progression exposed")
+	var before_primary := _bytes(primary)
+	var before_temp := _bytes(primary + ".tmp")
+	var refused := service.save(_profile(6))
+	_check(not refused.ok and refused.read_only, "conflict cannot be overwritten by save")
+	_check(_bytes(primary) == before_primary and _bytes(primary + ".tmp") == before_temp, "conflict save writes no progression")
+	var wrong := service.resolve_conflict(5, "backup")
+	_check(not wrong.ok and wrong.code == Recovery.INVALID_ARGUMENT, "invalid explicit slot refused")
+	var resolved := service.resolve_conflict(5, "temp")
+	_check(resolved.ok and resolved.profile["credits"] == 200 and resolved.generation == 5, "explicit generation and slot selected")
+	_check(_read(primary) == _text(_profile(5, 200)), "explicit selection published")
+	_check(not FileAccess.file_exists(primary + Recovery.MARKER_SUFFIX), "resolved marker removed")
+	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "explicit selection releases lease")
+	# Exercise the real menu's dynamically added conflict controls.
+	var menu_folder := _folder("menu-conflict")
+	var menu_primary := menu_folder.path_join("a.json")
+	_write(menu_primary, _text(_profile(2, 10)))
+	_write(menu_primary + ".tmp", _text(_profile(2, 20)))
+	var menu := MENU.instantiate()
+	menu._primary_path = menu_primary
+	menu._backup_path = menu_primary + ".bak"
+	root.add_child(menu)
+	await process_frame
+	_check(menu._profile_write_refused and menu._save_button.disabled and menu._resolve_button.visible, "menu exposes read-only conflict controls")
+	_check(menu._conflict_choices.item_count == 2, "menu lists both explicit slots")
+	var menu_primary_before := _bytes(menu_primary)
+	var menu_temp_before := _bytes(menu_primary + ".tmp")
+	menu._on_save_pressed()
+	menu._on_local_lobby_pressed()
+	menu._on_practice_pressed()
+	_check(_bytes(menu_primary) == menu_primary_before and _bytes(menu_primary + ".tmp") == menu_temp_before, "read-only menu save and navigation write no progression")
+	_check(not FlowSceneScript.has_valid_profile, "read-only menu publishes no valid progression snapshot")
+	menu._conflict_choices.select(1)
+	menu._on_resolve_conflict()
+	_check(not menu._profile_write_refused and not menu._save_button.disabled, "menu explicit selection restores writes")
+	_check(menu._profile["generation"] == 2 and menu._profile["credits"] == 20, "menu publishes selected conflicting progression")
+	root.remove_child(menu)
+	menu.queue_free()
+	await process_frame
+
+func _interrupted_choice_in_menu() -> void:
+	var folder := _folder("resume-choice-in-menu")
+	var primary := folder.path_join("profile.json")
+	_write(primary, _text(_profile(4, 20)))
+	_write(primary + ".tmp", _text(_profile(4, 40)))
+	var held := Lock.acquire(primary, ID, "simulate-interruption")
+	var recovery := Recovery.new()
+	_check(recovery.recover(primary, ID, held.lease).read_only, "conflict detected before interrupted choice")
+	var pending := recovery.resolve_conflict(primary, ID, 4, Recovery.TEMP, held.lease, "", null, "marker_remove")
+	_check(not pending.ok and _bytes(primary) == _text(_profile(4, 40)).to_utf8_buffer(), "chosen bytes published before marker cleanup failure")
+	_check(held.lease.release().ok, "release the interrupted operation lease")
+	var menu = MENU.instantiate()
+	menu._primary_path = primary
+	menu._backup_path = primary + ".bak"
+	root.add_child(menu)
+	await process_frame
+	_check(menu._save_button.disabled and menu._resolve_button.visible, "menu reopen exposes a retry while writes remain blocked")
+	_check(menu._conflict_choices.item_count == 1, "interrupted choice exposes only the original snapshot")
+	menu._on_resolve_conflict()
+	_check(not menu._save_button.disabled and menu._profile["credits"] == 40, "retry completes and restores only explicitly chosen progression")
+	_check(not FileAccess.file_exists(primary + Recovery.MARKER_SUFFIX), "successful retry clears the interrupted marker")
+	menu.queue_free()
+	await process_frame
+
+
+func _corruption_and_failure() -> void:
+	var folder := _folder("corrupt")
+	var primary := folder.path_join("a.json")
+	_write(primary, "{corrupt exact bytes\n")
+	var service := _session(folder)
+	var refused := service.create_new_profile_after_quarantine(_profile(1))
+	_check(refused.ok and refused.generation == 1, "explicit quarantine creates fresh generation")
+	var preserved := false
+	for name in DirAccess.get_files_at(folder):
+		if name.begins_with("a.json.corrupt-"):
+			preserved = preserved or _read(folder.path_join(name)) == "{corrupt exact bytes\n"
+	_check(preserved, "explicit corrupt quarantine preserves exact bytes")
+	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "quarantine releases lease")
+	var fs := InjectedFileSystem.new()
+	fs.injection = "primary_flush"
+	var injected := _session(_folder("failure"), "f", fs)
+	_check(injected.load().code == Store.NOT_FOUND, "failure case starts empty")
+	var failed := injected.save(_profile(1))
+	_check(not failed.ok and failed.code == Store.WRITE_FAILED, "old-save failure injection reaches legacy write failure")
+	_check(not FileAccess.file_exists(injected.primary_path), "failure case does not invent a primary")
+	_check(not DirAccess.dir_exists_absolute(injected.primary_path + ".lock"), "write failure releases lease")
+
+func _interrupted_invalid_temp() -> void:
+	var raw := PackedByteArray([0xff, 0x00, 0x3f, 0x05])
+	var with_primary := _folder("invalid-temp-with-primary")
+	var running := _session(with_primary)
+	_write(running.primary_path, _text(_profile(1, 123)))
+	_write_bytes(running.primary_path + ".tmp", raw)
+	_check(running.load().ok, "valid primary survives an incomplete temp")
+	var saved := running.save(_profile(2, 123))
+	_check(saved.ok and saved.generation == 2, "valid primary can advance after an incomplete temp")
+	_check(_has_preserved_temp(running.primary_path, raw), "normal save preserves invalid temp raw bytes")
+
+	var temp_only := _folder("invalid-temp-only")
+	var fresh := _session(temp_only)
+	_write_bytes(fresh.primary_path + ".tmp", raw)
+	_check(fresh.load().code == Recovery.NO_VALID_SNAPSHOT, "incomplete temp without snapshots is recoverable")
+	var created := fresh.create_new_profile_after_quarantine(_profile(1))
+	_check(created.ok and created.generation == 1, "explicit create recovers a temp-only crash")
+	_check(_has_preserved_temp(fresh.primary_path, raw), "explicit create preserves invalid temp raw bytes")
+
+
+func _write_bytes(path: String, raw: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(raw)
+	file.close()
+
+
+func _has_preserved_temp(path: String, raw: PackedByteArray) -> bool:
+	var folder := path.get_base_dir()
+	for name in DirAccess.get_files_at(folder):
+		if name.begins_with(path.get_file() + ".tmp.corrupt-") and _bytes(folder.path_join(name)) == raw:
+			return true
+	return false
+
+
+func _hold_child() -> void:
+	var args := OS.get_cmdline_user_args()
+	var index := args.find("--hold-lock")
+	var primary: String = args[index + 1]
+	var ready: String = args[index + 2]
+	var release_path: String = args[index + 3]
+	var acquired := Lock.acquire(primary, ID, "observed-child")
+	_write(ready, JSON.stringify({"pid": OS.get_process_id(), "code": acquired.code, "token": acquired.lease.token}))
+	for _frame in range(3000):
+		if FileAccess.file_exists(release_path):
+			break
+		await process_frame
+	if acquired.code == Lock.OK:
+		acquired.lease.release()
+	quit(0)
+
+func _contend_child() -> void:
+	var args := OS.get_cmdline_user_args()
+	var index := args.find("--contend")
+	var primary: String = args[index + 1]
+	var go: String = args[index + 2]
+	var output: String = args[index + 3]
+	while not FileAccess.file_exists(go):
+		await process_frame
+	var service := Session.new(primary, primary + ".bak", ID, "observed-contender")
+	var state := {"reclaimed": false}
+	if args.size() > index + 4:
+		var dead_pid := int(args[index + 4])
+		var dead_token: String = args[index + 5]
+		service.verifier = func(owner: Dictionary) -> String:
+			var path := Lock.lock_path_for(primary)
+			var text := _read(path.path_join(Lock.OWNER_FILE))
+			var current: Dictionary = JSON.parse_string(text)
+			state["reclaimed"] = int(owner.get("pid", 0)) == dead_pid and str(owner.get("token", "")) == dead_token and current.get("token") == dead_token and not OS.is_process_running(dead_pid)
+			return "dead" if state["reclaimed"] else "unknown"
+	var result := service.load()
+	_write(output, JSON.stringify({"ok": result.ok, "code": result.code, "writable": result.writable, "reclaimed": state["reclaimed"]}))
+	quit(0)
+
+func _wait_file(path: String, frames: int) -> bool:
+	for _frame in range(frames):
+		if FileAccess.file_exists(path):
+			return true
+		await process_frame
+	return false
+
+func _wait_process(pid: int, frames: int) -> bool:
+	for _frame in range(frames):
+		if not OS.is_process_running(pid):
+			return true
+		await process_frame
+	return not OS.is_process_running(pid)
+
+func _remove_tree(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	for name in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(name))
+	for name in DirAccess.get_directories_at(path):
+		_remove_tree(path.path_join(name))
+	DirAccess.remove_absolute(path)
