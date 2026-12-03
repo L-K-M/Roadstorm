@@ -15,8 +15,8 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bridge_env import ActionMode, BridgeError, RaceBridgeEnv
-from curriculum import (Curriculum, CurriculumError, LATERALS, PERSONALITIES, STAGE_D,
-                        STATIONS, TRAINING_DECISIONS, assert_realized, digest_field, histogram)
+from curriculum import (Curriculum, CurriculumError, LATERALS, PERSONALITIES, STAGE_A, STAGE_B,
+                        STAGE_D, STATIONS, TRAINING_DECISIONS, assert_realized, digest_field, histogram)
 from style_env import CurriculumTrainingEnv
 
 
@@ -125,20 +125,57 @@ class CurriculumTests(unittest.TestCase):
                                                ("slower_lead", "expert"): 1,
                                                ("faster_pursuer", "racer"): 1}))):
             curriculum = Curriculum(1811)
-            curriculum.cumulative_decisions = "ABCD".index(stage) * 2048
+            curriculum.advance_decisions("ABCD".index(stage) * 2048)
             rows = [curriculum.reset() for _ in range(4)]
             self.assertEqual(Counter((row.family, row.difficulty) for row in rows), expected)
             self.assertEqual([row.style for row in rows], ["surge", "surge", "switch", "switch"])
             replay = Curriculum(1811)
-            replay.cumulative_decisions = "ABCD".index(stage) * 2048
+            replay.advance_decisions("ABCD".index(stage) * 2048)
             self.assertEqual([replay.reset() for _ in range(4)], rows)
         curriculum = Curriculum(1812)
-        curriculum.cumulative_decisions = 6144
+        curriculum.advance_decisions(6144)
         rows = [curriculum.reset() for _ in range(9)]
         self.assertEqual([(row.family, row.difficulty) for row in rows], list(STAGE_D))
         self.assertEqual(Counter(row.difficulty for row in rows), Counter(expert=5, racer=3, rookie=1))
         self.assertEqual(Counter(row.family for row in rows), Counter({family: 3 for family in
                          ("slower_lead", "faster_pursuer", "off_line_recovery")}))
+
+    def test_stage_recipes_restart_after_six_full_episodes(self):
+        for seed in (1811, 1812):
+            curriculum = Curriculum(seed)
+            for _ in range(6):
+                curriculum.reset()
+                curriculum.advance_decisions(410)
+            self.assertEqual(curriculum.cumulative_decisions, 2460)
+            boundary = curriculum.reset()
+            self.assertEqual((boundary.stage, boundary.stage_episode_index), ("B", 1))
+            self.assertEqual((boundary.family, boundary.difficulty), STAGE_B[1])
+            self.assertEqual(boundary.episode_index, 6)
+            exact = Curriculum(seed)
+            exact.advance_decisions(2050)
+            first_b = exact.reset()
+            self.assertEqual((first_b.stage, first_b.stage_episode_index), ("B", 0))
+            self.assertEqual((first_b.family, first_b.difficulty), STAGE_B[0])
+
+    def test_mid_episode_boundary_retains_starting_stage(self):
+        for seed in (1811, 1812):
+            curriculum = Curriculum(seed)
+            curriculum.reset()
+            for _ in range(4):
+                curriculum.reset()
+                curriculum.advance_decisions(410)
+            curriculum.advance_decisions(403)
+            crossing = curriculum.reset()
+            self.assertEqual(crossing.stage, "A")
+            self.assertEqual(crossing.stage_episode_index, 5)
+            self.assertEqual(crossing.family, STAGE_A[1][0])
+            curriculum.advance_decisions(5)
+            planned = curriculum.recipe()
+            self.assertEqual((planned.stage, planned.stage_episode_index), ("A", 6))
+            next_recipe = curriculum.reset()
+            self.assertEqual((next_recipe.stage, next_recipe.stage_episode_index), ("B", 0))
+            self.assertEqual((next_recipe.family, next_recipe.difficulty), STAGE_B[0])
+            self.assertEqual(next_recipe.episode_index, 6)
 
     def test_boundary_crossing_retains_starting_stage_and_no_decision_cut(self):
         curriculum = Curriculum(1811)
@@ -147,7 +184,10 @@ class CurriculumTests(unittest.TestCase):
         self.assertEqual(curriculum.stage(), "A")
         self.assertEqual(curriculum.recipe().stage, "A")
         curriculum.advance_decisions(2048 - 350)
-        self.assertEqual(curriculum.recipe().stage, "B")
+        self.assertEqual(curriculum.stage(), "B")
+        self.assertEqual(curriculum.recipe().stage, "A")
+        next_recipe = curriculum.reset()
+        self.assertEqual((next_recipe.stage, next_recipe.stage_episode_index), ("B", 0))
         curriculum.cumulative_decisions = TRAINING_DECISIONS
         self.assertEqual(curriculum.stage(), "D")
         with self.assertRaises(CurriculumError):
@@ -244,10 +284,17 @@ class CallbackTests(unittest.TestCase):
                 self.steps = 0
             def reset(self):
                 self.resets += 1
-                return np.zeros(64, dtype=np.float32), {"style": "surge"}
+                style = "surge" if (self.resets - 1) % 4 < 2 else "switch"
+                inputs = [1, 0] if style == "surge" else [0, 1]
+                return np.zeros(64, dtype=np.float32), {"style": style, "style_inputs": inputs}
             def step(self, action):
                 self.steps += 1
-                return np.zeros(64, dtype=np.float32), 0.0, False, False, {"ego_recovery_events": 0}
+                style = "surge" if (self.resets - 1) % 4 < 2 else "switch"
+                inputs = [1, 0] if style == "surge" else [0, 1]
+                return np.zeros(64, dtype=np.float32), 0.0, False, False, {
+                    "ego_recovery_events": 0, "recovery_events": [],
+                    "style": style, "style_inputs": inputs,
+                    "intent": {"decode_revision": "roadstorm.intent_action.v2"}}
         env = ProbeEnv()
         result = run_initialization_probe(Model(), env)
         self.assertEqual(env.resets, 8)

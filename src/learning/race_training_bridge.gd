@@ -81,6 +81,7 @@ var _no_progress_decisions := 0
 var _last_recovery_tick := -1000000
 var _executed_history: Array[Dictionary] = []
 var _history_recovery_count := 0
+var _recovery_events: Array[Dictionary] = []
 var action_decode_revision := ""
 var style := "none"
 var _intent := RoadstormerIntent.new()
@@ -182,6 +183,7 @@ func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
 	_traffic_history.clear()
 	_executed_history.clear()
 	_history_recovery_count = 0
+	_recovery_events.clear()
 	_record_traffic()
 	_paid_passes.clear()
 	_paid_surge.clear()
@@ -193,7 +195,8 @@ func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
 	return {"ok": true, "observation": _last_observation.duplicate(true), "reward": 0.0,
 		"terminated": false, "truncated": false, "elapsed_ticks": 0, "episode_steps": 0,
 		"termination_reason": "", "state_digest": state_digest(), "initial_digest": RaceSimulation.digest(initial_capture),
-		"scenario_family": "", "scenario_difficulty": simulation.difficulty}
+		"scenario_family": "", "scenario_difficulty": simulation.difficulty,
+		"recovery_events": _recovery_events.duplicate(true) if observation_layout_revision == OBSERVATION_LAYOUT_V2 else []}
 
 
 ## Applies one continuous four-value command for exactly twelve logical ticks,
@@ -271,6 +274,7 @@ func _step_command(command: DriverCommand, executed_steer: float) -> Dictionary:
 	var cap := int(simulation.max_ticks)
 	var consumed := 0
 	var tick_failure := ""
+	var recovery_event_position: Dictionary = {}
 	var participant: RaceState.RaceParticipant = simulation.state.participant(training_id)
 	while simulation._logical_ticks() < target_ticks:
 		if participant.status == RaceState.ParticipantStatus.FINISHED or simulation.state.is_finished or simulation._logical_ticks() >= cap:
@@ -292,10 +296,23 @@ func _step_command(command: DriverCommand, executed_steer: float) -> Dictionary:
 			# Recovery invalidates history once. The newly executed target is
 			# fresh post-reset evidence, not a continuation of the old episode.
 			_executed_history.clear()
+			var new_recoveries: int = int(simulation.cars[training_id].recovery_count) - _history_recovery_count
 			_history_recovery_count = int(simulation.cars[training_id].recovery_count)
 			_last_attempt_tick = -1
 			_distance_window.clear()
 			_last_recovery_tick = simulation.state.race_ticks
+			if observation_layout_revision == OBSERVATION_LAYOUT_V2:
+				var runtime: RaceSimulation.CarRuntime = simulation.cars[training_id]
+				recovery_event_position = {"lap_index": simulation.state.participant(training_id).lap_index,
+					"station_m": runtime.station_m}
+				for recovery_index in range(new_recoveries):
+					_recovery_events.append({"episode_id": _episode_id, "participant_id": training_id,
+						"recovery_count": _history_recovery_count - new_recoveries + recovery_index + 1,
+						"tick": simulation._logical_ticks(),
+						"lap_index": recovery_event_position["lap_index"],
+						"station_m": recovery_event_position["station_m"],
+						"route_bin": int(floor(float(recovery_event_position["station_m"]) / 100.0)),
+						"course_revision": progress.revision, "difficulty": simulation.difficulty})
 	# One executed normalized target per decision, not per physics tick.
 	_executed_history.append({"tick": simulation.state.race_ticks, "steer": executed_steer})
 	while not _executed_history.is_empty() and simulation.state.race_ticks - int(_executed_history[0]["tick"]) > 180:
@@ -548,9 +565,13 @@ func reward_for_v2(p_ticks: Array, p_before: Dictionary, p_components: Array = [
 		var final_cars: Dictionary = p_ticks.back().get("cars", {})
 		if final_cars.has(training_id):
 			final_speed = float(final_cars[training_id].get("speed_m_s", final_speed))
-	if final_speed < 2.0 and valid_forward < 0.5 and simulation.state.race_ticks - _last_recovery_tick >= 12:
-		_no_progress_decisions += 1
-		components["no_progress"] = -0.02 * float(mini(_no_progress_decisions, 10))
+	if final_speed < 2.0 and valid_forward < 0.5:
+		if simulation.state.race_ticks - _last_recovery_tick < 12:
+			# Grace suppresses the charge without discarding the pre-recovery window.
+			components["no_progress"] = 0.0
+		else:
+			_no_progress_decisions += 1
+			components["no_progress"] = -0.02 * float(mini(_no_progress_decisions, 10))
 	elif valid_forward >= 0.5:
 		_no_progress_decisions = 0
 		components["no_progress"] = 0.0
@@ -600,6 +621,8 @@ func state_digest() -> String:
 		state["learning_v2"] = {"episode_id": _episode_id, "paid_passes": _paid_passes,
 			"paid_surge": _paid_surge, "paid_switch": _paid_switch, "attempt_tick": _last_attempt_tick,
 			"distance_window": _distance_window, "no_progress_decisions": _no_progress_decisions,
+			"traffic_history": _traffic_history, "last_recovery_tick": _last_recovery_tick,
+			"recovery_events": _recovery_events, "history_recovery_count": _history_recovery_count,
 			"observation_layout": observation_layout_revision, "reward_revision": reward_revision}
 	return RaceSimulation.digest(state)
 
@@ -615,7 +638,8 @@ func _response() -> Dictionary:
 		"phase": simulation.state.phase_name,
 		"command": _command_dictionary(_last_command),
 		"action_decode_revision": action_decode_revision,
-		"intent_telemetry": _last_intent_telemetry.duplicate(true)}
+		"intent_telemetry": _last_intent_telemetry.duplicate(true),
+		"recovery_events": _recovery_events.duplicate(true) if observation_layout_revision == OBSERVATION_LAYOUT_V2 else []}
 
 
 func _command_dictionary(p_command) -> Dictionary:
@@ -912,6 +936,8 @@ func _switch_window_qualifies(p_cross_tick: int, p_opponent: String) -> bool:
 	var wait := 0
 	var best_wait := 0
 	var crossing := false
+	var crossing_lateral := 0.0
+	var crossing_opponent_lateral := 0.0
 	var from_negative := false
 	var from_positive := false
 	for entry in entries:
@@ -924,22 +950,26 @@ func _switch_window_qualifies(p_cross_tick: int, p_opponent: String) -> bool:
 		wait = wait + 1 if defended else 0
 		best_wait = maxi(best_wait, wait)
 		var steer := float(ego.get("steer", 0.0))
+		var crossed := false
 		if steer <= -0.15:
 			if from_positive:
-				crossing = true
+				crossed = true
 			from_positive = false
 			from_negative = true
 		elif steer >= 0.15:
 			if from_negative:
-				crossing = true
+				crossed = true
 			from_negative = false
 			from_positive = true
+		if crossed and not crossing:
+			crossing = true
+			crossing_lateral = float(ego["lateral"])
+			crossing_opponent_lateral = float(other["lateral"])
 	if best_wait < 36 or not crossing:
 		return false
-	var first: Dictionary = entries[0]["snapshot"]
 	var last: Dictionary = entries.back()["snapshot"]
-	var direction := signf(float(first[p_opponent]["lateral"]) - float(first[training_id]["lateral"]))
-	return direction * (float(last[training_id]["lateral"]) - float(first[training_id]["lateral"])) >= 0.5
+	var direction := signf(crossing_opponent_lateral - crossing_lateral)
+	return direction * (float(last[training_id]["lateral"]) - crossing_lateral) >= 0.5
 
 
 func _finite(p_value: float) -> bool:

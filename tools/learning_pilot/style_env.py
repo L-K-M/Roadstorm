@@ -107,6 +107,10 @@ class CurriculumTrainingEnv(gym.Wrapper):
     def realized_recipes(self) -> list[dict]:
         return self.curriculum.realized
 
+    @property
+    def completed_episode_records(self) -> list[dict]:
+        return [row for row in self.episode_records if row.get("completed")]
+
     def reset(self, *, seed=None, options=None):
         if self.curriculum.cumulative_decisions >= TRAINING_DECISIONS:
             raise CurriculumError("training decision cap reached; no further reset")
@@ -131,15 +135,29 @@ class CurriculumTrainingEnv(gym.Wrapper):
         self.current_recipe = recipe
         self.episode_decisions = 0
         info.update(realized_recipe=realized, curriculum=data,
-                    cumulative_decisions=self.curriculum.cumulative_decisions)
-        self.episode_records.append({"recipe": data, "realized": realized, "decisions": 0})
+                    cumulative_decisions=self.curriculum.cumulative_decisions,
+                    style=self.unwrapped.style, style_inputs=list(self.unwrapped.style_inputs))
+        self.episode_records.append({"recipe": data, "realized": realized, "decisions": 0,
+                                      "completed": False, "stage": recipe.stage,
+                                      "recoveries": 0, "recovery_events": [], "recovery_gates": [],
+                                      "valid_finish": False, "over_300": False,
+                                      "safety_cap": False, "refusal": False,
+                                      "environment_error": False, "immediate_flags": {}})
         self._publish_histograms(info)
         return observation, info
 
     def step(self, action):
         if self.current_recipe is None:
             raise BridgeError("reset required before step")
-        observation, reward, terminated, truncated, info = self.env.step(action)
+        try:
+            observation, reward, terminated, truncated, info = self.env.step(action)
+        except Exception as error:
+            record = self.episode_records[-1]
+            record["completed"] = True
+            record["environment_error"] = True
+            record["error"] = str(error)
+            record["immediate_flags"]["worker_failure"] = True
+            raise
         details = info.get("reward_details") or {}
         if details.get("revision") not in (None, "roadstorm.reward.m4b2_spike.v1", "roadstorm.reward.m4b3_conditioned.v1"):
             raise BridgeError("unexpected reward revision")
@@ -149,13 +167,28 @@ class CurriculumTrainingEnv(gym.Wrapper):
                  "cumulative_decisions": self.curriculum.cumulative_decisions,
                  "terminated": terminated, "truncated": truncated}
         self.decision_events.append(event)
-        self.episode_records[-1]["decisions"] = self.episode_decisions
+        record = self.episode_records[-1]
+        record["decisions"] = self.episode_decisions
+        record["over_300"] = self.episode_decisions > 300
+        record["recoveries"] += int(info.get("ego_recovery_events", 0))
+        event_rows = info.get("recovery_events")
+        if event_rows is not None:
+            record["recovery_events"] = list(event_rows)
+        record["recovery_gates"] = [_recovery_gate(event) for event in record["recovery_events"]]
         info.update(realized_recipe=info.get("realized_recipe"), curriculum=self.current_recipe.as_dict(),
                     episode_decisions=self.episode_decisions,
                     cumulative_decisions=self.curriculum.cumulative_decisions,
                     decision_diagnostic_threshold=300)
         self._publish_histograms(info)
         if terminated or truncated:
+            record["completed"] = True
+            record["terminated"] = terminated
+            record["truncated"] = truncated
+            record["termination_reason"] = info.get("termination_reason", "")
+            record["valid_finish"] = bool(terminated and not truncated
+                                          and info.get("participant_finished")
+                                          and info.get("termination_reason") == "participant_finished")
+            record["safety_cap"] = info.get("termination_reason") == "safety_cap"
             self.current_recipe = None
         return observation, reward, terminated, truncated, info
 
@@ -164,6 +197,13 @@ class CurriculumTrainingEnv(gym.Wrapper):
         info["realized_histograms"] = {field: histogram(rows, field) for field in
                                       ("stage", "family", "difficulty", "personality", "style", "station_m")}
         info["stage_reset_counts"] = exact_stage_histograms(rows)
+
+
+def _recovery_gate(event: dict) -> str:
+    if event.get("gate"):
+        return str(event["gate"])
+    return "%s/%s/%s" % (event.get("course_revision", ""), event.get("difficulty", ""),
+                          event.get("route_bin", ""))
 
 
 def training_scenarios(root: Path) -> list[tuple[int, str, str]]:

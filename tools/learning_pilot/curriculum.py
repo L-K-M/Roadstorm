@@ -42,6 +42,7 @@ class EpisodeRecipe:
     seed: int
     episode_index: int
     stage: str
+    stage_episode_index: int
     stage_decision_offset: int
     family: str
     difficulty: str
@@ -76,6 +77,8 @@ class Curriculum:
         self.seed = seed
         self.cumulative_decisions = 0
         self.episode_index = 0
+        self._active_stage = self.stage()
+        self._stage_episode_index = 0
         self.realized: list[dict] = []
 
     def stage(self) -> str:
@@ -84,23 +87,29 @@ class Curriculum:
 
     def recipe(self) -> EpisodeRecipe:
         index = self.episode_index
-        stage = self.stage()
+        stage = self._active_stage
         cycle = STAGES[stage]
-        cycle_index = index % len(cycle)
+        cycle_index = self._stage_episode_index % len(cycle)
         family, difficulty = cycle[cycle_index]
         personality_index = int(digest_field(self.seed, index, "personality")[:8], 16) % 3
         gap = 12 + int(digest_field(self.seed, index, "initial_gap")[:8], 16) % 29
         lateral = LATERALS[int(digest_field(self.seed, index, "ego_lateral")[:8], 16) % 3]
         station = STATIONS[int(digest_field(self.seed, index, "ego_station")[:8], 16) % 5]
         style = "surge" if index % 4 < 2 else "switch"
-        return EpisodeRecipe(self.seed, index, stage, self.cumulative_decisions, family,
+        return EpisodeRecipe(self.seed, index, stage, self._stage_episode_index,
+                             self.cumulative_decisions, family,
                              difficulty, PERSONALITIES[personality_index], style,
                              (1, 0) if style == "surge" else (0, 1), gap, lateral,
                              station, personality_index)
 
     def reset(self) -> EpisodeRecipe:
+        next_stage = self.stage()
+        if next_stage != self._active_stage:
+            self._active_stage = next_stage
+            self._stage_episode_index = 0
         recipe = self.recipe()
         self.episode_index += 1
+        self._stage_episode_index += 1
         self.realized.append(recipe.as_dict())
         return recipe
 

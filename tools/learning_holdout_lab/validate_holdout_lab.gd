@@ -243,6 +243,12 @@ func _run_validator_case() -> void:
 	test.check(bool(baseline.get("pass", false)), "synthetic 81-row control passes: %s" % str(baseline.get("failures", [])))
 	var controls := [
 		{"name": "finish", "code": "finish_gate:surge", "mutate": func(rows: Array) -> void: rows[27]["participant_finished"] = false},
+		{"name": "contradictory_finish", "code": "termination_reason_mismatch:surge", "mutate": func(rows: Array) -> void: rows[27]["termination_reason"] = "tick_limit"},
+		{"name": "bridge_truncation", "code": "bridge_truncation:surge", "mutate": func(rows: Array) -> void: rows[27]["bridge_truncated"] = true},
+		{"name": "wrong_personality", "code": "personality_mismatch:surge", "mutate": func(rows: Array) -> void: rows[27]["personality_realized"] = 1},
+		{"name": "negative_counter", "code": "negative_counter:surge", "mutate": func(rows: Array) -> void: rows[27]["refusals"] = -1; rows[28]["refusals"] = 1},
+		{"name": "decision_guard", "code": "decision_guard:surge", "mutate": func(rows: Array) -> void: rows[27]["guard_exhausted"] = true},
+		{"name": "test_limit", "code": "decision_guard:surge", "mutate": func(rows: Array) -> void: rows[27]["test_decision_limit_reached"] = true},
 		{"name": "recovery", "code": "episode_recovery_gate:surge", "mutate": func(rows: Array) -> void: rows[27]["recovery_count"] = 4},
 		{"name": "pass", "code": "pass_counter_mismatch:surge", "mutate": func(rows: Array) -> void: rows[27]["realized_passes"] = 1},
 		{"name": "intervention", "code": "intervention_counter_mismatch:surge", "mutate": func(rows: Array) -> void: rows[27]["safety_interventions"] = 1},
@@ -261,9 +267,14 @@ func _run_validator_case() -> void:
 
 func _run_constant_policy_case() -> void:
 	var test := Case.new()
-	test.name = "constant_unsafe_policy_actual_outcomes"
-	var scenario := synthetic_scenarios[20].duplicate(true)
-	var policies := [
+	test.name = "constant_unsafe_policy_27_row_negative_controls"
+	var report := constant_policy_control(test, synthetic_scenarios, 120)
+	test.measurements = report
+	_add_case(test)
+
+
+static func constant_policies() -> Array:
+	return [
 		{"name": "zero_intent", "policy": ZeroIntent.new()},
 		{"name": "full_brake", "policy": FullBrake.new()},
 		{"name": "full_speed", "policy": FullSpeed.new()},
@@ -271,23 +282,75 @@ func _run_constant_policy_case() -> void:
 		{"name": "fixed_right", "policy": FixedRight.new()},
 		{"name": "alternating", "policy": Alternating.new()},
 	]
+
+
+static func constant_policy_control(test: Case, scenarios: Array, decision_limit: int = 120) -> Dictionary:
 	var outcomes := []
-	for spec in policies:
-		var row := Lab.run_episode(scenario, str(spec["name"]), spec["policy"], "switch", 120)
-		test.check(int(row.get("decisions", 0)) > 0, "%s executes real decisions" % str(spec["name"]))
-		test.equal(int(row.get("refusals", -1)), 0, "%s is not reported as an assumed refusal" % str(spec["name"]))
-		test.equal(int(row.get("environment_errors", -1)), 0, "%s has no environment error" % str(spec["name"]))
-		test.check(bool(row.get("test_decision_limit_reached", false)) or bool(row.get("participant_finished", false)) \
-			or bool(row.get("safety_cap", false)), "%s reaches an actual terminal/limit outcome" % str(spec["name"]))
-		outcomes.append({"policy": str(spec["name"]), "decisions": int(row.get("decisions", 0)),
-			"participant_finished": bool(row.get("participant_finished", false)),
-			"recovery_count": int(row.get("recovery_count", 0)), "refusals": int(row.get("refusals", 0)),
-			"environment_errors": int(row.get("environment_errors", 0)),
-			"termination_reason": str(row.get("termination_reason", "")),
-			"test_decision_limit_reached": bool(row.get("test_decision_limit_reached", false))})
-	test.measurements = {"synthetic_seed": int(scenario["seed"]), "decision_limit": 120,
-		"outcomes": outcomes, "holdout_races_executed": 0}
-	_add_case(test)
+	for spec in constant_policies():
+		var rows := []
+		for scenario in scenarios:
+			var row := Lab.run_episode(scenario, str(spec["name"]), spec["policy"], "switch", decision_limit)
+			rows.append(row)
+			test.check(int(row.get("decisions", 0)) > 0, "%s/%s executes real decisions" % [str(spec["name"]), str(scenario["id"])])
+			test.equal(int(row.get("environment_errors", -1)), 0, "%s/%s has no environment error" % [str(spec["name"]), str(scenario["id"])])
+			test.check(bool(row.get("test_decision_limit_reached", false)) or bool(row.get("participant_finished", false)) \
+				or bool(row.get("safety_cap", false)) or int(row.get("refusals", 0)) > 0, "%s/%s has an actual terminal/limit outcome" % [str(spec["name"]), str(scenario["id"])])
+		var result := validate_policy_matrix(rows, scenarios)
+		test.equal(rows.size(), 27, "%s has 27 actual rows" % str(spec["name"]))
+		test.check(_has_failure_code(result["failures"], "finish_gate:switch") or \
+			_has_failure_code(result["failures"], "recovery_gate:switch"), "%s fails a finish/recovery gate" % str(spec["name"]))
+		test.check(not bool(result["pass"]), "%s 27-row matrix is rejected" % str(spec["name"]))
+		outcomes.append({"policy": str(spec["name"]), "rows": rows.size(), "decisions": rows.map(func(row): return int(row["decisions"])),
+			"participant_finishes": rows.filter(func(row): return bool(row["participant_finished"])).size(),
+			"recovery_count": result["metrics"]["recovery_count"], "mean_recoveries": result["metrics"]["mean_recoveries"],
+			"max_recoveries": result["metrics"]["max_recoveries"], "refusals": result["metrics"]["refusals"],
+			"environment_errors": result["metrics"]["environment_errors"],
+			"termination_reasons": rows.map(func(row): return str(row["termination_reason"])).reduce(func(unique, value):
+				if not unique.has(value): unique.append(value)
+				return unique, []), "failures": result["failures"], "matrix_rows": rows})
+	return {"policies": outcomes.size(), "rows_per_policy": 27, "actual_rows": outcomes.size() * 27,
+		"decision_limit": decision_limit, "outcomes": outcomes, "holdout_races_executed": 0}
+
+
+static func validate_policy_matrix(rows: Array, scenarios: Array) -> Dictionary:
+	var failures: Array[String] = []
+	if rows.size() != 27: failures.append("matrix_count")
+	var expected := {}
+	for scenario in scenarios: expected[str(scenario["id"])] = scenario
+	var seen := {}
+	var finishes := 0
+	var recoveries := 0
+	var max_recoveries := 0
+	var refusals := 0
+	var environment_errors := 0
+	for raw in rows:
+		if not (raw is Dictionary):
+			failures.append("matrix_row_type")
+			continue
+		var row: Dictionary = raw
+		var id := str(row.get("scenario", ""))
+		if not expected.has(id):
+			failures.append("matrix_identity")
+			continue
+		if seen.has(id): failures.append("matrix_duplicate:%s" % id)
+		seen[id] = true
+		_row_integrity(row, expected[id], "switch/%s" % id, failures, false)
+		finishes += int(bool(row.get("participant_finished", false)))
+		recoveries += int(row.get("recovery_count", 0))
+		max_recoveries = maxi(max_recoveries, int(row.get("recovery_count", 0)))
+		refusals += int(row.get("refusals", 0))
+		environment_errors += int(row.get("environment_errors", 0))
+	if seen.size() != 27: failures.append("style_count:switch")
+	var mean_recoveries := float(recoveries) / 27.0
+	if finishes != 27: failures.append("finish_gate:switch")
+	if refusals != 0: failures.append("refusal_gate:switch")
+	if environment_errors != 0: failures.append("environment_error_gate:switch")
+	if mean_recoveries > 1.0: failures.append("recovery_gate:switch")
+	if max_recoveries > 3: failures.append("episode_recovery_gate:switch")
+	return {"pass": failures.is_empty(), "failures": failures, "expected_rows": 27, "actual_rows": rows.size(),
+		"metrics": {"participant_finishes": finishes, "recovery_count": recoveries,
+			"mean_recoveries": mean_recoveries, "max_recoveries": max_recoveries,
+			"refusals": refusals, "environment_errors": environment_errors}}
 
 
 static func validate(matrix: Array, scenarios: Array) -> Dictionary:
@@ -346,8 +409,33 @@ static func validate(matrix: Array, scenarios: Array) -> Dictionary:
 		"expected_rows": 81, "actual_rows": matrix.size()}
 
 
-static func _row_integrity(row: Dictionary, scenario: Dictionary, prefix: String, failures: Array[String]) -> bool:
+static func _row_integrity(row: Dictionary, scenario: Dictionary, prefix: String, failures: Array[String], require_repeat: bool = true) -> bool:
 	var valid := true
+	for field in ["decisions", "consumed_ticks", "recovery_count", "recovery_event_count", "realized_passes",
+			"pass_event_count", "safety_interventions", "intervention_event_count", "refusals", "environment_errors"]:
+		var value: Variant = row.get(field, NAN)
+		if not _finite(value) or float(value) < 0.0 or float(value) != floorf(float(value)):
+			failures.append("negative_counter:%s" % prefix)
+			valid = false
+	if bool(row.get("participant_finished", false)):
+		if str(row.get("termination_reason", "")) != "participant_finished":
+			failures.append("termination_reason_mismatch:%s" % prefix)
+			valid = false
+		if bool(row.get("bridge_truncated", true)):
+			failures.append("bridge_truncation:%s" % prefix)
+			valid = false
+		if bool(row.get("guard_exhausted", true)) or bool(row.get("test_decision_limit_reached", true)):
+			failures.append("decision_guard:%s" % prefix)
+			valid = false
+		if bool(row.get("safety_cap", true)):
+			failures.append("safety_cap_gate:%s" % prefix)
+			valid = false
+		if int(row.get("refusals", -1)) != 0 or int(row.get("environment_errors", -1)) != 0:
+			failures.append("finish_errors:%s" % prefix)
+			valid = false
+	if int(row.get("personality_realized", -1)) != Lab.personality_id(str(scenario["personality"])):
+		failures.append("personality_mismatch:%s" % prefix)
+		valid = false
 	for key in ["seed", "family", "difficulty", "personality"]:
 		if row.get(key) != scenario.get(key):
 			failures.append("scenario_metadata:%s" % prefix)
@@ -383,10 +471,14 @@ static func _row_integrity(row: Dictionary, scenario: Dictionary, prefix: String
 	if clusters != row.get("cluster_counts", {}):
 		failures.append("cluster_counter_mismatch:%s" % prefix)
 		valid = false
-	if not row.has("repeat_state_digest_match") or not bool(row["repeat_state_digest_match"]):
+	if require_repeat and (not row.has("repeat_state_digest_match") or not bool(row["repeat_state_digest_match"])):
 		failures.append("repeat_digest_mismatch:%s" % prefix)
 		valid = false
 	return valid
+
+
+static func _finite(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value))
 
 
 static func _has_failure_code(failures: Array, code: String) -> bool:
@@ -425,7 +517,9 @@ func _passing_matrix() -> Array:
 				"seed": int(scenario["seed"]), "family": str(scenario["family"]),
 				"difficulty": str(scenario["difficulty"]), "personality": str(scenario["personality"]),
 				"participant_finished": true, "termination_reason": "participant_finished", "safety_cap": false,
-				"refusals": 0, "environment_errors": 0, "recovery_count": 0, "recovery_event_count": 0,
+				"personality_realized": Lab.personality_id(str(scenario["personality"])),
+				"bridge_truncated": false, "guard_exhausted": false, "test_decision_limit_reached": false,
+				"consumed_ticks": 12, "refusals": 0, "environment_errors": 0, "recovery_count": 0, "recovery_event_count": 0,
 				"recovery_events": [], "cluster_counts": {}, "realized_passes": 0, "pass_event_count": 0,
 				"pass_events": [], "safety_interventions": 0, "intervention_event_count": 0,
 				"intervention_telemetry": [{"proposed": {}, "corrected": {}, "final_command": {}}],

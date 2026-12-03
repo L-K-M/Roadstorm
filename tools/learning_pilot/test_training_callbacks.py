@@ -16,6 +16,7 @@ import torch
 import ppo_pilot
 from training_callbacks import (
     CHECKPOINT_BOUNDARIES, IMMEDIATE_ABORT_CATEGORIES, CheckpointValidationCallback,
+    VALIDATION_MANIFEST_PATH, VALIDATION_MANIFEST_SHA256,
     atomic_torch_save, atomic_write, early_stop, episode_stop, immediate_abort,
     late_stop, midpoint_stop, recovery_clusters, recovery_stop, select_checkpoint,
     validation_provenance, training_stop,
@@ -33,27 +34,38 @@ def event(episode, station=50, gate="A", difficulty="racer", revision="course-v2
             "course_revision": revision, "difficulty": difficulty, "gate": gate}
 
 
+VALIDATION_MANIFEST = json.loads(VALIDATION_MANIFEST_PATH.read_text())
+VALIDATION_SCENARIOS = VALIDATION_MANIFEST["scenarios"]
+
+
+def matrix_row(scenario, recoveries=0, recovery_gates=None):
+    row = {key: scenario[key] for key in ("seed", "family", "difficulty", "personality")}
+    row.update({"scenario": scenario["id"], "scenario_id": scenario["scenario_id"],
+                "valid_finish": True, "recoveries": recoveries, "recovery_events": [],
+                "recovery_gates": list(recovery_gates or []), "safety_cap": False,
+                "refusal": False, "environment_error": False, "over_300": False})
+    return row
+
+
 def validation(seed):
     midpoint_rows = []
+    for index, scenario in enumerate(VALIDATION_SCENARIOS):
+        recoveries = seed - 1811
+        midpoint_rows.append(matrix_row(scenario, recoveries, [str(index)] * recoveries))
     final_rows = []
-    for index in range(27):
-        family = ("slower_lead", "faster_pursuer", "off_line_recovery")[index // 9]
-        difficulty = ("rookie", "racer", "expert")[index % 3]
-        midpoint_rows.append({"family": family, "difficulty": difficulty, "valid_finish": True,
-                              "recoveries": seed - 1811, "recovery_events": [],
-                              "recovery_gates": [str(index)] * (seed - 1811)})
-    for index in range(81):
-        family = ("slower_lead", "faster_pursuer", "off_line_recovery")[index // 27]
-        difficulty = ("rookie", "racer", "expert")[(index // 9) % 3]
-        final_rows.append({"family": family, "difficulty": difficulty, "valid_finish": True,
-                           "recoveries": seed - 1811, "safety_cap": False, "refusal": False,
-                           "environment_error": False, "over_300": False})
+    for scenario in VALIDATION_SCENARIOS:
+        for personality in VALIDATION_MANIFEST["selection_rule"]["personality_order"]:
+            full = dict(scenario, personality=personality,
+                        id=f"{scenario['seed']}/{scenario['family']}/{scenario['difficulty']}/{personality}")
+            final_rows.append(matrix_row(full, seed - 1811))
     style = {"rows": final_rows, "emergency_replacements": 0, "material_proposals": 100,
-             "material_corrections": 4, "matched_classic_finish_ratios": {
+             "material_corrections": 4, "clean_pass_success": 0.5,
+             "matched_classic_finish_ratios": {
                  "slower_lead": 1.0, "faster_pursuer": 1.0, "off_line_recovery": 1.0, "aggregate": 1.0}}
     midpoint_style = {"style": "surge", "rows": midpoint_rows}
-    return {"midpoint": {"decision_steps": 4096, "styles": [midpoint_style,
-                                                              {**midpoint_style, "style": "switch"}]},
+    return {"manifest_sha256": VALIDATION_MANIFEST_SHA256,
+            "midpoint": {"decision_steps": 4096, "styles": [midpoint_style,
+                                                              {**copy.deepcopy(midpoint_style), "style": "switch"}]},
             "final": {"decision_steps": 8192, "styles": [{**copy.deepcopy(style), "style": "surge"},
                                                          {**copy.deepcopy(style), "style": "switch"}]}}
 
@@ -146,6 +158,17 @@ class StopRuleTests(unittest.TestCase):
         same["midpoint"]["styles"][0]["rows"].pop()
         with self.assertRaisesRegex(ValueError, "27"):
             midpoint_stop(same["midpoint"]["styles"])
+
+    def test_two_event_rows_with_ordinals_1_2_are_not_a_cluster(self) -> None:
+        rows = [event(0, 50), event(1, 99)]
+        rows[1]["recovery_count"] = 2
+        self.assertEqual(recovery_clusters(rows)[("course-v2", "racer", 0)], 2)
+        document = validation(1811)
+        row = document["midpoint"]["styles"][0]["rows"][0]
+        row["recoveries"] = 2
+        row["recovery_events"] = rows
+        row["recovery_gates"] = ["A", "B"]
+        self.assertEqual(midpoint_stop(document["midpoint"]["styles"]), [])
 
     def test_clusters_group_by_revision_difficulty_and_bin(self) -> None:
         rows = [event(0, 99), event(1, 100), event(2, 199), event(3, 99, revision="other"),
@@ -276,12 +299,62 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no checkpoint"):
             select_checkpoint(supplied)
 
+    def test_exact_manifest_identity_refusals(self) -> None:
+        mutations = [
+            lambda v: v["final"]["styles"][0]["rows"][0].update(scenario="duplicate", scenario_id="fabricated"),
+            lambda v: v["final"]["styles"][0]["rows"][1].update(
+                scenario=v["final"]["styles"][0]["rows"][0]["scenario"],
+                scenario_id=v["final"]["styles"][0]["rows"][0]["scenario_id"],
+                seed=v["final"]["styles"][0]["rows"][0]["seed"],
+                family=v["final"]["styles"][0]["rows"][0]["family"],
+                difficulty=v["final"]["styles"][0]["rows"][0]["difficulty"],
+                personality=v["final"]["styles"][0]["rows"][0]["personality"]),
+            lambda v: v["final"]["styles"][0]["rows"][0].update(seed=1809),
+            lambda v: v["final"]["styles"][0]["rows"][0].update(personality="balanced"),
+            lambda v: v["final"]["styles"][0]["rows"][0].update(scenario_id="wrong"),
+            lambda v: v.update(manifest_sha256="0" * 64),
+        ]
+        for mutate in mutations:
+            supplied = results()
+            for result in supplied:
+                mutate(result["validation"])
+            with self.assertRaisesRegex(ValueError, "no checkpoint"):
+                select_checkpoint(supplied)
+        supplied = results()
+        supplied[0]["validation"]["final"]["styles"][0]["rows"].pop()
+        with self.assertRaisesRegex(ValueError, "81"):
+            select_checkpoint(supplied)
+
+    def test_clean_pass_success_is_the_second_key_and_hashes_are_preserved(self) -> None:
+        supplied = results()
+        supplied[1]["validation"]["final"]["styles"][0]["clean_pass_success"] = 0.95
+        supplied[0]["validation"]["final"]["styles"][0]["clean_pass_success"] = 0.10
+        # Seed 1812 has more zero-recovery rows but much lower supplied success.
+        for result in supplied:
+            for style in result["validation"]["final"]["styles"]:
+                for row in style["rows"]:
+                    row["recoveries"] = 1
+        supplied[1]["validation"]["final"]["styles"][0]["rows"][0]["recoveries"] = 0
+        supplied[1]["validation"]["final"]["styles"][0]["rows"][1]["recoveries"] = 2
+        selected = select_checkpoint(supplied)
+        self.assertEqual(selected["selected_seed"], 1811)
+        supplied[1]["actor_sha256"] = "a" * 64
+        supplied[1]["checkpoint_sha256"] = "b" * 64
+        selected = select_checkpoint(supplied)
+        self.assertEqual(selected["selected_actor_sha256"], "a" * 64)
+        self.assertEqual(selected["selected_checkpoint_sha256"], "b" * 64)
+        supplied[1]["checkpoint_sha256"] = {"8192": "c" * 64}
+        self.assertEqual(select_checkpoint(supplied)["selected_checkpoint_sha256"], {"8192": "c" * 64})
+        self.assertEqual(selected["validation_manifest_sha256"], VALIDATION_MANIFEST_SHA256)
+        self.assertEqual(len(selected["preserved_results"]), 2)
+
     def test_selection_tie_breaks_then_uses_lower_seed(self) -> None:
         supplied = [{"seed": 1812, "validation": validation(1811)},
                     {"seed": 1811, "validation": validation(1811)}]
         self.assertEqual(select_checkpoint(supplied)["selected_seed"], 1811)
         clean = copy.deepcopy(supplied)
-        # Equal total recoveries (2 per style), but seed 1812 has more clean rows.
+        clean[0]["validation"]["final"]["styles"][0]["clean_pass_success"] = 0.9
+        # Equal total recoveries and supplied clean-pass success, but seed 1812 has more clean rows.
         for result in clean:
             for style in result["validation"]["final"]["styles"]:
                 for row in style["rows"]:

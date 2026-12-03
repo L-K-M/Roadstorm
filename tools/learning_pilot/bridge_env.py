@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import math
 import os
 import queue
 import shutil
@@ -206,6 +207,7 @@ class RaceBridgeEnv(gym.Env):
         self.last_observation: dict = {}
         self._episode_active = False
         self._terminal = False
+        self._seen_recovery_events = 0
         self.bridge = BridgeProcess(project, godot, timeout)
 
     def _observation(self, response: dict) -> np.ndarray:
@@ -268,6 +270,8 @@ class RaceBridgeEnv(gym.Env):
             assert_realized(EpisodeRecipe(**values), response.get("realized_recipe") or {})
         self._episode_active = True
         self._terminal = False
+        self._seen_recovery_events = 0
+        self._validate_recovery_events(response, expected_new=0)
         if response.get("elapsed_ticks") != 0 or response.get("terminated") or response.get("truncated"):
             raise BridgeError(f"invalid reset response: {response}")
         observation = self._observation(response)
@@ -317,7 +321,10 @@ class RaceBridgeEnv(gym.Env):
         recovery_events = int(round(-recovery_component / recovery_coefficient))
         if recovery_component > 0 or recovery_events < 0:
             raise BridgeError("invalid recovery reward component")
-        info = {"episode_seed": self.episode_seed, "consumed_ticks": consumed, "ego_recovery_events": recovery_events, "elapsed_ticks": response.get("elapsed_ticks"),
+        event_rows, new_event_rows = self._validate_recovery_events(response, expected_new=recovery_events)
+        info = {"episode_seed": self.episode_seed, "consumed_ticks": consumed, "ego_recovery_events": recovery_events,
+                "recovery_events": event_rows, "new_recovery_events": new_event_rows,
+                "elapsed_ticks": response.get("elapsed_ticks"),
                 "termination_reason": response.get("termination_reason"),
                 "time_limit_truncated": truncated and not response.get("truncated"),
                 "reward_details": response.get("reward_details"),
@@ -337,6 +344,41 @@ class RaceBridgeEnv(gym.Env):
                                "decode_revision": response["action_decode_revision"]}
         self._assert_scenario(info, response)
         return self._observation(response), float(reward), terminated, truncated, info
+
+    def _validate_recovery_events(self, response: dict, *, expected_new: int) -> tuple[list[dict], list[dict]]:
+        """Validate the bridge-owned cumulative ledger and return it plus new rows."""
+        if getattr(self, "action_mode", ActionMode.RAW) is not ActionMode.INTENT:
+            return [], []
+        rows = response.get("recovery_events", [])
+        if not isinstance(rows, list):
+            raise BridgeError("recovery_events must be an array")
+        seen = int(getattr(self, "_seen_recovery_events", 0))
+        if len(rows) < seen:
+            raise BridgeError("recovery event ledger shrank within an episode")
+        required = {"episode_id", "participant_id", "recovery_count", "tick", "lap_index",
+                    "station_m", "route_bin", "course_revision", "difficulty"}
+        for index, event in enumerate(rows):
+            if not isinstance(event, dict) or not required <= set(event):
+                raise BridgeError(f"invalid recovery event row at index {index}")
+            if type(event["recovery_count"]) is not int or event["recovery_count"] != index + 1:
+                raise BridgeError(f"invalid recovery event sequence at index {index}")
+            for field in ("tick", "lap_index", "route_bin"):
+                if type(event[field]) is not int or event[field] < 0:
+                    raise BridgeError(f"invalid recovery event {field} at index {index}")
+            if not isinstance(event["station_m"], (int, float)) or not np.isfinite(event["station_m"]):
+                raise BridgeError(f"invalid recovery event station at index {index}")
+            if event["route_bin"] != math.floor(event["station_m"] / 100.0):
+                raise BridgeError(f"recovery event route bin mismatch at index {index}")
+            if event["difficulty"] not in ("rookie", "racer", "expert"):
+                raise BridgeError(f"invalid recovery event difficulty at index {index}")
+            if not all(isinstance(event[field], str) and event[field] for field in
+                       ("episode_id", "participant_id", "course_revision")):
+                raise BridgeError(f"invalid recovery event identity at index {index}")
+        new_rows = rows[seen:]
+        if len(new_rows) != expected_new:
+            raise BridgeError(f"recovery event count mismatch: expected {expected_new}, got {len(new_rows)}")
+        self._seen_recovery_events = len(rows)
+        return rows, new_rows
 
     def _validate_intent(self, response: dict) -> None:
         if response.get("action_decode_revision") != INTENT_DECODE_REVISION:

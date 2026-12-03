@@ -63,6 +63,12 @@ func _init() -> void:
 	var baseline := Validator.validate(matrix, scenarios)
 	var controls := [
 		{"name": "finish", "code": "finish_gate:surge", "mutate": func(rows: Array) -> void: rows[27]["participant_finished"] = false},
+		{"name": "contradictory_finish", "code": "termination_reason_mismatch:surge", "mutate": func(rows: Array) -> void: rows[27]["termination_reason"] = "tick_limit"},
+		{"name": "bridge_truncation", "code": "bridge_truncation:surge", "mutate": func(rows: Array) -> void: rows[27]["bridge_truncated"] = true},
+		{"name": "wrong_personality", "code": "personality_mismatch:surge", "mutate": func(rows: Array) -> void: rows[27]["personality_realized"] = 1},
+		{"name": "negative_counter", "code": "negative_counter:surge", "mutate": func(rows: Array) -> void: rows[27]["refusals"] = -1; rows[28]["refusals"] = 1},
+		{"name": "decision_guard", "code": "decision_guard:surge", "mutate": func(rows: Array) -> void: rows[27]["guard_exhausted"] = true},
+		{"name": "test_limit", "code": "decision_guard:surge", "mutate": func(rows: Array) -> void: rows[27]["test_decision_limit_reached"] = true},
 		{"name": "recovery", "code": "episode_recovery_gate:surge", "mutate": func(rows: Array) -> void: rows[27]["recovery_count"] = 4},
 		{"name": "pass", "code": "pass_counter_mismatch:surge", "mutate": func(rows: Array) -> void: rows[27]["realized_passes"] = 1},
 		{"name": "intervention", "code": "intervention_counter_mismatch:surge", "mutate": func(rows: Array) -> void: rows[27]["safety_interventions"] = 1},
@@ -81,35 +87,33 @@ func _init() -> void:
 			"detected": detected, "failures": failures.duplicate()})
 	var freeze := Lab.assert_frozen("", "")
 	passed = passed and str(freeze.get("error", "")) == "actor_code_not_frozen"
-	var scenario := scenarios[20].duplicate(true)
-	var policies := [
-		{"name": "zero_intent", "policy": ZeroIntent.new()},
-		{"name": "full_brake", "policy": FullBrake.new()},
-		{"name": "full_speed", "policy": FullSpeed.new()},
-		{"name": "fixed_left", "policy": FixedLeft.new()},
-		{"name": "fixed_right", "policy": FixedRight.new()},
-		{"name": "alternating", "policy": Alternating.new()},
-	]
+	var policies := Validator.constant_policies()
 	var outcomes := []
 	for spec in policies:
-		var row := Lab.run_episode(scenario, str(spec["name"]), spec["policy"], "switch", 90)
+		var rows := []
 		var stages_preserved := true
-		for sample in row.get("intervention_telemetry", []):
-			stages_preserved = stages_preserved and sample.has("proposed") and sample.has("corrected") and sample.has("final_command")
-		var executed := int(row.get("decisions", 0)) > 0 and int(row.get("refusals", -1)) == 0 \
-			and int(row.get("environment_errors", -1)) == 0 and stages_preserved
-		passed = passed and executed
-		outcomes.append({"policy": str(spec["name"]), "executed": executed,
-			"decisions": int(row.get("decisions", 0)), "participant_finished": bool(row.get("participant_finished", false)),
-			"recovery_count": int(row.get("recovery_count", 0)), "refusals": int(row.get("refusals", 0)),
-			"environment_errors": int(row.get("environment_errors", 0)),
-			"termination_reason": str(row.get("termination_reason", "")),
-			"test_decision_limit_reached": bool(row.get("test_decision_limit_reached", false)),
-			"raw_corrected_final_preserved": stages_preserved})
+		for scenario in scenarios:
+			var row := Lab.run_episode(scenario, str(spec["name"]), spec["policy"], "switch", 120)
+			rows.append(row)
+			for sample in row.get("intervention_telemetry", []):
+				stages_preserved = stages_preserved and sample.has("proposed") and sample.has("corrected") and sample.has("final_command")
+			var executed := int(row.get("decisions", 0)) > 0 and int(row.get("environment_errors", -1)) == 0
+			passed = passed and executed
+		var result := Validator.validate_policy_matrix(rows, scenarios)
+		var rejected := not bool(result["pass"]) and (_has_failure_code(result["failures"], "finish_gate:switch") \
+			or _has_failure_code(result["failures"], "recovery_gate:switch"))
+		passed = passed and stages_preserved and rejected and rows.size() == 27
+		outcomes.append({"policy": str(spec["name"]), "executed": stages_preserved, "rows": rows.size(),
+			"rejected_by_finish_and_recovery_gates": rejected,
+			"decisions": rows.map(func(row): return int(row["decisions"])),
+			"participant_finished": rows.filter(func(row): return bool(row["participant_finished"])).size(),
+			"recovery_count": result["metrics"]["recovery_count"], "refusals": result["metrics"]["refusals"],
+			"environment_errors": result["metrics"]["environment_errors"], "failures": result["failures"], "matrix_rows": rows})
 	var report := {"schema": "roadstorm.learning_holdout_lab.failure_probe.v1", "pass": passed,
 		"baseline_passed": bool(baseline.get("pass", false)), "false_pass_controls": control_reports,
 		"freeze_refusal_code": str(freeze.get("error", "")), "constant_policy_outcomes": outcomes,
-		"synthetic_seed": int(scenario["seed"]), "decision_limit": 90,
+		"synthetic_first_seed": int(scenarios[0]["seed"]), "synthetic_last_seed": int(scenarios[-1]["seed"]),
+		"decision_limit": 120, "actual_constant_policy_rows": outcomes.size() * 27,
 		"holdout_races_executed": 0, "real_81_row_matrix": "deferred", "expected_exit_code": 74}
 	print("HOLDOUT_LAB_FAILURE_PROBE " + JSON.stringify(report))
 	quit(74 if passed else 1)
@@ -130,7 +134,9 @@ func _passing_matrix(scenarios: Array) -> Array:
 				"seed": int(scenario["seed"]), "family": str(scenario["family"]),
 				"difficulty": str(scenario["difficulty"]), "personality": str(scenario["personality"]),
 				"participant_finished": true, "termination_reason": "participant_finished", "safety_cap": false,
-				"refusals": 0, "environment_errors": 0, "recovery_count": 0, "recovery_event_count": 0,
+				"personality_realized": Lab.personality_id(str(scenario["personality"])),
+				"bridge_truncated": false, "guard_exhausted": false, "test_decision_limit_reached": false,
+				"consumed_ticks": 12, "refusals": 0, "environment_errors": 0, "recovery_count": 0, "recovery_event_count": 0,
 				"recovery_events": [], "cluster_counts": {}, "realized_passes": 0, "pass_event_count": 0,
 				"pass_events": [], "safety_interventions": 0, "intervention_event_count": 0,
 				"intervention_telemetry": [{"proposed": {}, "corrected": {}, "final_command": {}}],

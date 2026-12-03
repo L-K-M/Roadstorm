@@ -12,7 +12,9 @@ SEEDS=""
 REGRESSIONS_ONLY=0
 INTENT_ACTOR=""
 DECODE_REFERENCE=""
-usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--seeds 2202,3303,6606] [--regressions-only] [--intent-actor FILE] [--decode-reference FILE]'; }
+INTENT_MATRIX=""
+MATRIX_OUTPUT=""
+usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--seeds 2202,3303,6606] [--regressions-only] [--intent-actor FILE] [--decode-reference FILE] [--intent-matrix both|midpoint|final] [--matrix-output FILE]'; }
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--project) PROJECT=$2; shift 2 ;;
@@ -24,10 +26,23 @@ while [ $# -gt 0 ]; do
 	--regressions-only) REGRESSIONS_ONLY=1; shift ;;
 	--intent-actor) INTENT_ACTOR=$2; shift 2 ;;
 	--decode-reference) DECODE_REFERENCE=$2; shift 2 ;;
+	--intent-matrix) INTENT_MATRIX=$2; shift 2 ;;
+	--matrix-output) MATRIX_OUTPUT=$2; shift 2 ;;
 	-h|--help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
 	esac
 done
+if [ -n "$INTENT_MATRIX" ]; then
+	# The matrix runner owns its isolated stage and lock; exec avoids nested stages.
+	if [ -n "$MATRIX_OUTPUT" ]; then
+		exec "$SCRIPT_DIR/run_intent_matrix.sh" --project "$PROJECT" --godot "$GODOT_BIN" \
+			--stage-dir "$STAGE_DIR" --timeout "$TIMEOUT_S" --log "$LOG_FILE" \
+			--intent-actor "$INTENT_ACTOR" --matrix "$INTENT_MATRIX" --output "$MATRIX_OUTPUT"
+	fi
+	exec "$SCRIPT_DIR/run_intent_matrix.sh" --project "$PROJECT" --godot "$GODOT_BIN" \
+		--stage-dir "$STAGE_DIR" --timeout "$TIMEOUT_S" --log "$LOG_FILE" \
+		--intent-actor "$INTENT_ACTOR" --matrix "$INTENT_MATRIX"
+fi
 [ -f "$PROJECT/project.godot" ] || { echo 'not a project root' >&2; exit 2; }
 [ -f "$PROJECT/src/learning/roadstormer_policy.gd" ] || { echo 'missing owned policy overlay' >&2; exit 2; }
 [ -f "$PROJECT/src/learning/roadstormer_inference.gd" ] || { echo 'missing owned inference overlay' >&2; exit 2; }

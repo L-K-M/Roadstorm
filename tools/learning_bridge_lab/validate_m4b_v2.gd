@@ -17,6 +17,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_case_observation()
+	_case_recovery_events()
 	_case_pass_controls()
 	_case_payment_keys()
 	_case_no_progress()
@@ -86,6 +87,49 @@ func _case_observation() -> void:
 	bridge.reset(73)
 	bridge.step([0.2, 1.0, -1.0, -1.0])
 	_check(bridge.state_digest() == replay_first, "v2 reset and decision replay is digest deterministic")
+	var full_digest: String = bridge.state_digest()
+	bridge._traffic_history.clear()
+	_check(bridge.state_digest() != full_digest, "v2 digest includes traffic history")
+	full_digest = bridge.state_digest()
+	bridge._last_recovery_tick += 1
+	_check(bridge.state_digest() != full_digest, "v2 digest includes last recovery tick")
+	full_digest = bridge.state_digest()
+	bridge._recovery_events.append({"episode_id": str(bridge._episode_id), "participant_id": bridge.training_id,
+		"recovery_count": 1, "tick": 1, "lap_index": 0, "station_m": 100.0, "route_bin": 1,
+		"course_revision": bridge.progress.revision, "difficulty": bridge.simulation.difficulty})
+	_check(bridge.state_digest() != full_digest, "v2 digest includes recovery event rows")
+
+
+func _case_recovery_events() -> void:
+	var bridge = _bridge()
+	var reset: Dictionary = bridge.reset(71)
+	_check(reset["recovery_events"].is_empty(), "reset clears recovery event ledger")
+	bridge.simulation.cars[bridge.training_id].recovery_count += 1
+	var first: Dictionary = bridge.step([0.0, 1.0, -1.0, -1.0])
+	_check(first["recovery_events"].size() == 1, "first recovery emits one cumulative row")
+	var row: Dictionary = first["recovery_events"][0]
+	var fields := ["episode_id", "participant_id", "recovery_count", "tick", "lap_index",
+		"station_m", "route_bin", "course_revision", "difficulty"]
+	_check(fields.all(func(field): return row.has(field)), "recovery row has all required fields")
+	_check(row["episode_id"] == str(bridge._episode_id) and row["participant_id"] == bridge.training_id,
+		"recovery row binds episode and participant")
+	_check(row["recovery_count"] == 1 and row["course_revision"] == bridge.progress.revision and
+		row["difficulty"] == bridge.simulation.difficulty, "recovery row records count and scenario identity")
+	_check(row["tick"] >= 1 and row["tick"] <= first["logical_ticks"] and row["lap_index"] >= 0 and
+		float(row["station_m"]) >= 0.0 and float(row["station_m"]) <= float(bridge.progress.lap_length_m) and
+		row["route_bin"] == int(floor(float(row["station_m"]) / 100.0)), "recovery row records tick and route position")
+	bridge.simulation.cars[bridge.training_id].recovery_count += 1
+	var second: Dictionary = bridge.step([0.0, 1.0, -1.0, -1.0])
+	_check(second["recovery_events"].size() == 2 and second["recovery_events"][1]["recovery_count"] == 2,
+		"second recovery appends one row with incremented count")
+	_check(second["recovery_events"][0] == row, "cumulative ledger preserves earlier rows")
+	var v1: RefCounted = Fixture.make_bridge()["bridge"]
+	v1.reset(71)
+	v1.simulation.cars[v1.training_id].recovery_count += 1
+	var v1_step: Dictionary = v1.step([0.0, 1.0, -1.0, -1.0])
+	_check(v1_step["recovery_events"].is_empty() and v1._recovery_events.is_empty(), "v1 recovery behavior remains unchanged")
+	bridge.reset(71)
+	_check(bridge._response()["recovery_events"].is_empty(), "reset clears cumulative response ledger")
 
 
 func _before() -> Dictionary:
@@ -166,12 +210,13 @@ func _case_no_progress() -> void:
 	bridge.reward_for_v2([tick], _before())
 	bridge.simulation.state._race_ticks = 168
 	_check(_components(bridge.reward_for_v2([], _before()), "no_progress") == -0.02, "0.5 m valid progress resets window")
-	bridge._no_progress_decisions = 0
+	bridge._no_progress_decisions = 3
 	bridge._last_recovery_tick = 180
 	bridge.simulation.state._race_ticks = 191
 	_check(_components(bridge.reward_for_v2([], _before()), "no_progress") == 0.0, "first 12 post-recovery ticks exempt")
+	_check(bridge._no_progress_decisions == 3, "grace preserves existing no-progress charges")
 	bridge.simulation.state._race_ticks = 192
-	_check(_components(bridge.reward_for_v2([], _before()), "no_progress") == -0.02, "post-recovery grace ends at 12 ticks")
+	_check(is_equal_approx(_components(bridge.reward_for_v2([], _before()), "no_progress"), -0.08), "post-recovery grace ends at 12 ticks with preserved window")
 	bridge.reset(83)
 	_check(bridge._no_progress_decisions == 0, "reset clears no-progress window")
 
@@ -191,8 +236,10 @@ func _traffic_fixture() -> RefCounted:
 		snapshot["comet.1"]["lateral"] = -1.0
 		snapshot["sparrow.0"]["speed"] = 25.0
 		snapshot["sparrow.0"]["steer"] = 0.2 if index >= 164 else -0.2
-		if index >= 100:
-			snapshot["sparrow.0"]["lateral"] = -0.8
+		if index >= 164:
+			snapshot["sparrow.0"]["lateral"] = -0.3 - 1.7 * float(index - 164) / 35.0
+		elif index >= 100:
+			snapshot["sparrow.0"]["lateral"] = -0.8 + 0.5 * float(index - 100) / 64.0
 		bridge._traffic_history.append({"tick": index, "snapshot": snapshot})
 	return bridge
 
@@ -226,6 +273,10 @@ func _case_style_windows() -> void:
 	for record in bridge._traffic_history:
 		record["snapshot"]["sparrow.0"]["steer"] = 0.0
 	_check(not bridge._switch_window_qualifies(200, "comet.1"), "Switch waiting without cutback refuses")
+	var pre_crossing := _traffic_fixture()
+	for index in range(164, pre_crossing._traffic_history.size()):
+		pre_crossing._traffic_history[index]["snapshot"]["sparrow.0"]["lateral"] = -0.3
+	_check(not pre_crossing._switch_window_qualifies(200, "comet.1"), "Switch pre-crossing movement alone refuses")
 	# A qualifying pass pays each bonus once under its own key.
 	for bonus in ["surge", "switch"]:
 		bridge.reset(86)
@@ -267,8 +318,10 @@ func _snapshot(p_index: int) -> Dictionary:
 	snapshot["comet.1"]["lateral"] = -1.0
 	snapshot["sparrow.0"]["speed"] = 25.0
 	snapshot["sparrow.0"]["steer"] = 0.2 if p_index >= 164 else -0.2
-	if p_index >= 100:
-		snapshot["sparrow.0"]["lateral"] = -0.8
+	if p_index >= 164:
+		snapshot["sparrow.0"]["lateral"] = -0.3 - 1.7 * float(p_index - 164) / 35.0
+	elif p_index >= 100:
+		snapshot["sparrow.0"]["lateral"] = -0.8 + 0.5 * float(p_index - 100) / 64.0
 	return snapshot
 
 
