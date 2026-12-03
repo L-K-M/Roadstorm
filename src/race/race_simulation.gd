@@ -41,6 +41,7 @@ const ClassicPlanner := preload("res://src/race/classic_planner.gd")
 const ArcadeMotor := preload("res://src/simulation/arcade_motor.gd")
 const CarState := preload("res://src/simulation/car_state.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
+const JoltBackend := preload("res://src/race/race_jolt_backend.gd")
 
 const SCHEMA := "roadstorm.race_simulation.v1"
 const DEFAULT_MAX_TICKS := 36000
@@ -87,6 +88,21 @@ var _frame_index := 0
 var _initial: Dictionary = {}
 var _seeded_grid := false
 var _reference_event_seconds := 0.0
+## Null preserves the historical kinematic regression backend. The playable
+## scene opts into one explicit Jolt backend after creating its real World3D.
+var jolt_backend: JoltBackend = null
+
+func attach_jolt_backend(p_world: World3D) -> Dictionary:
+	if jolt_backend != null:
+		return _refuse(Refusal.BAD_OPTIONS, "Jolt backend is already attached")
+	if p_world == null or state == null:
+		return _refuse(Refusal.BAD_OPTIONS, "Jolt backend requires a built simulation and world")
+	var backend := JoltBackend.new(self)
+	var error := backend.setup(p_world)
+	if not error.is_empty():
+		return _refuse(Refusal.BAD_OPTIONS, error)
+	jolt_backend = backend
+	return {"ok": true, "backend": backend}
 
 
 static func build(
@@ -359,6 +375,8 @@ func _validate_overrides(p_overrides: Dictionary) -> Dictionary:
 
 
 func _step_tick(p_overrides: Dictionary) -> Dictionary:
+	if jolt_backend != null:
+		return jolt_backend.step(p_overrides)
 	var tick_inputs: Dictionary = {}
 	var rules_input: Dictionary = {}
 	var proposed: Dictionary = {}
@@ -614,14 +632,14 @@ func _route_pose_at(p_station: float) -> Dictionary:
 func _frame_at(p_station: float) -> Dictionary:
 	var station := _lookup_station(p_station)
 	var lo := 0
-	var hi := progress.progress_samples.size() - 1
+	var hi := progress.progress_sample_count - 1
 	while lo < hi:
 		var mid := (lo + hi + 1) / 2
-		if progress.progress_samples[mid].station_s <= station:
+		if progress.progress_sample(mid).station_s <= station:
 			lo = mid
 		else:
 			hi = mid - 1
-	var sample: CourseProgress.ProgressSample = progress.progress_samples[lo]
+	var sample: CourseProgress.ProgressSample = progress.progress_sample(lo)
 	return {"width_m": sample.width_m, "forward": sample.forward, "right": sample.right}
 
 
@@ -629,24 +647,24 @@ func _frame_at(p_station: float) -> Dictionary:
 ## Exact samples retain the centred neighbour-span estimate; arbitrary stations
 ## interpolate the two adjacent segment curvatures by station distance.
 func _curvature_at(p_station: float) -> float:
-	var samples := progress.progress_samples
-	if samples.size() < 2 or not is_finite(p_station):
+	var count := progress.progress_sample_count
+	if count < 2 or not is_finite(p_station):
 		return 0.0
 	var station := _lookup_station(p_station)
 	var lo := 0
-	var hi := samples.size() - 1
+	var hi := count - 1
 	while lo < hi:
 		var mid := (lo + hi + 1) / 2
-		if samples[mid].station_s <= station:
+		if progress.progress_sample(mid).station_s <= station:
 			lo = mid
 		else:
 			hi = mid - 1
-	if lo == samples.size() - 1 or absf(samples[lo].station_s - station) <= 1.0e-6:
-		return _segment_curvature(samples[maxi(0, lo - 1)], samples[lo])
-	var first := _segment_curvature(samples[lo], samples[lo + 1])
-	var second := _segment_curvature(samples[lo], samples[mini(samples.size() - 1, lo + 2)])
-	var start_station: float = samples[lo].station_s
-	var next_station: float = samples[lo + 1].station_s
+	if lo == count - 1 or absf(progress.progress_sample(lo).station_s - station) <= 1.0e-6:
+		return _segment_curvature(progress.progress_sample(maxi(0, lo - 1)), progress.progress_sample(lo))
+	var first := _segment_curvature(progress.progress_sample(lo), progress.progress_sample(lo + 1))
+	var second := _segment_curvature(progress.progress_sample(lo), progress.progress_sample(mini(count - 1, lo + 2)))
+	var start_station: float = progress.progress_sample(lo).station_s
+	var next_station: float = progress.progress_sample(lo + 1).station_s
 	var span: float = next_station - start_station
 	if span <= 0.0:
 		return first

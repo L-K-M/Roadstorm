@@ -1,8 +1,8 @@
 class_name RaceWorld
 extends Node3D
-## Scene-driven, kinematic catalog-selected graybox. The only simulation authority is one
-## RaceSimulation; this node owns presentation, keyboard/controller commands and lifecycle.
-## CourseSceneInstance collision shapes are inert here (no car physics bodies).
+## Catalog-selected race with one authoritative RaceSimulation. This node owns
+## presentation, keyboard/controller commands and lifecycle. The default
+## kinematic mode does not install the optional Jolt course collision bodies.
 
 const RoadSource := preload("res://src/course/road_source.gd")
 const RoadSampler := preload("res://src/course/road_arc_sampler.gd")
@@ -75,6 +75,10 @@ var last_step_error := ""
 ## Legitimate pre-tree entry point for a validated event. Null keeps the
 ## menu's course/car selection and historical one-lap defaults.
 var event_config: EventConfig.Config = null
+## Explicit opt-in for the real Jolt race backend. Existing scene and seeded
+## callers retain the historical kinematic backend.
+enum BackendMode { KINEMATIC, JOLT }
+var backend_mode := BackendMode.KINEMATIC
 var _active_event: EventConfig.Config = null
 
 var _car_nodes: Dictionary = {}
@@ -132,6 +136,12 @@ func _ready() -> void:
 		return
 	_initialize_flow()
 	_begin_attempt()
+	if not last_step_error.is_empty():
+		setup_error = last_step_error
+		_initialized = false
+		_teardown_audio()
+		push_error("RaceWorld setup failed: " + setup_error)
+		return
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_update_presentation(0.0)
 
@@ -222,11 +232,17 @@ func _initialize() -> bool:
 	_course.set_meta(&"race_world_course_display_name", _course_display_name)
 	_course.set_meta(&"race_world_course_source_sha256", _course_source_sha256)
 	_course.set_meta(&"race_world_course_scene_digest", _course_scene_digest)
-	# The scene owns no car physics. Drop the baker's optional course
-	# collision proxies too, keeping this graybox entirely kinematic.
-	for node in _course.find_children("*", "StaticBody3D", true, false):
-		node.get_parent().remove_child(node)
-		node.free()
+	if backend_mode == BackendMode.JOLT:
+		# The explicit backend owns racer masks. Every baked course collider is
+		# static road/barrier geometry on the shared static layer.
+		for node in _course.find_children("*", "StaticBody3D", true, false):
+			node.collision_layer = 1
+			node.collision_mask = 1
+	else:
+		# Historical kinematic graybox: collision proxies remain inert.
+		for node in _course.find_children("*", "StaticBody3D", true, false):
+			node.get_parent().remove_child(node)
+			node.free()
 	add_child(_course)
 	course_root = _course
 
@@ -647,7 +663,20 @@ func _begin_attempt() -> void:
 	if not bool(restored.get("ok", false)):
 		last_step_error = "simulation restore refused"
 		return
-	simulation = restored["simulation"]
+	var next_simulation: Simulation = restored["simulation"]
+	if backend_mode == BackendMode.JOLT:
+		var attached := next_simulation.attach_jolt_backend(get_world_3d())
+		if not bool(attached.get("ok", false)):
+			last_step_error = str(attached.get("error", "Jolt attach failed"))
+			return
+		if simulation.jolt_backend != null:
+			var old_backend := simulation.jolt_backend
+			for item in old_backend.bodies.values():
+				item.body.free()
+			old_backend.shutdown()
+		next_simulation.jolt_backend.install_bodies(_course)
+	simulation = next_simulation
+	last_step_error = ""
 	paused = false
 	lab_driver_enabled = false
 	_hide_abandon_confirm()
@@ -668,7 +697,7 @@ func _physics_process(_delta: float) -> void:
 ## One fixed simulation step. The interactive path uses the same private step
 ## routine as RaceSimulation.run(); the committed class has no public streaming
 ## API. Other participants keep their existing ClassicPlanner path untouched.
-func advance_fixed_tick() -> void:
+func advance_fixed_tick(p_command_override: DriverCommand = null) -> void:
 	if not _initialized or paused or flow.snapshot()["state"] != Flow.State.RACING:
 		return
 	if simulation.state.is_finished:
@@ -680,7 +709,9 @@ func advance_fixed_tick() -> void:
 			last_step_error = "countdown refused"
 			return
 	if phase_before == Simulation.RaceState.Phase.RUNNING:
-		if lab_driver_enabled:
+		if p_command_override != null:
+			_held = p_command_override
+		elif lab_driver_enabled:
 			_held = _lab_command()
 		else:
 			# Sample both adapters exactly once. Controller mapping is pure;
@@ -816,6 +847,8 @@ func snap_presentation() -> void:
 ## Projection boundary used by tests as well as rendering: interpolate the
 ## committed transported frame, apply committed lateral station and heading.
 func visual_pose_for(id: String) -> Transform3D:
+	if backend_mode == BackendMode.JOLT and simulation.jolt_backend != null:
+		return simulation.jolt_backend.visual_transform(id)
 	var runtime: Simulation.CarRuntime = simulation.cars[id]
 	var station := runtime.station_m
 	var samples := progress.progress_samples
@@ -989,6 +1022,9 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	if simulation != null and simulation.jolt_backend != null:
+		simulation.jolt_backend.shutdown()
+		simulation.jolt_backend = null
 	if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
 	_teardown_audio()

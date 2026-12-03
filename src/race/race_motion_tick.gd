@@ -344,6 +344,22 @@ func _plan_final_phases(item: _Prepared, resolved: CarCarResolver.Result) -> Str
 	car_result.resolver_outcome = outcome
 	item.car_result = car_result
 
+	# With no contacts or corrections and the exact same proposed endpoint,
+	# the already checked static plan is still the commit plan.
+	if (
+		outcome.contact_count == 0 and not outcome.world_clamped
+		and not item.initial_plan.contact and outcome.correction_m == Vector3.ZERO
+		and outcome.accepted_displacement_m == item.initial_plan.accepted_motion_m
+		and outcome.final_heading_rad == car.proposed_heading_rad
+		and outcome.final_heading_rad == car.start_heading_rad
+	):
+		item.travel_plans.append(item.initial_plan)
+		_append_segments(car_result, item.travel_plans, PHASE_TRAVEL)
+		car_result.accepted_travel_m = item.initial_plan.accepted_motion_m
+		car_result.travel_plans = item.travel_plans
+		car_result.final_transform = item.initial_plan.accepted_transform
+		return ""
+
 	var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
 	var cursor := car.tick_start_transform
 	var legs := _travel_legs(item, resolved)
