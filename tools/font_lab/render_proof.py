@@ -15,7 +15,22 @@ from PIL import Image, ImageDraw, ImageFont
 ALPHABET_UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 ALPHABET_LOWER = "abcdefghijklmnopqrstuvwxyz"
 DIGITS = "0123456789"
-PUNCTUATION = ".,:;-/()%+'?!_°"
+PUNCTUATION = ".,:;-/()%+'?!_°\"[]|"
+# Confusable pairs for the repaired outlines: m against rn, G against C, S
+# against 5/s, the b/d/p/q/g bowls, t/f, e/c/o and the new quotation mark.
+LEGIBILITY_STRINGS = [
+    "m rn m rn   mm rnrn   Roadstorm   minimum",
+    "G C G C   GRIP   CRIP   GG CC",
+    "S 5 s S   SUSTAINED   STRESS   Sss",
+    "b d p q g   bdpqg   bog dog",
+    "t f l   tilt   fast   gear",
+    "e c o   eco   race   enter",
+    "1 3 6 9 8 0   1369   -999",
+    "\"Quoted\" and 'single'   [ERROR]   RESULTS  |  Attempt 2",
+]
+DETAIL_STRINGS = ["m rn G C S s", "g b t e J Q \"", "1 3 6 9 rn m"]
+SMALL_SIZES = (14, 18)
+SMALL_MAGNIFICATION = 3
 HUD_STRINGS = [
     "km/h   mph   R",
     "GRIP   DRIFT ENTRY   SUSTAINED DRIFT",
@@ -84,6 +99,11 @@ def main() -> int:
             PUNCTUATION,
             *HUD_STRINGS,
             *MENU_STRINGS,
+            *LEGIBILITY_STRINGS,
+            *DETAIL_STRINGS,
+            "Legibility pairs",
+            "Glyph detail 96 px",
+            "Small sizes magnified 3x (nearest neighbour)",
             f"TTF SHA256 {sha256(args.font)}",
         ]
         missing = sorted({character for sample in samples for character in sample if ord(character) not in cmap})
@@ -99,7 +119,7 @@ def main() -> int:
         foreground = (238, 245, 252, 255)
         muted = (139, 165, 190, 255)
         accent = (80, 220, 210, 255)
-        image = Image.new("RGBA", (width, 3600), background)
+        image = Image.new("RGBA", (width, 7200), background)
         draw = ImageDraw.Draw(image)
         native = ImageFont.truetype(str(args.font), args.native_size)
         large = ImageFont.truetype(str(args.font), round(args.native_size * 1.5))
@@ -113,6 +133,28 @@ def main() -> int:
 
         line("Roadstorm Geometric UI Regular", title_font, accent, 6)
         line(f"TTF SHA256 {sha256(args.font)}", native, muted, 28)
+
+        detail = ImageFont.truetype(str(args.font), 96)
+        line("Glyph detail 96 px", native, muted, 8)
+        for sample in DETAIL_STRINGS:
+            line(sample, detail, foreground, 10)
+        y += 18
+
+        line("Small sizes magnified 3x (nearest neighbour)", native, muted, 10)
+        for size in SMALL_SIZES:
+            small = ImageFont.truetype(str(args.font), size)
+            strip_height = size + 8 + (size + 6) * len(LEGIBILITY_STRINGS) + 4
+            strip = Image.new("RGBA", ((width - 2 * margin) // SMALL_MAGNIFICATION, strip_height), background)
+            strip_draw = ImageDraw.Draw(strip)
+            strip_draw.text((2, 2), f"{size} px", font=small, fill=accent)
+            strip_y = size + 8
+            for sample in LEGIBILITY_STRINGS:
+                strip_draw.text((2, strip_y), sample, font=small, fill=foreground)
+                strip_y += size + 6
+            magnified = strip.resize((strip.width * SMALL_MAGNIFICATION, strip.height * SMALL_MAGNIFICATION), Image.NEAREST)
+            image.paste(magnified, (margin, y))
+            y += magnified.height + 18
+        y += 16
 
         for label, font, accent_color in (
             (f"Native {args.native_size} px", native, accent),
@@ -128,6 +170,11 @@ def main() -> int:
             line(DIGITS, font, foreground, 18)
             line("Punctuation", font, muted, 4)
             line(PUNCTUATION, font, foreground, 24)
+            line("Legibility pairs", font, muted, 6)
+            for sample in LEGIBILITY_STRINGS:
+                for wrapped in wrap_pixels(draw, sample, font, width - 2 * margin):
+                    line(wrapped, font, foreground, 8)
+            y += 12
             line("HUD strings", font, muted, 6)
             for sample in HUD_STRINGS:
                 line(sample, font, foreground, 8)
@@ -153,6 +200,9 @@ def main() -> int:
             "native_size_px": args.native_size,
             "scaled_size_px": round(args.native_size * 1.5),
             "scale_percent": 150,
+            "detail_size_px": 96,
+            "small_sizes_px": list(SMALL_SIZES),
+            "small_magnification": SMALL_MAGNIFICATION,
             "pillow_version": PIL.__version__,
             "samples": samples,
         }

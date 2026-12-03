@@ -3,13 +3,13 @@ extends SceneTree
 ## exposes the authored inventory and metrics, and executes draw calls without
 ## fallback fonts. The shell runner also supplies a wrong-expectation control.
 
-const EXPECTED_GLYPH_COUNT := 79
-const EXPECTED_CMAP_COUNT := 78
+const EXPECTED_GLYPH_COUNT := 83
+const EXPECTED_CMAP_COUNT := 82
 const EXPECTED_ASCENT := 800.0
 const EXPECTED_DESCENT := 200.0
 const EXPECTED_CAP_HEIGHT := 700
 const EXPECTED_X_HEIGHT := 500
-const EXPECTED_CHARACTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,:;-/()%+'?!_°"
+const EXPECTED_CHARACTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,:;-/()%+'?!_°\"[]|"
 const REPRESENTATIVE_STRINGS := [
 	"Roadstorm Racer!",
 	"M0 shell - Driving Lab (graybox) is playable; other modes are not implemented yet.",
@@ -26,6 +26,8 @@ const REPRESENTATIVE_STRINGS := [
 	"Esc - back to menu",
 	"SUSTAINED DRIFT -999°",
 	"125% stress",
+	"\"Roadstorm\" GRIP minimum",
+	"ERROR [licenses]: RESULTS  |  Attempt 2",
 ]
 
 var _checks := 0

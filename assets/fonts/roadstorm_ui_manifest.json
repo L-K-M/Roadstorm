@@ -1,8 +1,8 @@
 {
   "artifact": "roadstorm-ui-font",
-  "artifact_date_utc": "2026-12-02T00:00:00Z",
+  "artifact_date_utc": "2026-12-03T00:00:00Z",
   "determinism": {
-    "font_timestamp_mac_epoch": 3870492800,
+    "font_timestamp_mac_epoch": 3870579200,
     "seed": null,
     "seed_note": "No randomness is used. Every coordinate is explicitly authored."
   },
@@ -10,8 +10,8 @@
   "font": {
     "ascender": 800,
     "cap_height": 700,
-    "characters": " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;-/()%+'?!_\u00b0",
-    "cmap_character_count": 78,
+    "characters": " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;-/()%+'?!_\u00b0\"[]|",
+    "cmap_character_count": 82,
     "descender": -200,
     "family": "Roadstorm Geometric UI",
     "glyph_bounds": {
@@ -21,6 +21,12 @@
         "xMin": 90,
         "yMax": 700,
         "yMin": 75
+      },
+      "\"": {
+        "xMax": 275,
+        "xMin": 50,
+        "yMax": 700,
+        "yMin": 520
       },
       "%": {
         "xMax": 780,
@@ -101,10 +107,10 @@
         "yMin": 0
       },
       "3": {
-        "xMax": 575,
-        "xMin": 76,
-        "yMax": 736,
-        "yMin": -71
+        "xMax": 567,
+        "xMin": 93,
+        "yMax": 705,
+        "yMin": -5
       },
       "4": {
         "xMax": 585,
@@ -119,10 +125,10 @@
         "yMin": 15
       },
       "6": {
-        "xMax": 601,
-        "xMin": 63,
-        "yMax": 744,
-        "yMin": -20
+        "xMax": 583,
+        "xMin": 70,
+        "yMax": 712,
+        "yMin": -1
       },
       "7": {
         "xMax": 550,
@@ -137,10 +143,10 @@
         "yMin": 0
       },
       "9": {
-        "xMax": 577,
-        "xMin": 39,
-        "yMax": 720,
-        "yMin": -44
+        "xMax": 570,
+        "xMin": 57,
+        "yMax": 701,
+        "yMin": -12
       },
       ":": {
         "xMax": 175,
@@ -197,7 +203,7 @@
         "yMin": 0
       },
       "G": {
-        "xMax": 790,
+        "xMax": 682,
         "xMin": 80,
         "yMax": 700,
         "yMin": 0
@@ -216,7 +222,7 @@
       },
       "J": {
         "xMax": 470,
-        "xMin": 100,
+        "xMin": 120,
         "yMax": 700,
         "yMin": 20
       },
@@ -257,7 +263,7 @@
         "yMin": 0
       },
       "Q": {
-        "xMax": 790,
+        "xMax": 805,
         "xMin": 70,
         "yMax": 700,
         "yMin": -40
@@ -269,10 +275,10 @@
         "yMin": 0
       },
       "S": {
-        "xMax": 670,
-        "xMin": 84,
-        "yMax": 705,
-        "yMin": -86
+        "xMax": 665,
+        "xMin": 110,
+        "yMax": 700,
+        "yMin": 0
       },
       "T": {
         "xMax": 770,
@@ -316,6 +322,18 @@
         "yMax": 700,
         "yMin": 0
       },
+      "[": {
+        "xMax": 290,
+        "xMin": 90,
+        "yMax": 770,
+        "yMin": -70
+      },
+      "]": {
+        "xMax": 250,
+        "xMin": 50,
+        "yMax": 770,
+        "yMin": -70
+      },
       "_": {
         "xMax": 460,
         "xMin": 40,
@@ -329,7 +347,7 @@
         "yMin": 0
       },
       "b": {
-        "xMax": 560,
+        "xMax": 495,
         "xMin": 80,
         "yMax": 700,
         "yMin": 0
@@ -347,10 +365,10 @@
         "yMin": 0
       },
       "e": {
-        "xMax": 500,
-        "xMin": 75,
-        "yMax": 510,
-        "yMin": 0
+        "xMax": 540,
+        "xMin": 59,
+        "yMax": 506,
+        "yMin": -7
       },
       "f": {
         "xMax": 365,
@@ -359,10 +377,10 @@
         "yMin": 0
       },
       "g": {
-        "xMax": 550,
-        "xMin": 75,
+        "xMax": 540,
+        "xMin": 145,
         "yMax": 500,
-        "yMin": -55
+        "yMin": -180
       },
       "h": {
         "xMax": 550,
@@ -395,15 +413,15 @@
         "yMin": 0
       },
       "m": {
-        "xMax": 885,
-        "xMin": 80,
+        "xMax": 825,
+        "xMin": 75,
         "yMax": 500,
         "yMin": 0
       },
       "n": {
         "xMax": 550,
         "xMin": 80,
-        "yMax": 520,
+        "yMax": 500,
         "yMin": 0
       },
       "o": {
@@ -413,7 +431,7 @@
         "yMin": 0
       },
       "p": {
-        "xMax": 560,
+        "xMax": 475,
         "xMin": 80,
         "yMax": 500,
         "yMin": -180
@@ -431,20 +449,20 @@
         "yMin": 0
       },
       "s": {
-        "xMax": 486,
-        "xMin": 77,
-        "yMax": 535,
-        "yMin": -45
+        "xMax": 470,
+        "xMin": 80,
+        "yMax": 500,
+        "yMin": 0
       },
       "t": {
-        "xMax": 385,
-        "xMin": 20,
-        "yMax": 680,
-        "yMin": -30
+        "xMax": 400,
+        "xMin": 30,
+        "yMax": 640,
+        "yMin": 0
       },
       "u": {
-        "xMax": 560,
-        "xMin": 80,
+        "xMax": 540,
+        "xMin": 70,
         "yMax": 500,
         "yMin": 0
       },
@@ -478,6 +496,12 @@
         "yMax": 500,
         "yMin": 0
       },
+      "|": {
+        "xMax": 170,
+        "xMin": 90,
+        "yMax": 770,
+        "yMin": -70
+      },
       "\u00b0": {
         "xMax": 266,
         "xMin": 190,
@@ -485,43 +509,43 @@
         "yMin": 440
       }
     },
-    "glyph_count": 79,
+    "glyph_count": 83,
     "style": "Regular",
     "units_per_em": 1000,
-    "version": "1.000",
+    "version": "1.001",
     "x_height": 500
   },
   "generator": {
     "fonttools_version": "4.69.1",
     "path": "tools/font_lab/generate_font.py",
-    "sha256": "f7abf9e4229167912789c39458804f6f1f25dc2b92caf33486c923d82788da84"
+    "sha256": "9803a225e7be5c9eef960d445a0905ff080336179bbd5c10de0c87b6fdd0291e"
   },
   "inputs": [
     {
       "path": "assets/fonts/roadstorm_ui_glyphs.json",
       "role": "editable polygon and quadratic glyph recipes",
-      "sha256": "5450d7bdac197deb17383ec11949c0ee76126aa1cedc200417388a85cb5e1c04"
+      "sha256": "641420a521fcf76752d16a3370b9a283aea482cb13b93e7bd677de1e0320ca4b"
     }
   ],
   "limits": [
     "The font covers the authored Latin UI inventory, not general Unicode or localization.",
-    "The generator validates recipe presence, advance containment, winding, and build determinism; it does not prove perceptual readability or accessibility."
+    "The generator validates recipe presence, advance containment, TrueType winding, contour validity (tools/font_lab/validate_contours.py), and build determinism; it does not prove perceptual readability or accessibility."
   ],
   "outputs": [
     {
-      "bytes": 7784,
+      "bytes": 7860,
       "path": "assets/fonts/roadstorm_ui.ttf",
-      "sha256": "dfcd9b5a2e11555b520f06ca3929c68d982aa960d116aef422971e062f8287bf"
+      "sha256": "1847d8b1f3486a569d8d42cb58faf344e42988ef04008c68bbab986aef3198e2"
     }
   ],
   "postscript_name": "RoadstormGeometricUI-Regular",
-  "repository_source_sha": "b1b2857b15f35750c4bf7a676e37ae3affefb750",
+  "repository_source_sha": "d508477445e5dca888609f1f0116fb7f9c52d987",
   "rights": {
     "note": "Original project-authored recipes; no system font, font download, or named typeface copy was used.",
     "status": "candidate-for-later-CC0-dedication"
   },
   "schema_version": 1,
   "style": "Regular",
-  "unique_font_identifier": "RoadstormGeometricUI-Regular-1.000-20261202",
-  "version": "1.000"
+  "unique_font_identifier": "RoadstormGeometricUI-Regular-1.001-20261203",
+  "version": "1.001"
 }

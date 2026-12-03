@@ -20,20 +20,25 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.reverseContourPen import ReverseContourPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
+# The contour gate lives beside this script; resolve it explicitly so the
+# generator also works under `python -P`/`-I`, which drop the script directory.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from validate_contours import validate_font_bytes  # noqa: E402
+
 FAMILY = "Roadstorm Geometric UI"
 STYLE = "Regular"
-VERSION = "1.000"
-UNIQUE_ID = "RoadstormGeometricUI-Regular-1.000-20261202"
+VERSION = "1.001"
+UNIQUE_ID = "RoadstormGeometricUI-Regular-1.001-20261203"
 POSTSCRIPT_NAME = "RoadstormGeometricUI-Regular"
 VENDOR = "RSTR"
-ARTIFACT_DATE = "2026-12-02T00:00:00Z"
-# 2026-12-02 00:00:00 UTC expressed in the OpenType/Mac epoch (1904-01-01).
-FONT_TIMESTAMP = 3870492800
+ARTIFACT_DATE = "2026-12-03T00:00:00Z"
+# 2026-12-03 00:00:00 UTC expressed in the OpenType/Mac epoch (1904-01-01).
+FONT_TIMESTAMP = 3870579200
 REQUIRED_CHARACTERS = (
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     "abcdefghijklmnopqrstuvwxyz"
     "0123456789"
-    " .,:;-/()%+'?!_°"
+    " .,:;-/()%+'?!_°\"[]|"
 )
 
 
@@ -134,7 +139,8 @@ def build_glyph(recipe: dict[str, Any]) -> Any:
         if abs(area) < 1e-9:
             raise ValueError("degenerate contour")
         # TrueType uses clockwise outer contours and counterclockwise holes.
-        reverse = area > 0 if contour.get("hole", False) else area < 0
+        # `area` is a y-up shoelace sum, so clockwise contours are negative.
+        reverse = area < 0 if contour.get("hole", False) else area > 0
         _draw_or_reverse(pen, contour, reverse=reverse)
     return pen.glyph()
 
@@ -249,7 +255,7 @@ def build_font(recipe: dict[str, Any]) -> tuple[bytes, dict[str, Any]]:
     fb.setupPost(italicAngle=0.0, underlinePosition=-100, underlineThickness=50, isFixedPitch=0)
     fb.setupHead(
         tableVersion=1.0,
-        fontRevision=1.0,
+        fontRevision=float(VERSION),
         created=FONT_TIMESTAMP,
         modified=FONT_TIMESTAMP,
         lowestRecPPEM=8,
@@ -327,7 +333,7 @@ def make_manifest(
         "font": font_summary,
         "limits": [
             "The font covers the authored Latin UI inventory, not general Unicode or localization.",
-            "The generator validates recipe presence, advance containment, winding, and build determinism; it does not prove perceptual readability or accessibility.",
+            "The generator validates recipe presence, advance containment, TrueType winding, contour validity (tools/font_lab/validate_contours.py), and build determinism; it does not prove perceptual readability or accessibility.",
         ],
     }
 
@@ -358,6 +364,12 @@ def main() -> int:
                 raise ValueError("recorded manifest lacks repository_source_sha provenance")
             source_sha = recorded_manifest["repository_source_sha"]
         font_bytes, font_summary = build_font(recipe)
+        contour_report = validate_font_bytes(font_bytes)
+        if contour_report["status"] != "pass":
+            raise ValueError(
+                "contour validation failed for "
+                f"{contour_report['failing_characters']!r}: {json.dumps(contour_report['failing_by_kind'], ensure_ascii=False)}"
+            )
         manifest = make_manifest(
             generator_path=generator_path,
             glyph_path=args.glyphs,

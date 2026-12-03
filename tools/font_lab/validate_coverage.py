@@ -23,8 +23,13 @@ REQUIRED_CHARACTERS = (
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     "abcdefghijklmnopqrstuvwxyz"
     "0123456789"
-    " .,:;-/()%+'?!_°"
+    " .,:;-/()%+'?!_°\"[]|"
 )
+# Godot's TextServer consumes U+000A as a mandatory line break and draws no
+# glyph for it, so a literal line feed needs no cmap entry. Verified with the
+# pinned engine: a Label rendering "MAIN MENU\nRace graybox closed" in this
+# font, with system fallback disabled, breaks the line and draws no box.
+LINE_BREAK_CHARACTERS = frozenset("\n")
 UI_NAME_TOKENS = ("LABEL", "TEXT", "HINT")
 STRING_PATTERN = r'''(?P<quote>["'])(?P<value>(?:\\.|(?!(?P=quote)).)*)(?P=quote)'''
 SCENE_TEXT_RE = re.compile(r"^\s*text\s*=\s*" + STRING_PATTERN, re.MULTILINE)
@@ -161,7 +166,9 @@ def main() -> int:
         with TTFont(font_path) as font:
             cmap = {chr(codepoint) for codepoint in (font.getBestCmap() or {})}
         literals = extract_literals(root)
-        extracted_characters = {character for literal in literals for character in literal.text}
+        literal_characters = {character for literal in literals for character in literal.text}
+        ignored_line_breaks = sorted(literal_characters & LINE_BREAK_CHARACTERS, key=ord)
+        extracted_characters = literal_characters - LINE_BREAK_CHARACTERS
         required = set(REQUIRED_CHARACTERS)
         missing_required = sorted(required - cmap, key=ord)
         unsupported = sorted(extracted_characters - cmap, key=ord)
@@ -181,6 +188,7 @@ def main() -> int:
             "extracted_literal_count": len(literals),
             "extracted_unique_characters": len(extracted_characters),
             "extracted_characters": "".join(sorted(extracted_characters, key=ord)),
+            "ignored_line_breaks": [codepoint_label(character) for character in ignored_line_breaks],
             "missing_required": [codepoint_label(character) for character in missing_required],
             "unsupported": [codepoint_label(character) for character in unsupported],
             "unsupported_occurrences": occurrences,
@@ -188,6 +196,7 @@ def main() -> int:
                 "Best-effort lexical extraction, not a GDScript parser or runtime string audit.",
                 "Covers scene text properties, UI-named constants, direct .text literals, _set_label_text literals, and _show_diagnostic literals.",
                 "Does not resolve concatenation, formatting substitutions, translation, resource strings, or input-derived text.",
+                "Literal line feeds (U+000A) are line breaks, not glyphs, and are reported under ignored_line_breaks instead of requiring a cmap entry.",
             ],
         }
         if args.json:

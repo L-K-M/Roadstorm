@@ -2,9 +2,9 @@
 # Bounded, isolated validation for the original Roadstorm UI font.
 #
 # Stages only the font and this lab into an ignored job directory, verifies the
-# deterministic generator and lexical coverage, imports/runs pinned Godot, and
-# proves that both the Godot validator and coverage validator reject deliberate
-# bad expectations. No shared .godot cache is touched.
+# deterministic generator, lexical coverage and outline contour validity,
+# imports/runs pinned Godot, and proves that the Godot, coverage and contour
+# validators reject deliberate bad inputs. No shared .godot cache is touched.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -128,6 +128,26 @@ set -e
 grep -Fq '"status": "fail"' "$LOGS/coverage-negative.json"
 grep -Fq 'U+2603' "$LOGS/coverage-negative.json"
 
+$PYTHON_BIN "$PROJECT/tools/font_lab/validate_contours.py" \
+	--font "$PROJECT/assets/fonts/roadstorm_ui.ttf" --json >"$LOGS/contours.json"
+grep -Fq '"status": "pass"' "$LOGS/contours.json"
+
+# Negative control: the malformed m and G recipes from font revision 1.000.
+CONTOUR_NEGATIVE_FONT="$RUN_DIR/contours-negative.ttf"
+$PYTHON_BIN -c 'import sys; sys.path.insert(0, sys.argv[1]); from test_contours import write_head_defect_font; write_head_defect_font(sys.argv[2])' \
+	"$PROJECT/tools/font_lab" "$CONTOUR_NEGATIVE_FONT"
+set +e
+$PYTHON_BIN "$PROJECT/tools/font_lab/validate_contours.py" \
+	--font "$CONTOUR_NEGATIVE_FONT" --json \
+	>"$LOGS/contours-negative.json" 2>"$LOGS/contours-negative.stderr"
+CONTOUR_NEGATIVE_RC=$?
+set -e
+[ "$CONTOUR_NEGATIVE_RC" -eq 1 ] || {
+	echo "run_validation: contour negative control returned $CONTOUR_NEGATIVE_RC, expected 1" >&2
+	exit 1
+}
+grep -Fq '"failing_characters": "Gm"' "$LOGS/contours-negative.json"
+
 run_engine() {
 	log=$1
 	shift
@@ -167,7 +187,7 @@ fi
 
 set +e
 run_engine "$LOGS/font-lab-negative.txt" --headless --fixed-fps 60 --path "$STAGE" \
-	--script res://tools/font_lab/font_lab.gd -- --expected-glyph-count=80
+	--script res://tools/font_lab/font_lab.gd -- --expected-glyph-count=84
 GODOT_NEGATIVE_RC=$?
 set -e
 [ "$GODOT_NEGATIVE_RC" -eq 3 ] || {
@@ -185,6 +205,7 @@ $PYTHON_BIN "$PROJECT/tools/font_lab/render_proof.py" \
 
 PROOF_SHA=$(shasum -a 256 "$PROOF_PATH" | awk '{print $1}')
 COVERAGE_SHA=$(shasum -a 256 "$LOGS/coverage.json" | awk '{print $1}')
+CONTOURS_SHA=$(shasum -a 256 "$LOGS/contours.json" | awk '{print $1}')
 MANIFEST_SHA=$(shasum -a 256 "$PROJECT/assets/fonts/roadstorm_ui_manifest.json" | awk '{print $1}')
 
 cat >"$JOB_DIR/font-lab-summary.json" <<EOF
@@ -202,6 +223,9 @@ cat >"$JOB_DIR/font-lab-summary.json" <<EOF
   "coverage_report_sha256": "$COVERAGE_SHA",
   "coverage_status": "pass",
   "coverage_negative_control_rc": $COVERAGE_NEGATIVE_RC,
+  "contour_status": "pass",
+  "contour_report_sha256": "$CONTOURS_SHA",
+  "contour_negative_control_rc": $CONTOUR_NEGATIVE_RC,
   "godot_lab_status": "pass",
   "godot_negative_control_rc": $GODOT_NEGATIVE_RC,
   "proof_sheet": "$PROOF_PATH",
@@ -210,6 +234,6 @@ cat >"$JOB_DIR/font-lab-summary.json" <<EOF
 }
 EOF
 
-echo "[font-lab] PASS: deterministic build, coverage, pinned FontFile lab, and negative controls"
+echo "[font-lab] PASS: deterministic build, coverage, contour validity, pinned FontFile lab, and negative controls"
 echo "[font-lab] proof sheet: $PROOF_PATH"
 echo "[font-lab] summary: $JOB_DIR/font-lab-summary.json"
