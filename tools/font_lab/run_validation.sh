@@ -87,7 +87,6 @@ cp "$PROJECT/assets/fonts/roadstorm_ui_manifest.json" "$STAGE/assets/fonts/roads
 cp "$PROJECT/tools/font_lab/font_lab_project.godot" "$STAGE/project.godot"
 mkdir -p "$STAGE/tools/font_lab"
 cp "$PROJECT/tools/font_lab/font_lab.gd" "$STAGE/tools/font_lab/font_lab.gd"
-cp "$PROJECT/tools/font_lab/font_lab.tscn" "$STAGE/tools/font_lab/font_lab.tscn"
 
 FONTTOOLS_VERSION=$($PYTHON_BIN -c 'import fontTools; print(fontTools.__version__)')
 [ "$FONTTOOLS_VERSION" = "4.69.1" ] || {
