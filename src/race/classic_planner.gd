@@ -581,28 +581,62 @@ func plan(observation: ClassicObservation, personality: int = Personality.BALANC
 		return _invalid_result(
 			Refusal.INVALID_OBSERVATION, "observation has nonfinite or out-of-range fields"
 		)
-	var corridor := observation.corridor_half_width_m()
-	if corridor <= 0.0:
-		return _invalid_result(
-			Refusal.INVALID_OBSERVATION,
-			"zero or negative legal corridor half-width (road_width %.3f, car_width %.3f)"
-			% [observation.road_width_m, observation.car_width_m],
-		)
-
 	var diff := DifficultyProfile.from_label(observation.difficulty)
 	var pers := PersonalityProfile.preset(personality)
+	return _execute_plan(observation, diff, pers, _decide(observation, diff, pers), false)
+
+
+## Decode four v2 intent actions through the same safety and follower pipeline.
+## This public seam does not call Classic's tactical decision or rescale with
+## Classic personality. Invalid actions refuse explicitly.
+func plan_proposed(observation: ClassicObservation, action: Array) -> PlanResult:
+	if observation == null or not (observation is ClassicObservation):
+		return _invalid_result(Refusal.INVALID_OBSERVATION, "observation must be a ClassicObservation")
+	if not observation.is_valid() or observation.corridor_half_width_m() <= 0.0:
+		return _invalid_result(Refusal.INVALID_OBSERVATION, "invalid observation or legal corridor")
+	if not _valid_intent_action(action):
+		return _invalid_result(Refusal.INVALID_CONTEXT, "intent action must be four finite values in [-1,1]")
+	var proposed := DecisionPlan.new()
+	proposed.decision = Decision.FOLLOW_LINE
+	proposed.reason = "learned_action_decode"
+	proposed.lateral_target_norm = float(action[0])
+	proposed.pace_norm = (float(action[1]) + 1.0) * 0.5
+	proposed.commitment_raw = float(action[2])
+	proposed.drift_raw = float(action[3])
+	var diff := DifficultyProfile.from_label(observation.difficulty)
+	return _execute_plan(observation, diff, PersonalityProfile.preset(Personality.BALANCED), proposed, true)
+
+
+static func _valid_intent_action(action: Array) -> bool:
+	if action.size() != 4:
+		return false
+	for value in action:
+		if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+			return false
+		if not _finite(float(value)) or float(value) < -1.0 or float(value) > 1.0:
+			return false
+	return true
+
+
+func _execute_plan(
+	observation: ClassicObservation, diff: DifficultyProfile, pers: PersonalityProfile,
+	proposed_plan: DecisionPlan, learned_decode: bool
+) -> PlanResult:
+	var corridor := observation.corridor_half_width_m()
+	if corridor <= 0.0:
+		return _invalid_result(Refusal.INVALID_OBSERVATION, "zero or negative legal corridor half-width")
 	var generated_tick := observation.sampled_tick
 	var sampled_tick := generated_tick + EXPORT_LATENCY_TICKS
 
 	_sync_reset_state(observation)
-	var decision := _decide(observation, diff, pers)
+	var decision := proposed_plan
 	var interval_min := diff.speed_interval_fraction.x * observation.top_speed_m_s
 	var interval_max := diff.speed_interval_fraction.y * observation.top_speed_m_s
 	if interval_max < interval_min:
 		var swap := interval_min
 		interval_min = interval_max
 		interval_max = swap
-	var pace_norm := clampf(decision.pace_norm * pers.pace_scale, 0.0, 1.0)
+	var pace_norm := decision.pace_norm if learned_decode else clampf(decision.pace_norm * pers.pace_scale, 0.0, 1.0)
 	var target_speed := interval_min + pace_norm * (interval_max - interval_min)
 	target_speed = clampf(target_speed, 0.0, observation.top_speed_m_s)
 
@@ -645,6 +679,7 @@ func plan(observation: ClassicObservation, personality: int = Personality.BALANC
 		drift_executed,
 	)
 	var safety := apply_safety(intent, observation, diff)
+	var ordinary_intent := intent.duplicate(true)
 	intent = safety.intent
 
 	var final_executed := String(intent.commitment.get("executed_label", executed_label))
@@ -666,6 +701,20 @@ func plan(observation: ClassicObservation, personality: int = Personality.BALANC
 	result.command = follow.command
 	result.decision = decision.decision_label()
 	result.telemetry = _telemetry(observation, diff, pers, decision, intent, safety, follow)
+	if learned_decode:
+		result.telemetry["action_decode_revision"] = "roadstorm.intent_action.v2"
+		result.telemetry["producer"] = "learned_proposed_intent_not_classic_tactics"
+		result.telemetry["proposed"] = {
+			"lateral_target_norm": ordinary_intent.lateral.lateral_target_norm,
+			"decoded_offset_m": ordinary_intent.lateral.decoded_offset_m,
+			"pace_norm": ordinary_intent.pace.pace_norm,
+			"target_speed_m_s": ordinary_intent.pace.target_speed_m_s,
+			"commitment_raw": ordinary_intent.commitment.commitment_raw,
+			"commitment_label": ordinary_intent.commitment.label,
+			"drift_raw": ordinary_intent.drift.drift_raw,
+			"drift_label": ordinary_intent.drift.label,
+		}
+		result.intent["producer"] = {"kind": "learned_policy", "producer_revision": "roadstorm.intent_action.v2"}
 	if safety.emergency_substituted:
 		result.accepted = false
 		result.refusal_code = Refusal.EMERGENCY_STOP

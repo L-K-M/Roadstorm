@@ -5,17 +5,18 @@ const Lab := preload("res://tools/learning_eval_lab/learning_eval_lab.gd")
 const PolicyScript := preload("res://src/learning/roadstormer_policy.gd")
 const Planner := preload("res://src/race/classic_planner.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
+const Intent := preload("res://src/learning/roadstormer_intent.gd")
 
 class SlowValidPolicy extends PolicyScript:
 	# Follow the route with Classic while governing forward speed near 3 m/s.
 	# Commands remain normalized and non-refusing throughout the episode.
 	var predictions := 0
 
-	func predict(observation: Variant) -> DriverCommand:
-		var context := {"road_width_m": float(observation["raw_inputs"]["14"]),
+	func predict(observation: Variant, context: Dictionary = {}) -> DriverCommand:
+		var classic_context := {"road_width_m": float(observation["raw_inputs"]["14"]),
 			"car_width_m": 1.8, "top_speed_m_s": 50.0,
 			"usable_half_width_m": float(observation["raw_inputs"]["14"]) * 0.5}
-		var classic := Planner.ClassicObservation.from_record(observation, context)
+		var classic := Planner.ClassicObservation.from_record(observation, classic_context)
 		var plan := Planner.new().plan(classic, Planner.Personality.BALANCED)
 		if plan.command == null:
 			return _refuse(plan.refusal_label, plan.refusal_detail)
@@ -24,6 +25,11 @@ class SlowValidPolicy extends PolicyScript:
 		if speed > 3.5:
 			return DriverCommand.create(plan.command.steer, 0.0, clampf((speed - 3.0) * 0.1, 0.05, 0.2), 0.0)
 		return DriverCommand.create(plan.command.steer, 0.1, 0.0, 0.0)
+
+class IntentV2Policy extends PolicyScript:
+	# Evaluation fixture only: no weights are trained or modified.
+	func _init() -> void:
+		decode_revision = Intent.ACTION_REVISION
 
 const SUMMARY_SCHEMA := "roadstorm.learning_eval_lab.summary.v2"
 const POLICY_NAMES := ["classic", "ppo", "bc"]
@@ -117,6 +123,7 @@ func _init() -> void:
 	_run_arrangement_case(scenarios)
 	_run_recovery_case(scenarios)
 	_run_safety_case(scenarios)
+	_run_intent_v2_case(scenarios)
 	_run_deadline_case(scenarios)
 	if not regressions_only:
 		_run_runtime_cases(scenarios)
@@ -363,6 +370,36 @@ func _run_safety_case(scenarios: Dictionary) -> void:
 			"episode executes substitutions through to completion")
 	else:
 		test.check(false, "seed-2202 safety regression scenario is present")
+	_add_case(test)
+
+
+func _run_intent_v2_case(scenarios: Dictionary) -> void:
+	var test := Case.new()
+	test.name = "learned_v2_intent_safety_instrumentation"
+	var scenario: Lab.Scenario = scenarios["2202/slower_lead/racer/balanced"]
+	var episode := Lab.run_episode(scenario, "intent_v2_fixture", IntentV2Policy.new(), 2)
+	var instrumentation: Dictionary = episode.get("command_instrumentation", {})
+	test.check(bool(instrumentation.get("safety_layer_available", false)), "v2 shared safety is available")
+	test.check(int(episode.get("safety_interventions", 0)) > 0, "unsafe learned proposal is counted as an intervention")
+	test.check(not instrumentation.get("correction_categories", {}).is_empty(), "v2 correction categories recorded")
+	test.check(float(instrumentation.get("correction_magnitude_sum", 0.0)) > 0.0, "v2 correction magnitude recorded")
+	test.check(float(episode.get("mean_speed_m_s", 0.0)) > 0.0, "v2 execution telemetry contributes pace samples")
+	test.equal(str(episode.get("action_decode_revision", "")), Intent.ACTION_REVISION, "v2 decode revision reported")
+	var sample: Dictionary = instrumentation.get("first_instrumentation_sample", {})
+	test.check(sample.has("proposed") and sample.has("corrected") and sample.has("final_command"), "v2 records all required stages")
+	test.equal(int(sample.get("tick", -1)), 0, "v2 instrumentation records the pre-decision tick")
+	var corrected: Dictionary = sample.get("corrected", {})
+	test.equal(corrected.get("command", []), sample.get("final_command", []),
+		"v2 final instrumentation command matches the executed command")
+	test.equal(str(corrected.get("category", "")), str(sample.get("category", "")),
+		"v2 category comes from the executed decode")
+	test.equal(float(corrected.get("magnitude", -1.0)), float(sample.get("magnitude", -2.0)),
+		"v2 magnitude comes from the executed decode")
+	var corrupted: Array[Dictionary] = [episode.duplicate(true)]
+	corrupted[0]["safety_interventions"] = 0
+	test.check(float(Lab.aggregate(corrupted)["mean_safety_interventions"]) < float(Lab.aggregate([episode])["mean_safety_interventions"]),
+		"negative v2 counter corruption is observable")
+	test.measurements = instrumentation
 	_add_case(test)
 
 

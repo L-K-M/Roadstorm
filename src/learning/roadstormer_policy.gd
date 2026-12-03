@@ -16,6 +16,7 @@ extends RefCounted
 ## bipolar transport encoding and are decoded into DriverCommand's [0,1] range.
 
 const Inference := preload("res://src/learning/roadstormer_inference.gd")
+const Intent := preload("res://src/learning/roadstormer_intent.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
 
 const OBSERVATION_SCHEMA := "1.0.0"
@@ -28,6 +29,9 @@ const STYLES := ["none", "surge", "switch"]
 var inference := Inference.new()
 var actor_path := ""
 var last_error := ""
+var decode_revision := ""
+var last_plan: ClassicPlanner.PlanResult
+var _intent := Intent.new()
 
 
 ## Loads an actor document. Returns an empty string on success. A failed load
@@ -35,6 +39,23 @@ var last_error := ""
 func load_from_file(path: String) -> String:
 	last_error = ""
 	actor_path = ""
+	decode_revision = ""
+	last_plan = null
+	_intent.reset()
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		last_error = "actor_open: cannot open actor file: %s" % path
+		return last_error
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if not (parsed is Dictionary):
+		last_error = "invalid_actor: actor root must be a JSON object"
+		return last_error
+	var contract_error := Intent.validate_actor_document(parsed)
+	if not contract_error.is_empty():
+		last_error = "invalid_action_contract: %s" % contract_error
+		return last_error
+	decode_revision = str(parsed.get("decode_revision", ""))
 	var error := inference.load_from_file(path)
 	if not error.is_empty():
 		last_error = error
@@ -54,11 +75,12 @@ func actor_checksum() -> String:
 
 
 ## Produces one normalized command or refuses with null and last_error.
-func predict(observation: Variant) -> DriverCommand:
+func predict(observation: Variant, context: Dictionary = {}) -> DriverCommand:
 	last_error = ""
+	last_plan = null
 	if not inference.is_loaded:
 		return _refuse("actor_not_loaded", "load and validate an actor before prediction")
-	var validation_error := _validate_observation(observation)
+	var validation_error := validate_observation(observation)
 	if not validation_error.is_empty():
 		return _refuse("invalid_observation", validation_error)
 	var features := PackedFloat64Array()
@@ -68,6 +90,12 @@ func predict(observation: Variant) -> DriverCommand:
 	var action := inference.predict(features)
 	if action.size() != 4:
 		return _refuse("inference_refused", inference.last_error)
+	if decode_revision == Intent.ACTION_REVISION:
+		var decoded := _intent.decode(observation, Array(action), context)
+		if not bool(decoded.get("ok", false)):
+			return _refuse("invalid_intent", str(decoded.get("error", "intent decode refused")))
+		last_plan = decoded["plan"]
+		return decoded["command"]
 	var command := DriverCommand.create(
 		action[0],
 		(action[1] + 1.0) * 0.5,
@@ -81,7 +109,7 @@ func predict(observation: Variant) -> DriverCommand:
 	return command
 
 
-func _validate_observation(observation: Variant) -> String:
+static func validate_observation(observation: Variant) -> String:
 	if not (observation is Dictionary):
 		return "observation must be a bridge record object"
 	if observation.is_empty():
@@ -218,6 +246,12 @@ func _validate_observation(observation: Variant) -> String:
 func _refuse(code: String, detail: String) -> DriverCommand:
 	last_error = "%s: %s" % [code, detail]
 	return null
+
+
+func reset() -> void:
+	_intent.reset()
+	last_plan = null
+	last_error = ""
 
 
 static func _finite_number(value: Variant) -> bool:

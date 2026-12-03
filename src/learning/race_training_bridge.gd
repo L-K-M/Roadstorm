@@ -12,6 +12,7 @@ const RaceState := preload("res://src/race/race_state.gd")
 const RaceRules := preload("res://src/race/race_rules.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const CourseProgress := preload("res://src/course/course_progress.gd")
+const RoadstormerIntent := preload("res://src/learning/roadstormer_intent.gd")
 
 const PROTOCOL_VERSION := "roadstorm.training_bridge.v1"
 const OBSERVATION_SCHEMA := "1.0.0"
@@ -19,6 +20,7 @@ const OBSERVATION_LAYOUT := "ai_shared_v1"
 const NORMALIZATION_REVISION := "ai_shared_v1_norm"
 const REWARD_REVISION := "roadstorm.reward.m4b2_spike.v1"
 const ACTION_NAMES := ["steer", "throttle", "brake", "handbrake"]
+const INTENT_ACTION_NAMES := ["lateral_target", "desired_speed_fraction", "commitment", "drift_preference"]
 const TICK_RATE_HZ := 60.0
 const DECISION_TICKS := 12
 const MAX_EPISODE_TICKS := 1000000
@@ -63,6 +65,10 @@ var _paid_passes: Dictionary = {}
 var _off_road_paid := false
 var _executed_history: Array[Dictionary] = []
 var _history_recovery_count := 0
+var action_decode_revision := ""
+var style := "none"
+var _intent := RoadstormerIntent.new()
+var _last_intent_telemetry: Dictionary = {}
 
 
 static func configure(
@@ -129,6 +135,8 @@ func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
 	truncated = false
 	termination_reason = ""
 	last_error = ""
+	_intent.reset()
+	_last_intent_telemetry = {}
 	_traffic_history.clear()
 	_executed_history.clear()
 	_history_recovery_count = 0
@@ -147,18 +155,59 @@ func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
 ## or stops on the first terminal/capped tick. Terminal observations are
 ## assembled after the ending tick has been committed.
 func step(p_action: Array) -> Dictionary:
-	if simulation == null:
-		return _error("not_reset", "reset must succeed before step")
-	if terminal:
-		return _error("episode_done", "terminal episode requires reset")
 	if not _valid_action(p_action):
 		return _error("invalid_action", "action must be four finite numbers in [-1,1]")
-	# Steer is bipolar. Throttle/brake/handbrake use a documented bipolar
+	# Steer is bipolar. Throttle/brake/handbrake use the documented bipolar
 	# transport encoding and decode to DriverCommand's [0,1] channels.
 	var command := DriverCommand.create(p_action[0], (p_action[1] + 1.0) * 0.5,
 		(p_action[2] + 1.0) * 0.5, (p_action[3] + 1.0) * 0.5)
 	if command == null:
 		return _error("invalid_action", "DriverCommand refused the action")
+	return _step_command(command, float(p_action[0]))
+
+
+## Explicit v2 intent action entry point. No raw-control fallback is allowed.
+## The returned executed_command and intent_telemetry come from the same decode;
+## callers must not decode separately for instrumentation.
+func step_intent(p_action: Array) -> Dictionary:
+	if action_decode_revision != RoadstormerIntent.ACTION_REVISION:
+		return _error("unknown_action_contract", "step_intent requires roadstorm.intent_action.v2")
+	if not _valid_action(p_action):
+		return _error("invalid_action", "intent action must be four finite numbers in [-1,1]")
+	if simulation == null:
+		return _error("not_reset", "reset must succeed before step")
+	if terminal:
+		return _error("episode_done", "terminal episode requires reset")
+	var observation := observation()
+	var decoded := _intent.decode(observation, p_action, decode_context())
+	if not bool(decoded.get("ok", false)):
+		last_error = str(decoded.get("error", "intent decode refused"))
+		return _error("intent_refused", last_error)
+	_last_intent_telemetry = _intent.telemetry()
+	var result := _step_command(decoded["command"], float(p_action[0]))
+	if not bool(result.get("ok", false)):
+		return result
+	result["executed_command"] = {"steer": decoded["command"].steer,
+		"throttle": decoded["command"].throttle, "brake": decoded["command"].brake,
+		"handbrake": decoded["command"].handbrake}
+	result["intent_telemetry"] = _last_intent_telemetry.duplicate(true)
+	return result
+
+
+func decode_context() -> Dictionary:
+	if simulation == null:
+		return {}
+	var runtime: RaceSimulation.CarRuntime = simulation.cars[training_id]
+	return {"road_width_m": float(simulation._frame_at(runtime.station_m)["width_m"]),
+		"car_width_m": 1.8,
+		"top_speed_m_s": float(simulation.tuning_by_id[training_id].acceleration_curve.back().speed_m_s)}
+
+
+func _step_command(command: DriverCommand, executed_steer: float) -> Dictionary:
+	if simulation == null:
+		return _error("not_reset", "reset must succeed before step")
+	if terminal:
+		return _error("episode_done", "terminal episode requires reset")
 	_last_command = command
 	if simulation.state.phase == RaceState.Phase.GRID:
 		var started := simulation.state.begin_countdown()
@@ -194,7 +243,7 @@ func step(p_action: Array) -> Dictionary:
 			_executed_history.clear()
 			_history_recovery_count = int(simulation.cars[training_id].recovery_count)
 	# One executed normalized target per decision, not per physics tick.
-	_executed_history.append({"tick": simulation.state.race_ticks, "steer": float(p_action[0])})
+	_executed_history.append({"tick": simulation.state.race_ticks, "steer": executed_steer})
 	while not _executed_history.is_empty() and simulation.state.race_ticks - int(_executed_history[0]["tick"]) > 180:
 		_executed_history.pop_front()
 	elapsed_ticks = simulation._logical_ticks() - start_ticks
@@ -304,8 +353,8 @@ func observation() -> Dictionary:
 	features[55] = _clip(maxf(0.0, runtime.distance_m - float(snapshot.get(training_id, current)["distance"])) / 195.0)
 	features[56] = _recent_contact(sampled_tick - age)
 	features[57 + ["rookie", "racer", "expert"].find(simulation.difficulty)] = 1.0
-	features[60] = 0.0
-	features[61] = 0.0
+	features[60] = 1.0 if style == "surge" else 0.0
+	features[61] = 1.0 if style == "switch" else 0.0
 	features[62] = _occupancy(candidates, float(delayed_ego.get("lateral", runtime.lateral_m)), -1.0, road_width)
 	features[63] = _occupancy(candidates, float(delayed_ego.get("lateral", runtime.lateral_m)), 1.0, road_width)
 	var has_history_0_2s := _has_executed_steer_at(sampled_tick - 12)
@@ -327,7 +376,8 @@ func observation() -> Dictionary:
 	return {
 		"schema_version": OBSERVATION_SCHEMA, "observation_layout_revision": OBSERVATION_LAYOUT,
 		"feature_count": 64, "observation_id": "%s.t%06d" % [training_id, sampled_tick],
-		"participant_id": training_id, "difficulty": simulation.difficulty, "style": "none",
+		"participant_id": training_id, "difficulty": simulation.difficulty, "style": style,
+		"action_decode_revision": action_decode_revision,
 		"road_frame": {"forward": "route_forward_tangent", "right": "route_right_lateral", "up": "route_up_normal"},
 		"sampling": {"tactical_rate_hz": 5, "period_ticks": DECISION_TICKS, "period_s": 0.2},
 		"sampled_tick": sampled_tick, "traffic_snapshot_tick": maxi(0, sampled_tick - age),
@@ -407,7 +457,9 @@ func _response() -> Dictionary:
 		"termination_reason": termination_reason, "state_digest": state_digest(),
 		"logical_ticks": simulation._logical_ticks(), "race_ticks": simulation.state.race_ticks,
 		"phase": simulation.state.phase_name,
-		"command": _command_dictionary(_last_command)}
+		"command": _command_dictionary(_last_command),
+		"action_decode_revision": action_decode_revision,
+		"intent_telemetry": _last_intent_telemetry.duplicate(true)}
 
 
 func _command_dictionary(p_command) -> Dictionary:

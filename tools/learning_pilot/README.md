@@ -184,7 +184,35 @@ historical results remain byte-identical, but their parity and evaluation result
 are historical and must be rerun before reuse under the repaired semantics.
 Learned evaluation explicitly reports that its raw-command path has no safety
 layer and counts uninstrumented decisions; it does not claim zero corrections.
-No intent-action v2 architecture or usable-half-width ratification is included.
+## Intent-safety v2 seam
+
+The experimental `roadstorm.intent_action.v2` decode seam maps four actor
+channels to lateral target, desired speed fraction, commitment and drift
+preference. It keeps the 64-feature `ai_shared_v1` observation layout and all
+actor artifacts unchanged. Learned proposals pass through Classic's shared
+safety/follower stages without calling Classic's tactical decision. Invalid
+observations, actions, context and actor contracts refuse explicitly; genuine
+nonempty safety-emergency substitutions remain executable and are reported as
+interventions. Materiality comes from correction thresholds or a measured
+emergency command change. Emergency magnitude is the sum of absolute
+steer/throttle proposal-to-stop-command changes plus applied brake/handbrake.
+
+The evaluation caller supplies road width, car width and top speed from the
+bridge; `RaceTrainingBridge.step_intent` does the same for direct stepping.
+Actors with no decode revision or `roadstorm.raw_controls.v1` remain explicit
+historical raw-control mode, with no claimed safety instrumentation. This seam
+is not a trained actor, gameplay-quality result or M4B acceptance claim.
+
+```sh
+(cd tools/learning_pilot && python3 -m unittest test_intent_decode -v)
+```
+
+The parity test stages an isolated source snapshot, gives commitment rows unique
+IDs and an explicit sequential planner state, bounds validator execution to 30
+seconds (60 for import), and captures output on failure. It checks Python/GDScript
+parity, zero-corridor and malformed-input refusals, legal corridor-edge
+proposals, distinct safety controls, sequential commitment/drift behavior,
+measured interventions, and that learned intent values differ from Classic.
 
 ```sh
 work/learning-venv/bin/python tools/learning_pilot/test_styles.py

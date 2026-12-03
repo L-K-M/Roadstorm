@@ -4,6 +4,15 @@ extends SceneTree
 const Fixture := preload("res://tools/learning_bridge_lab/learning_bridge_fixture.gd")
 const Bridge := preload("res://src/learning/race_training_bridge.gd")
 const RaceSimulation := preload("res://src/race/race_simulation.gd")
+const Intent := preload("res://src/learning/roadstormer_intent.gd")
+
+class CountingIntent extends Intent:
+	var decode_calls := 0
+
+	func decode(observation: Dictionary, action: Array, context_value: Variant = {}) -> Dictionary:
+		decode_calls += 1
+		return super.decode(observation, action, context_value)
+
 
 var checks := 0
 var failures := 0
@@ -27,6 +36,7 @@ func _run() -> void:
 	_case_temporal_positive_and_negative_controls()
 	_case_one_time_recovery_history_clear()
 	_case_difficulty_reset()
+	_case_intent_single_decode()
 	print("LEARNING_BRIDGE_SUMMARY {\"pass\":%s,\"cases\":%d,\"checks\":%d,\"failures\":%d}" % [
 		str(failures == 0).to_lower(), cases, checks, failures])
 
@@ -448,6 +458,112 @@ func _case_one_time_recovery_history_clear() -> void:
 	_check(repaired["reset"]["defaults_applied"] == [] and not repaired["reset"]["post_reset_defaults_applied"]
 		and int(repaired["masks"]["history_valid"]) == 1, "fresh post-recovery history becomes valid after 0.6 seconds")
 	_check(repaired["feature_vector"] != permanent_zero, "negative permanent history erasure differs from repaired observations")
+
+
+func _case_intent_single_decode() -> void:
+	cases += 1
+	var made := Fixture.make_bridge()
+	_check(bool(made.get("ok", false)), "single-decode fixture builds")
+	if not bool(made.get("ok", false)):
+		return
+	var actual = made["bridge"]
+	var reference_made := Fixture.make_bridge()
+	var reference = reference_made["bridge"]
+	actual.reset(19)
+	reference.reset(19)
+	actual.action_decode_revision = Intent.ACTION_REVISION
+	reference.action_decode_revision = Intent.ACTION_REVISION
+	actual.style = "surge"
+	reference.style = "surge"
+	var decoder := Intent.new()
+	var single_counts: Array[int] = []
+	actual._intent = CountingIntent.new()
+	# Start a pass, then request wait while the minimum hold is active, then
+	# renew it. Double decoding consumes that hold in the same decision.
+	var actions: Array = [[0.2, 0.8, 0.9, 0.3], [0.2, 0.8, -0.6, 0.3],
+		[0.2, 0.8, 0.9, 0.3], [-0.2, 0.8, -0.6, -0.3], [0.2, 0.8, -0.6, 0.3]]
+	var expected_rows: Array[Dictionary] = []
+	for action in actions:
+		var decodes_before := int(actual._intent.decode_calls)
+		var result: Dictionary = actual.step_intent(action)
+		_check(bool(result.get("ok", false)), "single-decode decision succeeds")
+		if not bool(result.get("ok", false)):
+			continue
+		# GDScript reference: one decode of the pre-decision observation, then
+		# execute that exact command through the bridge command seam.
+		var decoded: Dictionary = decoder.decode(reference.observation(), action, reference.decode_context())
+		_check(bool(decoded.get("ok", false)), "reference single decode succeeds")
+		if not bool(decoded.get("ok", false)):
+			continue
+		var command = decoded["command"]
+		# Execute the exact decoded command directly, avoiding raw-channel
+		# float round-trip noise in the reference physics comparison.
+		var reference_result: Dictionary = reference._step_command(command, command.steer)
+		_check(bool(reference_result.get("ok", false)), "reference command executes")
+		single_counts.append(actual._intent.decode_calls - decodes_before)
+		var telemetry: Dictionary = decoder.telemetry()
+		var expected := {"command": telemetry["final_command"],
+			"label": telemetry["safety_corrected"].commitment.executed_label,
+			"started": telemetry["safety_corrected"].commitment.commit_started_tick,
+			"state_label": decoder.planner.state.executed_label,
+			"state_started": decoder.planner.state.commit_started_tick,
+			"proposed": telemetry["proposed"], "corrected": telemetry["safety_corrected"],
+			"category": telemetry["category"], "magnitude": telemetry["magnitude"]}
+		expected_rows.append(expected)
+		_check(result["executed_command"] == {"steer": expected["command"]["steer"],
+			"throttle": expected["command"]["throttle"], "brake": expected["command"]["brake"],
+			"handbrake": expected["command"]["handbrake"]}, "executed command is the single-decode reference command")
+		_check(result["intent_telemetry"] == telemetry, "execution telemetry is the same decode as the reference")
+		_check(result["intent_telemetry"]["safety_corrected"].commitment.executed_label == expected["label"],
+			"executed commitment label advances once per decision")
+		_check(actual._intent.planner.state.executed_label == expected["state_label"]
+			and actual._intent.planner.state.commit_started_tick == expected["state_started"],
+			"planner commitment state advances once per decision")
+		_check(result["logical_ticks"] == reference_result["logical_ticks"]
+			and result["consumed_ticks"] == reference_result["consumed_ticks"],
+			"single-decode execution matches reference tick budget")
+	_check(expected_rows.size() == actions.size(), "multi-decision reference sequence completed")
+	_check(expected_rows.size() > 1 and str(expected_rows[1]["label"]) == "commit_pass"
+		and int(expected_rows[1]["started"]) == int(expected_rows[0]["started"]),
+		"reference exercises commitment hold across decisions")
+	# Negative control: reproduce the old pre-decode + step_intent path and
+	# require it to diverge from the single-decode reference sequence.
+	var double_made := Fixture.make_bridge()
+	var double_bridge = double_made["bridge"]
+	double_bridge.reset(19)
+	double_bridge.action_decode_revision = Intent.ACTION_REVISION
+	double_bridge.style = "surge"
+	var old_starts: Array = []
+	var old_counts: Array[int] = []
+	double_bridge._intent = CountingIntent.new()
+	for action in actions:
+		var decodes_before := int(double_bridge._intent.decode_calls)
+		var decoded: Dictionary = double_bridge._intent.decode(double_bridge.observation(), action, double_bridge.decode_context())
+		if not bool(decoded.get("ok", false)):
+			break
+		var result: Dictionary = double_bridge.step_intent(action)
+		if not bool(result.get("ok", false)):
+			break
+		old_starts.append(result["intent_telemetry"]["safety_corrected"].commitment.commit_started_tick)
+		old_counts.append(double_bridge._intent.decode_calls - decodes_before)
+	var expected_starts: Array = []
+	for row in expected_rows:
+		expected_starts.append(row["started"])
+	_check(single_counts.size() == actions.size(), "multi-decision single-decode sequence completed")
+	for count in single_counts:
+		_check(count == 1, "single-decode path invokes decode exactly once per decision")
+	_check(old_starts != expected_starts or old_counts != single_counts,
+		"negative control: old double-decode sequence fails the exactly-once invariant")
+	for index in range(mini(old_counts.size(), actions.size())):
+		_check(old_counts[index] == 2, "negative control reproduces two decodes per decision")
+	var terminal_decodes := int(actual._intent.decode_calls)
+	var terminal_digest: String = actual.state_digest()
+	actual.terminal = true
+	var terminal_refusal: Dictionary = actual.step_intent(actions[0])
+	_check(not bool(terminal_refusal.get("ok", false)) and str(terminal_refusal.get("error", "")) == "episode_done",
+		"terminal intent step refuses before decoding")
+	_check(int(actual._intent.decode_calls) == terminal_decodes and actual.state_digest() == terminal_digest,
+		"terminal intent refusal leaves decoder and simulation unchanged")
 
 
 func _check(p_condition: bool, p_label: String) -> void:

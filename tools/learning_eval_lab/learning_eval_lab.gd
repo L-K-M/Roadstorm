@@ -10,6 +10,7 @@ const Contract := preload("res://tools/demonstration_lab/corpus_contract.gd")
 const Fixture := preload("res://tools/learning_bridge_lab/learning_bridge_fixture.gd")
 const Planner := preload("res://src/race/classic_planner.gd")
 const Policy := preload("res://src/learning/roadstormer_policy.gd")
+const Intent := preload("res://src/learning/roadstormer_intent.gd")
 
 const EVALUATION_PATH := "res://tools/demonstration_lab/classic_demonstrations.jsonl.evaluation.jsonl"
 const METADATA_PATH := "res://tools/demonstration_lab/classic_demonstrations.jsonl.meta.json"
@@ -227,12 +228,16 @@ static func observation_matches(actual: Dictionary, expected: Dictionary) -> boo
 	return true
 
 
-static func run_episode(scenario: Scenario, policy_name: String, policy: RoadstormerPolicy) -> Dictionary:
+static func run_episode(scenario: Scenario, policy_name: String, policy: RoadstormerPolicy, decision_limit: int = 0) -> Dictionary:
 	var made := make_scenario_bridge(scenario)
 	if not bool(made.get("ok", false)):
 		return {"ok": false, "scenario": scenario.id, "policy": policy_name,
 			"error": str(made.get("error", "scenario build failed"))}
 	var bridge: RaceTrainingBridge = made["bridge"]
+	var intent_v2 := policy != null and policy.decode_revision == Intent.ACTION_REVISION
+	if intent_v2:
+		bridge.action_decode_revision = Intent.ACTION_REVISION
+		bridge.style = "surge"
 	var initial_distance := float(bridge.simulation.cars[bridge.training_id].distance_m)
 	var planner := Planner.new()
 	var personality := Planner.Personality.BALANCED
@@ -257,19 +262,38 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 	var correction_categories := {}
 	var last_proposal: Dictionary = {}
 	var last_corrected: Dictionary = {}
-	var safety_layer_available := policy_name == "classic"
+	var safety_layer_available := policy_name == "classic" or intent_v2
 	var first_instrumentation_sample: Dictionary = {}
 	var consumed_ticks := 0
 	var command_abs_sum := 0.0
-	while not bridge.terminal and decisions < FULL_EPISODE_DECISION_GUARD:
+	while not bridge.terminal and decisions < FULL_EPISODE_DECISION_GUARD and (decision_limit == 0 or decisions < decision_limit):
 		var participant := bridge.simulation.state.participant(bridge.training_id)
 		if participant.status == RaceState.ParticipantStatus.FINISHED:
 			break
 		var observation: Dictionary = bridge.observation()
+		var decision_tick := bridge.simulation._logical_ticks()
+		var telemetry_start := bridge.simulation.telemetry.size()
+		proposal_count += 1
 		var command: DriverCommand
 		var classic_plan: Variant = null
-		if policy_name == "classic":
-			var context := {"road_width_m": float(observation["raw_inputs"]["14"]),
+		var intent_action: Array = []
+		var v2_result: Dictionary = {}
+		if intent_v2:
+			# Bounded deterministic actor fixture: inference is not retrained or
+			# changed. Center-lane and full-speed proposals meet the arranged
+			# slower lead and deliberately exercise shared safety. Execute first;
+			# instrumentation must reuse this decision's returned decode.
+			intent_action = [0.0, 1.0, 0.5, 0.5]
+			v2_result = bridge.step_intent(intent_action)
+			if not bool(v2_result.get("ok", false)):
+				refusal_count += 1
+				last_refusal = str(v2_result.get("detail", v2_result.get("error", "intent refused")))
+				break
+			var executed: Dictionary = v2_result["executed_command"]
+			command = DriverCommand.create(executed["steer"], executed["throttle"],
+				executed["brake"], executed["handbrake"])
+		elif policy_name == "classic":
+			var context: Dictionary = {"road_width_m": float(observation["raw_inputs"]["14"]),
 				"car_width_m": 1.8, "top_speed_m_s": top_speed,
 				"usable_half_width_m": float(observation["raw_inputs"]["14"]) * 0.5}
 			var classic := Planner.ClassicObservation.from_record(observation, context)
@@ -291,34 +315,41 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 				refusal_count += 1
 				last_refusal = policy.last_error
 				break
-		proposal_count += 1
-		last_proposal = {"command": [command.steer, command.throttle, command.brake, command.handbrake],
-			"kind": "raw_controls_not_intent"}
-		last_corrected = last_proposal.duplicate(true)
+		var telemetry: Dictionary = v2_result.get("intent_telemetry", {})
+		var safety: Dictionary = {}
+		if intent_v2:
+			safety = telemetry.get("safety_corrected", {}).get("safety", {})
+		elif policy_name == "classic":
+			telemetry = classic_plan.telemetry
+			safety = telemetry.get("safety", {})
+		var corrections: Array = safety.get("corrections", [])
+		if not corrections.is_empty() or bool(safety.get("emergency", {}).get("substituted", false)):
+			intervention_count += 1
+			last_intervention = str(telemetry.get("category", "unknown"))
+		for correction_index in corrections.size():
+			var correction: Dictionary = corrections[correction_index]
+			correction_categories[str(correction.get("category", "unknown"))] = int(correction_categories.get(str(correction.get("category", "unknown")), 0)) + 1
+			correction_magnitude_sum += _correction_magnitude(correction)
+		last_proposal = {"kind": "learned_intent", "action": intent_action, "decode": telemetry.get("ordinary_decode", {})}
+		last_corrected = {"command": [command.steer, command.throttle, command.brake, command.handbrake],
+			"intent": telemetry.get("safety_corrected", {}), "safety": safety.duplicate(true),
+			"category": telemetry.get("category", "none"), "magnitude": telemetry.get("magnitude", 0.0)}
 		if policy_name == "classic":
-			var telemetry: Dictionary = classic_plan.telemetry
-			var safety: Dictionary = telemetry.get("safety", {})
 			last_proposal = {"kind": "classic_intent", "intent": classic_plan.intent.duplicate(true),
 				"decision": str(classic_plan.decision)}
 			last_corrected = {"command": [command.steer, command.throttle, command.brake, command.handbrake],
-				"safety": safety.duplicate(true), "intent": classic_plan.intent.duplicate(true)}
-			for correction in safety.get("corrections", []):
-				var category := str(correction.get("category", correction.get("kind", "unknown")))
-				correction_categories[category] = int(correction_categories.get(category, 0)) + 1
-				correction_magnitude_sum += _correction_magnitude(correction)
-		else:
-			# The learned actor currently emits four raw controls. There is no
-			# downstream safety/follower seam to correct or measure them.
-			last_proposal["safety_layer_available"] = false
-			last_corrected["safety_layer_available"] = false
+				"safety": safety.duplicate(true), "intent": classic_plan.intent.duplicate(true),
+				"category": "classic_safety" if not corrections.is_empty() else "none"}
+		elif not intent_v2:
+			last_proposal = {"command": [command.steer, command.throttle, command.brake, command.handbrake],
+				"kind": "raw_controls_not_intent", "safety_layer_available": false}
+			last_corrected = last_proposal.duplicate(true)
 		if first_instrumentation_sample.is_empty():
-			first_instrumentation_sample = {"tick": bridge.simulation._logical_ticks(),
+			first_instrumentation_sample = {"tick": decision_tick,
 				"proposed": last_proposal.duplicate(true), "corrected": last_corrected.duplicate(true),
 				"final_command": [command.steer, command.throttle, command.brake, command.handbrake],
-				"category": "none" if last_corrected.get("safety", {}).get("corrections", []).is_empty() else "classic_safety",
-				"magnitude": correction_magnitude_sum}
-		var telemetry_start := bridge.simulation.telemetry.size()
-		var result := bridge.step(command_to_action(command))
+				"category": telemetry.get("category", "none"), "magnitude": telemetry.get("magnitude", 0.0)}
+		var result: Dictionary = v2_result if intent_v2 else bridge.step(command_to_action(command))
 		if not bool(result.get("ok", false)):
 			return {"ok": false, "scenario": scenario.id, "policy": policy_name,
 				"error": str(result.get("detail", result.get("error", "step failed")))}
@@ -340,8 +371,9 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 	var final_progress := float(participant.progress_m) / lap_length
 	var truncated := bridge.truncated
 	var guard_exhausted := decisions >= FULL_EPISODE_DECISION_GUARD and not bridge.terminal
+	var test_limit_reached := decision_limit > 0 and decisions >= decision_limit and not bridge.terminal
 	return {
-		"ok": refusal_count == 0 and not guard_exhausted, "scenario": scenario.id, "policy": policy_name,
+		"ok": refusal_count == 0 and not guard_exhausted and not test_limit_reached, "scenario": scenario.id, "policy": policy_name,
 		"seed": scenario.seed, "family": scenario.family, "difficulty": scenario.difficulty,
 		"personality": scenario.personality, "decisions": decisions,
 		"consumed_ticks": consumed_ticks, "consumed_seconds": consumed_ticks / 60.0,
@@ -351,6 +383,7 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 		"safety_cap_seconds": float(configured_options["safety_cap_seconds"]),
 		"participant_finished": finished, "participant_status": participant.status,
 		"bridge_truncated": truncated, "truncated": truncated, "guard_exhausted": guard_exhausted,
+		"test_decision_limit_reached": test_limit_reached,
 		"bridge_terminated": bridge.terminal,
 		"termination_reason": "participant_finished" if finished else bridge.termination_reason,
 		"initial_station_m": initial_station, "final_station_m": runtime.station_m,
@@ -367,6 +400,7 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 		"route_local_proximity_seconds": float(runtime.proximity_ticks) / 60.0,
 		"route_local_proximity_tick_fraction": float(runtime.proximity_ticks) / float(maxi(speed_samples, 1)),
 		"contact_channel": "route_local_proximity_only", "physical_contact_available": false,
+		"action_decode_revision": Intent.ACTION_REVISION if intent_v2 else "roadstorm.raw_controls.v1",
 		"recovery_count": runtime.recovery_count, "refusals": refusal_count,
 		"last_refusal": last_refusal, "safety_interventions": intervention_count,
 		"last_safety_intervention": last_intervention, "state_digest": bridge.state_digest(),
