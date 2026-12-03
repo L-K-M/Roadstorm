@@ -47,6 +47,8 @@ const LOOK_DIGEST_META := &"course_look_digest"
 const SCENERY_GENERATORS := ["tree", "barrier", "sign"]
 const SCENERY_CELL_SIZE_M := 64.0
 
+enum SceneryMode { INDIVIDUAL, MULTIMESH }
+
 enum Refusal {
 	NONE = 0,
 	BAD_DESCRIPTION,
@@ -244,7 +246,9 @@ static func _instantiate(
 ## Returns the `instantiate()` result plus `environment` (detached
 ## WorldEnvironment) and `sun` (detached DirectionalLight3D); the caller owns
 ## root, environment and sun. Refusals return all three as null.
-static func instantiate_with_look(p_description: Variant, p_course_id: String = "") -> Dictionary:
+static func instantiate_with_look(
+	p_description: Variant, p_course_id: String = "", p_scenery: SceneryMode = SceneryMode.INDIVIDUAL
+) -> Dictionary:
 	if typeof(p_description) == TYPE_OBJECT and p_description is CourseSceneBaker.SceneDescription \
 			and not p_course_id.is_empty() \
 			and (p_description as CourseSceneBaker.SceneDescription).course_id != p_course_id:
@@ -263,7 +267,8 @@ static func instantiate_with_look(p_description: Variant, p_course_id: String = 
 			"course look could not be loaded: %s" % str(loaded["error"]),
 			{"look_code": loaded["code_name"], "look_diagnostic": loaded["diagnostic"]}
 		), null)
-	var built := instantiate(p_description, loaded["look"])
+	var built := instantiate_with_scenery_multimeshes(p_description, loaded["look"]) \
+		if p_scenery == SceneryMode.MULTIMESH else instantiate(p_description, loaded["look"])
 	if not bool(built["ok"]):
 		return _with_environment(built, null)
 	return _with_environment(built, loaded["look"])

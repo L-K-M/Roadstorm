@@ -251,7 +251,8 @@ func _initialize() -> bool:
 	if str(baked["scene"].course_id) != course_id or str(baked["scene"].revision) != str(entry["revision"]):
 		setup_error = "CourseCatalog scene-identity: baked scene mismatch"
 		return false
-	var instantiated := CourseInstance.instantiate_with_look(baked["scene"], course_id)
+	var instantiated := CourseInstance.instantiate_with_look(
+		baked["scene"], course_id, CourseInstance.SceneryMode.MULTIMESH)
 	if not bool(instantiated.get("ok", false)):
 		setup_error = "CourseSceneInstance failed: " + str(instantiated.get("error", ""))
 		return false
