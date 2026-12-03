@@ -176,3 +176,23 @@ over every legal hit, `grounding_witness_indices` is empty and
   cast reaches ground rather than another surface facing the ray.
 - Query determinism is demonstrated on the pinned Godot 4.7.2 Jolt build for
   fixed world state; no cross-platform guarantee is claimed.
+
+## J27 adapter support suite
+
+`run_validation.sh` also runs `ground_adapter_entry.gd` after the original
+17-case probe suite, deliberate-failure proof and probe mutants. Its nine
+controlled cases use real Jolt slabs and the production adapter: flat support,
++12/-12 degree bank, ballistic jump and landing, a 12-degree ramp crest and
+takeoff, penetration recovery, nonfinite/fall-speed bounds, exhausted recovery,
+and the frozen omitted-context result. Select one with
+`--case adapter_<case>`; `--case adapter_all` runs only these cases.
+
+The adapter context is caller-owned. After every committed air or recovery
+tick, assign `Result.air_velocity_world_m_s` and
+`Result.support_recovery_ticks` back into the context. A landing witness sets
+`landed_this_tick` while `grounded` remains false for that intended-air tick;
+clear `intended_airtime` on the next tick to bind support. Exceeding the
+recovery budget returns `REFUSED_SUPPORT_RECOVERY` before movement.
+
+The `adapter_air_grounding` mutant forces `grounded = true`; the air case must
+fail. The historical probe control uses `--legacy-case support_identity`.

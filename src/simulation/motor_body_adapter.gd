@@ -88,9 +88,10 @@ extends RefCounted
 ##     out-of-range or negative/nonfinite input, which the adapter reports as a
 ##     rejected tick.
 ##
-## This is one-car flat-ground laboratory work. It does not implement ground
-## adhesion, jumps, drift, reset, controls, surfaces or multi-car contacts, and
-## it makes no M1 acceptance claim.
+## Passing `support` opts into M1.4 five-point sensing, support-plane motion,
+## bounded attraction and explicit vertical air integration. Omitting it keeps
+## the frozen flat-ground contract bit-for-bit. Surfaces, route eligibility,
+## drift, reset, controls and multi-car contacts remain caller responsibilities.
 
 const DT := 1.0 / 60.0
 ## Absolute tolerance for accepting a caller-supplied step size as 60 Hz.
@@ -145,6 +146,7 @@ enum Status {
 	REJECTED_INVALID_INPUT,
 	REFUSED_MOTION_BOUND,
 	REFUSED_ORIENTATION,
+	REFUSED_SUPPORT_RECOVERY,
 }
 
 ## Explicit, caller-supplied envelope and contact-response values.
@@ -196,6 +198,11 @@ class Config extends RefCounted:
 	## Bounded normal restitution applied only to wall contacts. Zero removes
 	## the inward normal velocity without bouncing; values are clamped to [0, 1].
 	var wall_restitution := 0.0
+	## Bounded support attraction correction per tick, metres. Zero disables
+	## correction while retaining sensing. No correction is applied in air.
+	var support_max_correction_per_tick_m := 0.15
+	var support_gravity_m_s2 := 18.0
+	var support_max_fall_speed_m_s := 45.0
 	## Fraction of the tangential wall-contact velocity retained, clamped to
 	## [0, 1]. One scrubs nothing; lower values are explicit wall-brush tuning.
 	var wall_tangential_keep := 1.0
@@ -282,7 +289,44 @@ class Config extends RefCounted:
 			or wall_tangential_keep > 1.0
 		):
 			return false
+		if not MotorBodyAdapter._finite(support_max_correction_per_tick_m) \
+				or support_max_correction_per_tick_m < 0.0 \
+				or support_max_correction_per_tick_m > 0.25:
+			return false
+		if not MotorBodyAdapter._finite(support_gravity_m_s2) \
+				or support_gravity_m_s2 < 0.0 or support_gravity_m_s2 > 30.0:
+			return false
+		if not MotorBodyAdapter._finite(support_max_fall_speed_m_s) \
+				or support_max_fall_speed_m_s <= 0.0 or support_max_fall_speed_m_s > 100.0:
+			return false
 		return true
+
+
+## Opt-in M1.4 support state for J24. Omit this argument entirely for the
+## frozen flat-ground adapter contract. The context is caller-owned and is
+## never mutated. `intended_airtime` suppresses attraction even when a probe
+## sees a road; `air_velocity_world_m_s` is the tick-start vertical channel,
+## integrated here exactly once and returned on every committed Result.
+class SupportContext extends RefCounted:
+	var intended_airtime := false
+	var air_velocity_world_m_s := Vector3.ZERO
+	var support_config: GroundSupportProbe.Config = null
+	var recovery_ticks_used := 0
+	var landing_recovery_max_ticks := 30
+	var last_support_normal := SUPPORT_UP
+
+	func is_valid() -> bool:
+		if support_config == null or not support_config.is_valid():
+			return false
+		if recovery_ticks_used < 0 or recovery_ticks_used > landing_recovery_max_ticks:
+			return false
+		if landing_recovery_max_ticks < 1 or landing_recovery_max_ticks > 120:
+			return false
+		if not MotorBodyAdapter._finite_vector(air_velocity_world_m_s):
+			return false
+		if not MotorBodyAdapter._finite_vector(last_support_normal):
+			return false
+		return last_support_normal.length_squared() > 1e-12
 
 
 ## Result of one adapter step. All motion fields are world-space metres.
@@ -379,6 +423,27 @@ class Result extends RefCounted:
 	var start_transform := Transform3D()
 	var committed_transform := Transform3D()
 	var motor_yaw_delta_rad := 0.0
+	## M1.4 opt-in support telemetry. Defaults describe no support context.
+	var support_enabled := false
+	var grounded := false
+	var intended_airtime := false
+	## True when intended air ends over a legal support witness. `grounded`
+	## stays false on that tick; clear `intended_airtime` next tick to bind it.
+	var landed_this_tick := false
+	var support_recovering := false
+	var support_recovery_ticks := 0
+	var support_normal := Vector3.ZERO
+	var support_point := Vector3.ZERO
+	var support_distance_m := 0.0
+	var support_height_m := 0.0
+	var support_collider_id := -1
+	var support_rid := RID()
+	var support_shape_index := -1
+	var support_is_grounding_witness := false
+	var support_probe: GroundSupportProbe.Result = null
+	var support_correction_m := Vector3.ZERO
+	var air_velocity_world_m_s := Vector3.ZERO
+	var support_transform := Transform3D()
 
 
 ## Advance one logical 60 Hz tick for `body`.
@@ -406,7 +471,8 @@ static func step(
 	dt: float = DT,
 	drift_blend: float = 0.0,
 	stability_factor: float = 1.0,
-	surge_grant_m_s: float = 0.0
+	surge_grant_m_s: float = 0.0,
+	support: SupportContext = null
 ) -> Result:
 	# ---- Validate everything before reading or writing the body. ----------
 	var result := Result.new()
@@ -429,6 +495,52 @@ static func step(
 		return _reject(result, "dt is not the declared 60 Hz tick")
 	if hull_shape.size.distance_to(config.hull_size_m) > HULL_MATCH_TOLERANCE_M:
 		return _reject(result, "collision hull does not match the documented envelope")
+	if support != null:
+		if not support.is_valid():
+			return _reject(result, "invalid support context")
+		if support.support_config.hull_size_m.distance_to(config.hull_size_m) > HULL_MATCH_TOLERANCE_M:
+			return _reject(result, "support probe hull does not match adapter hull")
+
+	var start := body.global_transform
+	result.start_transform = start
+	var support_enabled := support != null
+	result.support_enabled = support_enabled
+	result.support_transform = start
+	var support_up := SUPPORT_UP
+	var support_probe: GroundSupportProbe.Result = null
+	var sensed_distance := 0.0
+	if support_enabled:
+		result.intended_airtime = support.intended_airtime
+		result.support_recovery_ticks = support.recovery_ticks_used
+		# Sense from the bottom face, not the hull origin. The probe itself is
+		# unchanged and nonmutating; five rays retain its fixed work budget.
+		var sensor_frame := Transform3D(start.basis, start.origin - start.basis.y * (0.5 * config.hull_size_m.y - 0.001))
+		support_probe = GroundSupportProbe.probe(body, hull_shape, support.support_config, sensor_frame)
+		result.support_probe = support_probe
+		if support_probe.status != GroundSupportProbe.Status.OK:
+			return _reject(result, "support probe refused: " + support_probe.rejection_reason)
+		result.grounded = support_probe.grounded and not support.intended_airtime
+		result.support_normal = support_probe.support_normal
+		result.support_point = support_probe.support_point
+		result.support_distance_m = support_probe.support_distance_m
+		result.support_height_m = support_probe.support_height_m
+		result.support_collider_id = support_probe.support_collider_id
+		result.support_rid = support_probe.support_rid
+		result.support_shape_index = support_probe.support_shape_index
+		result.support_is_grounding_witness = support_probe.support_is_grounding_witness
+		sensed_distance = support_probe.support_distance_m
+		if support_probe.grounded and support_probe.support_is_grounding_witness:
+			support_up = support_probe.support_normal.normalized()
+		elif not support.intended_airtime:
+			result.support_recovering = true
+			if support.recovery_ticks_used >= support.landing_recovery_max_ticks:
+				result.status = Status.REFUSED_SUPPORT_RECOVERY
+				result.rejection_reason = "support recovery tick budget exhausted"
+				return result
+			result.support_recovery_ticks += 1
+			support_up = support.last_support_normal.normalized()
+		else:
+			support_up = support.last_support_normal.normalized()
 
 	var proposal := ArcadeMotor.propose(
 		state_in, command, tuning, dt, drift_blend, stability_factor,
@@ -439,6 +551,21 @@ static func step(
 
 	result.proposed_state = proposal.state
 	result.proposed_motion_m = road_vector_to_world(proposal.displacement_m)
+	if support_enabled:
+		if support.intended_airtime or result.support_recovering:
+			var next_air_velocity := support.air_velocity_world_m_s
+			next_air_velocity.y = maxf(
+				next_air_velocity.y - config.support_gravity_m_s2 * dt,
+				-config.support_max_fall_speed_m_s
+			)
+			result.air_velocity_world_m_s = next_air_velocity
+			# Vertical motion is a separate, explicit channel. The motor's chord
+			# remains planar and no second horizontal integration is introduced.
+			result.proposed_motion_m += next_air_velocity * dt
+		else:
+			result.proposed_motion_m -= support_up * result.proposed_motion_m.dot(support_up)
+			result.air_velocity_world_m_s = support.air_velocity_world_m_s
+		result.support_normal = support_up
 	result.motor_yaw_delta_rad = proposal.yaw_delta_rad
 
 	# Fail closed before any movement when the commanded chord cannot be applied
@@ -455,9 +582,8 @@ static func step(
 		return result
 
 	# ---- Sweep and commit the tick. ----------------------------------------
-	var start := body.global_transform
-	result.start_transform = start
-	var simulated := start
+	var sweep_basis := basis_from_support_heading(state_in.heading_rad, support_up)
+	var simulated := Transform3D(sweep_basis, start.origin)
 	var remaining := desired
 	var accepted := Vector3.ZERO
 	var predicted := Vector3.ZERO
@@ -582,10 +708,10 @@ static func step(
 			hull_shape.size - Vector3.ONE * (2.0 * config.orientation_contact_tolerance_m)
 		)
 		if _hull_overlaps_at(
-			body, probe_shape, final_origin, proposed_heading
+			body, probe_shape, final_origin, proposed_heading, support_up
 		):
 			if _hull_overlaps_at(
-				body, probe_shape, final_origin, state_in.heading_rad
+				body, probe_shape, final_origin, state_in.heading_rad, support_up
 			):
 				# Even the unrotated installed pose is across wall-like geometry;
 				# no yaw fraction can fix that. Fail closed without moving inputs.
@@ -605,14 +731,14 @@ static func step(
 				var mid := 0.5 * (safe_fraction + blocked_fraction)
 				var candidate_heading := state_in.heading_rad + mid * yaw_delta
 				if _hull_overlaps_at(
-					body, probe_shape, final_origin, candidate_heading
+					body, probe_shape, final_origin, candidate_heading, support_up
 				):
 					blocked_fraction = mid
 				else:
 					safe_fraction = mid
 			var constrained_heading := state_in.heading_rad + safe_fraction * yaw_delta
 			if _hull_overlaps_at(
-				body, probe_shape, final_origin, constrained_heading
+				body, probe_shape, final_origin, constrained_heading, support_up
 			):
 				# Contact is not monotonic in yaw; fall back to the verified
 				# tick-start orientation rather than install a probe-overlapping hull.
@@ -681,8 +807,21 @@ static func step(
 	committed.velocity_m_s = world_vector_to_road(velocity_world)
 
 	var committed_transform := Transform3D(
-		basis_from_heading(committed.heading_rad), start.origin + accepted
+		basis_from_support_heading(committed.heading_rad, support_up), start.origin + accepted
 	)
+	if support_enabled and result.grounded:
+		# Bounded normal attraction only. Air never enters this branch.
+		var correction_length := clampf(
+			sensed_distance, -config.support_max_correction_per_tick_m,
+			config.support_max_correction_per_tick_m
+		)
+		var correction := -support_up * correction_length
+		if correction_length != 0.0:
+			var correction_hit := body.move_and_collide(correction, false, 0.0, false, 8)
+			if correction_hit != null:
+				correction = correction_hit.get_travel()
+			result.support_correction_m = correction
+			committed_transform.origin += correction
 	body.global_transform = committed_transform
 
 	result.status = Status.COMMITTED
@@ -709,6 +848,9 @@ static func step(
 		result.wall_contact_transform = witness_transform
 	result.contact_normal = hit_normal
 	result.contact_point = hit_point
+	if support_enabled:
+		result.landed_this_tick = support.intended_airtime and support_probe.grounded
+		result.support_transform = committed_transform
 	result.substeps = substeps
 	result.committed_transform = committed_transform
 	return result
@@ -758,6 +900,27 @@ static func nose_right_world(heading_rad: float) -> Vector3:
 	return Vector3(cos(heading_rad), 0.0, sin(heading_rad))
 
 
+## Body basis for a road-plane heading on a bounded support plane.
+## Visual suspension remains separate from this collision-hull attitude.
+static func basis_from_support_heading(heading_rad: float, support_up: Vector3 = SUPPORT_UP) -> Basis:
+	if support_up == Vector3.ZERO:
+		support_up = SUPPORT_UP
+	var up := support_up.normalized()
+	var right := nose_right_world(heading_rad)
+	right -= up * right.dot(up)
+	if right.length_squared() < 1e-12:
+		right = Vector3.RIGHT
+		right -= up * right.dot(up)
+	right = right.normalized()
+	var back := -nose_forward_world(heading_rad)
+	back -= up * back.dot(up)
+	if back.length_squared() < 1e-12:
+		return Basis()
+	back = back.normalized()
+	up = back.cross(right).normalized()
+	return Basis(right, up, back)
+
+
 ## Body basis for a road-plane heading on the flat +Y support plane.
 static func basis_from_heading(heading_rad: float) -> Basis:
 	var right := nose_right_world(heading_rad)
@@ -803,12 +966,13 @@ static func _hull_overlaps_at(
 	body: CharacterBody3D,
 	probe_shape: BoxShape3D,
 	origin: Vector3,
-	heading_rad: float
+	heading_rad: float,
+	support_up: Vector3 = SUPPORT_UP
 ) -> bool:
 	var space := body.get_world_3d().direct_space_state
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = probe_shape
-	query.transform = Transform3D(basis_from_heading(heading_rad), origin)
+	query.transform = Transform3D(basis_from_support_heading(heading_rad, support_up), origin)
 	query.margin = 0.0
 	query.collision_mask = body.collision_mask
 	query.collide_with_bodies = true

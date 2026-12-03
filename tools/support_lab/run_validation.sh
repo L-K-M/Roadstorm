@@ -188,7 +188,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 	die_usage "python3 is required for the negative-control mutations"
 fi
 
-MUTANTS="upright_gate steep footprint distance probe_count spread mask direction witness_binding"
+MUTANTS="upright_gate steep footprint distance probe_count spread mask direction witness_binding adapter_air_grounding"
 if [ -n "$MUTANT_ONLY" ]; then
 	case " $MUTANTS " in
 	*" $MUTANT_ONLY "*) ;;
@@ -208,7 +208,10 @@ all | intentional_failure) ;;
 	cluster_closer_outlier | \
 	too_steep_surface | \
 	absent_floor | mask_exclusion | invalid_input_unchanged | \
-	deterministic_repeat | exactly_five_queries | support_identity)
+	deterministic_repeat | exactly_five_queries | support_identity | \
+	adapter_all | adapter_flat_grounding | adapter_bank_positive | adapter_bank_negative | \
+	adapter_air_landing | adapter_crest | adapter_penetration | adapter_finiteness | \
+	adapter_bounded_recovery | adapter_legacy_default)
 		;;
 	*) die_usage "unknown legacy case '$LEGACY_CASE'" ;;
 	esac
@@ -225,7 +228,10 @@ if [ -n "$CASE_ID" ]; then
 		cluster_closer_outlier | \
 		too_steep_surface | \
 		absent_floor | mask_exclusion | invalid_input_unchanged | \
-		deterministic_repeat | exactly_five_queries | support_identity)
+		deterministic_repeat | exactly_five_queries | support_identity | \
+		adapter_all | adapter_flat_grounding | adapter_bank_positive | adapter_bank_negative | \
+		adapter_air_landing | adapter_crest | adapter_penetration | adapter_finiteness | \
+		adapter_bounded_recovery | adapter_legacy_default)
 			;;
 		*)
 			die_usage "unknown case '$CASE_ID'"
@@ -270,9 +276,22 @@ cp -R "$PROJECT/tools/support_lab" "$stage/tools/" || {
 	echo "run_validation: failed to stage tools/support_lab" >&2
 	exit 2
 }
+# The J27 adapter cases reuse the body lab's independent input/state helpers.
+if [ -d "$PROJECT/tools/body_lab" ]; then
+	cp -R "$PROJECT/tools/body_lab" "$stage/tools/" || {
+		echo "run_validation: failed to stage tools/body_lab" >&2
+		exit 2
+	}
+fi
 find "$stage" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null
 probe_stage="$stage/src/simulation/ground_support_probe.gd"
+adapter_stage="$stage/src/simulation/motor_body_adapter.gd"
 probe_pristine="$mut_root/pristine_ground_support_probe.gd"
+adapter_pristine="$mut_root/pristine_motor_body_adapter.gd"
+cp "$adapter_stage" "$adapter_pristine" || {
+	echo "run_validation: failed to preserve pristine adapter source" >&2
+	exit 2
+}
 cp "$probe_stage" "$probe_pristine" || {
 	echo "run_validation: failed to preserve pristine probe source" >&2
 	exit 2
@@ -344,7 +363,8 @@ has_pass_false() {
 case_pass_false() {
 	case_id=$1
 	log=$2
-	result_line=$(grep '^SLICE_RESULT ' "$log" | grep "\"case\":\"$case_id\"" | tail -n 1)
+	result_case=${case_id#adapter_}
+	result_line=$(grep '^SLICE_RESULT ' "$log" | grep "\"case\":\"$result_case\"" | tail -n 1)
 	[ -n "$result_line" ] || return 1
 	case "$result_line" in
 	*'"pass":false'*) return 0 ;;
@@ -399,6 +419,7 @@ mutant_target_case() {
 	mask) echo mask_exclusion ;;
 	direction) echo ceiling_overpass_rejection ;;
 	witness_binding) echo cluster_closer_outlier ;;
+	adapter_air_grounding) echo adapter_air_landing ;;
 	*) return 1 ;;
 	esac
 }
@@ -455,6 +476,9 @@ apply_mutant() {
 	witness_binding)
 		replace_literal "$_file" 'var selection_is_witness := not witness_indices.is_empty()' 'var selection_is_witness := false'
 		;;
+	adapter_air_grounding)
+		replace_literal "$_file" 'result.grounded = support_probe.grounded and not support.intended_airtime' 'result.grounded = true'
+		;;
 	*)
 		return 1
 		;;
@@ -468,6 +492,13 @@ run_engine() {
 	# `--quit-after` bounds even an engine-level stall (for example a script
 	# that fails to load): without it headless Godot keeps iterating after a
 	# failed load instead of exiting.
+	case "$case_id" in
+	adapter_*)
+		run_bounded "$limit" "$log" "$GODOT_BIN" --headless --fixed-fps 60 \
+			--quit-after 6000 --path "$stage" \
+			--script res://tools/support_lab/ground_adapter_entry.gd "--case=${case_id#adapter_}"
+		;;
+	*)
 	if [ -n "$case_id" ]; then
 		run_bounded "$limit" "$log" "$GODOT_BIN" --headless --fixed-fps 60 \
 			--quit-after 6000 --path "$stage" \
@@ -477,6 +508,8 @@ run_engine() {
 			--quit-after 6000 --path "$stage" \
 			--script res://tools/support_lab/support_lab_entry.gd
 	fi
+	;;
+	esac
 }
 
 echo "run_validation: stage=$stage"
@@ -622,7 +655,12 @@ if [ "$SKIP_MUTANTS" -eq 0 ]; then
 			status=1
 			continue
 		}
-		if ! apply_mutant "$name" "$probe_stage"; then
+		mutation_file="$probe_stage"
+		if [ "$name" = "adapter_air_grounding" ]; then
+			cp "$adapter_pristine" "$adapter_stage"
+			mutation_file="$adapter_stage"
+		fi
+		if ! apply_mutant "$name" "$mutation_file"; then
 			echo "run_validation: mutation '$name' did not apply cleanly" >&2
 			status=1
 			continue
@@ -649,10 +687,26 @@ if [ "$SKIP_MUTANTS" -eq 0 ]; then
 		echo "[support-lab] mutant $name detected by case $target_case"
 	done
 	cp "$probe_pristine" "$probe_stage"
+	cp "$adapter_pristine" "$adapter_stage"
 fi
 
 if [ "$KEEP_SCRATCH" -eq 1 ]; then
 	echo "run_validation: scratch kept in $stage (logs in $mut_root)"
+fi
+
+if [ "$status" -ne 0 ]; then
+	exit 1
+fi
+adapter_log="$mut_root/adapter_suite.log"
+: >"$adapter_log"
+run_engine "adapter_all" "$adapter_log"
+if [ "$?" -ne 0 ] || ! has_pass_true "$adapter_log"; then
+	echo "run_validation: adapter support suite did not pass" >&2
+	grep '^SLICE_SUMMARY ' "$adapter_log" | tail -n 1 >&2 || true
+	status=1
+else
+	echo "[support-lab] adapter support suite passed"
+	grep '^SLICE_SUMMARY ' "$adapter_log" | tail -n 1
 fi
 
 if [ "$status" -ne 0 ]; then

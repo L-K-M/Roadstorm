@@ -77,8 +77,9 @@ extends RefCounted
 ##     relative-motion eligibility.
 ##   * only rectangular box hulls with the centred convention above are
 ##     supported; the body scale must be one;
-##   * rays use front-face, outside-origin Jolt queries; geometry seen edge-on
-##     or from inside may not register;
+##   * rays use front-face Jolt queries; geometry seen edge-on may not
+##     register. Outside-origin is the default; the adapter explicitly enables
+##     inside-origin hits only for bounded support recovery;
 ##   * any legal-normal surface below the probe origin counts as support; the
 ##     caller must supply route/height context to tell a low ceiling from a
 ##     road;
@@ -146,6 +147,9 @@ class Config extends RefCounted:
 	## any query. Separate from `min_up_dot` because it gates frame attitude,
 	## not surface slope.
 	var min_frame_up_dot := 0.5
+	## Adapter recovery may start at or just inside a supporting face. The
+	## standalone laboratory default remains outside-origin only.
+	var hit_from_inside_origin := false
 	## Legal footprint hits required to ground a body whose centre probe
 	## found no support, in [1, 4].
 	var required_footprint_hits := 2
@@ -359,7 +363,7 @@ static func probe(
 		query.exclude = [body.get_rid()]
 		query.collide_with_bodies = true
 		query.collide_with_areas = false
-		query.hit_from_inside = false
+		query.hit_from_inside = config.hit_from_inside_origin
 
 		var hit: Dictionary = space.intersect_ray(query)
 		queries += 1
