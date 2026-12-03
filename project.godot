@@ -1,15 +1,14 @@
 ; Engine configuration file.
-; Roadstorm Racer! - M0 shell (placeholder). See PLAN.md milestone M0.2.
+; Roadstorm Racer! - playable graybox with committed simulation and UI labs.
 ;
-; It is a placeholder shell only: no track, car, motor, AI or menu system
-; exists yet. Renderer choice is provisional until M3's measured comparisons.
+; Renderer remains GL Compatibility until measured comparisons justify a change.
 
 config_version=5
 
 [application]
 
 config/name="Roadstorm Racer!"
-config/description="Original desktop arcade racer - M0 placeholder shell (no gameplay yet)."
+config/description="Original colorful desktop arcade racer with Practice and graybox racing."
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/show_image=false

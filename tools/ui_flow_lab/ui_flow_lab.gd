@@ -104,17 +104,25 @@ func _navigation_case() -> void:
 	await _wait(MENU)
 	var menu := current_scene
 	_check(menu.get_node("Center/Panel/JoinButton") != null, "menu join entry")
+	_check_single_practice_entry(menu)
+	_check(menu._car_catalog_error.is_empty(), "starter catalog loaded: " + menu._car_catalog_error)
+	var starter_index := 0
+	for index in range(menu._car_option.item_count):
+		if String(menu._car_option.get_item_metadata(index)) == "car.balanced_starter":
+			starter_index = index
+	menu._car_option.select(starter_index)
 	_check(menu.get_node("Center/Panel/TutorialButton") != null, "menu tutorial entry")
 	_check(menu.get_node("Center/Panel/SaveButton") != null, "menu preserves settings save")
 	_check(menu.get_node("Center/Panel/QuitButton") != null, "menu quit")
 	menu.get_node("Center/Panel/JoinButton").pressed.emit()
 	await _wait(JOIN)
+	_check(not FlowSceneScript.tutorial_enabled, "ordinary Practice entry clears tutorial flag")
 	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.JOIN, "real join scene")
 	(current_scene as FlowScene)._confirm_profile()
 	await _wait(SELECT)
-	_check(FlowSceneScript.flow.snapshot().car_id == "comet", "default starter")
+	_check(FlowSceneScript.flow.snapshot().car_id == "car.balanced_starter", "menu catalog starter reaches flow")
 	(current_scene as FlowScene)._select_car(2)
-	_check(FlowSceneScript.flow.snapshot().car_id == "sparrow", "sparrow selection")
+	_check(FlowSceneScript.flow.snapshot().car_id == "car.slidewinder", "catalog starter selection")
 	_check((current_scene as FlowScene).apply(GameFlow.Event.START_RACE).code == GameFlow.Refusal.NOT_READY, "UI start refusal before ready")
 	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.SELECT, "UI refusal does not advance")
 	_check((current_scene as FlowScene).status_label.text.begins_with("Refused:"), "UI displays refusal")
@@ -124,6 +132,23 @@ func _navigation_case() -> void:
 	_check(game != null and game._drive_lab != null and game._drive_lab.is_presentation_ready(), "real DriveLab presentation")
 	_check(game._drive_lab.command_mode == DriveLab.CommandMode.KEYBOARD, "keyboard mode")
 	var lab := game._drive_lab
+	_check(String(lab.get_meta(&"catalog_car_id", "")) == "car.slidewinder", "selected catalog starter reaches DriveLab identity")
+	_check(String(lab.get_meta(&"flow_profile_id", "")) == "player_one", "active profile reaches DriveLab identity")
+	_check(game._tutorial == null and not FlowSceneScript.tutorial_enabled, "ordinary Practice has no tutorial prompts")
+	# Re-enter through the distinct Tutorial button. It shares Practice's one
+	# DriveLab path but must explicitly re-enable the optional prompts.
+	game.return_to_menu()
+	await _wait(MENU)
+	(current_scene as MainMenuPlaceholder).get_node("Center/Panel/TutorialButton").pressed.emit()
+	await _wait(JOIN)
+	_check(FlowSceneScript.tutorial_enabled, "Tutorial entry enables prompts")
+	(current_scene as FlowScene)._confirm_profile()
+	await _wait(SELECT)
+	(current_scene as FlowScene)._select_car(2)
+	(current_scene as FlowScene)._set_ready()
+	await _wait(GAME)
+	game = current_scene as GamePlaceholder
+	lab = game._drive_lab
 	_check(game._tutorial != null, "tutorial prompts attached over same DriveLab")
 	if game._tutorial != null:
 		game._tutorial._skip()
@@ -176,13 +201,15 @@ func _navigation_case() -> void:
 	await _wait(RESULTS)
 	_check(not FlowSceneScript.flow.accepted_result().is_empty() and FlowSceneScript.flow.accepted_result().outcome == GameFlow.Outcome.COMPLETED, "completed result accepted")
 	_check(FlowSceneScript.practice_result.size() == 5, "measured telemetry retained")
-	_check(FlowSceneScript.flow.accepted_result().finish_position == 1, "single player finish position one")
+	_check(FlowSceneScript.flow.accepted_result().finish_position == 1, "single player classified place one")
+	_check(FlowSceneScript.flow.accepted_result().get("mode") == GameFlow.Mode.PRACTICE, "practice result mode")
+	_check(FlowSceneScript.flow.accepted_result().get("reward_eligible") == false, "practice reward ineligible")
 	_check(FlowSceneScript.flow.accepted_result().elapsed_ms >= 0, "elapsed telemetry")
 	var first_attempt := int(FlowSceneScript.flow.accepted_result().attempt_id)
 	(current_scene as FlowScene)._rematch()
 	await _wait(GAME)
 	_check(int(FlowSceneScript.flow.snapshot().attempt_id) == first_attempt + 1, "real results rematch")
-	_check(FlowSceneScript.flow.snapshot().car_id == "sparrow" and FlowSceneScript.flow.snapshot().profile_id == "player_one", "rematch preserves exact profile/car")
+	_check(FlowSceneScript.flow.snapshot().car_id == "car.slidewinder" and FlowSceneScript.flow.snapshot().profile_id == "player_one", "rematch preserves exact profile/car")
 	var rematch := current_scene as GamePlaceholder
 	rematch._open_pause()
 	rematch._abandon()
@@ -194,7 +221,7 @@ func _navigation_case() -> void:
 func _restart_and_abandon_cases() -> void:
 	FlowSceneScript.flow = GameFlow.new()
 	FlowSceneScript.flow.apply_event(GameFlow.Event.JOIN)
-	FlowSceneScript.flow.apply_event(GameFlow.Event.SELECT_PROFILE, {"profile_id": "regression_driver", "car_id": "slidewinder"})
+	FlowSceneScript.flow.apply_event(GameFlow.Event.SELECT_PROFILE, {"profile_id": "regression_driver", "car_id": "car.slidewinder"})
 	FlowSceneScript.flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY})
 	FlowSceneScript.flow.apply_event(GameFlow.Event.START_RACE)
 	var old_attempt := int(FlowSceneScript.flow.snapshot().attempt_id)
@@ -210,7 +237,7 @@ func _restart_and_abandon_cases() -> void:
 	await _wait(GAME)
 	var snapshot := FlowSceneScript.flow.snapshot()
 	_check(int(snapshot.attempt_id) == old_attempt + 1, "pause restart allocates new attempt (status=%s snapshot=%s)" % [restart_status, JSON.stringify(snapshot)])
-	_check(snapshot.car_id == "slidewinder" and snapshot.profile_id == "regression_driver", "non-Comet restart preserves exact profile/car")
+	_check(snapshot.car_id == "car.slidewinder" and snapshot.profile_id == "regression_driver", "catalog restart preserves exact profile/car")
 	_check(FlowSceneScript.flow.accepted_result().is_empty(), "restart abandons old result")
 	var stale := FlowSceneScript.flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": old_attempt, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1, "finish_position": 1})
 	_check(stale.code == GameFlow.Refusal.ATTEMPT_MISMATCH, "restart old attempt result refused")
@@ -223,6 +250,16 @@ func _restart_and_abandon_cases() -> void:
 	await _wait(MENU)
 	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.MENU, "real UI cancel returns to menu")
 	_check(FlowSceneScript.flow.accepted_result().is_empty(), "real UI cancel no rewards")
+
+
+func _check_single_practice_entry(menu: Control) -> void:
+	var visible_entries := 0
+	for button in menu.find_children("*", "Button", true, false):
+		var candidate := button as Button
+		if candidate.is_visible_in_tree() and candidate.text.to_lower().contains("practice"):
+			visible_entries += 1
+		_check(candidate.text != "Join / Practice", "stale duplicate Practice label removed")
+	_check(visible_entries == 1, "exactly one visible Practice entry (got %d)" % visible_entries)
 
 
 func _find_button(node: Node, text: String) -> Button:

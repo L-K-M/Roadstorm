@@ -345,9 +345,15 @@ func _check_menu(menu: Node, prefix: String) -> Button:
 	var quit_button := menu.get_node_or_null("Center/Panel/QuitButton") as Button
 	if quit_button == null:
 		_record_failure(prefix + ".menu.quit_missing", "Center/Panel/QuitButton not found")
-	var practice_button := menu.get_node_or_null("Center/Panel/PracticeButton") as Button
+	var visible_practice_entries := 0
+	for button in menu.find_children("*", "Button", true, false):
+		var candidate := button as Button
+		if candidate.is_visible_in_tree() and candidate.text == PRACTICE_BUTTON_TEXT:
+			visible_practice_entries += 1
+	_check(visible_practice_entries == 1, prefix + ".menu.single_practice_entry")
+	var practice_button := menu.get_node_or_null("Center/Panel/JoinButton") as Button
 	if practice_button == null:
-		_record_failure(prefix + ".menu.practice_entry_missing", "Center/Panel/PracticeButton not found")
+		_record_failure(prefix + ".menu.practice_entry_missing", "visible Practice entry not found")
 		return null
 	if practice_button.text != PRACTICE_BUTTON_TEXT:
 		_record_failure(
@@ -368,6 +374,9 @@ func _check_game_structure(game: Node, failures: Array[String]) -> DriveLab:
 		failures.append("game hosts %d DriveLab instances, expected exactly one" % labs.size())
 		return null
 	var lab := labs[0] as DriveLab
+	var selected_car := String(FlowSceneScript.flow.snapshot().car_id)
+	_check(String(lab.get_meta(&"catalog_car_id", "")) == selected_car, "selected catalog identity reaches DriveLab")
+	_check(selected_car in ["car.sparrow", "car.balanced_starter", "car.slidewinder"], "Practice uses catalog starter identity")
 	if lab.body == null:
 		failures.append("DriveLab has no CharacterBody3D body")
 	if lab.camera_rig == null or lab.camera_rig.get_camera() == null:

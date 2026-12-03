@@ -12,7 +12,9 @@ const SELECT_PATH := "res://scenes/select.tscn"
 const GAME_PATH := "res://scenes/game.tscn"
 const RESULTS_PATH := "res://scenes/results.tscn"
 const FONT_PATH := "res://assets/fonts/roadstorm_ui.ttf"
-const CARS := ["comet", "slidewinder", "sparrow"]
+## Catalog identities, not local aliases. The order follows the three starter
+## entries in content/cars/catalog.json (Sparrow, Comet, Slidewinder).
+const CARS := ["car.sparrow", "car.balanced_starter", "car.slidewinder"]
 const CAR_NAMES := ["Comet", "Slidewinder", "Sparrow"]
 
 ## Lazy allocation avoids constructing script instances during the CI scan.
@@ -28,6 +30,9 @@ static var has_valid_profile := false
 static var selected_course_id := "course.riviera_run"
 ## Transient human-car selection. The committed CarCatalog owns validation.
 static var selected_car_id := "car.sparrow"
+## The committed result mode is submitted by the active host. Practice is
+## always non-rewarding, including when it was entered through Tutorial.
+static var result_mode: int = GameFlow.Mode.PRACTICE
 
 @export var screen := "menu"
 var status_label: Label
@@ -111,7 +116,7 @@ func _build_join() -> void:
 
 func _build_select() -> void:
 	_heading("Select starter identity")
-	_info("Identity selection only. DriveLab keeps its committed graybox car mesh and handling; these meshes are not installed in DriveLab.")
+	_info("Starter catalog selection. The current DriveLab keeps its graybox mesh and handling; the selected catalog identity is attached to this run.")
 	for index in CARS.size():
 		_button(CAR_NAMES[index] + " (" + CARS[index] + ")", _select_car.bind(index))
 	_button("Ready - start Practice", _set_ready)
@@ -126,9 +131,16 @@ func _build_results() -> void:
 	if result.is_empty():
 		status_label.text = "No accepted result."
 		return
-	_info("Attempt %d    %s / %s    Finish position 1" % [
-		int(result.attempt_id), result.profile_id, result.car_id,
-	])
+	var mode := int(result.get("mode", GameFlow.Mode.QUICK_RACE))
+	if mode == GameFlow.Mode.PRACTICE:
+		_info("Attempt %d    %s / %s    Practice session (no competitive placing)" % [
+			int(result.attempt_id), result.profile_id, result.car_id,
+		])
+	else:
+		_info("Attempt %d    %s / %s    %s    Finish position %d" % [
+			int(result.attempt_id), result.profile_id, result.car_id,
+			GameFlow.mode_name(mode), int(result.finish_position),
+		])
 	var telemetry := practice_result
 	_info("Elapsed: %.3f s    Top speed: %.1f km/h    Distance: %.1f m" % [
 		float(result.elapsed_ms) / 1000.0,
@@ -138,7 +150,7 @@ func _build_results() -> void:
 	_info("Drift telemetry: %d non-grip ticks    maximum slip %.1f deg    %.3f s non-grip" % [
 		int(telemetry.get("drift_sustained_ticks", 0)), float(telemetry.get("max_drift_slip_deg", 0.0)), float(telemetry.get("drift_active_s", 0.0)),
 	])
-	_info("No laps, career rewards, AI finishing positions or contact evidence are recorded.")
+	_info("Practice rewards: none. No laps, career rewards, AI finishing positions or contact evidence are recorded.")
 	_button("Rematch", _rematch)
 	_button("Return to menu", _return_to_menu)
 
@@ -211,7 +223,7 @@ func start_practice(tutorial: bool) -> void:
 
 
 func _confirm_profile() -> void:
-	var decision := apply(GameFlow.Event.SELECT_PROFILE, {"profile_id": _profile_id(), "car_id": "comet"})
+	var decision := apply(GameFlow.Event.SELECT_PROFILE, {"profile_id": _profile_id(), "car_id": selected_car_id})
 	if bool(decision.ok):
 		get_tree().change_scene_to_file(SELECT_PATH)
 
@@ -221,6 +233,7 @@ func _select_car(index: int) -> void:
 		"profile_id": _profile_id(), "car_id": CARS[index],
 	})
 	if bool(decision.ok):
+		selected_car_id = CARS[index]
 		_refresh()
 
 

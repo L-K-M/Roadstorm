@@ -45,6 +45,18 @@ enum Event {
 	RETURN_TO_MENU,
 }
 
+## Result modes from GAME_DESIGN. LOCAL_CUP is distinct from solo Career:
+## only the latter is assumed reward-eligible here. J21 owns final award rules.
+enum Mode {
+	QUICK_RACE,
+	PRACTICE,
+	TIME_ATTACK,
+	ARCADE_RUSH,
+	CAREER,
+	LOCAL_CUP,
+	LOCAL_EXHIBITION,
+}
+
 enum Outcome {
 	NONE,
 	COMPLETED,
@@ -73,6 +85,8 @@ enum Refusal {
 	INVALID_FINISH_POSITION,
 	RESULT_ALREADY_ACCEPTED,
 	INVALID_DNF_REASON,
+	INVALID_MODE,
+	INVALID_REWARD_ELIGIBILITY,
 }
 
 const STATE_NAMES := {
@@ -97,6 +111,15 @@ const READY_NAMES := {
 	ReadyState.UNSET: "unset",
 	ReadyState.NOT_READY: "not_ready",
 	ReadyState.READY: "ready",
+}
+const MODE_NAMES := {
+	Mode.QUICK_RACE: "quick_race",
+	Mode.PRACTICE: "practice",
+	Mode.TIME_ATTACK: "time_attack",
+	Mode.ARCADE_RUSH: "arcade_rush",
+	Mode.CAREER: "career",
+	Mode.LOCAL_CUP: "local_cup",
+	Mode.LOCAL_EXHIBITION: "local_exhibition",
 }
 const OUTCOME_NAMES := {
 	Outcome.NONE: "none",
@@ -123,6 +146,8 @@ const REFUSAL_NAMES := {
 	Refusal.INVALID_FINISH_POSITION: "invalid_finish_position",
 	Refusal.RESULT_ALREADY_ACCEPTED: "result_already_accepted",
 	Refusal.INVALID_DNF_REASON: "invalid_dnf_reason",
+	Refusal.INVALID_MODE: "invalid_mode",
+	Refusal.INVALID_REWARD_ELIGIBILITY: "invalid_reward_eligibility",
 }
 
 var _state: State = State.MENU
@@ -147,6 +172,16 @@ static func ready_name(value: int) -> String:
 	return String(READY_NAMES.get(value, "unknown"))
 
 
+static func mode_name(value: int) -> String:
+	return String(MODE_NAMES.get(value, "unknown"))
+
+
+## True only for a completed solo Quick Race or Career finish. This is
+## eligibility, not an award transaction; J21 applies amounts and idempotency.
+static func mode_allows_rewards(value: int) -> bool:
+	return value in [Mode.QUICK_RACE, Mode.CAREER]
+
+
 static func outcome_name(value: int) -> String:
 	return String(OUTCOME_NAMES.get(value, "unknown"))
 
@@ -161,6 +196,10 @@ static func refusal_name(value: int) -> String:
 ## `finish_position` (the classified place). DNF also requires a nonempty
 ## string `dnf_reason`; COMPLETED accepts only an absent or empty reason. For a
 ## DNF, `elapsed_ms` is the race clock at classification, not a finish time.
+## `mode` defaults to QUICK_RACE so the committed J03 RaceWorld payload stays
+## valid. `reward_eligible` is derived, never trusted: if supplied it must be
+## a boolean equal to the derived value. Practice and all non-career modes pay
+## nothing, and a DNF is never reward-eligible.
 func apply_event(event: int, payload: Dictionary = {}) -> Dictionary:
 	if not EVENT_NAMES.has(event):
 		return _refuse(Refusal.INVALID_EVENT, "Unknown flow event %s." % event, event)
@@ -280,11 +319,22 @@ func _submit_result(event: Event, payload: Dictionary) -> Dictionary:
 		return _refuse(Refusal.INVALID_DNF_REASON, "A DNF result requires a nonempty dnf_reason.", event)
 	if result_outcome == Outcome.COMPLETED and has_reason:
 		return _refuse(Refusal.INVALID_DNF_REASON, "A COMPLETED result cannot carry a dnf_reason.", event)
+	var result_mode: Variant = payload.get("mode", Mode.QUICK_RACE)
+	if typeof(result_mode) != TYPE_INT or not MODE_NAMES.has(result_mode):
+		return _refuse(Refusal.INVALID_MODE, "mode must be a Mode enum value.", event)
 	var completed: bool = result_outcome == Outcome.COMPLETED
+	var reward_eligible := completed and mode_allows_rewards(result_mode)
+	if payload.has("reward_eligible"):
+		var supplied_eligibility: Variant = payload["reward_eligible"]
+		if typeof(supplied_eligibility) != TYPE_BOOL or bool(supplied_eligibility) != reward_eligible:
+			return _refuse(Refusal.INVALID_REWARD_ELIGIBILITY, "reward_eligible must match the mode and outcome.", event)
 	_accepted_result = {
 		"attempt_id": _attempt_id,
 		"profile_id": _profile_id,
 		"car_id": _car_id,
+		"mode": result_mode,
+		"mode_name": mode_name(result_mode),
+		"reward_eligible": reward_eligible,
 		"outcome": result_outcome,
 		"elapsed_ms": elapsed_ms,
 		"finish_position": finish_position,

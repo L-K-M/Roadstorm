@@ -6,7 +6,7 @@ acceptance.
 
 ## Component behavior
 
-- Explicit `State`, `Event`, `ReadyState`, `Outcome` and `Refusal` enums drive
+- Explicit `State`, `Event`, `ReadyState`, `Mode`, `Outcome` and `Refusal` enums drive
   `MENU -> JOIN -> SELECT -> RACING -> RESULTS`.
 - `JOIN` opens the flow. `SELECT_PROFILE` requires nonempty string `profile_id`
   and `car_id` values and sets readiness to `NOT_READY`.
@@ -21,6 +21,12 @@ acceptance.
   COMPLETED refuses a nonempty reason (`INVALID_DNF_REASON`). It atomically
   accepts an immutable result and enters `RESULTS`. Only COMPLETED sets
   `completion_awarded`; a DNF is a classified result, never a completion.
+  Optional `mode` defaults to `Mode.QUICK_RACE`, preserving J03's RaceWorld
+  payload. The accepted result adds `mode`, `mode_name` and derived
+  `reward_eligible`. Only completed Quick Race and Career results are eligible;
+  Practice, Time Attack, Arcade Rush, Local Cup, exhibition and every DNF are
+  not. A supplied `reward_eligible` must be a boolean matching that derivation.
+  Eligibility is not an award transaction; J21 owns amounts and idempotency.
 - `REMATCH` requires accepted results, increments the deterministic attempt
   identity, clears the previous active result, and retains profile/car.
 - `CANCEL` is accepted only in `JOIN` or `SELECT`. `ABANDON` is accepted only
@@ -45,8 +51,8 @@ tools/game_flow_lab/run_validation.sh \
 ```
 
 The runner checks the pinned engine `4.7.2.stable.official.ed1daf0bf`, stages a
-minimal private project and cache, and runs 14 cases covering positive flow,
-selection/readiness/result validation, result integrity, cancellation,
+minimal private project and cache, and runs 15 cases covering positive flow,
+selection/readiness/result validation, mode/reward eligibility, result integrity, cancellation,
 abandonment, rematch, DNF results with rematch, return to menu, out-of-order refusals, deterministic
 replay, instance independence, and the unsupported event matrix. It then runs a
 deliberate failing-check proof and requires a nonzero exit.

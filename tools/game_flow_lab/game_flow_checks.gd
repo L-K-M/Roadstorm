@@ -81,6 +81,7 @@ func run_all() -> Dictionary:
 		Callable(self, "_case_selection_validation"),
 		Callable(self, "_case_readiness_and_start_validation"),
 		Callable(self, "_case_result_validation"),
+		Callable(self, "_case_modes_and_rewards"),
 		Callable(self, "_case_result_integrity"),
 		Callable(self, "_case_cancellation"),
 		Callable(self, "_case_abandonment"),
@@ -210,6 +211,52 @@ func _case_result_validation() -> Dictionary:
 		c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, bad_results[index][1], "bad result %d" % index, bad_results[index][0])
 		c.accepts(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, RESULT), "valid result after refusal %d" % index)
 		c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.WRONG_STATE, "duplicate result %d" % index, RESULT)
+	return c.report()
+
+
+func _case_modes_and_rewards() -> Dictionary:
+	var c := Case.new()
+	c.name = "mode_tagged_results_and_reward_eligibility"
+	# J03's exact payload remains valid and receives explicit mode metadata.
+	var legacy := _ready_flow()
+	legacy.apply_event(GameFlow.Event.START_RACE)
+	c.accepts(legacy.apply_event(GameFlow.Event.SUBMIT_RESULT, RESULT), "J03 payload without mode")
+	c.equal(legacy.accepted_result()["mode"], GameFlow.Mode.QUICK_RACE, "legacy defaults to quick race")
+	c.equal(legacy.accepted_result()["mode_name"], "quick_race", "mode name")
+	c.equal(legacy.accepted_result()["reward_eligible"], true, "completed solo quick race eligible")
+	for mode in [GameFlow.Mode.PRACTICE, GameFlow.Mode.TIME_ATTACK, GameFlow.Mode.ARCADE_RUSH, GameFlow.Mode.LOCAL_CUP, GameFlow.Mode.LOCAL_EXHIBITION]:
+		var flow := _ready_flow()
+		flow.apply_event(GameFlow.Event.START_RACE)
+		var payload := RESULT.duplicate(true)
+		payload["mode"] = mode
+		payload["reward_eligible"] = false
+		c.accepts(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, payload), "nonreward mode %s" % GameFlow.mode_name(mode))
+		c.equal(flow.accepted_result()["reward_eligible"], false, "no reward %s" % GameFlow.mode_name(mode))
+		c.equal(flow.accepted_result()["mode"], mode, "mode retained")
+	var career := _ready_flow()
+	career.apply_event(GameFlow.Event.START_RACE)
+	var career_payload := RESULT.duplicate(true)
+	career_payload["mode"] = GameFlow.Mode.CAREER
+	c.accepts(career.apply_event(GameFlow.Event.SUBMIT_RESULT, career_payload), "career eligible")
+	c.equal(career.accepted_result()["reward_eligible"], true, "career reward eligibility")
+	for mode in [GameFlow.Mode.QUICK_RACE, GameFlow.Mode.CAREER, GameFlow.Mode.PRACTICE]:
+		var flow := _ready_flow()
+		flow.apply_event(GameFlow.Event.START_RACE)
+		var dnf := {"attempt_id": 1, "mode": mode, "outcome": GameFlow.Outcome.DNF,
+			"elapsed_ms": 1000, "finish_position": 8, "dnf_reason": "deadline"}
+		c.accepts(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, dnf), "dnf %s" % GameFlow.mode_name(mode))
+		c.equal(flow.accepted_result()["reward_eligible"], false, "dnf never eligible %s" % GameFlow.mode_name(mode))
+	var flow := _ready_flow()
+	flow.apply_event(GameFlow.Event.START_RACE)
+	for bad in [
+		[{"mode": 99, "reward_eligible": false}, GameFlow.Refusal.INVALID_MODE],
+		[{"mode": "practice", "reward_eligible": false}, GameFlow.Refusal.INVALID_MODE],
+		[{"mode": GameFlow.Mode.PRACTICE, "reward_eligible": true}, GameFlow.Refusal.INVALID_REWARD_ELIGIBILITY],
+		[{"mode": GameFlow.Mode.PRACTICE, "reward_eligible": 0}, GameFlow.Refusal.INVALID_REWARD_ELIGIBILITY],
+	]:
+		var payload := RESULT.duplicate(true)
+		payload.merge(bad[0])
+		c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, bad[1], "invalid mode/reward metadata", payload)
 	return c.report()
 
 

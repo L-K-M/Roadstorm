@@ -3,16 +3,17 @@
 Focused deterministic checks for the playable graybox Practice vertical slice.
 The runner stages a private project copy, imports it with the pinned engine,
 runs the positive lab, then requires the deliberate failure proof to exit
-nonzero. It never writes the shared `.godot/` cache.
+nonzero. It never writes the shared `.godot/` cache. The staged project
+includes `content/cars/` because Practice validates and selects catalog starters.
 
 ```sh
 tools/ui_flow_lab/run.sh --log work/agents/<job>/ui-flow-lab.log
 ```
 
-The 84 positive checks cover the committed GameFlow refusals, real menu ->
+The 115 positive checks cover the committed GameFlow refusals, real menu ->
 join -> select -> ready -> DriveLab -> results -> rematch navigation, measured
 DriveLab motion, pause/resume, restart as abandon plus a fresh legal attempt,
-abandon/cancel without results, stale and duplicate result controls, corrupt-profile Join refusal, exact non-Comet restart/Rematch identity, tutorial
+abandon/cancel without results, stale and duplicate result controls, corrupt-profile Join refusal, exact catalog-starter restart/Rematch identity, one visible Practice entry, menu-car propagation to DriveLab metadata, non-rewarding Practice results, ordinary-entry tutorial clearing, tutorial
 skip/replay/unmeasured reset status, and 100/125/150 percent UI layout with
 system font fallback disabled. Completion uses DriveLab's existing
 `course limit reached` halt reason rather than waiting for a full drive.

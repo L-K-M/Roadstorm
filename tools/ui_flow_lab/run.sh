@@ -217,6 +217,9 @@ echo "[ui-flow-lab] staging isolated project copy in $STAGE"
 cp "$PROJECT_DIR/project.godot" "$STAGE/" || exit 2
 cp -R "$PROJECT_DIR/src" "$STAGE/src" || exit 2
 cp -R "$PROJECT_DIR/scenes" "$STAGE/scenes" || exit 2
+# Practice selection now consumes the committed starter catalog identities.
+mkdir -p "$STAGE/content" || exit 2
+cp -R "$PROJECT_DIR/content/cars" "$STAGE/content/cars" || exit 2
 # The committed menu and speed HUD reference this font. Stage only that asset,
 # not the rest of assets/ or any source-only generation material.
 mkdir -p "$STAGE/assets/fonts" || exit 2

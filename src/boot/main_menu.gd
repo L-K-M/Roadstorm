@@ -65,7 +65,11 @@ func _ready() -> void:
 	_load_profile()
 	_race_graybox_button.pressed.connect(_on_race_graybox_pressed)
 	_practice_button.pressed.connect(_on_practice_pressed)
-	_join_button.pressed.connect(_on_join_pressed)
+	# The scene predates the single-entry flow. Reuse Join as the one visible
+	# Practice button; retain the old node hidden for scene/lab compatibility.
+	_join_button.text = "Practice"
+	_practice_button.hide()
+	_join_button.pressed.connect(_on_practice_pressed)
 	_tutorial_button.pressed.connect(_on_tutorial_pressed)
 	_licenses_button.pressed.connect(_on_licenses_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
@@ -238,14 +242,31 @@ func _on_race_graybox_pressed() -> void:
 		_course_status.visible = true
 		_course_status.text = "Race refused: " + (_course_catalog_error if not _course_catalog_error.is_empty() else "no valid course selected")
 		return
+	FlowSceneScript.tutorial_enabled = false
 	FlowSceneScript.selected_course_id = course_id
 	FlowSceneScript.selected_car_id = car_id
 	get_tree().change_scene_to_file(RACE_SCENE_PATH)
 
 
+func _practice_car_id() -> String:
+	var selected := _selected_car_id()
+	for entry in _car_catalog:
+		if str(entry["car_id"]) == selected and str(entry["role"]) == "starter":
+			return selected
+	if selected != DEFAULT_CAR_ID and not _car_catalog_error.is_empty():
+		return ""
+	return DEFAULT_CAR_ID
+
+
 func _on_practice_pressed() -> void:
 	# Practice and Tutorial share Join -> Select; readiness explicitly starts
 	# DriveLab. Tutorial only enables optional prompts inside that same run.
+	var car_id := _practice_car_id()
+	if car_id.is_empty():
+		_car_status.visible = true
+		_car_status.text = "Practice refused: no valid starter selected"
+		return
+	FlowSceneScript.selected_car_id = car_id
 	FlowSceneScript.tutorial_enabled = false
 	_on_join_pressed()
 

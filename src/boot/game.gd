@@ -41,6 +41,12 @@ func _ready() -> void:
 	_drive_lab.command_mode = DriveLab.CommandMode.KEYBOARD
 	_drive_lab.reset_committed.connect(_on_drive_reset)
 	_attempt_id = int(FlowSceneScript.flow.snapshot().attempt_id)
+	# DriveLab owns its laboratory wall-event identity. Publish the selected
+	# catalog car separately so J26 can tune this same instance without
+	# reinterpreting the laboratory's stable impact-event identity.
+	_drive_lab.set_meta(&"catalog_car_id", String(FlowSceneScript.flow.snapshot().car_id))
+	_drive_lab.set_meta(&"flow_profile_id", String(FlowSceneScript.flow.snapshot().profile_id))
+	FlowSceneScript.result_mode = GameFlow.Mode.PRACTICE
 	if FlowSceneScript.tutorial_enabled:
 		_tutorial = TutorialScript.new()
 		_tutorial.name = "TutorialPrompts"
@@ -95,6 +101,8 @@ func _check_completion() -> void:
 		"outcome": GameFlow.Outcome.COMPLETED,
 		"elapsed_ms": int(round(float(_elapsed_ticks) * _drive_lab.DT * 1000.0)),
 		"finish_position": 1,
+		"mode": FlowSceneScript.result_mode,
+		"reward_eligible": false,
 	}
 	var decision := FlowSceneScript.flow.apply_event(GameFlow.Event.SUBMIT_RESULT, payload)
 	if not decision.ok:

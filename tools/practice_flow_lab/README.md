@@ -5,7 +5,8 @@ directory, checks the pinned Godot 4.7.2 build, imports the copy, runs the
 headless practice-flow validator, and verifies that its deliberate failing
 check exits nonzero. Engine error lines fail the run even if Godot exits zero.
 The staged copy includes only `assets/fonts/roadstorm_ui.ttf` from `assets/`,
-which the committed menu and speed HUD require; other assets stay outside the
+which the committed menu and speed HUD require, plus `content/cars/` for real
+catalog-starter validation and selection. Other assets stay outside the
 isolated project.
 
 Every engine call is serialized on a shared Godot test lock with
@@ -25,10 +26,12 @@ tools/practice_flow_lab/run_practice_flow_lab.sh \
   --godot work/agents/coordinator/toolchain-m01/prefix/editor/Godot.app/Contents/MacOS/Godot
 ```
 
-The validator verifies that the staged font loads, is the boot-to-menu
+The combined engine log must not contain the stale `no gameplay yet` boot
+copy. The validator verifies that the staged font loads, is the boot-to-menu
 handoff's theme font, and has system fallback disabled. It then follows the
-authorized Practice path: Join -> Select -> explicit Ready -> graybox Driving
-Lab, delivers
+authorized Practice path: one visible Practice entry -> Join -> Select ->
+explicit Ready -> graybox Driving Lab, checks the selected catalog starter on
+DriveLab metadata, delivers
 synthetic keyboard input through Godot, observes finite motion and committed
 ticks, verifies visible pause/confirmation then Abandon in cycle one and public
 Abandon in cycle two, checks camera and HUD teardown, and checks

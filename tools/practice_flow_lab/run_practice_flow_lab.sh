@@ -214,6 +214,9 @@ echo "[practice-flow-lab] staging isolated project copy in $STAGE"
 cp "$PROJECT_DIR/project.godot" "$STAGE/" || exit 2
 cp -R "$PROJECT_DIR/src" "$STAGE/src" || exit 2
 cp -R "$PROJECT_DIR/scenes" "$STAGE/scenes" || exit 2
+# Practice selection now consumes the committed starter catalog identities.
+mkdir -p "$STAGE/content" || exit 2
+cp -R "$PROJECT_DIR/content/cars" "$STAGE/content/cars" || exit 2
 # The committed menu and speed HUD reference this font. Stage only that asset,
 # not the rest of assets/ or any source-only generation material.
 mkdir -p "$STAGE/assets/fonts" || exit 2
@@ -358,6 +361,10 @@ fi
 if [ -n "$LOG_FILE" ]; then
 	cat "$PASS_LOG" "$FAIL_LOG" "$INJECT_LOG" >"$LOG_FILE" 2>/dev/null || status=1
 	echo "[practice-flow-lab] combined log copied to $LOG_FILE"
+	if grep -Fq 'no gameplay yet' "$LOG_FILE"; then
+		echo "[practice-flow-lab] stale no-gameplay boot copy remains" >&2
+		status=1
+	fi
 fi
 
 if [ "$status" -eq 0 ]; then

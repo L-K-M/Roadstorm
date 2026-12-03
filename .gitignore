@@ -21,3 +21,9 @@ __pycache__/
 .idea/
 .vscode/
 local.properties
+
+# Signing keys and keystores must never enter source or distribution input.
+*.p12
+*.p8
+*.pem
+*.keystore
