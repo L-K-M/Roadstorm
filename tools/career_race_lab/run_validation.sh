@@ -49,7 +49,7 @@ timeout -k 5 150 "$godot" --headless --import > "$output/import.log" 2>&1
 status=0
 audio_driver=Dummy
 if [[ "$(uname -s)" == Darwin ]]; then audio_driver=CoreAudio; fi
-timeout -k 5 360 "$godot" --headless --audio-driver "$audio_driver" --fixed-fps 60 \
+timeout -k 5 600 "$godot" --headless --audio-driver "$audio_driver" --fixed-fps 60 \
   --script res://tools/career_race_lab/validate_career_race.gd > "$output/race.log" 2>&1 || status=1
 if grep -E 'SCRIPT ERROR|^ERROR:|Parse Error|leaked at exit' "$output"/{import,race}.log; then
   status=1

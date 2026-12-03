@@ -25,6 +25,7 @@ const Rig := preload("res://src/presentation/camera_rig.gd")
 const CarCatalog := preload("res://src/data/car_catalog.gd")
 const HandlingMapper := preload("res://src/data/handling_recipe_mapper.gd")
 const RecipeTuning := preload("res://src/race/race_recipe_tuning.gd")
+const Loadout := preload("res://src/progression/loadout.gd")
 const CarMapper := preload("res://src/data/car_recipe_mapper.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const Livery := preload("res://src/presentation/car_livery.gd")
@@ -350,7 +351,19 @@ func _initialize() -> bool:
 		var is_human := bool(row["is_human"])
 		var selected_car: Dictionary = row["car"]
 		participants.append({"participant_id": id, "display_name": str(row["label"]), "is_human": is_human, "grid_slot": int(row["slot"]), "personality": int(row["personality"])})
-		tuning_by_id[id] = selected_car["tuning"] if is_human else recipes["tuning"][recipe_name]
+		if is_human:
+			tuning_by_id[id] = selected_car["tuning"]
+		elif _active_event.mode == "career":
+			# Career uses the actual saved Engine preset, not a secret catch-up
+			# multiplier. The human remains on their represented equipped car.
+			var levels: Dictionary = row["ai_upgrades"]
+			var upgraded := Loadout.apply_to_motor(recipes["tuning"][recipe_name], levels, float(recipes["top_speed_m_s"][recipe_name]))
+			if not upgraded.ok:
+				setup_error = "Career AI motor: " + upgraded.message
+				return false
+			tuning_by_id[id] = upgraded.motor
+		else:
+			tuning_by_id[id] = recipes["tuning"][recipe_name]
 		_recipe_for_id[id] = recipe_name
 		_audio_ids.append(id)
 		var visual := _make_visual(id, is_human, selected_car, manifest_by_id, used_paints)
@@ -493,7 +506,8 @@ func _career_field(human_car: Dictionary, starter_keys: Dictionary) -> Array:
 			return []
 		index += 1
 		plan.append({"id": id, "label": "%s %d" % [recipe.capitalize(), index], "is_human": false, "slot": int(slots[id]),
-			"personality": int(PERSONALITY_BY_NAME[participant["personality"]]), "recipe": recipe, "car": {}})
+			"personality": int(PERSONALITY_BY_NAME[participant["personality"]]), "recipe": recipe, "car": {},
+			"ai_upgrades": (participant["ai_upgrades"] as Dictionary).duplicate(true)})
 	if plan.size() != EventConfig.FIELD_SIZE:
 		setup_error = "Career field must hold exactly eight participants"
 		return []
@@ -814,6 +828,7 @@ func _progress_options(frame_table: RoadFrames.FrameTable) -> Dictionary:
 
 func _load_tuning() -> Dictionary:
 	var tuning := {}
+	var top_speed_m_s := {}
 	for recipe_name in RECIPES:
 		var recipe: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://content/cars/starter/%s.json" % recipe_name))
 		if not recipe is Dictionary:
@@ -825,7 +840,9 @@ func _load_tuning() -> Dictionary:
 		if motor_tuning == null:
 			return {"ok": false, "error": "invalid motor tuning for " + recipe_name}
 		tuning[recipe_name] = motor_tuning
-	return {"ok": true, "tuning": tuning}
+		var engine: Dictionary = recipe.get("engine", {})
+		top_speed_m_s[recipe_name] = float(engine.get("top_speed_kmh", 0.0)) / 3.6
+	return {"ok": true, "tuning": tuning, "top_speed_m_s": top_speed_m_s}
 
 
 func _initialize_hud() -> bool:
@@ -1390,8 +1407,7 @@ func _time_attack_identity() -> Dictionary:
 		"mode": "time_attack", "car_id": _active_event.car_id, "configuration": "stock",
 		"configuration_hash": JSON.stringify({"engine": 0, "tires": 0, "chassis": 0}).sha256_text(),
 		"assists": "standard", "course_id": _active_event.course_id, "course_revision": _course_entry["revision"],
-		"handling_revision": "%s-drift.%d" % [_human_car["revision"], RaceDriftPhase.RULE_REVISION],
-		"engine_revision": str(Engine.get_version_info()["string"]),
+		"handling_revision": _human_car["revision"], "engine_revision": str(Engine.get_version_info()["string"]),
 	}
 
 

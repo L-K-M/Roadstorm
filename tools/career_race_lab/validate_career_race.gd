@@ -11,6 +11,7 @@ const CareerLaunch := preload("res://src/progression/career_launch.gd")
 const CareerCup := preload("res://src/progression/career_cup.gd")
 const CupCatalog := preload("res://src/progression/cup_catalog.gd")
 const RewardRules := preload("res://src/progression/reward_rules.gd")
+const Loadout := preload("res://src/progression/loadout.gd")
 const COASTAL := "cup.coastal"
 const COASTAL_COURSES := ["course.riviera_run", "course.emerald_rally"]
 
@@ -186,13 +187,54 @@ func _run() -> void:
 		return
 	menu._career_cup.select(1)
 	menu._refresh_career()
-	_check(menu._career_button.disabled and menu._career_button.text == "Pending: AI preset physics unavailable", "Highlands is unlocked but waits for real preset physics")
+	_check(not menu._career_button.disabled and menu._career_button.text == "Start Highlands Cup", "completed Coastal unlocks Highlands with real Engine preset physics")
 	menu._career_button.pressed.emit()
-	await process_frame
-	_check(current_scene != null and current_scene.scene_file_path == MENU and menu._career_status.text.contains("preset-physics-pending"), "the guarded path refuses to launch an inert-preset cup")
-	menu._career_cup.select(2)
-	menu._refresh_career()
-	_check(menu._career_button.text == "Locked", "Skyline stays locked behind Highlands")
+	race = (await _await_scene(RACE)) as RaceWorld
+	_check(race != null and race._initialized and race._active_event.course_id == "course.alpine_switchback", "Highlands course enters through the real launch path")
+	if race != null and race._initialized:
+		var highlands_recipes := race._load_tuning()
+		var highlands_stock: Dictionary = highlands_recipes["tuning"]
+		var highlands_tuning_ok := true
+		var human_stock := true
+		for id: String in race.simulation.cars:
+			if id == race.HUMAN_ID:
+				human_stock = human_stock and _tuning_values(race.simulation.tuning_by_id[id]) == _tuning_values(race._load_tuning()["tuning"][race._recipe_for_id[id]])
+				continue
+			var actual: ArcadeMotor.MotorTuning = race.simulation.tuning_by_id[id]
+			var expected := Loadout.apply_to_motor(highlands_stock[race._recipe_for_id[id]], {"engine": 1, "tires": 0, "chassis": 0}, float(highlands_recipes["top_speed_m_s"][race._recipe_for_id[id]]))
+			highlands_tuning_ok = highlands_tuning_ok and expected.ok and _tuning_values(actual) == _tuning_values(expected.motor) and actual.ordinary_speed_cap_m_s > 0.0
+		_check(highlands_tuning_ok, "Highlands AI uses actual stock-relative 1/0/0 acceleration and capped tuning")
+		_check(human_stock, "Highlands human remains on stock tuning")
+		var highlands_courses := ["course.alpine_switchback", "course.canyon_voltage"]
+		for round in highlands_courses.size():
+			_check(race._active_event.course_id == highlands_courses[round], "Highlands uses scheduled course")
+			var classified := await _drive_to_result(race, true)
+			_check(classified.get("outcome") == GameFlow.Outcome.COMPLETED, "Highlands round %d finishes" % (round + 1))
+			var highlands_save := ProfileSession.new().load()
+			var highlands_track: Dictionary = highlands_save.profile.get("cups", {}).get("cup.highlands", {})
+			_check(highlands_save.ok and highlands_track.get("event_results", []).size() == round + 1,
+				"Highlands round %d publishes once" % (round + 1))
+			_check(race.return_to_menu(), "Highlands results return to the main menu")
+			menu = (await _await_scene(MENU)) as MainMenuPlaceholder
+			if menu == null:
+				_finish()
+				return
+			if round == highlands_courses.size() - 1:
+				_check(highlands_track.get("status") == "completed" and highlands_save.profile["unlocked_car_ids"].has("car.meridian"),
+					"Highlands completion and its guaranteed car award are durable")
+				break
+			menu._career_cup.select(1)
+			menu._refresh_career()
+			menu._career_button.pressed.emit()
+			race = (await _await_scene(RACE)) as RaceWorld
+			if race == null or not race._initialized:
+				_check(false, "the second Highlands round resumes")
+				_finish()
+				return
+		menu._career_cup.select(2)
+		menu._refresh_career()
+		_check(menu._career_button.disabled and menu._career_button.text.contains("physics unavailable"),
+			"Skyline unlocks but explains the pending Tires and Chassis preset")
 	_check(menu._race_graybox_button.text == "Quick Race" and menu._join_button.text == "Practice" and menu._time_attack_button.disabled == false, "Quick Race, Practice and Time Attack entries are untouched")
 	_finish()
 
@@ -203,7 +245,7 @@ func _tuning_values(tuning: ArcadeMotor.MotorTuning) -> Array:
 		curve.append([point.speed_m_s, point.acceleration_m_s2])
 	return [curve, tuning.braking_acceleration_m_s2, tuning.drag_aerodynamic, tuning.drag_rolling,
 		tuning.yaw_gain_grip, tuning.yaw_gain_drift, tuning.lateral_damping_grip_per_s, tuning.lateral_damping_drift_per_s,
-		tuning.surge_delta_m_s, tuning.surge_duration_s]
+		tuning.surge_delta_m_s, tuning.surge_duration_s, tuning.ordinary_speed_cap_m_s, tuning.surge_speed_cap_m_s]
 
 
 func _drive_to_result(race: RaceWorld, drive: bool) -> Dictionary:

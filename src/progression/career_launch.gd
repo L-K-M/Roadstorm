@@ -41,16 +41,16 @@ class Result extends RefCounted:
 	var candidate: Dictionary = {}
 	var changed := false
 
-## Whether the cup's fixed Career AI upgrade preset changes real motor
-## physics today. Loadout refuses every non-stock loadout because some designed
-## effect has no MotorTuning field; Career never runs AI on an inert preset.
+## Engine-only Career presets have real motor physics. Presets containing
+## Tires or Chassis stay guarded until those effects exist in MotorTuning.
 static func preset_physics_status(cup: Dictionary) -> Dictionary:
 	var effects = Loadout.effect_summary(cup.get("career_ai_upgrades", {}))
 	if not effects.ok:
 		return {"ok": false, "code": "invalid-ai-upgrades", "message": effects.message, "pending": []}
 	var pending: Array = (effects.effects["unrepresentable_motor_fields"] as Array).duplicate()
 	if pending.is_empty():
-		return {"ok": true, "code": "ok", "message": "Stock preset (0/0/0): authentic physics", "pending": []}
+		var levels: Dictionary = cup.get("career_ai_upgrades", {})
+		return {"ok": true, "code": "ok", "message": "Engine preset (%d/0/0): real stock-relative motor physics" % int(levels.get("engine", 0)), "pending": []}
 	return {"ok": false, "code": "preset-physics-pending", "message": "AI upgrade preset physics pending: " + ", ".join(pending), "pending": pending}
 
 ## Deterministic cup seed for a new track. Derived from identity and the
@@ -169,8 +169,9 @@ static func bind(profile: Dictionary, catalog: Dictionary, cup_id: String, human
 	}
 	return result
 
-## Launch context sanity for RaceWorld: every required key and an all-zero
-## (stock) AI preset, so no race ever runs AI on an unrepresented preset.
+## Launch context sanity for RaceWorld: every required key and represented
+## Engine-only presets. Saved roster presets are checked independently so a
+## valid older stock roster remains usable after the catalog preset advances.
 static func validate_context(context: Dictionary) -> Dictionary:
 	for key in ["cup_id", "pending_token", "round_index", "rounds_total", "course_id", "laps", "roster", "human_id", "human_car_id", "difficulty", "seed", "ai_upgrades", "grid", "grid_revision", "profile_id", "profile_generation"]:
 		if not context.has(key):
@@ -181,11 +182,18 @@ static func validate_context(context: Dictionary) -> Dictionary:
 		return {"ok": false, "code": "invalid-career-context", "error": "Career round index is outside the schedule"}
 	if int(context["laps"]) != RewardRules.STANDARD_LAPS:
 		return {"ok": false, "code": "invalid-career-context", "error": "Career events run %d laps" % RewardRules.STANDARD_LAPS}
-	var preset: Dictionary = context["ai_upgrades"]
-	for category in ["engine", "tires", "chassis"]:
-		if not preset.has(category) or int(preset[category]) != 0:
-			return {"ok": false, "code": "preset-physics-pending", "error": "AI upgrade preset %s is not representable in motor physics; the cup stays pending" % str(preset)}
+	var presets: Array[Dictionary] = [context["ai_upgrades"]]
 	var roster: Array = context["roster"]
+	for participant: Dictionary in roster:
+		if str(participant.get("participant_id", "")) == str(context["human_id"]):
+			continue
+		if not participant.get("ai_upgrades", {}) is Dictionary:
+			return {"ok": false, "code": "preset-physics-pending", "error": "Career AI participant has an invalid upgrade preset"}
+		presets.append(participant["ai_upgrades"])
+	for preset: Dictionary in presets:
+		var effects := Loadout.effect_summary(preset)
+		if not effects.ok or not (effects.effects["unrepresentable_motor_fields"] as Array).is_empty():
+			return {"ok": false, "code": "preset-physics-pending", "error": "AI upgrade preset %s is not representable in motor physics; the cup stays pending" % str(preset)}
 	if roster.size() != FIELD_SIZE or (context["grid"] as Dictionary).get("slots", {}).size() != FIELD_SIZE:
 		return {"ok": false, "code": "invalid-career-context", "error": "Career needs a fixed eight-participant roster and grid"}
 	return {"ok": true}

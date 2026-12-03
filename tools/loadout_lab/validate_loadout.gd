@@ -5,7 +5,8 @@ const Loadout := preload("res://src/progression/loadout.gd")
 const SchemaScript := preload("res://src/save/profile_schema_v2.gd")
 const HandlingScript := preload("res://src/data/handling_definition.gd")
 const RecipeTuning := preload("res://src/race/race_recipe_tuning.gd")
-const MotorTuning := preload("res://src/simulation/arcade_motor.gd").MotorTuning
+const MotorScript := preload("res://src/simulation/arcade_motor.gd")
+const MotorTuning := MotorScript.MotorTuning
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -16,6 +17,7 @@ func _initialize() -> void:
 	_purchase_and_equip()
 	_full_ladder()
 	_effects_and_motor_refusals()
+	_engine_motor_behavior()
 	_contexts_and_paint()
 	_determinism_and_refusals()
 	var summary := {
@@ -147,12 +149,16 @@ func _effects_and_motor_refusals() -> void:
 	_check(float(effects.effects["tires"]["grip_lateral_damping_multiplier"]) == 1.10, "tires use one stock-relative factor")
 	_check(float(effects.effects["tires"]["drift_lateral_damping_multiplier"]) == 1.0, "tires leave drift damping unchanged")
 	_check(float(effects.effects["chassis"]["impact_speed_loss_factor"]) == 0.90, "chassis impact factor is stock-relative")
-	_check((effects.effects["unrepresentable_motor_fields"] as Array).size() == 3, "all missing motor fields are named")
+	_check((effects.effects["unrepresentable_motor_fields"] as Array).size() == 2, "only unavailable Tires and Chassis fields are named")
 	for category in Loadout.CATEGORY_NAMES:
 		var one := {"engine": 0, "tires": 0, "chassis": 0}
 		one[category] = 1
-		var refused := Loadout.apply_to_motor(_motor(), one)
-		_check(not refused.ok and refused.code == "unrepresentable-effects", "non-stock %s is not partially applied" % category)
+		var applied_one := Loadout.apply_to_motor(_motor(), one, 50.0)
+		if category == "engine":
+			_check(applied_one.ok, "Engine level is represented in real motor physics")
+		else:
+			var refused := applied_one
+			_check(not refused.ok and refused.code == "unrepresentable-effects", "non-stock %s is not partially applied" % category)
 	var stock := _motor()
 	var applied := Loadout.apply_to_motor(stock, {"engine": 0, "tires": 0, "chassis": 0})
 	_check(applied.ok and applied.motor != stock, "stock application returns an independent tuning")
@@ -191,8 +197,8 @@ func _contexts_and_paint() -> void:
 	_check(painted.ok and painted.profile["upgrades"]["car.balanced_starter"]["paint_index"] == 1, "paint selection is persisted in candidate")
 	var bad_paint := Loadout.select_paint(profile, "car.balanced_starter", 4)
 	_check(not bad_paint.ok and bad_paint.code == "invalid-paint", "paint outside four slots is refused")
-	var motor := Loadout.resolve_motor(profile, "car.balanced_starter", Loadout.Context.CAREER, _motor())
-	_check(not motor.ok and motor.code == "unrepresentable-effects", "career motor wiring refuses incomplete effects")
+	var motor := Loadout.resolve_motor(profile, "car.balanced_starter", Loadout.Context.CAREER, _motor(), -1, 50.0)
+	_check(motor.ok and motor.loadout["levels"]["engine"] == 2, "career motor wiring applies the represented Engine loadout")
 	var stock_motor := Loadout.resolve_motor({}, "car.thunderbrick", Loadout.Context.EXHIBITION_STOCK, _motor())
 	_check(stock_motor.ok and _motor_bit_equal(stock_motor.motor, _motor()), "exhibition stock motor is bit-equivalent")
 
@@ -215,8 +221,47 @@ func _determinism_and_refusals() -> void:
 	_check(not bad_car.ok and bad_car.code == "invalid-car", "unknown car is refused")
 
 
+func _engine_motor_behavior() -> void:
+	var stock := _motor()
+	var one := Loadout.apply_to_motor(stock, {"engine": 1, "tires": 0, "chassis": 0}, 50.0)
+	var two := Loadout.apply_to_motor(stock, {"engine": 2, "tires": 0, "chassis": 0}, 50.0)
+	_check(one.ok and is_equal_approx(one.motor.acceleration_curve[0].acceleration_m_s2, 8.24), "Engine 1 scales stock acceleration by 3%")
+	_check(two.ok and is_equal_approx(two.motor.acceleration_curve[0].acceleration_m_s2, 8.48), "Engine 2 scales stock acceleration by 6%")
+	_check(is_equal_approx(one.motor.ordinary_speed_cap_m_s, 50.75) and is_equal_approx(one.motor.surge_speed_cap_m_s, 50.75), "Engine 1 uses matching 1.5% ordinary and surge caps")
+	_check(is_equal_approx(two.motor.ordinary_speed_cap_m_s, 51.5), "Engine 2 uses a 3% cap")
+	_check(stock.acceleration_curve[0].acceleration_m_s2 == 8.0 and is_inf(stock.ordinary_speed_cap_m_s), "Engine application does not mutate stock")
+	var command := DriverCommand.new()
+	command.throttle = 1.0
+	var slow := CarState.new()
+	var upgraded_step: Variant = MotorScript.propose(slow, command, one.motor)
+	var stock_step := MotorScript.propose(slow, command, stock)
+	_check(upgraded_step != null and stock_step != null and upgraded_step.state.velocity_m_s.y > stock_step.state.velocity_m_s.y, "real Engine step accelerates above stock")
+	var just_below := CarState.new()
+	just_below.velocity_m_s.y = 50.74
+	var cap_motor := one.motor.copy()
+	cap_motor.drag_aerodynamic = 0.0
+	cap_motor.drag_rolling = 0.0
+	var at_cap := MotorScript.propose(just_below, command, cap_motor)
+	_check(at_cap != null and is_equal_approx(at_cap.state.velocity_m_s.y, 50.75),
+		"new throttle stops exactly at the cap when a single step would exceed it")
+	var incomplete := Loadout.apply_to_motor(stock, {"engine": 1, "tires": 0, "chassis": 0})
+	_check(not incomplete.ok and incomplete.code == "invalid-stock-top-speed",
+		"the Engine upgrade requires a finite stock cap")
+	var over := CarState.new()
+	over.velocity_m_s.y = 55.0
+	var over_step := MotorScript.propose(over, command, one.motor)
+	var coast_command := DriverCommand.new()
+	var coast_step := MotorScript.propose(over, coast_command, one.motor)
+	_check(over_step != null and over_step.state.velocity_m_s == coast_step.state.velocity_m_s, "over-cap throttle preserves momentum without new drive")
+	_check(coast_step != null and coast_step.state.velocity_m_s.y < 55.0, "over-cap coasting still applies drag")
+	var surge_step := MotorScript.propose(over, coast_command, one.motor, MotorScript.DT, 0.0, 1.0, 2.0)
+	_check(surge_step != null and surge_step.state.velocity_m_s.y < 55.0, "surge cannot add speed above an upgraded cap")
+	var negative := Loadout.apply_to_motor(stock, {"engine": -1, "tires": 0, "chassis": 0})
+	_check(not negative.ok, "negative Engine level is refused")
+
+
 func _motor_bit_equal(a: MotorTuning, b: MotorTuning) -> bool:
-	for field in ["braking_acceleration_m_s2", "drag_aerodynamic", "drag_rolling", "yaw_gain_grip", "yaw_gain_drift", "max_yaw_rate_rad_s", "lateral_damping_grip_per_s", "lateral_damping_drift_per_s", "reverse_trigger_speed_m_s", "reverse_hold_time_s", "reverse_acceleration_m_s2", "reverse_top_speed_m_s", "surge_delta_m_s", "surge_duration_s", "surge_cooldown_s", "lateral_accel_grip_m_s2", "lateral_accel_drift_m_s2", "understeer_scrub_m_s2", "drift_rotation_base", "drift_rotation_steer_gain", "drift_rotation_throttle_gain", "drift_rotation_min", "stability_slip_ceiling_deg", "surge_speed_cap_m_s"]:
+	for field in ["ordinary_speed_cap_m_s", "braking_acceleration_m_s2", "drag_aerodynamic", "drag_rolling", "yaw_gain_grip", "yaw_gain_drift", "max_yaw_rate_rad_s", "lateral_damping_grip_per_s", "lateral_damping_drift_per_s", "reverse_trigger_speed_m_s", "reverse_hold_time_s", "reverse_acceleration_m_s2", "reverse_top_speed_m_s", "surge_delta_m_s", "surge_duration_s", "surge_cooldown_s", "lateral_accel_grip_m_s2", "lateral_accel_drift_m_s2", "understeer_scrub_m_s2", "drift_rotation_base", "drift_rotation_steer_gain", "drift_rotation_throttle_gain", "drift_rotation_min", "stability_slip_ceiling_deg", "surge_speed_cap_m_s"]:
 		if var_to_bytes(a.get(field)) != var_to_bytes(b.get(field)):
 			return false
 	if a.acceleration_curve.size() != b.acceleration_curve.size():

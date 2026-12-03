@@ -7,11 +7,10 @@ extends RefCounted
 ## candidate. Purchase and equip order cannot stack effects: effects are always
 ## computed once from the final equipped integer levels against stock.
 ##
-## MotorTuning cannot represent every designed effect. It has no ordinary
-## top-speed cap, drift-exit blend duration or impact speed-loss factor.
-## `apply_to_motor()` therefore refuses every non-stock loadout atomically
-## instead of applying only the representable subset. `effect_summary()` is the
-## complete design-level result for garage presentation and future adapters.
+## Engine levels have real stock-relative motor effects. Tires and Chassis
+## still lack motor effects (drift-exit blend duration and impact speed loss),
+## so loadouts containing either are refused atomically rather than partially
+## applied. `effect_summary()` remains the complete design-level result.
 
 const RULES_REVISION := "roadstorm.garage_loadout.j45.v1"
 const Upgrade := preload("res://src/data/upgrade_definition.gd")
@@ -209,8 +208,6 @@ static func effect_summary(levels: Dictionary) -> Result:
 	var chassis := int(levels["chassis"])
 	var tire_factor := 1.0 + Upgrade.TIRES_LATERAL_DAMPING_COEFFICIENT * tires
 	var unsupported: Array[String] = []
-	if engine > 0:
-		unsupported.append("motor.ordinary_top_speed_cap_m_s")
 	if tires > 0:
 		unsupported.append("motor.drift_exit_blend_seconds")
 	if chassis > 0:
@@ -240,9 +237,11 @@ static func effect_summary(levels: Dictionary) -> Result:
 
 
 ## Apply a resolved loadout to an already validated stock MotorTuning. Stock
-## returns an independent bit-equivalent copy. Every non-stock loadout is
-## refused because at least one designed effect has no MotorTuning field.
-static func apply_to_motor(stock: MotorTuning, levels: Dictionary) -> Result:
+## returns an independent bit-equivalent copy. Engine scales the curve once
+## against stock. An upgraded Engine requires the finite declared stock speed
+## so ordinary and surge caps receive the same multiplier.
+## Tires and Chassis are refused until their actual effects can be represented.
+static func apply_to_motor(stock: MotorTuning, levels: Dictionary, stock_top_speed_m_s := INF) -> Result:
 	var result := Result.new()
 	if stock == null or not stock.is_valid():
 		return _fail(result, "invalid-stock-motor", "stock MotorTuning must be non-null and valid")
@@ -251,9 +250,22 @@ static func apply_to_motor(stock: MotorTuning, levels: Dictionary) -> Result:
 		return _fail(result, effects.code, effects.message)
 	if not (effects.effects["unrepresentable_motor_fields"] as Array).is_empty():
 		return _fail(result, "unrepresentable-effects", "MotorTuning cannot represent: " + ", ".join(effects.effects["unrepresentable_motor_fields"]))
+	var motor := stock.copy()
+	var engine: Dictionary = effects.effects["engine"]
+	if int(engine["level"]) > 0:
+		var cap := stock_top_speed_m_s * float(engine["top_speed_cap_multiplier"])
+		if not is_finite(cap) or cap <= 0.0:
+			return _fail(result, "invalid-stock-top-speed", "Engine upgrades require a finite positive stock speed cap")
+		var acceleration_factor := float(engine["acceleration_multiplier"])
+		for point in motor.acceleration_curve:
+			point.acceleration_m_s2 *= acceleration_factor
+		motor.ordinary_speed_cap_m_s = cap
+		motor.surge_speed_cap_m_s = cap
+		if not motor.is_valid():
+			return _fail(result, "invalid-upgraded-motor", "Engine upgrade exceeds the motor's numerical limits")
 	result.ok = true
 	result.code = CODE_OK
-	result.motor = stock.copy()
+	result.motor = motor
 	result.effects = effects.effects
 	return result
 
@@ -264,12 +276,13 @@ static func resolve_motor(
 	car_id: String,
 	context: int,
 	stock: MotorTuning,
-	paint_index := -1
+	paint_index := -1,
+	stock_top_speed_m_s := INF
 ) -> Result:
 	var resolved := resolve(profile, car_id, context, paint_index)
 	if not resolved.ok:
 		return resolved
-	var applied := apply_to_motor(stock, resolved.loadout["levels"])
+	var applied := apply_to_motor(stock, resolved.loadout["levels"], stock_top_speed_m_s)
 	if not applied.ok:
 		return applied
 	resolved.motor = applied.motor

@@ -415,6 +415,24 @@ func _defect_5(Cup: Variant, catalog: Dictionary) -> void:
 	_check(not restart_active.ok and restart_active.code == "cup-already-active", "defect 5: active cup still refuses roster replacement")
 	var next = Cup.start(completed.profile, catalog, "cup.highlands", "human", _roster(Catalog.career_ai_upgrades(catalog, "cup.highlands")), "rookie", 56)
 	_check(completed.ok and next.ok and next.profile["cups"].has("cup.highlands") and Schema.validate(next.profile).ok, "defect 5: completed Coastal still opens Highlands")
+	var launch_script = load("res://src/progression/career_launch.gd")
+	var highlands: Dictionary = Catalog.cup_by_id(catalog, "cup.highlands")
+	_check(launch_script.preset_physics_status(highlands)["ok"], "Highlands 1/0/0 preset is represented")
+	_check(not launch_script.preset_physics_status(Catalog.cup_by_id(catalog, "cup.skyline"))["ok"], "Skyline unavailable preset stays guarded")
+	var bound = launch_script.bind(next.profile, catalog, "cup.highlands", "car.sparrow")
+	_check(bound.ok and launch_script.validate_context(bound.context)["ok"], "Highlands launch context accepts real 1/0/0 AI tuning")
+	_check(bound.ok and bound.context["ai_upgrades"] == {"engine": 1, "tires": 0, "chassis": 0}, "Highlands launch carries the actual fixed Engine preset")
+	var stale: Dictionary = next.profile.duplicate(true)
+	for participant: Dictionary in stale["cups"]["cup.highlands"]["roster"]:
+		participant["ai_upgrades"] = {"engine": 0, "tires": 0, "chassis": 0}
+	stale["checksum"] = ""
+	var stale_sealed := Schema.seal(stale)
+	_check(stale_sealed.ok, "older stock AI roster remains schema-valid")
+	var stale_bound = launch_script.bind(stale_sealed.profile, catalog, "cup.highlands", "car.sparrow")
+	_check(stale_bound.ok and launch_script.validate_context(stale_bound.context)["ok"], "a valid older stock AI roster remains usable")
+	var invalid_context: Dictionary = bound.context.duplicate(true)
+	invalid_context["ai_upgrades"] = {"engine": 1, "tires": 1, "chassis": 0}
+	_check(not launch_script.validate_context(invalid_context)["ok"], "launch validation rejects unavailable Engine/Tires preset")
 	sections.append("defect-5")
 
 ## 6. Accepted results are bound to the scheduled course, lap count and the

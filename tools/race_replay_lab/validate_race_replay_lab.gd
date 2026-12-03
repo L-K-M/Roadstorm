@@ -68,6 +68,7 @@ func _initialize() -> void:
 	_case("override_refusals", _case_bad_overrides)
 	_case("size_and_duration_limits", _case_limits)
 	_case("identity_refusal_atomicity", _case_identity_atomicity)
+	_case("upgraded_cap_identity", _case_upgraded_cap_identity)
 	_finish()
 
 
@@ -76,6 +77,10 @@ func _case_capture_contract(case: Dictionary) -> void:
 	_check(case, record["scope"] == Replay.SCOPE, "capture identifies the kinematic scope")
 	_check(case, Replay.content_digest(record["source"]["identity"]) == str(record["source"]["sha256"]), "source identity is hashed")
 	_check(case, Replay.content_digest(record["recipes"]["identity"]) == str(record["recipes"]["sha256"]), "recipe identities are hashed")
+	var stock_caps := true
+	for identity: Dictionary in record["tuning"]["identity"].values():
+		stock_caps = stock_caps and not identity.has("ordinary_speed_cap_m_s")
+	_check(case, stock_caps, "stock replay identity omits the new cap and stays legacy-compatible")
 	_check(case, Replay.content_digest(record["tuning"]["identity"]) == str(record["tuning"]["sha256"]), "resolved tuning is hashed")
 	_check(case, Simulation.digest(record["initial"]) == str(record["initial_digest"]), "initial state digest matches")
 	_check(case, int(record["seed"]) == 42 and int(record["laps"]) == 1 and str(record["difficulty"]) == "racer" and int(record["personality"]) == 1, "seed, laps, difficulty and personality retained")
@@ -140,6 +145,35 @@ func _case_seeded_options(case: Dictionary) -> void:
 	_check(case, seed_capture["record"]["duration_ticks"] == 90, "duration includes 30 countdown and 60 race ticks")
 	var restored := Replay.restore(seed_capture["serialized"], closed_progress, tuning, source_identity, recipe_identities)
 	_check(case, bool(restored.get("ok", false)), "seeded race restores exactly: %s" % restored.get("error", ""))
+
+
+func _case_upgraded_cap_identity(case: Dictionary) -> void:
+	var upgraded: Dictionary = {}
+	for id: Variant in tuning:
+		var motor: Motor.MotorTuning = tuning[id].copy()
+		motor.ordinary_speed_cap_m_s = 45.0
+		motor.surge_speed_cap_m_s = 45.0
+		upgraded[id] = motor
+	var built := Simulation.build(progress, SeededRaceLab.participants(42), upgraded, {
+		"seed": 42, "difficulty": "racer", "personality": 1, "laps": 1,
+		"max_ticks": 10, "countdown_seconds": 0.0,
+	})
+	_check(case, bool(built.get("ok", false)), "upgraded-cap replay simulation builds")
+	if not bool(built.get("ok", false)):
+		return
+	var result: Dictionary = built["simulation"].run()
+	var capture: Dictionary = Replay.capture(built["simulation"], result, {}, source_identity, recipe_identities)
+	_check(case, bool(capture.get("ok", false)), "upgraded-cap replay captures: %s" % capture.get("error", ""))
+	if not bool(capture.get("ok", false)):
+		return
+	var has_cap := true
+	for identity: Dictionary in capture["record"]["tuning"]["identity"].values():
+		has_cap = has_cap and float(identity.get("ordinary_speed_cap_m_s", 0.0)) == 45.0
+	_check(case, has_cap, "finite upgraded ordinary cap is included in replay identity")
+	var restored := Replay.restore(capture["serialized"], progress, upgraded, source_identity, recipe_identities)
+	_check(case, bool(restored.get("ok", false)), "upgraded replay restores with its cap: %s" % restored.get("error", ""))
+	var mismatch := Replay.restore(capture["serialized"], progress, tuning, source_identity, recipe_identities)
+	_check(case, not bool(mismatch.get("ok", true)) and mismatch.get("code") == Replay.Refusal.IDENTITY_MISMATCH, "stock tuning cannot restore an upgraded replay identity")
 
 
 func _case_bad_hash(case: Dictionary) -> void:

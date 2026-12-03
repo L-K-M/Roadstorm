@@ -48,6 +48,8 @@ rm -f "$ARCHIVE"
 }
 mkdir -p "$stage/src/race" "$stage/tools" || exit 2
 cp "$PROJECT/src/race/race_replay.gd" "$stage/src/race/" || exit 2
+mkdir -p "$stage/src/simulation"
+cp "$PROJECT/src/simulation/arcade_motor.gd" "$stage/src/simulation/" || exit 2
 rm -rf "$stage/tools/race_replay_lab"
 cp -R "$SCRIPT_DIR" "$stage/tools/" || exit 2
 find "$stage" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null

@@ -179,6 +179,10 @@ class MotorTuning extends RefCounted:
 	var drift_rotation_throttle_gain := 0.0
 	var drift_rotation_min := 1.0
 	var stability_slip_ceiling_deg := SLIP_CEILING_MAX_DEG
+	## Limits newly applied ordinary drive, not committed momentum. INF keeps
+	## the original stock trajectory exactly; an upgraded finite cap also
+	## limits the surge grant and never pulls a faster car down.
+	var ordinary_speed_cap_m_s := INF
 	var surge_speed_cap_m_s := INF
 
 
@@ -313,6 +317,11 @@ class MotorTuning extends RefCounted:
 			return false
 		if stability_slip_ceiling_deg <= 0.0 or stability_slip_ceiling_deg > SLIP_CEILING_MAX_DEG:
 			return false
+		if is_inf(ordinary_speed_cap_m_s):
+			if ordinary_speed_cap_m_s < 0.0:
+				return false
+		elif not _non_negative_finite(ordinary_speed_cap_m_s):
+			return false
 		if is_inf(surge_speed_cap_m_s):
 			if surge_speed_cap_m_s < 0.0:
 				return false
@@ -363,6 +372,7 @@ class MotorTuning extends RefCounted:
 		copied.drift_rotation_throttle_gain = drift_rotation_throttle_gain
 		copied.drift_rotation_min = drift_rotation_min
 		copied.stability_slip_ceiling_deg = stability_slip_ceiling_deg
+		copied.ordinary_speed_cap_m_s = ordinary_speed_cap_m_s
 		copied.surge_speed_cap_m_s = surge_speed_cap_m_s
 		return copied
 
@@ -605,11 +615,12 @@ static func propose(
 		# outside reverse and drag are opposing deltas that cannot push the car
 		# through zero in one step.
 		if command.throttle > 0.0:
-			forward_speed += (
-				command.throttle
-				* tuning.evaluate_acceleration(state_in.speed_m_s())
-				* dt
-			)
+			# The ordinary cap gates new drive only. A car above it coasts or
+			# brakes normally; its existing momentum is never snapped down.
+			var drive_delta := command.throttle * tuning.evaluate_acceleration(state_in.speed_m_s()) * dt
+			if not is_inf(tuning.ordinary_speed_cap_m_s):
+				drive_delta = minf(drive_delta, maxf(0.0, tuning.ordinary_speed_cap_m_s - forward_speed))
+			forward_speed += drive_delta
 		if command.brake > 0.0 and not reverse_engaged and forward_speed != 0.0:
 			forward_speed = _apply_opposing_delta(
 				forward_speed,
@@ -635,13 +646,14 @@ static func propose(
 		# other longitudinal force in this slice.
 		if surge_grant_m_s > 0.0:
 			var applied_grant_m_s := surge_grant_m_s
-			if not is_inf(tuning.surge_speed_cap_m_s):
+			var grant_cap := minf(tuning.surge_speed_cap_m_s, tuning.ordinary_speed_cap_m_s)
+			if not is_inf(grant_cap):
 				# J07 section 5.1: the grant stops at the car's ordinary upgraded
 				# top speed and never pulls a faster car back down. Below the cap
 				# `minf` returns the grant exactly, so the result is unchanged.
 				applied_grant_m_s = minf(
 					surge_grant_m_s,
-					maxf(0.0, tuning.surge_speed_cap_m_s - forward_speed)
+					maxf(0.0, grant_cap - forward_speed)
 				)
 			forward_speed += applied_grant_m_s
 
