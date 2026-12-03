@@ -22,6 +22,11 @@ const CarMapper := preload("res://src/data/car_recipe_mapper.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
+const Director := preload("res://src/audio/audio_director.gd")
+const MixPlayer := preload("res://src/audio/audio_mix_player.gd")
+const RACE_THEME_PATH := "res://assets/audio/race_theme_candidate.wav"
+const DEFAULT_EFFECTS_VOLUME := 0.5
+const DEFAULT_MUSIC_VOLUME := 0.75
 
 const COURSE_INSTANCE_META := &"race_world_course_instance"
 const COURSE_DESCRIPTION_META := &"course_description_name"
@@ -72,11 +77,19 @@ var _course_source_sha256 := ""
 var car_catalog_path := CAR_CATALOG_PATH
 var car_source_root := "res://"
 var _human_car: Dictionary = {}
+var _audio_ids: Array[String] = []
+var _audio_director: Director = null
+var _audio_mix: MixPlayer = null
+var _music_player: AudioStreamPlayer = null
+var _audio_focused := true
+var _audio_revisions := 0
+var _audio_error := ""
 
 
 func _ready() -> void:
 	_ensure_input_actions()
 	if not _initialize():
+		_teardown_audio()
 		push_error("RaceWorld setup failed: " + setup_error)
 		return
 	_initialize_flow()
@@ -213,6 +226,7 @@ func _initialize() -> bool:
 		participants.append({"participant_id": id, "display_name": "You" if is_human else "%s %d" % [recipe_name.capitalize(), slot], "is_human": is_human, "grid_slot": slot})
 		tuning_by_id[id] = human_car["tuning"] if is_human else recipes["tuning"][recipe_name]
 		_recipe_for_id[id] = recipe_name
+		_audio_ids.append(id)
 		var visual := _make_visual(id, is_human, human_car, manifest_by_id)
 		if visual == null:
 			return false
@@ -241,8 +255,145 @@ func _initialize() -> bool:
 	camera_rig.set_target(_car_nodes[HUMAN_ID])
 	_previous_poses = _snapshot_poses()
 	_current_poses = _snapshot_poses()
+	if not _initialize_audio():
+		setup_error = "audio setup failed: " + _audio_error
+		return false
 	_initialized = true
 	return true
+
+
+func _profile_volume(key: String, fallback: float) -> float:
+	var settings: Variant = Presentation.profile_snapshot.get("settings", {})
+	if settings == null or not settings is Dictionary:
+		return fallback
+	if not settings.has(key):
+		return fallback
+	var value: Variant = settings[key]
+	if not value is float and not value is int:
+		return NAN
+	var volume := float(value)
+	return volume if is_finite(volume) and volume >= 0.0 and volume <= 1.0 else NAN
+
+
+## Audio is presentation-only. IDs follow the fixed participant construction
+## order, never ranking; the complete mix is copied before director validation.
+func _initialize_audio() -> bool:
+	var effects := _profile_volume("effects_volume", DEFAULT_EFFECTS_VOLUME)
+	var music := _profile_volume("music_volume", DEFAULT_MUSIC_VOLUME)
+	if is_nan(effects) or is_nan(music):
+		return _audio_reject("profile volumes must be finite numbers in [0, 1]")
+	_audio_director = Director.new()
+	var initial := _committed_audio_mix(effects)
+	if not _audio_director.setup(initial.listener, initial.cars):
+		return _audio_reject(_audio_director.get_last_error())
+	_audio_mix = MixPlayer.new()
+	_audio_mix.name = "RaceAudioMix"
+	add_child(_audio_mix)
+	var assignments := MixPlayer.create_reference_streams()
+	if assignments.size() != MixPlayer.VOICE_COUNT or not _audio_mix.setup(_audio_director, assignments):
+		return _audio_reject(_audio_mix.get_last_error())
+	var imported := load(RACE_THEME_PATH) as AudioStreamWAV
+	if imported == null or imported.data.is_empty():
+		return _audio_reject("race theme WAV could not be loaded")
+	# The dummy driver can retain a playback object until process exit. Play a
+	# fresh stream so that object cannot pin the cached imported resource.
+	var stream := AudioStreamWAV.new()
+	stream.format = imported.format
+	stream.mix_rate = imported.mix_rate
+	stream.stereo = imported.stereo
+	stream.data = imported.data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	# Manifest pins stereo signed 16-bit PCM: four bytes per frame.
+	stream.loop_end = stream.data.size() / 4
+	_music_player = AudioStreamPlayer.new()
+	_music_player.name = "RaceTheme"
+	_music_player.stream = stream
+	_music_player.volume_db = _music_db(music)
+	add_child(_music_player)
+	_music_player.play()
+	if flow != null:
+		_sync_audio_state()
+	return true
+
+
+func _music_db(volume: float) -> float:
+	return Director.MIN_VOLUME_DB if volume <= Director.SILENCE_LINEAR else clampf(linear_to_db(volume), Director.MIN_VOLUME_DB, 0.0)
+
+
+func _committed_audio_mix(effects_volume: float) -> Dictionary:
+	var listener := Director.ListenerRecord.new()
+	var camera := camera_rig.get_camera() if camera_rig != null else null
+	if camera != null:
+		listener.position_m = camera.global_position
+		listener.forward = -camera.global_basis.z
+	var cars: Array[Director.CarMixRecord] = []
+	for car_id in range(_audio_ids.size()):
+		var id := _audio_ids[car_id]
+		var runtime: Simulation.CarRuntime = simulation.cars[id]
+		var record := Director.CarMixRecord.new()
+		record.car_id = car_id
+		record.position_m = visual_pose_for(id).origin
+		record.speed_m_s = runtime.car.speed_m_s()
+		record.slip_deg = rad_to_deg(runtime.car.drift_slip_deg)
+		record.throttle = runtime.command.throttle
+		record.grounded = runtime.car.grounded
+		record.engine_input_gain = effects_volume
+		record.tire_input_gain = effects_volume
+		cars.append(record)
+	return {"listener": listener, "cars": cars}
+
+
+## Public adapter boundary for deterministic labs. Refusal leaves the committed
+## director targets and playback untouched. This method never edits simulation.
+func update_audio_mix(listener: Director.ListenerRecord, cars: Array) -> bool:
+	if _audio_director == null or _audio_mix == null:
+		return _audio_reject("audio is not set up")
+	if not _audio_director.update(listener, cars) or not _audio_mix.apply():
+		return _audio_reject(_audio_director.get_last_error() if _audio_director.get_last_error() != "" else _audio_mix.get_last_error())
+	_audio_revisions += 1
+	return true
+
+
+func set_audio_focused(focused: bool) -> void:
+	_audio_focused = focused
+	if not focused:
+		_clear_held_input()
+	_sync_audio_state()
+
+
+func _sync_audio_state() -> void:
+	if _audio_director == null or _audio_mix == null or _music_player == null:
+		return
+	var silent: bool = paused or not _audio_focused or flow == null or (flow.snapshot()["state"] != Flow.State.RACING)
+	_audio_director.set_paused(paused)
+	var racing: bool = flow != null and (flow.snapshot()["state"] == Flow.State.RACING)
+	_audio_director.set_muted(not _audio_focused or not racing)
+	if not _audio_mix.apply():
+		_audio_error = _audio_mix.get_last_error()
+	_music_player.stream_paused = silent
+	var music := _profile_volume("music_volume", DEFAULT_MUSIC_VOLUME)
+	_music_player.volume_db = Director.MIN_VOLUME_DB if is_nan(music) else _music_db(music)
+
+
+func _audio_reject(reason: String) -> bool:
+	_audio_error = reason
+	return false
+
+
+func _teardown_audio() -> void:
+	if _audio_mix != null:
+		_audio_mix.teardown()
+		_audio_mix.queue_free()
+		_audio_mix = null
+	if _music_player != null:
+		_music_player.stop()
+		remove_child(_music_player)
+		_music_player.free()
+		_music_player = null
+	if _audio_director != null:
+		_audio_director.teardown()
+		_audio_director = null
 
 
 func _load_selected_car() -> Dictionary:
@@ -438,6 +589,7 @@ func _begin_attempt() -> void:
 	_current_poses = _snapshot_poses()
 	_ticks_advanced = 0
 	_results.visible = false
+	_sync_audio_state()
 	_update_presentation(0.0)
 
 
@@ -470,6 +622,7 @@ func advance_fixed_tick() -> void:
 	_current_poses = _snapshot_poses()
 	if simulation.state.is_finished:
 		_submit_results()
+	_update_audio_from_simulation()
 	_update_presentation(0.0)
 
 
@@ -519,6 +672,14 @@ func _update_presentation(delta: float) -> void:
 	var phase := SpeedHud.DriftPhase.SUSTAINED if absf(slip) >= 12.0 else SpeedHud.DriftPhase.GRIP
 	speed_hud.update(runtime.car, SpeedHud.DriftCue.new(phase, false, slip), SpeedHud.SpeedUnit.KM_H)
 	_update_status()
+
+
+func _update_audio_from_simulation() -> void:
+	if _audio_director == null or _audio_mix == null:
+		return
+	var mix := _committed_audio_mix(_profile_volume("effects_volume", DEFAULT_EFFECTS_VOLUME))
+	update_audio_mix(mix.listener, mix.cars)
+	_sync_audio_state()
 
 
 func _snapshot_poses() -> Dictionary:
@@ -645,10 +806,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		_clear_held_input()
+		set_audio_focused(false)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		set_audio_focused(true)
 
 
 func _exit_tree() -> void:
+	_teardown_audio()
 	if is_instance_valid(camera_rig):
 		camera_rig.clear_target()
 		# The rig is parented to the viewport, so scene teardown cannot
@@ -669,6 +833,7 @@ func toggle_pause() -> void:
 		return
 	paused = not paused
 	_clear_held_input()
+	_sync_audio_state()
 	_update_status()
 
 
@@ -697,6 +862,8 @@ func return_to_menu() -> bool:
 		return false
 	paused = true
 	_clear_held_input()
+	_sync_audio_state()
+	_teardown_audio()
 	_status.text = "MAIN MENU\nRace graybox closed"
 	# Keep the terminal GameFlow state observable for this call and for labs,
 	# then perform the real scene change on the next deferred idle.
@@ -745,6 +912,7 @@ func ownership_report() -> Dictionary:
 	if simulation != null:
 		for id in simulation.cars:
 			participants.append({"participant_id": id, "car_id": _recipe_for_id.get(id, ""), "is_human": id == HUMAN_ID})
+	var mix_players := find_children("Voice*", "AudioStreamPlayer", true, false).size()
 	return {
 		"initialized": _initialized, "course_instances": course_instances,
 		"course_description_name": str(course_root.get_meta(COURSE_DESCRIPTION_META, "")) if course_root != null else "",
@@ -768,4 +936,20 @@ func ownership_report() -> Dictionary:
 		"human_tuning_source": str(_human_car.get("source_path", "")),
 		"participants": participants, "hud_present": speed_hud != null,
 		"setup_error": setup_error,
+		"audio": {
+			"setup": _audio_director != null and _audio_director.is_setup_complete() and _audio_mix != null and _audio_mix.is_setup_complete(),
+			"torn_down": _audio_director == null and _audio_mix == null and _music_player == null,
+			"mix_players": mix_players, "music_players": 1 if _music_player != null else 0,
+			"car_ids": _audio_ids.duplicate(), "stable_ids": _audio_ids.size() == Director.MAX_CARS,
+			"voice_budget": _audio_director.get_voice_budget() if _audio_director != null else 0,
+			"active_voices": _audio_director.get_active_voice_count() if _audio_director != null else 0,
+			"total_headroom": _audio_director.get_total_voice_headroom() if _audio_director != null else 0,
+			"revision": _audio_director.get_revision() if _audio_director != null else 0,
+			"accepted_updates": _audio_revisions,
+			"focused": _audio_focused, "mix_paused": _audio_mix != null and _audio_mix.get_director().is_paused(),
+			"mix_muted": _audio_mix != null and _audio_mix.get_director().is_muted(),
+			"music_paused": _music_player != null and _music_player.stream_paused,
+			"music_loop_mode": _music_player.stream.loop_mode if _music_player != null and _music_player.stream is AudioStreamWAV else -1,
+			"error": _audio_error,
+		},
 	}
