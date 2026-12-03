@@ -884,6 +884,8 @@ func _begin_attempt() -> void:
 			last_step_error = timed["error"]
 			return
 		_arcade_rush = timed["drive"]
+		if _course.get_node_or_null("RushTimingGates") == null:
+			_add_rush_timing_gates()
 	if _local_controls != null:
 		var lifecycle := _local_controls.lifecycle()
 		lifecycle.bind_race_state(simulation.state)
@@ -1172,25 +1174,69 @@ func visual_pose_for(id: String) -> Transform3D:
 	if backend_mode == BackendMode.JOLT and simulation.jolt_backend != null:
 		return simulation.jolt_backend.visual_transform(id)
 	var runtime: Simulation.CarRuntime = simulation.cars[id]
-	var station := runtime.station_m
-	var samples := progress.progress_samples
+	return _course_pose_at(runtime.station_m, runtime.lateral_m, runtime.car.heading_rad)
+
+
+func _course_pose_at(station: float, lateral: float = 0.0, heading: float = 0.0) -> Transform3D:
+	var count := progress.progress_sample_count
 	var lo := 0
-	var hi := samples.size() - 1
+	var hi := count - 1
 	while lo < hi:
 		var mid: int = (lo + hi + 1) / 2
-		if samples[mid].station_s <= station:
+		if progress.progress_sample(mid).station_s <= station:
 			lo = mid
 		else:
 			hi = mid - 1
-	var a: CourseProgress.ProgressSample = samples[lo]
-	var b: CourseProgress.ProgressSample = samples[mini(lo + 1, samples.size() - 1)]
+	var a := progress.progress_sample(lo)
+	var b := progress.progress_sample(mini(lo + 1, count - 1))
 	var span := b.station_s - a.station_s
 	var weight := clampf((station - a.station_s) / span, 0.0, 1.0) if span > 0.0 else 0.0
 	var right := a.right.lerp(b.right, weight).normalized()
 	var up := a.up.lerp(b.up, weight).normalized()
 	var forward := a.forward.lerp(b.forward, weight).normalized()
-	var basis := Basis(right, up, -forward) * Basis(Vector3.UP, -runtime.car.heading_rad)
-	return Transform3D(basis, a.position.lerp(b.position, weight) + right * runtime.lateral_m)
+	var basis := Basis(right, up, -forward) * Basis(Vector3.UP, -heading)
+	return Transform3D(basis, a.position.lerp(b.position, weight) + right * lateral)
+
+
+func _add_rush_timing_gates() -> void:
+	const CLEARANCE_M := 0.55
+	const BEAM_HEIGHT_M := 3.5
+	var markers := Node3D.new()
+	markers.name = "RushTimingGates"
+	_course.add_child(markers)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color = Color("#FFDA52")
+	var stations := _arcade_rush.timing_stations()
+	for index in range(stations.size() - 1):
+		var station := stations[index]
+		var half_span := float(simulation._frame_at(station)["width_m"]) * 0.5 + CLEARANCE_M
+		var gate := Node3D.new()
+		gate.name = "TimingGate%d" % (index + 1)
+		gate.set_meta(&"station_m", station)
+		markers.add_child(gate)
+		gate.global_transform = _course_pose_at(station)
+		_add_rush_beam(gate, Vector3(-half_span, BEAM_HEIGHT_M * 0.5, 0.0), Vector3(0.28, BEAM_HEIGHT_M, 0.28), paint)
+		_add_rush_beam(gate, Vector3(half_span, BEAM_HEIGHT_M * 0.5, 0.0), Vector3(0.28, BEAM_HEIGHT_M, 0.28), paint)
+		_add_rush_beam(gate, Vector3(0.0, BEAM_HEIGHT_M, 0.0), Vector3(half_span * 2.0 + 0.28, 0.24, 0.35), paint)
+		var label := Label3D.new()
+		label.text = "CHECKPOINT %d" % (index + 1)
+		label.position.y = BEAM_HEIGHT_M + 0.35
+		label.pixel_size = 0.014
+		label.font_size = 38
+		label.font = _race_ui_theme.default_font
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		gate.add_child(label)
+
+
+func _add_rush_beam(gate: Node3D, position: Vector3, size: Vector3, paint: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = paint
+	var beam := MeshInstance3D.new()
+	beam.mesh = mesh
+	beam.position = position
+	gate.add_child(beam)
 
 
 func _submit_results() -> void:

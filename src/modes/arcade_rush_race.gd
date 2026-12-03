@@ -42,6 +42,10 @@ static func start(race: RaceSimulation, participant_id: String, config: Dictiona
 	return {"ok": true, "drive": run}
 
 
+func timing_stations() -> Array[float]:
+	return _stations.duplicate()
+
+
 func consume_committed_tick() -> Dictionary:
 	last_crossings.clear()
 	var tick := _race.state.race_ticks

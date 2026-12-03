@@ -35,6 +35,14 @@ func _run() -> void:
 		return
 	race.set_physics_process(false)
 	_check(race._active_event.mode == "arcade_rush" and race.simulation.cars.size() == 1, "solo stock configuration")
+	var gates := race.course_root.get_node_or_null("RushTimingGates")
+	_check(gates != null and gates.get_child_count() == 3, "course has three visible timing arches")
+	if gates != null:
+		var stations := race._arcade_rush.timing_stations()
+		for index in range(gates.get_child_count()):
+			var marker := gates.get_child(index)
+			_check(marker.get_meta(&"station_m") == stations[index], "arch aligns with the timed station")
+		_check(gates.find_children("*", "CollisionObject3D", true, false).is_empty(), "timing arches are visual only")
 	var timer := race._arcade_rush.timer
 	_check(timer.clock_us == 0 and timer.deadline_us > 0, "standing countdown preserves the initial time")
 	for tick in 190:
@@ -44,10 +52,15 @@ func _run() -> void:
 	race.advance_fixed_tick(DriverCommand.create())
 	_check(race.paused and timer.clock_us == before_pause and before_pause > 0, "pause freezes the GO clock")
 	race.toggle_pause()
+	var captured := false
 	for tick in 25000:
 		if race.flow.snapshot()["state"] == GameFlow.State.RESULTS or not race.last_step_error.is_empty():
 			break
 		race.advance_fixed_tick(race._lab_command())
+		var distance: float = race.simulation.cars[race.HUMAN_ID].distance_m
+		if not captured and distance + 35.0 >= race._arcade_rush.timing_stations()[0]:
+			captured = true
+			await _capture(race)
 	var accepted := race.flow.accepted_result()
 	_check(timer.state == ArcadeRushTimer.State.SUCCEEDED and timer.accepted_gates == [0, 1, 2, 3],
 		"real standing lap crosses all three timing gates and the finish")
@@ -76,6 +89,18 @@ func _run() -> void:
 	_check(race.return_to_menu() and (await _scene(MENU)) != null, "results return to the main menu")
 	print("ARCADE_RUSH_RACE_DETAIL finish_us=%d" % finish_us)
 	_finish()
+
+
+func _capture(race: RaceWorld) -> void:
+	if DisplayServer.get_name() != "headless":
+		for argument in OS.get_cmdline_user_args():
+			if argument.begins_with("--capture-dir="):
+				race.snap_presentation()
+				await RenderingServer.frame_post_draw
+				await RenderingServer.frame_post_draw
+				var image := root.get_texture().get_image()
+				var path := argument.trim_prefix("--capture-dir=").path_join("arcade-rush-gate.png")
+				_check(image != null and image.save_png(path) == OK, "race renders a checkpoint approach")
 
 
 func _scene(path: String) -> Node:
