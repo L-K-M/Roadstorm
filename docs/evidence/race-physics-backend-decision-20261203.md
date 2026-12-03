@@ -1,6 +1,6 @@
 # Race physics backend decision (J16)
 
-Status: **proposed, pending two independent checkpoint reviews**.
+Status: **accepted for implementation** after two independent checkpoint reviews.
 
 Use Jolt for production race-world queries, with the existing custom
 `ArcadeMotor` and a phased `MotorBodyAdapter` around `CharacterBody3D`.
@@ -21,7 +21,9 @@ two passes. With one frame-table copy at world setup, the real-track
 committed adapter path stayed at or below 2.20 ms p99 for eight cars in
 those passes. The final repeat also has loaded-host tails above the 4 ms
 budget. The kinematic simulation measured 2.32–2.38 ms p99 with race rules
-and Classic planning but without collision. These measurements exercise
+and Classic planning in three runs, and 7.09 ms p99 under host load. The
+kinematic measurement excludes collision. The adapter lab's 0.90 m support
+clearance also bypasses five-point support. These measurements exercise
 different parts of a race tick. J24 must measure the complete integrated
 path with eight cars against the 4 ms p99 gate, including support, Classic
 planning, pair contacts and post-commit progress.
@@ -53,7 +55,29 @@ and AI drivers route through the same motor and recovery policy.
 
 J06 measured an isolated adapter and an isolated race loop. Production
 feasibility remains open until the combined budget, fresh-world replay and
-interactive/headless parity are measured. Reproduce and classify the
+interactive/headless parity are measured. Classify and bound the
 reported Jolt scheduling stall before frame pacing sign-off. The M4B final
 pilot remains gated on the production backend, frozen starter handling,
 the real no-optimization dry run and the required independent reviews.
+
+## Checkpoint disposition
+
+StepFun 5 Preview and GLM 5.3 independently reviewed exact commit
+`845cc440b66fded6b469d20a446bd8b2e936321b` and approved starting backend
+implementation. StepFun also ran the 6,047-check pure-motor suite. The actual
+StepFun invocation was `pi --model stepfun/step-5-preview`, despite the
+report's OpenCode label. GLM ran through Pi's direct Z.ai route.
+
+- Both reviewers found the profiler's earlier hash table ambiguous.
+  [The reconciled record](jolt-riviera-profile-20261203.md#runner-revisions-across-passes)
+  gives exact identities for the canonical run, final repeat and quick run.
+  The final timed GDScript matches the integrated file. The shell difference
+  only resolves the scratch location before assigning private cache paths.
+- The loaded-tail and clearance limits are explicit above. The isolated
+  lab's 2.20 ms p99 value is rounded. J24 owns a separate production
+  measurement and should measure per-tick allocation from surface tuning.
+- The two approvals cover this architectural choice. Starter recipe values,
+  all integrated measurements, and M4B readiness remain open.
+
+Reports: [StepFun 5 Preview](../../review/implementation/j16-j07-stepfun-845cc44.md)
+and [GLM 5.3](../../review/implementation/j16-j07-glm-5-3-845cc44.md).

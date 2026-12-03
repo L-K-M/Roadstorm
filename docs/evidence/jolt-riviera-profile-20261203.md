@@ -294,3 +294,19 @@ rendered `canonical-report.md`
 (`7a23f6bc7afb7e79d2980d506aad2f42581b1261db71951f399b395cba958967`), and the
 first pass `full1-capture.json`
 (`9b4a9d9e013c04f2f5d0767b1129978eb9c95e8d20d77e330feccfeb532d006a`).
+
+### Runner revisions across passes
+
+The hashes above identify the canonical run on `41df98e`. The final repeat on
+`ddd2fc2` and the coordinator quick run on `2b1d73d` used these revisions:
+
+| Pass | `run_profile.gd` SHA-256 | `run_profile.sh` SHA-256 |
+| --- | --- | --- |
+| Canonical full, `41df98e` | `74712f0eda36ee50ccd02c1fc4697c4c6b214326f855363878f56a26f0179e7c` | `a13ccaa5447f2f68aeb85d448281899ede0efe1c30e665374354d5ad03770b23` |
+| Final full, `ddd2fc2` | `efbe0f108f324511567709deeab18ca9c543f3aa76843320fdc8397ad3ad5772` | `a13ccaa5447f2f68aeb85d448281899ede0efe1c30e665374354d5ad03770b23` |
+| Coordinator quick, `2b1d73d` | `efbe0f108f324511567709deeab18ca9c543f3aa76843320fdc8397ad3ad5772` | `79b39c2fc8aa44d4fb78f5055a0c69884fb1dd59424b00db24bd4f88955f9a67` |
+
+The integrated shell runner resolves the scratch directory to an absolute path
+before assigning Godot's private home and cache paths. The quick invocation
+used a relative `--stage-dir`, exited 0, and passed 133 checks and eight probes.
+The full measurements retain their own source and runner identities.
