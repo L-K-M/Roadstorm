@@ -24,6 +24,8 @@ static var practice_result: Dictionary = {}
 ## snapshot (or disclosed defaults), never a path or mutable store reference.
 static var profile_snapshot: Dictionary = {}
 static var has_valid_profile := false
+## Transient presentation selection only. ProfileStore owns no course field.
+static var selected_course_id := "course.riviera_run"
 
 @export var screen := "menu"
 var status_label: Label

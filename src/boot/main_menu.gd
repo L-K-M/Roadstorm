@@ -12,6 +12,8 @@ const BACKUP_PATH := "user://roadstorm-profile.json.bak"
 const DEFAULT_NAME := "Racer One"
 const DEFAULT_MUSIC := 0.75
 const DEFAULT_EFFECTS := 0.5
+const CATALOG_PATH := "res://content/courses/catalog.json"
+const DEFAULT_COURSE_ID := "course.riviera_run"
 
 @onready var _practice_button: Button = %PracticeButton
 @onready var _race_graybox_button: Button = %RaceGrayboxButton
@@ -23,6 +25,8 @@ const DEFAULT_EFFECTS := 0.5
 @onready var _music_slider: HSlider = %MusicVolume
 @onready var _effects_slider: HSlider = %EffectsVolume
 @onready var _units_option: OptionButton = %Units
+@onready var _course_option: OptionButton = %Course
+@onready var _course_status: Label = %CourseStatus
 @onready var _save_button: Button = %SaveButton
 @onready var _profile_status: Label = %ProfileStatus
 
@@ -36,6 +40,8 @@ var _profile: Dictionary = {}
 var _has_valid_profile := false
 var _recovered_primary := false
 var _profile_load_refused := false
+var _course_catalog: Array = []
+var _course_catalog_error := ""
 
 
 func _ready() -> void:
@@ -46,6 +52,7 @@ func _ready() -> void:
 		font.allow_system_fallback = false
 	_units_option.add_item("Metric")
 	_units_option.add_item("Imperial")
+	_load_course_catalog()
 	_apply_profile(_default_profile())
 	_publish_profile_snapshot(false)
 	_load_profile()
@@ -56,6 +63,38 @@ func _ready() -> void:
 	_licenses_button.pressed.connect(_on_licenses_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
 	_save_button.pressed.connect(_on_save_pressed)
+
+
+func _load_course_catalog() -> void:
+	_course_catalog_error = ""
+	var result := CourseCatalog.load_catalog(FileAccess.get_file_as_string(CATALOG_PATH), "res://")
+	if not bool(result.get("ok", false)):
+		_course_catalog = []
+		_course_catalog_error = "Course catalog unavailable (%s): %s" % [
+			str(result.get("code", "load-failed")), str(result.get("error", "unknown error")),
+		]
+		_course_option.clear()
+		_course_option.disabled = true
+		_course_status.visible = true
+		_course_status.text = _course_catalog_error
+		_race_graybox_button.disabled = true
+		return
+	_course_catalog = result["entries"]
+	for entry in _course_catalog:
+		_course_option.add_item(str(entry["display_name"]))
+		var index := _course_option.item_count - 1
+		_course_option.set_item_metadata(index, str(entry["course_id"]))
+		if str(entry["course_id"]) == DEFAULT_COURSE_ID:
+			_course_option.select(index)
+	_course_option.disabled = false
+	_course_status.visible = false
+	_course_status.text = "Six provisional graybox courses. Not release-included."
+
+
+func _selected_course_id() -> String:
+	if not _course_catalog_error.is_empty() or _course_option.selected < 0:
+		return ""
+	return str(_course_option.get_item_metadata(_course_option.selected))
 
 
 func _default_profile() -> Dictionary:
@@ -144,6 +183,12 @@ func _on_join_pressed() -> void:
 func _on_race_graybox_pressed() -> void:
 	# RaceWorld owns its return-to-menu transition. This entry is a kinematic
 	# graybox and deliberately does not write progress or change profile state.
+	var course_id := _selected_course_id()
+	if course_id.is_empty():
+		_course_status.visible = true
+		_course_status.text = "Race refused: " + (_course_catalog_error if not _course_catalog_error.is_empty() else "no valid course selected")
+		return
+	FlowSceneScript.selected_course_id = course_id
 	get_tree().change_scene_to_file(RACE_SCENE_PATH)
 
 

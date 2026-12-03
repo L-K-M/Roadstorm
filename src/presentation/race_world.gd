@@ -1,6 +1,6 @@
 class_name RaceWorld
 extends Node3D
-## Scene-driven, kinematic Riviera graybox. The only simulation authority is one
+## Scene-driven, kinematic catalog-selected graybox. The only simulation authority is one
 ## RaceSimulation; this node owns presentation, keyboard commands and lifecycle.
 ## CourseSceneInstance collision shapes are inert here (no car physics bodies).
 
@@ -16,11 +16,13 @@ const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const Planner := preload("res://src/race/classic_planner.gd")
 const Flow := preload("res://src/presentation/game_flow.gd")
 const Rig := preload("res://src/presentation/camera_rig.gd")
+const Presentation := preload("res://src/presentation/flow_scene.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 
 const COURSE_INSTANCE_META := &"race_world_course_instance"
 const COURSE_DESCRIPTION_META := &"course_description_name"
+const CATALOG_PATH := "res://content/courses/catalog.json"
 
 const HUMAN_ID := "sparrow.human"
 const RECIPES := ["sparrow", "comet", "slidewinder"]
@@ -58,6 +60,9 @@ var _frame_updates := 0
 var _scenario_initial: Dictionary = {}
 var _menu_transition_pending := false
 var _course_scene_digest := ""
+var _course_entry: Dictionary = {}
+var _course_display_name := ""
+var _course_source_sha256 := ""
 
 
 func _ready() -> void:
@@ -88,37 +93,60 @@ func _ensure_input_actions() -> void:
 
 
 func _initialize() -> bool:
-	var parsed: Dictionary = RoadSource.parse_json(FileAccess.get_file_as_string("res://content/courses/riviera_run.json"))
-	if not bool(parsed.get("ok", false)):
-		setup_error = "Riviera source parse failed"
+	var course_id := Presentation.selected_course_id
+	var catalog := CourseCatalog.load_catalog(FileAccess.get_file_as_string(CATALOG_PATH), "res://")
+	if not bool(catalog.get("ok", false)):
+		setup_error = "CourseCatalog %s: %s" % [str(catalog.get("code", "failed")), str(catalog.get("error", ""))]
 		return false
-	var sampled := RoadSampler.build_uniform_table(parsed["document"], 8.0)
+	var entry := CourseCatalog.entry_by_id(catalog["entries"], course_id)
+	if entry.is_empty():
+		setup_error = "CourseCatalog unknown-id: " + course_id
+		return false
+	_course_entry = entry
+	_course_display_name = str(entry["display_name"])
+	_course_source_sha256 = str(entry["file_sha256"])
+	var source_path := "res://" + str(entry["source_path"])
+	var parsed: Dictionary = RoadSource.parse_json(FileAccess.get_file_as_string(source_path))
+	if not bool(parsed.get("ok", false)):
+		setup_error = "%s source parse failed" % _course_display_name
+		return false
+	var document: RoadSourceDocument = parsed["document"]
+	if document.course_id != course_id or document.revision != str(entry["revision"]):
+		setup_error = "CourseCatalog source-identity: parsed document mismatch"
+		return false
+	var sampled := RoadSampler.build_uniform_table(document, 8.0)
 	if not bool(sampled.get("ok", false)):
-		setup_error = "Riviera sampling failed"
+		setup_error = "%s sampling failed" % _course_display_name
 		return false
 	var frames := RoadFrames.build_closed_frame_table(sampled["table"])
 	if not bool(frames.get("ok", false)):
-		setup_error = "Riviera transport failed"
+		setup_error = "%s transport failed" % _course_display_name
 		return false
-	var built_progress := CourseProgress.build_progress(frames["frame_table"])
+	var progress_options := _progress_options(frames["frame_table"])
+	var built_progress := CourseProgress.build_progress(frames["frame_table"], progress_options)
 	if not bool(built_progress.get("ok", false)):
-		setup_error = "Riviera progress failed"
+		setup_error = "%s progress failed: %s" % [_course_display_name, str(built_progress.get("error", ""))]
 		return false
 	progress = built_progress["progress"]
-	var baked := CourseBaker.bake(frames["frame_table"])
+	var baked := CourseBaker.bake(frames["frame_table"], {"progress": progress_options})
 	if not bool(baked.get("ok", false)):
-		setup_error = "Riviera scene bake failed: " + str(baked.get("error", ""))
+		setup_error = "%s scene bake failed: %s" % [_course_display_name, str(baked.get("error", ""))]
+		return false
+	if str(baked["scene"].course_id) != course_id or str(baked["scene"].revision) != str(entry["revision"]):
+		setup_error = "CourseCatalog scene-identity: baked scene mismatch"
 		return false
 	var instantiated := CourseInstance.instantiate(baked["scene"])
 	if not bool(instantiated.get("ok", false)):
 		setup_error = "CourseSceneInstance failed"
 		return false
 	_course = instantiated["root"]
-	_course.name = "RivieraCourse"
+	_course.name = _course_display_name
 	_course_scene_digest = str(instantiated["summary"]["digest"])
 	_course.set_meta(COURSE_INSTANCE_META, true)
-	_course.set_meta(&"race_world_course_id", str(baked["scene"].course_id))
-	_course.set_meta(&"race_world_course_revision", str(baked["scene"].revision))
+	_course.set_meta(&"race_world_course_id", course_id)
+	_course.set_meta(&"race_world_course_revision", str(entry["revision"]))
+	_course.set_meta(&"race_world_course_display_name", _course_display_name)
+	_course.set_meta(&"race_world_course_source_sha256", _course_source_sha256)
 	_course.set_meta(&"race_world_course_scene_digest", _course_scene_digest)
 	# The scene owns no car physics. Drop the baker's optional course
 	# collision proxies too, keeping this graybox entirely kinematic.
@@ -208,6 +236,21 @@ func _initialize() -> bool:
 	_current_poses = _snapshot_poses()
 	_initialized = true
 	return true
+
+
+func _progress_options(frame_table: RoadFrames.FrameTable) -> Dictionary:
+	# Keep generated gates out of the 31 m eight-car grid approach. This is
+	# the same deterministic authored-station policy used by the content lab.
+	var stations: Array[float] = [0.0]
+	var station := 80.0
+	var total := float(frame_table.total_length_m)
+	while station < total - 80.0:
+		stations.append(station)
+		station += 80.0
+	if total - stations[-1] > 100.0:
+		stations.append((stations[-1] + total) * 0.5)
+	stations.append(total)
+	return {CourseProgress.OPTION_GATE_STATIONS_M: stations}
 
 
 func _load_tuning() -> Dictionary:
@@ -441,7 +484,7 @@ func _submit_results() -> void:
 
 
 func _show_finish_results(entries: Array) -> void:
-	var lines: Array[String] = ["RIVIERA RUN - RESULTS"]
+	var lines: Array[String] = ["%s - RESULTS" % _course_display_name.to_upper()]
 	for entry in entries:
 		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), str(entry["display_time_s"])])
 	_results.text = "\n".join(lines)
@@ -450,7 +493,7 @@ func _show_finish_results(entries: Array) -> void:
 
 
 func _show_unfinished_results(human: Dictionary) -> void:
-	_results.text = "RACE OVER - HUMAN %s\nNo completion result submitted." % str(human.get("status", "missing"))
+	_results.text = "%s - RACE OVER - HUMAN %s\nNo completion result submitted." % [_course_display_name.to_upper(), str(human.get("status", "missing"))]
 	_results.visible = true
 	_rebuild_buttons(false)
 
@@ -595,6 +638,8 @@ func ownership_report() -> Dictionary:
 	return {
 		"initialized": _initialized, "course_instances": course_instances,
 		"course_description_name": str(course_root.get_meta(COURSE_DESCRIPTION_META, "")) if course_root != null else "",
+		"course_display_name": _course_display_name,
+		"course_source_sha256": _course_source_sha256,
 		"course_id": str(course_root.get_meta(&"race_world_course_id", "")) if course_root != null else "",
 		"course_revision": str(course_root.get_meta(&"race_world_course_revision", "")) if course_root != null else "",
 		"course_scene_digest": _course_scene_digest,
