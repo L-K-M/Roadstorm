@@ -9,13 +9,13 @@ Original base SHA: `9b91df413332556f558e31564b31e1b3b0d060c5` (`9b91df4`)
 Scope: scoped recheck ONLY of fixes from my original report `review/implementation/followup-54e31e2-seaglass-5a389f5a.md` (seaglass, original findings 1-4 + replay runner) and Mistral report `review/implementation/followup-54e31e2-mistral-d20f741f.md` (F1-F4). Not a new full review; no full learning/race matrices; no unrelated labs. Original report and Mistral report preserved unmodified (byte-identical to committed; `git diff` empty).
 Engine: `/opt/homebrew/bin/godot`, `Godot Engine v4.7.2.stable.official.ed1daf0bf`, pinned `4.7.2.stable`. Python `3.15.2`. macOS arm64. `PYTHONDONTWRITEBYTECODE=1`. No product-source edit; no Git mutation; no stage/commit/pull/push; no agents spawned; no branches/worktrees/clones created. No Git history rewrite.
 
-## Method / independent immutable expor
+## Method / independent immutable export
 
 Created an independent immutable export of `cf550b5` (not reusing the shared checkout working tree; shared checkout has concurrent other-agent edits and has advanced past `cf550b5`; only committed `cf550b5` tree read from object store):
 
 ```sh
 mkdir -p work/agents/bb6c74a9-f13c-461d-be63-804bd4d92903/verify
-git archive cf550b5b18d261f0820179495a668621bfce77c2 | tar -x -C work/agents/bb6c74a9-f13c-461d-be63-804bd4d92903/verify/expor
+git archive cf550b5b18d261f0820179495a668621bfce77c2 | tar -x -C work/agents/bb6c74a9-f13c-461d-be63-804bd4d92903/verify/export
 ```
 
 - Path: `work/agents/bb6c74a9-f13c-461d-be63-804bd4d92903/verify/export` (nested inside ignored `work/`, itself nested under my `verify/`).
@@ -49,11 +49,11 @@ Source SHA (corrected): `cf550b5b18d261f0820179495a668621bfce77c2`. Confirm runn
 Replay execution (nested ignored read-only export + relative stage root):
 
 ```sh
-cd work/agents/bb6c74a9-f13c-461d-be63-804bd4d92903/verify/expor
-PYTHONDONTWRITEBYTECODE=1 sh tools/race_replay_lab/run_validation.sh
-  --project . --godot /opt/homebrew/bin/godo
-  --lock "$VERIFY/replay.locks/godot-test.lock"
-  --stage-root ../replay-stage --timeout 180 --keep-scratch
+cd work/agents/bb6c74a9-f13c-461d-be63-804bd4d92903/verify/export
+PYTHONDONTWRITEBYTECODE=1 sh tools/race_replay_lab/run_validation.sh \
+  --project . --godot /opt/homebrew/bin/godot \
+  --lock "$VERIFY/replay.locks/godot-test.lock" \
+  --stage-root ../replay-stage --timeout 180 --keep-scratch \
   --log "$VERIFY/replay-validator.log"
 ```
 
@@ -96,13 +96,13 @@ In-memory mutation test (Req 2; NOT written to disk; uses `Checker.check_music_c
 
 ## Requirement 3 - evidence accuracy (source SHA `cf550b5`)
 
-1. `docs/evidence/engine-family-loops-20261203.md`. States twelve loops + manifest registered as production candidate `audio.engine_family_loops_candidate_01` in `assets/manifest.json`, `release_inclusion: false`, pending review (:24-27). No stale "not registered/outside owned paths". Independently confirmed in `assets/manifest.json` (id :engine entry; `review.release_inclusion=false`, `status=pending`; 12 WAVs + manifest outputs; all 8 entries `release_inclusion=false`).
+1. `docs/evidence/engine-family-loops-20261203.md`. States twelve loops + manifest registered as production candidate `audio.engine_family_loops_candidate_01` in `assets/manifest.json`, `release_inclusion: false`, pending review (:24-27). No stale "not registered/outside owned paths". Independently confirmed in `assets/manifest.json` (engine entry; `review.release_inclusion=false`, `status=pending`; 12 WAVs + manifest outputs; all 8 entries `release_inclusion=false`).
 2. `docs/evidence/asset-registry-candidates-20261203.md`. `checked 8 entries, 34 unique output paths` + `candidate registry checks: PASS` (:44-47); `## Follow-up review correction` (:67-75) documents independent `54e31e2` review, stale music hashes, five-source match, `3d33a8ac...`, checker recompute/reject, two in-memory mutations detected, current 8/34. Independently re-ran `run_checks.sh`: 8/34 PASS + validator PASS.
 3. `docs/evidence/original-race-theme-20261203.md`. `assets/audio/race_theme_manifest.json` actual byte hash `6a956c4c197483b0f7b2f3a76fec99a3bd3b227d4d4f02af9c03126ab4a35810` (:30; independently recomputed `sha256sum`, 3404 bytes); exactly five source hashes (:31-35 + :40-44); canonical `manifest_content_sha256` `3d33a8ac1c564ac6d074b9c9ab2e8307a3724455f6a3933529eeab1b2568a4a4` (:38-39); no self-referential `source_hashes`; `check_music.py` verifies five sources + content + WAV. WAV `7e836739...`. No invented provider/model.
 
 ## Requirement 4 - no new defect in changed paths
 
-Reviewed exact `git diff 54e31e2..cf550b5` for the 7 non-review changed paths + new evidence; preserved my original + Mistral reports unmodified; evidence-only review reports ignored except accuracy. Executable re-verification on my immutable `cf550b5` export: `sh -n`, `git diff --check`, `python3 -m`-equivalent reads, replay 9/9+38+rc3, candidate checker + validator PASS, music python + Godot checks + probes PASS, in-memory mutation detection. No confirmed new defect in changed paths; no regression to engine-family checks, validator, replay semantics, or preserved reports.
+Reviewed exact `git diff 54e31e2..cf550b5` for the 7 non-review changed paths + new evidence; preserved my original + Mistral reports unmodified; evidence-only review reports ignored except accuracy. Executable re-verification on my immutable `cf550b5` export: `sh -n`, `git diff --check`, `python3` reads, replay 9/9+38+rc3, candidate checker + validator PASS, music python + Godot checks + probes PASS, in-memory mutation detection. No confirmed new defect in changed paths; no regression to engine-family checks, validator, replay semantics, or preserved reports.
 
 ### Ranked findings (none blocking; no NEW defect in changed paths; scoped recheck)
 
@@ -112,7 +112,7 @@ Reviewed exact `git diff 54e31e2..cf550b5` for the 7 non-review changed paths + 
 4. [MINOR accuracy, carried over / not new] Replay lab still requires a Git working tree (`REPO_ROOT=git -C "$PROJECT" rev-parse --show-toplevel || exit 2`); my original finding 4 noted plain non-git `git-archive` export cannot run; corrected runner fixes NESTED ignored exports inside a repo + empty-stage, but NOT a standalone no-git directory. Requirement-1 scope is nested ignored inside repo + top-level; satisfied. Original finding 4 [OPT] suggestion `top-level + empty guard + project.godot` implemented. Not a new defect; still a documented scope limit. (Corrected `replay-runner-nested-export` doc + `docs/evidence/race-replay-20261203` accurate.)
 5. [INFO/limit, unchanged] `release_inclusion=false`, `review.status=pending`, `reviewer=unknown`, `approval_revision=null`, `OI-01/OI-02/OI-03`, no listening, no visual inspection, no native Windows, no packaging exclusion, no notices, no release-rights clearance. Not new; not part of this scoped recheck (original findings 9-12 / Mistral F2 retained).
 
-## Verdic
+## Verdict
 
 **PASS.** Scoped recheck confirms every listed fix in `54e31e2..cf550b5`: (1) replay runner resolves Git top-level, normalizes relative stage roots (`mkdir -p`+`pwd -P`), writes/extracts a private archive then removes it, rejects empty stages (rc=2), and from my nested read-only `cf550b5` export with relative `--stage-root` yields 9/9 cases + 38 checks + probe rc 3; (2) `music.race_theme_candidate_01.technical.source_sha256` == nested manifest's exactly five source hashes with no self-entry; `manifest_content_sha256` == nested `3d33a8ac...` == independent recomputation; candidate checker + `run_checks.sh` + full validator + music `check_music --case all` + 5/5 probe + python music lab + Godot music 47/47 + probe pass; two in-memory mutations of `technical.source_sha256` and `technical.manifest_content_sha256` are detected; (3) `engine-family-loops` evidence = registered candidate + `release_inclusion:false`; `asset-registry` = 8 entries/34 paths + documented follow-up correction; `original-race-theme` = actual manifest byte hash `6a956c4c...` + five source hashes; (4) exact diff reviewed; no new defect in changed paths; preserved original + Mistral reports unmodified; only minor pre-existing accuracy notes listed. Not a claim of full CI, M4B/M5/M9, listening, visual, native-Windows, or release clearance. Scoped recheck; not "not verified" because applicable focused checks were independently executed and passed.
 
@@ -134,5 +134,5 @@ Reviewed exact `git diff 54e31e2..cf550b5` for the 7 non-review changed paths + 
 - Pinned Godot `4.7.2.stable.official.ed1daf0bf` only; no cross-host/cross-engine bit-determinism claim; no Jolt contact/mid-race replay; replay route-local kinematic; no M4/M4.5/M4B acceptance.
 - Fixed 60 Hz; no learning/PPO/300-race/full matrices; scoped recheck only.
 - No independent verification of model identity; model/provider withheld per confidentiality; no maker/company asserted.
-- Shared checkout concurrently advanced (`cf550b5` -> `9d7940d7...` + other agents' uncommitted edits); not tested; not read as candidate; not modified; my `git archive cf550b5` + `git diff/show` read committed object store at fixed SHA; replay `source_sha` observation recorded honestly.
+- Shared checkout concurrently advanced past `cf550b5`; not tested; not read as candidate; not modified; my `git archive cf550b5` + `git diff/show` read committed object store at fixed SHA; replay `source_sha` observation recorded honestly.
 - No Git mutation; no product-source change; no agents spawned; no clones/branches/worktrees; original reports preserved.
