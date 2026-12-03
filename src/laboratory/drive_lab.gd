@@ -154,6 +154,12 @@ const WallImpactProducerScript := preload("res://src/simulation/wall_impact_prod
 const ImpactEventScript := preload("res://src/simulation/impact_event.gd")
 const WallContactPolicyScript := preload("res://src/simulation/wall_contact_policy.gd")
 const DriftPhaseModelScript := preload("res://src/simulation/drift_phase_model.gd")
+const SurgePolicyScript := preload("res://src/simulation/surge_policy.gd")
+const HandlingRecipeMapperScript := preload("res://src/data/handling_recipe_mapper.gd")
+const RaceRecipeTuningScript := preload("res://src/race/race_recipe_tuning.gd")
+const CarCatalogScript := preload("res://src/data/car_catalog.gd")
+const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
+const OneSlotControlsScript := preload("res://src/input/one_slot_controls.gd")
 const ResetHoldGateScript := preload("res://src/input/reset_hold_gate.gd")
 
 ## Hard cap on recorded gearbox shift events. Further events are counted as
@@ -236,9 +242,6 @@ const FAILURE_COLOR := Color(0.85, 0.12, 0.10)
 ## Speed unit preference handed to the HUD. The laboratory reports the road-plane
 ## speed in km/h, matching the HUD's default unit.
 const HUD_SPEED_UNIT: int = SpeedHudScript.SpeedUnit.KM_H
-## The only drift phase this laboratory can honestly report: the flat straight
-## has no slip or airborne telemetry to source a drift phase from.
-const HUD_DRIFT_PHASE: int = SpeedHudScript.DriftPhase.GRIP
 ## Keyboard mode presentation controls.
 const KEY_CAMERA_CYCLE := Key.KEY_C
 const KEY_REAR_VIEW := Key.KEY_SHIFT
@@ -248,6 +251,15 @@ const KEY_RESET := Key.KEY_R
 ## the array and samples live key state instead.
 var command_mode: CommandMode = CommandMode.SCRIPTED
 var tuning: ArcadeMotor.MotorTuning = null
+## Anonymous calibration keeps its tuning. Explicit car IDs use stock recipes.
+var selected_car_id := ""
+## A route owner supplies the completed tick's directed travel and heading.
+## Empty context is the laboratory straight and has no qualified turn.
+var qualification_turn_context: Dictionary = {}
+var controlled_surge_test := false
+var _keyboard_controls := OneSlotControlsScript.new()
+var _surge_policy := SurgePolicyScript.State.new()
+var _selected_tuning_applied := false
 var adapter_config: MotorBodyAdapter.Config = null
 var scripted_commands: Array = []
 ## Emitted only after an explicit reset has reconciled every owned record.
@@ -499,6 +511,10 @@ func _physics_process(_delta: float) -> void:
 		return
 	var command = null
 	if command_mode == CommandMode.KEYBOARD:
+		if not _selected_tuning_applied:
+			if not apply_selected_car(FlowSceneScript.selected_car_id):
+				_fail("selected Practice recipe could not be mapped: " + FlowSceneScript.selected_car_id)
+				return
 		command = _sample_keyboard_command()
 	elif _running:
 		if _script_index >= scripted_commands.size():
@@ -528,6 +544,7 @@ func _notification(what: int) -> void:
 	if what == Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT \
 			or what == Node.NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_clear_keyboard_lifecycle_state()
+	_keyboard_controls.clear_lifecycle_state()
 
 
 # --- Public laboratory API -------------------------------------------------
@@ -672,6 +689,7 @@ func reset_to_authored_start() -> bool:
 		return false
 	var resume_running := _running
 	_clear_keyboard_lifecycle_state()
+	_keyboard_controls.clear_lifecycle_state()
 	_reset_run_state()
 	_drive_body_pose_stale = false
 	_drive_body_pose_block_reason = ""
@@ -1918,21 +1936,54 @@ func _apply_start_pose(captured_start: Dictionary = {}) -> void:
 
 
 func _sample_keyboard_command():
-	var steer := 0.0
-	if _keys.get(Key.KEY_A, false) or _keys.get(Key.KEY_LEFT, false):
-		steer -= 1.0
-	if _keys.get(Key.KEY_D, false) or _keys.get(Key.KEY_RIGHT, false):
-		steer += 1.0
-	var throttle := 1.0 if (_keys.get(Key.KEY_W, false) or _keys.get(Key.KEY_UP, false)) else 0.0
-	var brake := 0.0
-	if _keys.get(Key.KEY_S, false) or _keys.get(Key.KEY_DOWN, false) or _keys.get(Key.KEY_SPACE, false):
-		brake = 1.0
-	var command := DriverCommandScript.create(steer, throttle, brake, 0.0)
-	command.reset_held = _keys.get(KEY_RESET, false)
+	# Existing headless scripts bypass this path; live Practice alone normalizes input.
+	var command := _keyboard_controls.sample(
+		0.0,
+		1.0 if (_keys.get(Key.KEY_W, false) or _keys.get(Key.KEY_UP, false)) else 0.0,
+		1.0 if (_keys.get(Key.KEY_S, false) or _keys.get(Key.KEY_DOWN, false)) else 0.0,
+		1.0 if _keys.get(Key.KEY_SPACE, false) else 0.0,
+		_keys.get(KEY_RESET, false), DT,
+		_keys.get(Key.KEY_A, false) or _keys.get(Key.KEY_LEFT, false),
+		_keys.get(Key.KEY_D, false) or _keys.get(Key.KEY_RIGHT, false)
+	)
+	if command == null:
+		return DriverCommandScript.create()
 	if _reset_gate.sample(command, DT):
 		reset_to_authored_start()
 		return DriverCommandScript.create()
 	return command
+
+
+## Apply the selected Practice car through the committed normal recipe mapper.
+## Returns false without changing tuning when the recipe is missing or invalid.
+func apply_selected_car(p_car_id: String) -> bool:
+	var catalog := CarCatalogScript.load_catalog(FileAccess.get_file_as_string("res://content/cars/catalog.json"), "res://")
+	if not catalog.get("ok", false):
+		return false
+	var entry := CarCatalogScript.entry_by_id(catalog["entries"], p_car_id)
+	if entry.is_empty():
+		return false
+	var text := FileAccess.get_file_as_string("res://" + str(entry["source_path"]))
+	var recipe: Variant = CarCatalogScript.StrictJson.new(text).parse()
+	if not recipe is Dictionary or recipe.get("car_id") != p_car_id or recipe.get("revision") != entry["revision"]:
+		return false
+	var engine: Variant = recipe.get("engine")
+	if not engine is Dictionary:
+		return false
+	var top_speed: Variant = engine.get("top_speed_kmh")
+	if not (top_speed is float or top_speed is int) or not is_finite(float(top_speed)) or float(top_speed) <= 0.0:
+		return false
+	var mapped := HandlingRecipeMapperScript.map_handling(recipe)
+	if not mapped.ok:
+		return false
+	var candidate := RaceRecipeTuningScript.from_handling(mapped.handling)
+	if candidate == null or not candidate.is_valid():
+		return false
+	candidate.surge_speed_cap_m_s = float(top_speed) / 3.6
+	tuning = candidate
+	selected_car_id = p_car_id
+	_selected_tuning_applied = true
+	return true
 
 
 func _course_limit_reached() -> bool:
@@ -2037,6 +2088,23 @@ func _append_drift_log(proposal, refused: bool) -> void:
 	})
 
 
+var _surge_qualifying := false
+
+func _surge_sample(drift_proposal) -> Dictionary:
+	var context := qualification_turn_context
+	return {
+		"lap": context.get("lap", -1), "turn_key": context.get("turn_key", ""),
+		"zone_sign": context.get("zone_sign", 0), "grounded": state.grounded,
+		"speed": state.speed_m_s(), "slip_deg": drift_slip_deg,
+		"drift_sign": drift_sign, "contact": last_result.contact if last_result != null else false,
+		"reset": context.get("reset", false), "immunity": context.get("immunity", false),
+		"phase": drift_phase, "event": drift_proposal.event,
+		"forward_travel": context.get("forward_travel_m", 0.0),
+		"valid_travel": context.get("valid_travel", false),
+		"course_heading": context.get("course_heading_deg", 0.0),
+	}
+
+
 ## Advances the laboratory's one surge episode by one tick and returns the
 ## per-tick forward-speed grant for the adapter.
 ##
@@ -2057,14 +2125,25 @@ func _advance_surge(drift_proposal) -> float:
 	var delta := surge_tuning.delta_m_s
 	var duration := surge_tuning.duration_s
 	var cooldown := surge_tuning.cooldown_s
+	if not controlled_surge_test:
+		_surge_active = _surge_policy.active
+		_surge_cooldown_remaining_s = _surge_policy.cooldown
 	if delta <= 0.0 or duration <= 0.0:
 		return 0.0
 	# The lockout counts down every tick, including after the ramp completes, so
 	# a later clean exit can re-arm only after the full cooldown.
 	_surge_cooldown_remaining_s = maxf(0.0, _surge_cooldown_remaining_s - DT)
+	var qualify := controlled_surge_test and _is_clean_recovery_event(drift_proposal.event)
+	if not controlled_surge_test:
+		var sample := _surge_sample(drift_proposal)
+		var decision := SurgePolicyScript.evaluate(_surge_policy, sample, DT)
+		_surge_policy = decision.state
+		qualify = bool(decision.grant)
+		_surge_qualifying = bool(decision.get("qualifying", false))
 	if not _surge_active and _surge_cooldown_remaining_s <= 0.0 \
-			and _is_clean_recovery_event(drift_proposal.event):
+			and qualify:
 		_surge_active = true
+		_surge_policy.active = true
 		_surge_since_trigger_s = 0.0
 		_surge_cooldown_remaining_s = cooldown
 		_surge_triggers += 1
@@ -2084,6 +2163,7 @@ func _advance_surge(drift_proposal) -> float:
 	_surge_cumulative_grant_m_s = cumulative
 	if _surge_since_trigger_s >= duration:
 		_surge_active = false
+		_surge_policy.active = false
 	return _surge_grant_m_s
 
 
@@ -2161,7 +2241,13 @@ func _update_speed_hud() -> void:
 		hud_rejected_updates += 1
 		hud_error = "committed state is absent or nonfinite at a HUD refresh"
 		return
-	var cue := SpeedHudScript.DriftCue.new(HUD_DRIFT_PHASE, false, 0.0)
+	var phase := SpeedHudScript.DriftPhase.GRIP
+	match drift_phase:
+		DriftPhaseModelScript.Phase.ENTRY: phase = SpeedHudScript.DriftPhase.ENTRY
+		DriftPhaseModelScript.Phase.SUSTAINED: phase = SpeedHudScript.DriftPhase.SUSTAINED
+		DriftPhaseModelScript.Phase.RECOVERY: phase = SpeedHudScript.DriftPhase.RECOVERY
+		DriftPhaseModelScript.Phase.AIRBORNE: phase = SpeedHudScript.DriftPhase.AIRBORNE
+	var cue := SpeedHudScript.DriftCue.new(phase, _surge_qualifying, drift_slip_deg)
 	if speed_hud.update(state, cue, HUD_SPEED_UNIT):
 		hud_updates += 1
 		return
@@ -2262,6 +2348,8 @@ func _reset_run_state() -> void:
 	_surge_since_trigger_s = 0.0
 	_surge_cooldown_remaining_s = 0.0
 	_surge_triggers = 0
+	_surge_policy = SurgePolicyScript.State.new()
+	_surge_qualifying = false
 	_surge_grant_m_s = 0.0
 	_surge_cumulative_grant_m_s = 0.0
 	# Presentation counters describe the current configuration, not the whole

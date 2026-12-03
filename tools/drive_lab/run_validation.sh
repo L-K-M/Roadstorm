@@ -216,6 +216,9 @@ cp -R "$project/scenes" "$stage/scenes" || exit 2
 # identical to the UI/practice labs instead of emitting missing-font errors.
 mkdir -p "$stage/assets" || exit 2
 cp -R "$project/assets/fonts" "$stage/assets/fonts" || exit 2
+cp -R "$project/content/cars" "$stage/content-cars.tmp" || exit 2
+mkdir -p "$stage/content" || exit 2
+mv "$stage/content-cars.tmp" "$stage/content/cars" || exit 2
 mkdir -p "$stage/tools" || exit 2
 cp -R "$project/tools/drive_lab" "$stage/tools/drive_lab" || exit 2
 find "$stage" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null

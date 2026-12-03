@@ -4181,6 +4181,7 @@ func _case_surge_drift_integration() -> void:
 	var lab = _make_lab(commands, null, tuning)
 	if lab == null:
 		return
+	lab.controlled_surge_test = true
 	await _settle()
 	d.check(not lab.failed, "surge.not_failed: " + str(lab.failure_reason))
 	# `Object.get` returns null on a pre-change laboratory instead of raising a
@@ -4360,6 +4361,7 @@ func _case_surge_drift_integration() -> void:
 	var control = _make_lab(commands, null, tuning)
 	if control == null:
 		return
+	control.controlled_surge_test = true
 	control.surge_tuning.delta_m_s = 0.0
 	await _settle()
 	d.check(not control.failed, "surge.control_not_failed: " + str(control.failure_reason))
