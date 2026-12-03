@@ -363,6 +363,8 @@ func _ensure_camera() -> Camera3D:
 	if _camera == null or not is_instance_valid(_camera):
 		var created := Camera3D.new()
 		created.name = "SlotCamera"
+		# The rig follows already-interpolated presentation poses each frame.
+		created.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(created)
 		_camera = created
 		_apply_fov_to_camera()
