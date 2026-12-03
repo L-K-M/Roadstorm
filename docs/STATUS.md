@@ -1151,3 +1151,39 @@ Jolt validation.
   and 54 evaluation rows without optimization. A frozen-source run and
   independent implementation rechecks are pending. The pilot training
   process has not started.
+
+## 2026-12-03 circuit play and integration
+
+- `5b91306` opens free laps from Practice using the selected course and
+  unlocked stock car. The exact `b5b2e9e` run completed a Practice lap
+  on all six courses and a second Riviera lap. Pause, instant restart
+  and the separate Tutorial entry passed. Practice retains 600 recent
+  diagnostic ticks and grants no rewards.
+- `b5b2e9e` increases ordered Time Attack route capacity to include all
+  66 Stormpeak gates. The exact menu-to-finish lab passed 34 checks
+  including a saved best and ghost playback. The one-car reference lab
+  now has five clean flying laps and five clean standing starts on each
+  of the six courses for stock Comet. Medal calibration remains open.
+- `28e0167` stores solo Career standings, pending rounds and scoped
+  unlocks through ProfileSession. The focused lab passed 126 checks.
+  The player-facing Career race flow is in progress.
+- `363ec34` feeds the Arcade Rush timer from committed solo
+  standing-start travel. The exact development lab passed 20 attempts
+  across stock Comet and Sparrow on Riviera. Earlier and current
+  Riviera Comet timing traces match. Player-facing event selection and
+  measured mistake margins are in progress.
+- `a503427` adds original Trailbox and Longshot meshes and paints to
+  the race path. The mesh lab passed 708 checks, the livery lab passed
+  560 and a windowed four-view witness passed 169 with simulated
+  controller inputs. [Mesh evidence](evidence/j42-coastal-car-meshes-20261203.md).
+- `e63a962` records independent Mistral Large 4 and GLM 5.3
+  confirmations of the frozen M4B dry run at `7dcc76e`. Source binding
+  and dry-run integrity passed within that scope. The current
+  re-baseline, optional Jolt budget and separately authorized probe
+  remain open. [Review disposition](evidence/m4b-frozen-dry-review-20261203.md).
+- The `b5b2e9e` macOS Universal development package passed inventory,
+  notices and its packaged headless menu launch. It is ad hoc signed,
+  unnotarized and marked NOT_FOR_DISTRIBUTION. SHA-256
+  `3b52d54e4a9cf2d70d0cb06f9f27d430c7da40ec507e67a5f8a768a2e4705356`.
+  It is retained under
+  `work/agents/continuation-20261203/b5b2e9e-mac/output/package-macOS/`.
