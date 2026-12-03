@@ -646,7 +646,11 @@ func _finish() -> void:
 	# Allow the audio server mix thread to release its final playback handles
 	# before SceneTree shutdown; this drain proves no audible quality.
 	await _settle(TEARDOWN_WAIT_FRAMES)
-	await create_timer(2.0).timeout
+	# --fixed-fps can run faster than wall time, so a two-second scene timer is
+	# not a two-second audio drain. Bound a real-time drain explicitly instead.
+	var drain_started_ms := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - drain_started_ms < 2500:
+		await process_frame
 	if _finished:
 		return
 	_finished = true

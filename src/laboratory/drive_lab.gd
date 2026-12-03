@@ -108,8 +108,8 @@ extends Node3D
 ## pair. `restore_drive_snapshot()` validates the whole pair in a temporary
 ## gearbox, repairs the gear mirror, and publishes both together. It does not
 ## restore the body transform, so a restored laboratory blocks every tick
-## (`is_drive_replay_blocked()`) until a future body-pose reconciliation
-## operation exists. `start()` and the automatic physics path halt with
+## (`is_drive_replay_blocked()`) until an explicit
+## `reset_to_authored_start()` reconciles the physical body. `start()` and the automatic physics path halt with
 ## `get_drive_replay_block_reason()` before consuming a scripted command or
 ## reporting completion, so a zero-tick run can never read as complete.
 ## Restoring a `CarState` alone is not offered: it cannot reproduce shift
@@ -154,6 +154,7 @@ const WallImpactProducerScript := preload("res://src/simulation/wall_impact_prod
 const ImpactEventScript := preload("res://src/simulation/impact_event.gd")
 const WallContactPolicyScript := preload("res://src/simulation/wall_contact_policy.gd")
 const DriftPhaseModelScript := preload("res://src/simulation/drift_phase_model.gd")
+const ResetHoldGateScript := preload("res://src/input/reset_hold_gate.gd")
 
 ## Hard cap on recorded gearbox shift events. Further events are counted as
 ## dropped instead of growing without bound.
@@ -178,11 +179,11 @@ const WALL_POLICY_PROBE_EVENT_ID := "drive_lab.wall.probe"
 ## a contact direction.
 const WALL_POLICY_NO_WITNESS_NORMAL := Vector3.UP
 ## Halt reason used after a state-only drive restore, which cannot advance the
-## simulation until a body-pose reconciliation operation exists.
+## simulation until explicit reset reconciles the body pose.
 const DRIVE_STATE_ONLY_HALT := "state-only drive restore awaits body pose reconciliation"
 ## Block reason used after a COMMITTED physical tick whose gearbox pair could
 ## not be published. The body has already advanced and is never rolled back;
-## ticks stay blocked until a future body-pose reconciliation operation exists.
+## ticks stay blocked until explicit reset reconciles the body pose.
 const DRIVE_BODY_POSE_STALE_HALT := "committed physical tick left the body pose unreconciled"
 
 ## Complete state-only drive replay record: one committed `CarState` and the
@@ -241,6 +242,7 @@ const HUD_DRIFT_PHASE: int = SpeedHudScript.DriftPhase.GRIP
 ## Keyboard mode presentation controls.
 const KEY_CAMERA_CYCLE := Key.KEY_C
 const KEY_REAR_VIEW := Key.KEY_SHIFT
+const KEY_RESET := Key.KEY_R
 
 ## Scripted schedules consume one array entry per tick; keyboard mode ignores
 ## the array and samples live key state instead.
@@ -248,6 +250,8 @@ var command_mode: CommandMode = CommandMode.SCRIPTED
 var tuning: ArcadeMotor.MotorTuning = null
 var adapter_config: MotorBodyAdapter.Config = null
 var scripted_commands: Array = []
+## Emitted only after an explicit reset has reconciled every owned record.
+signal reset_committed(reset_count: int)
 
 var body: CharacterBody3D = null
 var hull_shape: BoxShape3D = null
@@ -333,12 +337,16 @@ var _wall_event_accepted_result: MotorBodyAdapter.Result = null
 var _wall_event_accepted_tick := -1
 var _wall_event_accepted_record: ImpactEvent = null
 ## True after a state-only drive restore or a post-commit gearbox failure.
-## Cleared only by a future body-pose reconciliation operation, which this
-## slice deliberately does not implement.
+## Cleared only by the explicit `reset_to_authored_start()` reconciliation.
 var _drive_body_pose_stale := false
 ## Explicit reason `_drive_body_pose_stale` is set, readable through
 ## `get_drive_replay_block_reason()`.
 var _drive_body_pose_block_reason := ""
+var _authored_start := {}
+var _reset_gate := ResetHoldGateScript.new()
+var reset_count := 0
+var reset_refusals := 0
+var reset_refusal_reason := ""
 
 var state: CarState = null
 var last_result: MotorBodyAdapter.Result = null
@@ -447,6 +455,7 @@ func _ready() -> void:
 	_build_presentation()
 	_build_audio_feedback()
 	_apply_start_pose()
+	_authored_start = _make_authored_start()
 	_update_presentation()
 	if not failed and (tuning == null or not tuning.is_valid()):
 		_fail("invalid laboratory motor tuning")
@@ -650,6 +659,36 @@ func _start_audio_playback() -> void:
 		engine_player.play()
 	if tire_player != null and not tire_player.playing:
 		tire_player.play()
+
+
+## Explicitly reconcile this same laboratory to its captured authored start.
+## The caller has requested recovery, so failure/halt flags may be cleared. All
+## current-attempt telemetry restarts; reset_count and wall scope generation
+## are lifetime observability. No adapter, body, camera, HUD or world is built.
+func reset_to_authored_start() -> bool:
+	if body == null or hull_shape == null or _authored_start.is_empty():
+		reset_refusals += 1
+		reset_refusal_reason = "laboratory has no built car and captured authored start"
+		return false
+	var resume_running := _running
+	_clear_keyboard_lifecycle_state()
+	_reset_run_state()
+	_drive_body_pose_stale = false
+	_drive_body_pose_block_reason = ""
+	_apply_start_pose(_authored_start)
+	_script_index = 0
+	reset_count += 1
+	_update_presentation()
+	_running = resume_running
+	if _running:
+		_start_audio_playback()
+	reset_committed.emit(reset_count)
+	return true
+
+
+## Latest explicit-reset refusal, or an empty string.
+func get_reset_error() -> String:
+	return reset_refusal_reason
 
 
 func stop() -> void:
@@ -952,7 +991,7 @@ func restore_drive_snapshot(snapshot) -> bool:
 
 ## True while the body pose is unreconciled after a state-only restore or a
 ## post-commit gearbox failure. `step_once()` refuses every tick in this state
-## until a future body-pose reconciliation operation exists.
+## until an explicit `reset_to_authored_start()` reconciles the body pose.
 func is_drive_replay_blocked() -> bool:
 	return _drive_body_pose_stale
 
@@ -1481,7 +1520,7 @@ func step_once(command) -> MotorBodyAdapter.Result:
 	if failed or halted:
 		return null
 	# A state-only drive restore leaves the body transform unreconciled. No
-	# tick is allowed until a body-pose reconciliation operation exists.
+	# tick is allowed until explicit reset reconciles the body pose.
 	if _drive_body_pose_stale:
 		return null
 	if body == null or hull_shape == null or state == null \
@@ -1826,7 +1865,7 @@ func _build_presentation() -> void:
 	speed_hud = instance as SpeedHud
 
 
-func _apply_start_pose() -> void:
+func _make_authored_start() -> Dictionary:
 	var spawn := Vector3(-360.0, 0.0, 60.0)
 	var heading := 0.0
 	if _lab != null:
@@ -1844,12 +1883,22 @@ func _apply_start_pose() -> void:
 						deg_to_rad(float(bay.get("yaw_deg", 0.0)))
 				)
 					break
+	return {
+		"spawn": spawn, "heading": heading,
+		"position": AdapterScript.world_vector_to_road(spawn),
+	}
+
+
+func _apply_start_pose(captured_start: Dictionary = {}) -> void:
+	var start := _make_authored_start() if captured_start.is_empty() else captured_start
+	var spawn: Vector3 = start.spawn
+	var heading: float = start.heading
 	state = CarStateScript.new()
 	# A fresh spawn starts a fresh complete pair: canonical gear 1, zero dwell,
 	# zero rpm, and the published mirror agreeing with both.
 	if gearbox != null:
 		gearbox.reset()
-	state.position_m = AdapterScript.world_vector_to_road(spawn)
+	state.position_m = start.position
 	state.heading_rad = heading
 	start_position_m = state.position_m
 	# The authored straight axis comes from the same converted heading that
@@ -1878,7 +1927,12 @@ func _sample_keyboard_command():
 	var brake := 0.0
 	if _keys.get(Key.KEY_S, false) or _keys.get(Key.KEY_DOWN, false) or _keys.get(Key.KEY_SPACE, false):
 		brake = 1.0
-	return DriverCommandScript.create(steer, throttle, brake, 0.0)
+	var command := DriverCommandScript.create(steer, throttle, brake, 0.0)
+	command.reset_held = _keys.get(KEY_RESET, false)
+	if _reset_gate.sample(command, DT):
+		reset_to_authored_start()
+		return DriverCommandScript.create()
+	return command
 
 
 func _course_limit_reached() -> bool:
@@ -2162,6 +2216,7 @@ func _apply_presentation_key(key: InputEventKey) -> void:
 ## normally.
 func _clear_keyboard_lifecycle_state() -> void:
 	_keys.clear()
+	_reset_gate.clear_lifecycle_state()
 	set_rear_view_held(false)
 
 
@@ -2220,12 +2275,8 @@ func _reset_run_state() -> void:
 	camera_mode_cycles = 0
 	rear_view_holds = 0
 	last_result = null
-	# Reconfiguration starts a fresh complete pair: canonical gear 1, zero
-	# dwell and the published mirror agreeing with it. A body-pose block from
-	# a state-only restore or a post-commit gearbox failure is deliberately NOT
-	# cleared here: configure() clears failure/halt flags but no body-pose
-	# reconciliation operation exists yet, so reusing the old published pair
-	# with an advanced body must stay impossible.
+	# Explicit reset reconciles the published pair and physical body pose.
+	# Reconfiguration alone does not move the body, so a prior block stays.
 	gear_shift_events = []
 	gear_shift_events_dropped = 0
 	gearbox_refusals = 0
@@ -2288,7 +2339,7 @@ func _rollback_pre_tick_gearbox(pre_tick) -> String:
 
 
 ## Records an unreconcilable body pose: the physical body has advanced past the
-## last published pair and no reconciliation operation exists. Ticks stay
+## last published pair and the body is unreconciled. Ticks stay
 ## blocked even after `configure()`, which clears only failure/halt flags.
 func _mark_body_pose_stale(reason: String) -> void:
 	_drive_body_pose_stale = true

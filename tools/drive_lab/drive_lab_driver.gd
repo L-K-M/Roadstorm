@@ -180,6 +180,7 @@ const CASE_IDS: Array[String] = [
 	"wall_policy_integration",
 	"drift_phase_integration",
 	"surge_drift_integration",
+	"reset_to_authored_start",
 ]
 
 var d := DriveLabChecks.new()
@@ -336,6 +337,8 @@ func _run_case(case_id: String) -> Dictionary:
 			await _case_drift_phase_integration()
 		"surge_drift_integration":
 			await _case_surge_drift_integration()
+		"reset_to_authored_start":
+			await _case_reset_to_authored_start()
 		_:
 			d.check(false, "unknown case %s" % case_id)
 	var result := {
@@ -348,6 +351,114 @@ func _run_case(case_id: String) -> Dictionary:
 	}
 	print("DRIVE_LAB_RESULT ", JSON.stringify(result))
 	return result
+
+
+# --- Reset integration ---------------------------------------------------
+
+
+func _case_reset_to_authored_start() -> void:
+	var lab: DriveLab = _make_lab([])
+	if lab == null:
+		return
+	await _settle()
+	lab.set_auto_tick(false)
+	var initial_transform: Transform3D = lab.body.global_transform
+	var initial_state: CarState = lab.state.copy()
+	var initial_gearbox: Dictionary = lab.get_gearbox_snapshot()
+	var body_id: int = lab.body.get_instance_id()
+	var camera_id: int = lab.camera_rig.get_camera().get_instance_id()
+	var camera_count := d.count_class_instances(lab, "Camera3D")
+	var world_count := d.count_class_instances(lab, "World3D")
+	for _index in range(30):
+		lab.step_once(d.throttle_command())
+	d.check(lab.ticks_committed == 30 and lab.total_accepted_motion_m > 0.0, "reset.fixture.moved")
+	# Stage owned transient state and a replay block independently of physics.
+	lab.drift_phase = DriftModel.Phase.SUSTAINED
+	lab.drift_blend = 1.0
+	lab.drift_slip_deg = 25.0
+	lab._surge_active = true
+	lab._surge_cooldown_remaining_s = 1.5
+	lab.wall_events_published = 4
+	lab.wall_contact_ticks = 7
+	var scope := int(lab.get_wall_event_telemetry().scope_generation)
+	var stale: DriveLab.DriveSnapshot = lab.snapshot_drive_state()
+	d.check(lab.restore_drive_snapshot(stale), "reset.fixture.state_only_restore")
+	d.check(lab.is_drive_replay_blocked(), "reset.fixture.block_before_explicit_reset")
+	d.check(lab.step_once(d.idle_command()) == null, "reset.negative.blocked_tick_refused")
+	# A later marker edit must not change the captured authored destination.
+	var moved_marker := Marker3D.new()
+	moved_marker.name = "Spawn_straight"
+	moved_marker.position = initial_transform.origin + Vector3(50.0, 0.0, 0.0)
+	lab._lab.add_child(moved_marker)
+	d.check(lab.reset_to_authored_start(), "reset.explicit.accepted")
+	d.check(lab.reset_count == 1, "reset.explicit.observable_count")
+	d.check(not lab.failed and not lab.halted and not lab.completed, "reset.explicit.clears_requested_failure")
+	d.check(not lab.is_drive_replay_blocked() and lab.get_drive_replay_block_reason().is_empty(), "reset.replay_block_cleared")
+	d.check(lab.body.global_transform.is_equal_approx(initial_transform), "reset.body.authored_transform")
+	d.check(lab.state.position_m.is_equal_approx(initial_state.position_m), "reset.state.authored_position")
+	d.check(lab.state.velocity_m_s.is_zero_approx() and lab.state.heading_rad == initial_state.heading_rad, "reset.state.authored_motion")
+	d.check(lab.get_gearbox_snapshot() == initial_gearbox, "reset.gearbox.authored_pair")
+	d.check(lab.drift_phase == DriftModel.Phase.GRIP and lab.drift_blend == 0.0 and lab.drift_slip_deg == 0.0, "reset.drift.reconciled")
+	d.check(not lab._surge_active and lab._surge_cooldown_remaining_s == 0.0 and lab._surge_triggers == 0, "reset.surge.reconciled")
+	d.check(lab.ticks_committed == 0 and lab.total_accepted_motion_m == 0.0 and lab.wall_contact_ticks == 0, "reset.telemetry.restarted")
+	d.check(lab.get_wall_event_count() == 0 and lab.get_wall_event_telemetry().scope_generation > scope, "reset.wall.scope_retired")
+	d.check(lab.body.get_instance_id() == body_id and lab.camera_rig.get_camera().get_instance_id() == camera_id, "reset.identity.same_body_camera_adapter")
+	d.check(d.count_class_instances(lab, "Camera3D") == camera_count and d.count_class_instances(lab, "World3D") == world_count, "reset.identity.no_duplicate_camera_world")
+
+	# Keyboard gate: 59 ticks do not fire, tick 60 fires once, continued hold never repeats.
+	lab.command_mode = DriveLabScript.CommandMode.KEYBOARD
+	lab._running = true
+	var key := InputEventKey.new()
+	key.keycode = DriveLabScript.KEY_RESET
+	key.pressed = true
+	lab._unhandled_input(key)
+	for _index in range(59):
+		lab._sample_keyboard_command()
+	d.check(lab.reset_count == 1, "reset.hold.one_second_required")
+	lab._keys[Key.KEY_W] = true
+	var reset_command: DriverCommand = lab._sample_keyboard_command()
+	d.check(lab.reset_count == 2, "reset.hold.fires_at_one_second")
+	d.check(reset_command.throttle == 0.0 and reset_command.brake == 0.0
+		and not lab._keys.get(Key.KEY_W, false),
+		"reset.hold.neutral_command_after_committed_reset")
+	for _index in range(120):
+		lab._sample_keyboard_command()
+	d.check(lab.reset_count == 2, "reset.hold.no_repeat_while_held")
+	key.pressed = false
+	lab._unhandled_input(key)
+	for _index in range(30):
+		lab._sample_keyboard_command()
+	key.pressed = true
+	lab._unhandled_input(key)
+	for _index in range(30):
+		lab._sample_keyboard_command()
+	d.check(lab.reset_count == 2, "reset.release.cancels_progress")
+	lab._clear_keyboard_lifecycle_state()
+	for _index in range(60):
+		lab._sample_keyboard_command()
+	d.check(lab.reset_count == 2, "reset.focus_loss.cancels_progress_and_held_level")
+	# Scripted mode ignores GUI input, including R.
+	lab.command_mode = DriveLabScript.CommandMode.SCRIPTED
+	lab._unhandled_input(key)
+	for _index in range(60):
+		lab._physics_process(DriveLabScript.DT)
+	d.check(lab.reset_count == 2, "reset.scripted.no_gui_reset")
+
+	# Pause lifecycle cancels an in-progress hold through the same public clear.
+	lab.command_mode = DriveLabScript.CommandMode.KEYBOARD
+	lab._unhandled_input(key)
+	for _index in range(30):
+		lab._sample_keyboard_command()
+	lab._clear_keyboard_lifecycle_state()
+	for _index in range(60):
+		lab._sample_keyboard_command()
+	d.check(lab.reset_count == 2, "reset.pause.cancels_progress")
+	var unbuilt := DriveLabScript.new()
+	d.check(not unbuilt.reset_to_authored_start(), "reset.negative.unbuilt_refused")
+	d.check(unbuilt.reset_refusals == 1 and not unbuilt.get_reset_error().is_empty(), "reset.negative.refusal_observable")
+	unbuilt.free()
+
+	_teardown_lab(lab)
 
 
 # --- Shared helpers --------------------------------------------------------

@@ -2,9 +2,8 @@ class_name TutorialPrompts
 extends Control
 ## Optional, non-blocking driving prompts over the existing DriveLab.
 ##
-## Every advancement is based on measured laboratory telemetry. This slice has
-## no reset interface and DriveLab's handbrake command is inert, so those two
-## steps remain explicitly unmeasured instead of reporting false success.
+## Every advancement is based on measured laboratory telemetry. Reset uses the
+## laboratory's committed-reset signal, not the availability of a menu button.
 
 const STEPS := [
 	"Accelerate: hold %s or %s",
@@ -12,7 +11,7 @@ const STEPS := [
 	"Take a bend: steer with %s / %s",
 	"Initiate drift: steer and tap brake above 12 m/s; handbrake is inert",
 	"Recover: release steering until grip returns",
-	"Reset: unavailable in DriveLab; use Restart from Escape for a new attempt",
+	"Reset: hold %s for one second, or choose Reset Car from Escape",
 ]
 
 var lab: DriveLab
@@ -26,6 +25,7 @@ var _last_speed := 0.0
 var _last_heading := 0.0
 var _drift_seen := false
 var _initialized := false
+var _last_reset_count := 0
 
 
 func _ready() -> void:
@@ -56,6 +56,9 @@ func _ready() -> void:
 	skip_button.text = "Skip"
 	skip_button.pressed.connect(_skip)
 	row.add_child(skip_button)
+	if lab != null:
+		_last_reset_count = lab.reset_count
+		lab.reset_committed.connect(_on_reset_committed)
 	refresh()
 
 
@@ -70,7 +73,7 @@ func refresh() -> void:
 		status_label.text = "Tutorial skipped. Driving continues."
 		return
 	if step >= STEPS.size():
-		status_label.text = "Tutorial complete: 5 measured steps. Reset remains unavailable in DriveLab."
+		status_label.text = "Tutorial complete: 6 measured steps."
 		return
 	var text: String = STEPS[step]
 	if step == 0:
@@ -79,6 +82,8 @@ func refresh() -> void:
 		text = text % [_key_label(Key.KEY_S), _key_label(Key.KEY_DOWN), _key_label(Key.KEY_SPACE)]
 	elif step == 2:
 		text = text % [_key_label(Key.KEY_A), _key_label(Key.KEY_D)]
+	elif step == 5:
+		text = text % _key_label(Key.KEY_R)
 	status_label.text = "%d/%d  %s" % [step + 1, STEPS.size(), text]
 
 
@@ -93,11 +98,13 @@ func replay() -> void:
 	completed_steps = 0
 	_drift_seen = false
 	_initialized = false
+	if lab != null:
+		_last_reset_count = lab.reset_count
 	refresh()
 
 
 func _process(_delta: float) -> void:
-	if lab == null or skipped or step >= 5:
+	if lab == null or skipped or step >= STEPS.size():
 		return
 	if not _initialized:
 		_last_speed = lab.state.speed_m_s()
@@ -120,11 +127,19 @@ func _process(_delta: float) -> void:
 			if lab.drift_phase != 0:
 				_drift_seen = true
 				_advance()
-		4:
-			if _drift_seen and lab.drift_phase == 0:
+		5:
+			if lab.reset_count > _last_reset_count:
 				_advance()
 	_last_speed = speed
 	_last_heading = lab.state.heading_rad
+
+
+func _on_reset_committed(reset_count: int) -> void:
+	_last_reset_count = reset_count
+	if skipped or step != 5:
+		return
+	_initialized = false
+	_advance()
 
 
 func _advance() -> void:

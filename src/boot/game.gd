@@ -20,6 +20,7 @@ var _pause_cover: Control
 var _pause_status: Label
 var _resume_button: Button
 var _paused := false
+var _auto_tick_before_pause := true
 var _submitted := false
 var _tutorial: TutorialPrompts
 var _attempt_id := 0
@@ -38,6 +39,7 @@ func _ready() -> void:
 		return
 	# Must happen before the first physics tick: KEYBOARD samples live keys.
 	_drive_lab.command_mode = DriveLab.CommandMode.KEYBOARD
+	_drive_lab.reset_committed.connect(_on_drive_reset)
 	_attempt_id = int(FlowSceneScript.flow.snapshot().attempt_id)
 	if FlowSceneScript.tutorial_enabled:
 		_tutorial = TutorialScript.new()
@@ -113,6 +115,9 @@ func _open_pause() -> void:
 	if _drive_lab == null or _submitted:
 		return
 	_paused = true
+	_auto_tick_before_pause = _drive_lab.is_auto_tick()
+	_drive_lab.set_auto_tick(false)
+	_drive_lab._clear_keyboard_lifecycle_state()
 	_drive_lab.stop()
 	_pause_cover.visible = true
 	_pause_panel.visible = true
@@ -124,7 +129,24 @@ func _resume() -> void:
 	_paused = false
 	_pause_cover.visible = false
 	_pause_panel.visible = false
+	_drive_lab.set_auto_tick(_auto_tick_before_pause)
 	_drive_lab.start()
+
+
+func _reset_car() -> void:
+	if _drive_lab == null or _submitted:
+		return
+	if not _drive_lab.reset_to_authored_start():
+		_pause_status.text = "Reset refused: " + _drive_lab.get_reset_error()
+		return
+	_resume()
+
+
+func _on_drive_reset(_reset_count: int) -> void:
+	_elapsed_ticks = 0
+	_drift_ticks = 0
+	_drift_active_s = 0.0
+	_max_slip = 0.0
 
 
 func _restart() -> void:
@@ -201,7 +223,8 @@ func _build_overlay() -> void:
 	_pause_status.custom_minimum_size.x = 560
 	column.add_child(_pause_status)
 	for entry in [
-		["Resume", _resume], ["Restart", _restart], ["Abandon", _abandon],
+		["Resume", _resume], ["Reset Car", _reset_car],
+		["Restart", _restart], ["Abandon", _abandon],
 		["Return to Menu", return_to_menu],
 	]:
 		var button := Button.new()

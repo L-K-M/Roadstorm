@@ -130,9 +130,19 @@ func _navigation_case() -> void:
 		_check(game._tutorial.status_label.text.contains("skipped"), "tutorial skip honest")
 		game._tutorial.replay()
 		_check(game._tutorial.step == 0 and not game._tutorial.skipped, "tutorial replay")
-		game._tutorial.step = 4
-		game._tutorial._advance()
-		_check(game._tutorial.status_label.text.contains("unavailable in DriveLab"), "tutorial reset unmeasured status")
+		game._tutorial.step = 5
+		game._tutorial.refresh()
+		_check(game._tutorial.status_label.text.contains("hold " + OS.get_keycode_string(Key.KEY_R)), "tutorial reset current R prompt")
+		var tutorial_resets := lab.reset_count
+		game._tutorial._process(0.0)
+		_check(game._tutorial.step == 5, "tutorial reset not advanced without reset")
+		lab.reset_to_authored_start()
+		_check(game._tutorial.step == 6 and game._tutorial.completed_steps == 1, "tutorial reset measured advancement")
+		game._tutorial.replay()
+		_check(game._tutorial.step == 0 and lab.reset_count > tutorial_resets, "tutorial replay retains actual reset count")
+		game._tutorial._skip()
+		lab.reset_to_authored_start()
+		_check(game._tutorial.skipped and game._tutorial.step == 0, "tutorial reset does not bypass skip")
 	lab.set_auto_tick(false)
 	var moved := 0
 	while moved < 4:
@@ -140,8 +150,22 @@ func _navigation_case() -> void:
 		if result != null and result.status == MotorBodyAdapter.Status.COMMITTED:
 			moved += 1
 	_check(lab.total_accepted_motion_m > 0.0, "real DriveLab motion")
+	var attempt_before_reset := int(FlowSceneScript.flow.snapshot().attempt_id)
+	var body_before_reset := lab.body.get_instance_id()
+	var camera_before_reset := lab.camera_rig.get_camera().get_instance_id()
+	lab._fail("explicit reset recovery fixture")
+	_check(lab.failed, "genuine failure remains until explicit reset")
 	game._open_pause()
 	_check(game._paused and not lab._running, "pause stops lab")
+	_check(_find_button(game._pause_panel, "Reset Car") != null, "pause reset action present")
+	game._reset_car()
+	_check(not game._paused and lab._running and not lab.failed, "pause reset explicitly recovers and resumes")
+	_check(lab.reset_count > 0 and lab.ticks_committed == 0 and lab.total_accepted_motion_m == 0.0, "pause reset reconciles telemetry")
+	_check(int(FlowSceneScript.flow.snapshot().attempt_id) == attempt_before_reset, "pause reset same attempt")
+	_check(FlowSceneScript.flow.accepted_result().is_empty(), "pause reset no result or credits")
+	_check(lab.body.get_instance_id() == body_before_reset and lab.camera_rig.get_camera().get_instance_id() == camera_before_reset, "pause reset preserves body and camera")
+	_check(game._elapsed_ticks == 0 and game._drift_ticks == 0, "pause reset restarts attempt telemetry")
+	game._open_pause()
 	game._resume()
 	_check(not game._paused and lab._running, "resume starts lab")
 	# Deterministic course-limit completion seam, then real UI submission.
@@ -199,6 +223,16 @@ func _restart_and_abandon_cases() -> void:
 	await _wait(MENU)
 	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.MENU, "real UI cancel returns to menu")
 	_check(FlowSceneScript.flow.accepted_result().is_empty(), "real UI cancel no rewards")
+
+
+func _find_button(node: Node, text: String) -> Button:
+	if node is Button and (node as Button).text == text:
+		return node as Button
+	for child in node.get_children():
+		var found := _find_button(child, text)
+		if found != null:
+			return found
+	return null
 
 
 func _layout_cases() -> void:
@@ -260,7 +294,7 @@ func _finish() -> void:
 		"schema": "roadstorm.ui_flow_lab.v1", "pass": failures.is_empty(),
 		"checks_total": checks, "checks_failed": failures.size(), "failures": failures,
 		"negative_control": negative_mode, "cases": records,
-		"limitations": ["Automated lab; no visual or audible approval.", "Course completion injected through existing halt reason.", "No gamepad, reset, career rewards or full M5 acceptance."],
+		"limitations": ["Automated lab; no visual or audible approval.", "Course completion injected through existing halt reason.", "No gamepad, career rewards or full M5 acceptance."],
 	}
 	print("UI_FLOW_RESULT ", JSON.stringify(report))
 	print("CHECKS_TOTAL=", checks, " CHECKS_FAILED=", failures.size())
