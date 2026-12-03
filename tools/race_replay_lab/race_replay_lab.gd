@@ -4,6 +4,8 @@ extends RefCounted
 
 const SeededRaceLab := preload("res://tools/seeded_race_lab/seeded_race_lab.gd")
 const RoadSource := preload("res://src/course/road_source.gd")
+const HandlingMapper := preload("res://src/data/handling_recipe_mapper.gd")
+const RecipeTuning := preload("res://src/race/race_recipe_tuning.gd")
 const Replay := preload("res://src/race/race_replay.gd")
 
 
@@ -29,11 +31,22 @@ static func load_inputs() -> Dictionary:
 		"engine": "4.7.2.stable.official.ed1daf0bf",
 		"simulation_scope": "route_local_kinematic",
 	}
+	var tuning_by_car := {}
+	for car_id in recipes["recipes"]:
+		var mapped := HandlingMapper.map_handling(recipes["recipes"][car_id])
+		if not mapped.is_ok():
+			return {"ok": false, "error": "replay handling recipe refused: %s" % car_id}
+		var tuning := RecipeTuning.from_handling(mapped.handling)
+		if tuning == null:
+			return {"ok": false, "error": "replay motor tuning refused: %s" % car_id}
+		tuning_by_car[car_id] = tuning
+	var tuning_by_id := {}
 	var recipe_identities := {}
 	for participant in SeededRaceLab.participants(42):
 		var participant_id := str(participant["participant_id"])
 		var car_id := "car.%s" % participant_id.get_slice(".", 0)
 		var recipe: Dictionary = recipes["recipes"][car_id]
+		tuning_by_id[participant_id] = tuning_by_car[car_id]
 		recipe_identities[participant_id] = {
 			"car_id": str(recipe["car_id"]),
 			"revision": str(recipe["revision"]),
@@ -43,7 +56,7 @@ static func load_inputs() -> Dictionary:
 	return {
 		"ok": true,
 		"progress": course["progress"],
-		"tuning": recipes["tuning"],
+		"tuning": tuning_by_id,
 		"source_identity": source_identity,
 		"recipe_identities": recipe_identities,
 	}

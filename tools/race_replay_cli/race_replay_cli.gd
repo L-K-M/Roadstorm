@@ -103,7 +103,7 @@ func _capture(options: Dictionary) -> void:
 		"record_sha256": captured["record"]["sha256"], "final_digest": captured["record"]["expected_final_digest"],
 		"source_sha256": captured["record"]["source"]["sha256"], "recipes_sha256": captured["record"]["recipes"]["sha256"],
 		"bytes": captured["serialized"].to_utf8_buffer().size() + 1,
-		"scope": "route_local_kinematic_initial_state",
+		"scope": Replay.SCOPE,
 	})
 
 
@@ -151,7 +151,7 @@ func _verify(options: Dictionary) -> void:
 		"expected_final_digest": record["expected_final_digest"], "actual_final_digest": result["digest"],
 		"source_sha256": record["source"]["sha256"], "recipes_sha256": record["recipes"]["sha256"],
 		"tuning_sha256": record["tuning"]["sha256"], "seed": record["seed"], "duration_ticks": record["duration_ticks"],
-		"scope": "route_local_kinematic_initial_state",
+		"scope": Replay.SCOPE,
 	}
 	if not _atomic_write(options["output"], JSON.stringify(verification, "", true, true) + "\n"):
 		return
@@ -193,7 +193,7 @@ func _refuse_replay(code: int, message: String) -> void:
 	exit_code = code
 	var result := {"schema": RESULT_SCHEMA, "ok": false, "operation": "refused", "code": code,
 		"code_name": Replay.REFUSAL_NAMES.get(code, "cli_error" if code >= EXIT_IO else "unknown"), "error": message,
-		"scope": "route_local_kinematic_initial_state"}
+		"scope": Replay.SCOPE}
 	_emit(result)
 
 

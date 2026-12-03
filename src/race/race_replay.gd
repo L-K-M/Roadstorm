@@ -11,32 +11,40 @@ extends RefCounted
 
 const Simulation := preload("res://src/race/race_simulation.gd")
 const Planner := preload("res://src/race/classic_planner.gd")
+const State := preload("res://src/race/race_state.gd")
 const Motor := preload("res://src/simulation/arcade_motor.gd")
 
-const SCHEMA := "roadstorm.race_replay.v1"
-const VERSION := 1
+const SCHEMA := "roadstorm.race_replay.v2"
+const VERSION := 2
+const SCOPE := "route_local_kinematic_initial_state"
 const MAX_SERIALIZED_BYTES := 1048576
 const MAX_OVERRIDE_TICKS := 4096
 const MAX_COMMANDS_PER_TICK := 64
-const MAX_DURATION_TICKS := 36000
+# Includes the countdown and the normal 10-minute race safety cap.
+const MAX_DURATION_TICKS := 45000
+const MAX_EXACT_JSON_INTEGER := 9007199254740991
 const MAX_JSON_DEPTH := 64
 const MAX_JSON_NODES := 100000
 
 const RECORD_KEYS := [
-	"schema", "version", "source", "recipes", "tuning", "initial",
+	"schema", "version", "scope", "source", "recipes", "tuning", "initial",
 	"initial_digest", "seed", "laps", "difficulty", "personality",
 	"duration_ticks", "overrides", "expected_final_digest", "sha256",
 ]
 const INITIAL_KEYS := [
-	"schema", "seed", "difficulty", "personality", "participants",
+	"schema", "seed", "difficulty", "personality", "finish_policy", "seeded_grid", "participants",
 	"options", "tuning_identity", "course", "grid",
 ]
 const OPTION_KEYS := [
 	"seed", "laps", "max_ticks", "tick_rate_hz", "difficulty",
-	"personality", "countdown_seconds", "standard_deadline_seconds",
-	"safety_cap_seconds",
+	"personality", "countdown_seconds", "finish_policy", "seeded_grid",
+	"standard_finish_deadline_seconds", "wait_for_humans_deadline_seconds",
+	"reference_event_seconds", "safety_cap_seconds",
 ]
-const PARTICIPANT_KEYS := ["participant_id", "display_name", "is_human", "grid_slot"]
+const PARTICIPANT_KEYS := [
+	"participant_id", "display_name", "is_human", "grid_slot",
+	"requested_grid_slot", "personality",
+]
 const COMMAND_KEYS := ["steer", "throttle", "brake", "handbrake"]
 const TUNING_KEYS := [
 	"acceleration_curve", "braking_acceleration_m_s2", "drag_aerodynamic",
@@ -44,7 +52,10 @@ const TUNING_KEYS := [
 	"lateral_damping_grip_per_s", "lateral_damping_drift_per_s",
 	"reverse_trigger_speed_m_s", "reverse_hold_time_s",
 	"reverse_acceleration_m_s2", "reverse_top_speed_m_s", "surge_delta_m_s",
-	"surge_duration_s", "surge_cooldown_s",
+	"surge_duration_s", "surge_cooldown_s", "surge_speed_cap_m_s",
+	"lateral_accel_grip_m_s2", "lateral_accel_drift_m_s2", "understeer_scrub_m_s2",
+	"drift_rotation_base", "drift_rotation_steer_gain", "drift_rotation_throttle_gain",
+	"drift_rotation_min", "stability_slip_ceiling_deg",
 ]
 
 enum Refusal {
@@ -112,6 +123,7 @@ static func capture(
 	var record := {
 		"schema": SCHEMA,
 		"version": VERSION,
+		"scope": SCOPE,
 		"source": {"identity": _plain_value(p_source_identity), "sha256": content_digest(p_source_identity)},
 		"recipes": {"identity": _plain_value(expected_recipes), "sha256": content_digest(expected_recipes)},
 		"tuning": {"identity": tuning, "sha256": content_digest(tuning)},
@@ -238,10 +250,14 @@ static func _validate_record(p_record: Dictionary) -> Dictionary:
 	var encoded_record := JSON.stringify(_plain_value(p_record), "", true, true)
 	if encoded_record.to_utf8_buffer().size() > MAX_SERIALIZED_BYTES:
 		return _refuse(Refusal.TOO_LARGE, "replay record exceeds %d bytes" % MAX_SERIALIZED_BYTES)
+	if p_record.get("schema") == "roadstorm.race_replay.v1":
+		return _refuse(Refusal.BAD_SCHEMA, "version 1 requires its original simulation source")
+	if p_record.get("schema") != SCHEMA or _as_int(p_record.get("version"), -1) != VERSION:
+		return _refuse(Refusal.BAD_SCHEMA, "unsupported replay schema or version")
 	if not _exact_keys(p_record, RECORD_KEYS):
 		return _refuse(Refusal.BAD_SHAPE, "replay record keys do not match schema %s" % SCHEMA)
-	if str(p_record["schema"]) != SCHEMA or _as_int(p_record["version"], -1) != VERSION:
-		return _refuse(Refusal.BAD_SCHEMA, "unsupported replay schema or version")
+	if p_record["scope"] != SCOPE:
+		return _refuse(Refusal.BAD_SCHEMA, "unsupported simulation scope")
 	var record: Variant = _plain_value(p_record)
 	if not _is_digest(str(record["sha256"])):
 		return _refuse(Refusal.BAD_HASH, "record sha256 must be a lowercase SHA-256 digest")
@@ -280,11 +296,15 @@ static func _validate_record(p_record: Dictionary) -> Dictionary:
 	var duration := _as_int(record["duration_ticks"], -1)
 	var max_ticks := _as_int(initial["options"]["max_ticks"], -1)
 	var countdown_ticks := int(round(float(initial["options"]["countdown_seconds"]) * float(initial["options"]["tick_rate_hz"])))
-	if duration < 0 or duration > MAX_DURATION_TICKS or duration > max_ticks + countdown_ticks or max_ticks > MAX_DURATION_TICKS:
-		return _refuse(Refusal.BAD_RANGE, "replay duration or max_ticks is outside replay bounds")
+	if duration < countdown_ticks or duration > max_ticks:
+		return _refuse(Refusal.BAD_RANGE, "replay duration is outside the simulation tick cap")
+	if not _is_digest(str(record["expected_final_digest"])):
+		return _refuse(Refusal.BAD_HASH, "expected_final_digest must be a lowercase SHA-256 digest")
 	var ids: Array = []
 	for participant in initial["participants"]:
-		ids.append(str(participant["participant_id"]))
+		ids.append(participant["participant_id"])
+	if not _exact_keys(record["recipes"]["identity"], ids) or not _exact_keys(record["tuning"]["identity"], ids):
+		return _refuse(Refusal.BAD_SHAPE, "recipe and resolved tuning identities must match participants")
 	var normalized := _normalize_overrides(_override_array_to_dict(record["overrides"]), ids, duration)
 	if not bool(normalized.get("ok", false)):
 		return normalized
@@ -307,33 +327,46 @@ static func _validate_initial(p_initial: Variant) -> Dictionary:
 		return _refuse(Refusal.BAD_RANGE, "initial participant count is outside replay bounds")
 	var ids := {}
 	var slots := {}
+	var requested_slots := {}
 	for raw in initial["participants"]:
 		if typeof(raw) != TYPE_DICTIONARY or not _exact_keys(raw, PARTICIPANT_KEYS):
 			return _refuse(Refusal.BAD_SHAPE, "initial participant has an invalid shape")
 		var participant: Dictionary = raw
-		var id := str(participant["participant_id"])
-		var slot := _as_int(participant["grid_slot"], -1)
-		if id.is_empty() or ids.has(id) or slot < 0 or slots.has(slot):
-			return _refuse(Refusal.BAD_SHAPE, "initial participant IDs and grid slots must be non-empty, non-negative and unique")
-		if typeof(participant["display_name"]) != TYPE_STRING or typeof(participant["is_human"]) != TYPE_BOOL:
+		if typeof(participant["participant_id"]) != TYPE_STRING or typeof(participant["display_name"]) != TYPE_STRING or typeof(participant["is_human"]) != TYPE_BOOL:
 			return _refuse(Refusal.BAD_SHAPE, "initial participant field types are invalid")
+		var id: String = participant["participant_id"]
+		var slot := _as_int(participant["grid_slot"], -1)
+		var requested := _as_int(participant["requested_grid_slot"], -1)
+		if id.is_empty() or ids.has(id) or slot < 0 or slots.has(slot) or requested < 0 or requested_slots.has(requested):
+			return _refuse(Refusal.BAD_SHAPE, "participant IDs and both grid slot maps must be unique and valid")
+		var participant_personality := _as_int(participant["personality"], -1)
+		if participant_personality < Planner.Personality.CAUTIOUS or participant_personality > Planner.Personality.ASSERTIVE:
+			return _refuse(Refusal.BAD_RANGE, "initial participant personality is invalid")
 		ids[id] = true
 		slots[slot] = true
+		requested_slots[requested] = true
 	if typeof(initial["options"]) != TYPE_DICTIONARY or not _exact_keys(initial["options"], OPTION_KEYS):
 		return _refuse(Refusal.BAD_SHAPE, "initial options have an invalid shape")
 	var options: Dictionary = initial["options"]
-	if not _is_integer_number(initial["seed"]) or not _is_integer_number(options["seed"]) or _as_int(options["seed"], 0) != _as_int(initial["seed"], 1) or _as_int(options["personality"], -1) != personality or str(options["difficulty"]) != difficulty:
+	var seed_value := _as_int(initial["seed"], MAX_EXACT_JSON_INTEGER + 1)
+	if seed_value < -MAX_EXACT_JSON_INTEGER or seed_value > MAX_EXACT_JSON_INTEGER:
+		return _refuse(Refusal.BAD_RANGE, "initial seed is outside the exact JSON integer range")
+	if _as_int(options["seed"], MAX_EXACT_JSON_INTEGER + 1) != seed_value or _as_int(options["personality"], -1) != personality or options["difficulty"] != difficulty:
 		return _refuse(Refusal.BAD_SHAPE, "top-level and option identities differ")
+	if typeof(initial["seeded_grid"]) != TYPE_BOOL or typeof(options["seeded_grid"]) != TYPE_BOOL or options["seeded_grid"] != initial["seeded_grid"]:
+		return _refuse(Refusal.BAD_SHAPE, "seeded grid flag differs from initial options")
+	if initial["finish_policy"] not in State.FINISH_POLICY_NAMES_MAP.values() or options["finish_policy"] != initial["finish_policy"]:
+		return _refuse(Refusal.BAD_SHAPE, "finish policy is invalid or differs from initial options")
 	var laps := _as_int(options["laps"], -1)
 	var max_ticks := _as_int(options["max_ticks"], -1)
 	var tick_rate := _as_number(options["tick_rate_hz"], NAN)
-	if laps < 1 or laps > 1000 or max_ticks < 1 or max_ticks > MAX_DURATION_TICKS:
+	if laps < State.MIN_LAPS or laps > State.MAX_LAPS or max_ticks < 1 or max_ticks > MAX_DURATION_TICKS:
 		return _refuse(Refusal.BAD_RANGE, "initial laps or max_ticks is outside replay bounds")
-	if not is_finite(tick_rate) or tick_rate < 1.0e-6 or tick_rate > 1.0e6:
+	if not is_finite(tick_rate) or tick_rate < State.MIN_TICK_RATE_HZ or tick_rate > State.MAX_TICK_RATE_HZ:
 		return _refuse(Refusal.BAD_RANGE, "initial tick rate is outside replay bounds")
-	for key in ["countdown_seconds", "standard_deadline_seconds", "safety_cap_seconds"]:
+	for key in ["countdown_seconds", "standard_finish_deadline_seconds", "wait_for_humans_deadline_seconds", "reference_event_seconds", "safety_cap_seconds"]:
 		var value := _as_number(options[key], NAN)
-		if not is_finite(value) or value < 0.0 or value > 1.0e9:
+		if not is_finite(value) or value < 0.0 or value > State.MAX_DEADLINE_SECONDS:
 			return _refuse(Refusal.BAD_RANGE, "initial %s is outside replay bounds" % key)
 	if typeof(initial["tuning_identity"]) != TYPE_DICTIONARY or not _exact_keys(initial["tuning_identity"], ids.keys()):
 		return _refuse(Refusal.BAD_SHAPE, "initial tuning identity participants do not match")
@@ -429,7 +462,6 @@ static func _tuning_identity(p_tuning: Dictionary, p_ids: Variant) -> Dictionary
 		var curve: Array = []
 		for point in tuning.acceleration_curve:
 			curve.append({"speed_m_s": point.speed_m_s, "acceleration_m_s2": point.acceleration_m_s2})
-		var max_yaw: Variant = "infinity" if is_inf(tuning.max_yaw_rate_rad_s) else tuning.max_yaw_rate_rad_s
 		out[id] = {
 			"acceleration_curve": curve,
 			"braking_acceleration_m_s2": tuning.braking_acceleration_m_s2,
@@ -437,7 +469,7 @@ static func _tuning_identity(p_tuning: Dictionary, p_ids: Variant) -> Dictionary
 			"drag_rolling": tuning.drag_rolling,
 			"yaw_gain_grip": tuning.yaw_gain_grip,
 			"yaw_gain_drift": tuning.yaw_gain_drift,
-			"max_yaw_rate_rad_s": max_yaw,
+			"max_yaw_rate_rad_s": _tuning_limit(tuning.max_yaw_rate_rad_s),
 			"lateral_damping_grip_per_s": tuning.lateral_damping_grip_per_s,
 			"lateral_damping_drift_per_s": tuning.lateral_damping_drift_per_s,
 			"reverse_trigger_speed_m_s": tuning.reverse_trigger_speed_m_s,
@@ -447,8 +479,21 @@ static func _tuning_identity(p_tuning: Dictionary, p_ids: Variant) -> Dictionary
 			"surge_delta_m_s": tuning.surge_delta_m_s,
 			"surge_duration_s": tuning.surge_duration_s,
 			"surge_cooldown_s": tuning.surge_cooldown_s,
+			"surge_speed_cap_m_s": _tuning_limit(tuning.surge_speed_cap_m_s),
+			"lateral_accel_grip_m_s2": _tuning_limit(tuning.lateral_accel_grip_m_s2),
+			"lateral_accel_drift_m_s2": _tuning_limit(tuning.lateral_accel_drift_m_s2),
+			"understeer_scrub_m_s2": tuning.understeer_scrub_m_s2,
+			"drift_rotation_base": tuning.drift_rotation_base,
+			"drift_rotation_steer_gain": tuning.drift_rotation_steer_gain,
+			"drift_rotation_throttle_gain": tuning.drift_rotation_throttle_gain,
+			"drift_rotation_min": tuning.drift_rotation_min,
+			"stability_slip_ceiling_deg": tuning.stability_slip_ceiling_deg,
 		}
 	return out
+
+
+static func _tuning_limit(p_limit: float) -> Variant:
+	return "infinity" if p_limit == INF else p_limit
 
 
 static func _record_digest(p_record: Dictionary) -> String:
@@ -562,12 +607,6 @@ static func _as_int(p_value: Variant, p_fallback: int) -> int:
 		if number == floor(number) and number >= -9223372036854775808.0 and number < 9223372036854775807.0:
 			return int(number)
 	return p_fallback
-
-
-static func _is_integer_number(p_value: Variant) -> bool:
-	if typeof(p_value) == TYPE_INT:
-		return true
-	return typeof(p_value) == TYPE_FLOAT and is_finite(float(p_value)) and float(p_value) == floor(float(p_value))
 
 
 static func _as_number(p_value: Variant, p_fallback: float) -> float:

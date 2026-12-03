@@ -7,7 +7,7 @@ const Replay := preload("res://src/race/race_replay.gd")
 func _initialize() -> void:
 	var checks := 1
 	var failures := 0
-	if Replay.VERSION != 2:
+	if Replay.VERSION != 999:
 		failures += 1
 		printerr("deliberate failure detected: replay version assertion is false")
 	print("RACE_REPLAY_FAILURE_PROBE ", JSON.stringify({

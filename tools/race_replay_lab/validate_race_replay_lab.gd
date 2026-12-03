@@ -62,6 +62,7 @@ func _initialize() -> void:
 	_case("capture_contract", _case_capture_contract)
 	_case("deterministic_serialization", _case_serialization)
 	_case("restore_equality", _case_restore)
+	_case("seeded_grid_and_finish_policy", _case_seeded_options)
 	_case("corrupted_hash_refusal", _case_bad_hash)
 	_case("schema_refusal", _case_bad_schema)
 	_case("override_refusals", _case_bad_overrides)
@@ -72,6 +73,7 @@ func _initialize() -> void:
 
 func _case_capture_contract(case: Dictionary) -> void:
 	_check(case, str(record["schema"]) == Replay.SCHEMA and int(record["version"]) == Replay.VERSION, "versioned replay schema")
+	_check(case, record["scope"] == Replay.SCOPE, "capture identifies the kinematic scope")
 	_check(case, Replay.content_digest(record["source"]["identity"]) == str(record["source"]["sha256"]), "source identity is hashed")
 	_check(case, Replay.content_digest(record["recipes"]["identity"]) == str(record["recipes"]["sha256"]), "recipe identities are hashed")
 	_check(case, Replay.content_digest(record["tuning"]["identity"]) == str(record["tuning"]["sha256"]), "resolved tuning is hashed")
@@ -105,6 +107,41 @@ func _case_restore(case: Dictionary) -> void:
 		_check(case, restored["result"]["telemetry"] == source_result["telemetry"], "restored telemetry equals source race")
 
 
+func _case_seeded_options(case: Dictionary) -> void:
+	var participants := SeededRaceLab.participants(42)
+	participants[0]["personality"] = "assertive"
+	participants[0]["is_human"] = true
+	var closed_course := SeededRaceLab.load_full_course()
+	_check(case, bool(closed_course.get("ok", false)), "full Riviera loads for the two-lap replay")
+	if not bool(closed_course.get("ok", false)):
+		return
+	var closed_progress: CourseProgress.Progress = closed_course["progress"]
+	var built := Simulation.build(closed_progress, participants, tuning, {
+		"seed": 42, "seeded_grid": true, "finish_policy": "wait_for_humans",
+		"laps": 2, "max_ticks": 38700, "countdown_seconds": 0.5,
+		"reference_event_seconds": 55.0, "safety_cap_seconds": 1.0,
+		"standard_finish_deadline_seconds": 12.5, "wait_for_humans_deadline_seconds": 25.0,
+	})
+	_check(case, bool(built.get("ok", false)), "seeded race with production tick budget builds: %s" % built.get("error", ""))
+	if not bool(built.get("ok", false)):
+		return
+	var sim: Simulation = built["simulation"]
+	var seed_result := sim.run()
+	var seed_capture := Replay.capture(sim, seed_result, {}, source_identity, recipe_identities)
+	_check(case, bool(seed_capture.get("ok", false)), "seeded race captures: %s" % seed_capture.get("error", ""))
+	if not bool(seed_capture.get("ok", false)):
+		return
+	var initial: Dictionary = seed_capture["record"]["initial"]
+	var shuffled := false
+	for participant in initial["participants"]:
+		shuffled = shuffled or participant["requested_grid_slot"] != participant["grid_slot"]
+	_check(case, shuffled and initial["seeded_grid"], "record binds both shuffled and requested grid slots")
+	_check(case, initial["finish_policy"] == "wait_for_humans", "record binds active finish policy")
+	_check(case, seed_capture["record"]["duration_ticks"] == 90, "duration includes 30 countdown and 60 race ticks")
+	var restored := Replay.restore(seed_capture["serialized"], closed_progress, tuning, source_identity, recipe_identities)
+	_check(case, bool(restored.get("ok", false)), "seeded race restores exactly: %s" % restored.get("error", ""))
+
+
 func _case_bad_hash(case: Dictionary) -> void:
 	var corrupt := record.duplicate(true)
 	corrupt["expected_final_digest"] = "0".repeat(64)
@@ -129,10 +166,22 @@ func _case_bad_schema(case: Dictionary) -> void:
 	var refused := Replay.restore_record(corrupt, progress, tuning, source_identity, recipe_identities)
 	_check(case, not bool(refused.get("ok", true)) and refused.get("code") == Replay.Refusal.BAD_SCHEMA, "unknown schema refuses with stable code")
 	corrupt = record.duplicate(true)
-	corrupt["version"] = 2
+	corrupt["version"] = 999
 	_seal(corrupt)
 	refused = Replay.restore_record(corrupt, progress, tuning, source_identity, recipe_identities)
 	_check(case, not bool(refused.get("ok", true)) and refused.get("code") == Replay.Refusal.BAD_SCHEMA, "unknown version refuses with stable code")
+	corrupt = record.duplicate(true)
+	corrupt["schema"] = "roadstorm.race_replay.v1"
+	corrupt["version"] = 1
+	corrupt.erase("scope")
+	_seal(corrupt)
+	refused = Replay.restore_record(corrupt, progress, tuning, source_identity, recipe_identities)
+	_check(case, refused.get("code") == Replay.Refusal.BAD_SCHEMA and "original simulation source" in refused.get("error", ""), "historical schema directs to original source")
+	corrupt = record.duplicate(true)
+	corrupt["scope"] = "jolt"
+	_seal(corrupt)
+	refused = Replay.restore_record(corrupt, progress, tuning, source_identity, recipe_identities)
+	_check(case, refused.get("code") == Replay.Refusal.BAD_SCHEMA, "non-kinematic scope refuses")
 
 
 func _case_bad_overrides(case: Dictionary) -> void:
@@ -174,6 +223,12 @@ func _case_limits(case: Dictionary) -> void:
 	_seal(too_long)
 	refused = Replay.restore_record(too_long, progress, tuning, source_identity, recipe_identities)
 	_check(case, not bool(refused.get("ok", true)) and refused.get("code") == Replay.Refusal.BAD_RANGE, "duration beyond tick cap refuses")
+	var excessive_budget := record.duplicate(true)
+	excessive_budget["initial"]["options"]["max_ticks"] = Replay.MAX_DURATION_TICKS + 1
+	excessive_budget["initial_digest"] = Simulation.digest(excessive_budget["initial"])
+	_seal(excessive_budget)
+	refused = Replay.restore_record(excessive_budget, progress, tuning, source_identity, recipe_identities)
+	_check(case, refused.get("code") == Replay.Refusal.BAD_RANGE, "short recorded duration cannot bypass the execution bound")
 	var many := record.duplicate(true)
 	many["overrides"] = []
 	var id := str(record["overrides"][0]["commands"][0]["participant_id"])
@@ -199,6 +254,15 @@ func _case_identity_atomicity(case: Dictionary) -> void:
 	changed.drag_rolling += 1.0
 	refused = Replay.restore(serialized, progress, wrong_tuning, source_identity, recipe_identities)
 	_check(case, not bool(refused.get("ok", true)) and refused.get("code") == Replay.Refusal.IDENTITY_MISMATCH, "changed resolved tuning refuses")
+	changed.drag_rolling -= 1.0
+	changed.surge_speed_cap_m_s = 45.0
+	refused = Replay.restore(serialized, progress, wrong_tuning, source_identity, recipe_identities)
+	_check(case, refused.get("code") == Replay.Refusal.IDENTITY_MISMATCH, "new surge ceiling is bound even when a replay never surges")
+	var original: Motor.MotorTuning = tuning[first_id]
+	changed.surge_speed_cap_m_s = original.surge_speed_cap_m_s
+	changed.understeer_scrub_m_s2 = original.understeer_scrub_m_s2 + 0.25
+	refused = Replay.restore(serialized, progress, wrong_tuning, source_identity, recipe_identities)
+	_check(case, refused.get("code") == Replay.Refusal.IDENTITY_MISMATCH, "new grip and drift coefficients are identity-bound")
 	_check(case, progress.summary() == progress_before, "refusals leave committed progress unchanged")
 	_check(case, Replay._tuning_identity(tuning, tuning.keys()) == tuning_before, "refusals leave original tuning unchanged")
 	_check(case, record == record_before, "restore does not mutate its replay record")

@@ -33,14 +33,15 @@ The checks cover:
 
 ## Format and bounds
 
-The JSON schema is `roadstorm.race_replay.v1`, version 1. Identity metadata is
+The JSON schema is `roadstorm.race_replay.v2`, version 2. Version 1 records
+require their original simulation and replay code. Identity metadata is
 plain JSON data and is never treated as a path or command. Restore requires the
 caller to supply the committed `CourseProgress.Progress`, resolved
 `MotorTuning` objects and expected source/recipe identities. It rebuilds a fresh
 simulation and applies the validated overrides through `RaceSimulation.run`.
 
 Limits are 1,048,576 serialized bytes, 4,096 override ticks, 64 commands per
-tick, 64 participants and 36,000 simulation ticks. Override ticks must be unique
+tick, 64 participants and 45,000 logical simulation ticks including countdown. Override ticks must be unique
 and inside the captured duration. Commands contain exactly finite normalized
 `steer`, `throttle`, `brake` and `handbrake` values. Record content and identity
 hashes use SHA-256 over sorted-key, full-precision JSON with integral floats
@@ -50,6 +51,5 @@ normalized to integers.
 
 This is deterministic replay of the committed route-local kinematic
 `RaceSimulation`. It is not Jolt contact replay, mid-race physics-state restore,
-platform verification, cross-engine determinism evidence or M4 acceptance. The
-laboratory uses one seed, one difficulty and one bounded race; it does not
-replace the seeded race matrix.
+platform verification, cross-engine determinism evidence or M4 acceptance. The laboratory exercises a short Riviera slice and a seeded race on the full
+circuit. Six-course and multi-seed qualification stays in the race matrix.
