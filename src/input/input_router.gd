@@ -343,6 +343,13 @@ func pending_commands() -> Array[Dictionary]:
 	return records
 
 
+func is_rear_view_held(p_slot: int) -> bool:
+	var device := _roster.device_at(p_slot)
+	if device == null:
+		return false
+	return bool(_actions_previous.get(device.id(), {}).get("rear_view", false))
+
+
 ## Mark a command consumed. Returns false for no command, an expired command,
 ## an already-consumed command or an invalid slot; never extends its lifetime.
 func consume(p_slot: int) -> bool:

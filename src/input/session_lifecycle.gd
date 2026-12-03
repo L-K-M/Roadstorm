@@ -612,6 +612,15 @@ func retire_attempt(p_reason: String) -> Dictionary:
 	return _ok("retire_attempt", {"changed": true, "retirement_reason": reason})
 
 
+func complete_attempt() -> Dictionary:
+	if not _attempt_live:
+		return _refuse(Refusal.NO_LIVE_ATTEMPT, "no live attempt to complete")
+	if _race_state == null or not _race_state.is_finished:
+		return _refuse(Refusal.INVALID_REASON, "the race has not finished")
+	_attempt_live = false
+	return _ok("complete_attempt", {"changed": true})
+
+
 ## Name the race participant that human slot `p_slot_index` drives. With a
 ## RaceState bound, the participant must exist there and be human. Binding the
 ## same pair again is a successful no-op. Refuses an empty id, a slot already

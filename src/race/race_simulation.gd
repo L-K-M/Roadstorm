@@ -61,6 +61,7 @@ class CarRuntime extends RefCounted:
 	var car := CarState.new()
 	var planner := ClassicPlanner.new()
 	var command := DriverCommand.create()
+	var executed_command := DriverCommand.create()
 	var personality := ClassicPlanner.Personality.BALANCED
 	var personality_name := "balanced"
 	var requested_grid_slot := -1
@@ -415,7 +416,8 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 			var next_lateral := runtime.lateral_m + proposal.displacement_m.x
 			var candidate := proposal.state.copy()
 			candidate.position_m = Vector2(next_lateral, next_station)
-			proposed[id] = {"state": candidate, "station": next_station, "lateral": next_lateral, "distance": next_distance, "advance": proposal.displacement_m.y}
+			proposed[id] = {"state": candidate, "station": next_station, "lateral": next_lateral, "distance": next_distance,
+				"advance": proposal.displacement_m.y, "command": command}
 			rules_input[id] = _car_record(participant, candidate, next_station, next_lateral)
 		else:
 			rules_input[id] = _car_record(participant, runtime.car, runtime.station_m, runtime.lateral_m)
@@ -428,6 +430,7 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 			continue
 		var runtime: CarRuntime = cars[id]
 		var decision: RaceRules.Decision = rule_result["decisions"][id]
+		runtime.executed_command = proposed[id]["command"]
 		runtime.last_rules = decision.to_dictionary()
 		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck:
 			_recover(participant, runtime, decision)

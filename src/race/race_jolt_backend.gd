@@ -261,6 +261,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		if command == null:
 			return _refuse("invalid command for " + str(id))
 		runtime.command = command
+		runtime.executed_command = command
 		var motor := Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id])
 		if motor == null:
 			return _refuse("motor refused " + str(id))

@@ -28,6 +28,7 @@ const RecipeTuning := preload("res://src/race/race_recipe_tuning.gd")
 const CarMapper := preload("res://src/data/car_recipe_mapper.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const Livery := preload("res://src/presentation/car_livery.gd")
+const LocalControls := preload("res://src/input/local_race_controls.gd")
 const Minimap := preload("res://src/presentation/race_minimap.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
@@ -78,11 +79,17 @@ var last_step_error := ""
 ## Legitimate pre-tree entry point for a validated event. Null keeps the
 ## menu's course/car selection and historical one-lap defaults.
 var event_config: EventConfig.Config = null
+var local_config: LocalRaceConfig = null
 ## Explicit opt-in for the real Jolt race backend. Existing scene and seeded
 ## callers retain the historical kinematic backend.
 enum BackendMode { KINEMATIC, JOLT }
 var backend_mode := BackendMode.KINEMATIC
 var _active_event: EventConfig.Config = null
+var _local_controls: LocalControls = null
+var _local_view: LocalRacePresentation = null
+var _participant_for_slot: Dictionary = {}
+var _slot_for_participant: Dictionary = {}
+var _local_notice := ""
 
 var _car_nodes: Dictionary = {}
 var _previous_poses: Dictionary = {}
@@ -168,14 +175,22 @@ func _ensure_input_actions() -> void:
 
 func _initialize() -> bool:
 	_active_event = event_config if event_config != null else EventConfig.default_config()
-	if event_config == null:
+	if local_config != null:
+		if event_config != null or not _initialize_local_config():
+			if setup_error.is_empty():
+				setup_error = "Local and solo event settings cannot be combined"
+			return false
+	elif event_config == null:
 		_active_event.course_id = Presentation.selected_course_id
 		_active_event.car_id = Presentation.selected_car_id
+	if local_config == null and _active_event.mode == "local_exhibition":
+		setup_error = "Local exhibition requires a lobby lineup"
+		return false
 	var checked := EventConfig.validate(_active_event)
 	if not bool(checked.get("ok", false)):
 		setup_error = "EventConfig: " + str(checked.get("error", "invalid"))
 		return false
-	var human_car := _load_selected_car()
+	var human_car := _load_selected_car(_active_event.car_id)
 	if not bool(human_car.get("ok", false)):
 		setup_error = str(human_car.get("error", "human car setup failed"))
 		return false
@@ -188,6 +203,9 @@ func _initialize() -> bool:
 	var entry := CourseCatalog.entry_by_id(catalog["entries"], course_id)
 	if entry.is_empty():
 		setup_error = "CourseCatalog unknown-id: " + course_id
+		return false
+	if local_config != null and str(entry["revision"]) != local_config.course_revision:
+		setup_error = "Local exhibition course revision changed after the lobby selection"
 		return false
 	_course_entry = entry
 	_course_display_name = str(entry["display_name"])
@@ -268,17 +286,22 @@ func _initialize() -> bool:
 	if not bool(recipes.get("ok", false)):
 		setup_error = str(recipes.get("error", "recipe load failed"))
 		return false
-	for slot in range(_active_event.participant_count):
-		var is_human := slot == 0
-		var starter_keys := {"car.sparrow": "sparrow", "car.balanced_starter": "comet", "car.slidewinder": "slidewinder"}
-		var recipe_name: String = str(starter_keys.get(_human_car["car_id"], _human_car["car_id"])) if is_human else RECIPES[slot % RECIPES.size()]
-		var id := HUMAN_ID if is_human else "%s.ai%d" % [recipe_name, (slot - 1) / RECIPES.size() + 1]
-		var personality: int = Planner.Personality.BALANCED if is_human else [Planner.Personality.CAUTIOUS, Planner.Personality.BALANCED, Planner.Personality.ASSERTIVE][(slot - 1) % 3]
-		participants.append({"participant_id": id, "display_name": "You" if is_human else "%s %d" % [recipe_name.capitalize(), slot], "is_human": is_human, "grid_slot": slot, "personality": personality})
-		tuning_by_id[id] = human_car["tuning"] if is_human else recipes["tuning"][recipe_name]
+	var entrants := _human_entrants(human_car)
+	if entrants.is_empty():
+		return false
+	var starter_keys := {"car.sparrow": "sparrow", "car.balanced_starter": "comet", "car.slidewinder": "slidewinder"}
+	for grid_slot in range(_active_event.participant_count):
+		var is_human := grid_slot < entrants.size()
+		var selected_car: Dictionary = entrants[grid_slot]["car"] if is_human else {}
+		var recipe_name := str(starter_keys.get(selected_car["car_id"], selected_car["car_id"])) if is_human else str(RECIPES[grid_slot % RECIPES.size()])
+		var id := str(entrants[grid_slot]["id"]) if is_human else "%s.ai%d" % [recipe_name, (grid_slot - 1) / RECIPES.size() + 1]
+		var label := str(entrants[grid_slot]["name"]) if is_human else "%s %d" % [recipe_name.capitalize(), grid_slot]
+		var personality: int = Planner.Personality.BALANCED if is_human else [Planner.Personality.CAUTIOUS, Planner.Personality.BALANCED, Planner.Personality.ASSERTIVE][(grid_slot - 1) % 3]
+		participants.append({"participant_id": id, "display_name": label, "is_human": is_human, "grid_slot": grid_slot, "personality": personality})
+		tuning_by_id[id] = selected_car["tuning"] if is_human else recipes["tuning"][recipe_name]
 		_recipe_for_id[id] = recipe_name
 		_audio_ids.append(id)
-		var visual := _make_visual(id, is_human, human_car, manifest_by_id, used_paints)
+		var visual := _make_visual(id, is_human, selected_car, manifest_by_id, used_paints)
 		if visual == null:
 			return false
 		add_child(visual)
@@ -299,12 +322,15 @@ func _initialize() -> bool:
 	_scenario_initial = simulation.initial_state()
 	if not _initialize_hud():
 		return false
-	camera_rig = Rig.new()
-	camera_rig.name = "HumanChaseRig"
-	add_child(camera_rig)
-	camera_rig.attach_to_viewport(get_viewport())
-	camera_rig.select_mode(Rig.Mode.CHASE)
-	camera_rig.set_target(_car_nodes[HUMAN_ID])
+	if local_config == null:
+		camera_rig = Rig.new()
+		camera_rig.name = "HumanChaseRig"
+		add_child(camera_rig)
+		camera_rig.attach_to_viewport(get_viewport())
+		camera_rig.select_mode(Rig.Mode.CHASE)
+		camera_rig.set_target(_car_nodes[HUMAN_ID])
+	elif not _initialize_local_view():
+		return false
 	_previous_poses = _snapshot_poses()
 	_current_poses = _snapshot_poses()
 	if not _initialize_audio():
@@ -312,6 +338,71 @@ func _initialize() -> bool:
 		return false
 	_initialized = true
 	return true
+
+
+func _initialize_local_config() -> bool:
+	var checked := LocalRaceConfig.validate(local_config.to_dictionary())
+	var made := LocalControls.from_config(checked.config) if checked.ok else null
+	if made == null or not made.ok:
+		setup_error = checked.message if made == null else made.message
+		return false
+	local_config = checked.config
+	_local_controls = made.controls
+	_active_event.mode = "local_exhibition"
+	_active_event.course_id = local_config.course_id
+	_active_event.car_id = local_config.car_id_for_slot(local_config.host_slot)
+	_active_event.finish_policy = "wait_for_humans"
+	return true
+
+
+func _human_entrants(host_car: Dictionary) -> Array[Dictionary]:
+	if local_config == null:
+		_slot_for_participant[HUMAN_ID] = 0
+		return [{"id": HUMAN_ID, "name": "You", "car": host_car}]
+	var entrants: Array[Dictionary] = []
+	var slots := _local_controls.configured_slots()
+	slots.erase(local_config.host_slot)
+	slots.push_front(local_config.host_slot)
+	var players: Dictionary = {}
+	for entry: Dictionary in local_config.players:
+		players[entry["slot"]] = entry
+	for slot in slots:
+		var player: Dictionary = players[slot]
+		var is_host := slot == local_config.host_slot
+		var car := host_car if is_host else _load_selected_car(player["car_id"])
+		if not bool(car.get("ok", false)) or str(car.get("revision", "")) != player["car_revision"]:
+			setup_error = str(car.get("error", "Local exhibition car revision changed for P%d" % (slot + 1)))
+			return []
+		var id := HUMAN_ID if is_host else "local.p%d" % (slot + 1)
+		_participant_for_slot[slot] = id
+		_slot_for_participant[id] = slot
+		entrants.append({"id": id, "name": "P%d" % (slot + 1), "car": car})
+	return entrants
+
+
+func _initialize_local_view() -> bool:
+	_local_view = LocalRacePresentation.new()
+	_local_view.name = "LocalRacePresentation"
+	add_child(_local_view)
+	if not _local_view.configure(local_config, get_viewport().get_visible_rect().size) \
+			or not _local_view.bind_world(get_world_3d()) or not _local_view.set_course(progress.progress_samples):
+		setup_error = "Local race presentation: " + _local_view.get_last_error()
+		return false
+	for slot: int in _participant_for_slot:
+		if not _local_view.set_seat_target(slot, _car_nodes[_participant_for_slot[slot]]):
+			setup_error = "Local camera target: " + _local_view.get_last_error()
+			return false
+	var host_panel := _local_view.get_panel_index_for_slot(local_config.host_slot)
+	camera_rig = _local_view.rig.camera_rigs[host_panel]
+	speed_hud.hide()
+	_hud_layer.layer = 20
+	get_viewport().size_changed.connect(_resize_local_view)
+	return true
+
+
+func _resize_local_view() -> void:
+	if not _local_view.resize(get_viewport().get_visible_rect().size):
+		_update_status()
 
 
 func _profile_volume(key: String, fallback: float) -> float:
@@ -336,7 +427,9 @@ func _initialize_audio() -> bool:
 		return _audio_reject("profile volumes must be finite numbers in [0, 1]")
 	_audio_director = Director.new()
 	var initial := _committed_audio_mix(effects)
-	if not _audio_director.setup(initial.listener, initial.cars):
+	var audio_ready := _audio_director.setup(initial.listener, initial.cars) if _local_view == null \
+		else _audio_director.setup_multi(_local_listeners(), initial.cars)
+	if not audio_ready:
 		return _audio_reject(_audio_director.get_last_error())
 	_audio_mix = MixPlayer.new()
 	_audio_mix.name = "RaceAudioMix"
@@ -393,12 +486,24 @@ func _committed_audio_mix(effects_volume: float) -> Dictionary:
 		record.speed_m_s = runtime.car.speed_m_s()
 		# CarState.drift_slip_deg is already in degrees.
 		record.slip_deg = runtime.car.drift_slip_deg
-		record.throttle = runtime.command.throttle
+		record.throttle = runtime.executed_command.throttle
 		record.grounded = runtime.car.grounded
 		record.engine_input_gain = effects_volume
 		record.tire_input_gain = effects_volume
 		cars.append(record)
 	return {"listener": listener, "cars": cars}
+
+
+func _local_listeners() -> Director.MultiListenerMix:
+	var mix := Director.MultiListenerMix.new()
+	for slot: int in _participant_for_slot:
+		var camera := _local_camera(slot).get_camera()
+		var listener := Director.ListenerRecord.new()
+		listener.listener_id = slot
+		listener.position_m = camera.global_position
+		listener.forward = -camera.global_basis.z
+		mix.listeners.append(listener)
+	return mix
 
 
 ## Public adapter boundary for deterministic labs. Refusal leaves the committed
@@ -453,8 +558,7 @@ func _teardown_audio() -> void:
 		_audio_director = null
 
 
-func _load_selected_car() -> Dictionary:
-	var selected := _active_event.car_id
+func _load_selected_car(selected: String) -> Dictionary:
 	if selected.strip_edges().is_empty():
 		return _car_failure("missing-selection", "no human car selected")
 	var catalog := CarCatalog.load_catalog(FileAccess.get_file_as_string(car_catalog_path), car_source_root)
@@ -520,8 +624,9 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 			return null
 		visual.mesh = mesh
 		var chosen: Array = used_paints.get(car_id, [])
-		var paint_index := _profile_paint(car_id) if is_human else 0
-		if not is_human and chosen.size() < Livery.PAINTS[car_id].size():
+		var use_profile_paint := is_human and local_config == null
+		var paint_index := _profile_paint(car_id) if use_profile_paint else 0
+		if not use_profile_paint and chosen.size() < Livery.PAINTS[car_id].size():
 			while chosen.has(paint_index):
 				paint_index += 1
 		var paint := Livery.apply_body_paint(visual, car_id, paint_index)
@@ -547,7 +652,7 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 		box.size = size
 		visual.mesh = box
 		var graybox_paint := StandardMaterial3D.new()
-		graybox_paint.albedo_color = Color("67d7ff")
+		graybox_paint.albedo_color = Minimap.slot_color(_slot_for_participant[id])
 		graybox_paint.roughness = 0.55
 		visual.material_override = graybox_paint
 		visual.name = "DimensionGraybox_" + id + "_NOT_FINAL_ART"
@@ -700,6 +805,11 @@ func _initialize_flow() -> void:
 
 
 func _begin_attempt() -> void:
+	if _local_controls != null and not _local_controls.lifecycle().unresolved_disconnect_slots().is_empty():
+		last_step_error = "Reconnect each joined controller before starting the attempt"
+		_local_notice = last_step_error
+		_update_status()
+		return
 	var result := flow.apply_event(Flow.Event.START_RACE if attempt_id == 0 else Flow.Event.REMATCH)
 	if not bool(result.get("ok", false)):
 		last_step_error = "flow start refused: " + str(result.get("error", ""))
@@ -722,7 +832,20 @@ func _begin_attempt() -> void:
 			old_backend.shutdown()
 		next_simulation.jolt_backend.install_bodies(_course)
 	simulation = next_simulation
+	if _local_controls != null:
+		var lifecycle := _local_controls.lifecycle()
+		lifecycle.bind_race_state(simulation.state)
+		for slot: int in _participant_for_slot:
+			var bound := lifecycle.bind_participant(slot, _participant_for_slot[slot])
+			if not bool(bound.get("ok", false)):
+				last_step_error = str(bound.get("error", "local participant binding refused"))
+				return
+		var started := _local_controls.start_attempt()
+		if not bool(started.get("ok", false)):
+			last_step_error = str(started.get("error", "local attempt refused"))
+			return
 	last_step_error = ""
+	_local_notice = ""
 	paused = false
 	lab_driver_enabled = false
 	_hide_abandon_confirm()
@@ -744,7 +867,7 @@ func _physics_process(_delta: float) -> void:
 ## One fixed simulation step. The interactive path uses the same private step
 ## routine as RaceSimulation.run(); the committed class has no public streaming
 ## API. Other participants keep their existing ClassicPlanner path untouched.
-func advance_fixed_tick(p_command_override: DriverCommand = null) -> void:
+func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_samples: Variant = null) -> void:
 	if not _initialized or paused or flow.snapshot()["state"] != Flow.State.RACING:
 		return
 	if simulation.state.is_finished:
@@ -755,7 +878,25 @@ func advance_fixed_tick(p_command_override: DriverCommand = null) -> void:
 		if not bool(started.get("ok", false)):
 			last_step_error = "countdown refused"
 			return
-	if phase_before == Simulation.RaceState.Phase.RUNNING:
+	var inputs: Dictionary = {}
+	if _local_controls != null:
+		var sampled := _local_controls.sample_os_tick(FIXED_DT) if p_local_samples == null \
+			else _local_controls.sample_tick(FIXED_DT, p_local_samples)
+		if not bool(sampled.get("ok", false)):
+			_pause_for_local_input_error(sampled)
+			return
+		if _local_controls.lifecycle().is_paused():
+			_apply_local_pause()
+			return
+		for local_event: Dictionary in sampled["events"]:
+			if local_event["kind"] == "camera" and _participant_for_slot.has(local_event["slot"]):
+				_local_camera(int(local_event["slot"])).cycle_mode()
+		for record: Dictionary in sampled["commands"]:
+			var slot: int = record["slot"]
+			_local_camera(slot).hold_rear(bool(record["rear_view"]))
+			if phase_before == Simulation.RaceState.Phase.RUNNING:
+				inputs[_participant_for_slot[slot]] = _command_record(record["command"])
+	elif phase_before == Simulation.RaceState.Phase.RUNNING:
 		if p_command_override != null:
 			_held = p_command_override
 		elif lab_driver_enabled:
@@ -764,7 +905,8 @@ func advance_fixed_tick(p_command_override: DriverCommand = null) -> void:
 			# Sample both adapters exactly once. Controller mapping is pure;
 			# the resulting command is read-only input to the simulation.
 			_held = _keyboard_command()
-	var step := simulation._step_tick({HUMAN_ID: _command_record(_held)} if phase_before == Simulation.RaceState.Phase.RUNNING else {})
+		inputs[HUMAN_ID] = _command_record(_held)
+	var step := simulation._step_tick(inputs)
 	if not bool(step.get("ok", false)):
 		last_step_error = str(step.get("error", "step refused"))
 		return
@@ -837,6 +979,10 @@ func _process(delta: float) -> void:
 	_update_presentation(delta)
 
 
+func _local_camera(slot: int) -> CameraRig:
+	return _local_view.rig.camera_rigs[_local_view.get_panel_index_for_slot(slot)]
+
+
 func _update_presentation(delta: float) -> void:
 	if not _initialized or not is_inside_tree():
 		return
@@ -845,35 +991,70 @@ func _update_presentation(delta: float) -> void:
 		var node := _car_nodes[id] as Node3D
 		var pose: Transform3D = _previous_poses[id].interpolate_with(_current_poses[id], alpha)
 		node.global_transform = pose
-	camera_rig.set_target(_car_nodes[HUMAN_ID])
-	camera_rig.update_target_pose(delta)
 	_frame_updates += 1
-	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
+	if _local_view == null:
+		camera_rig.update_target_pose(delta)
+		var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
+		speed_hud.update(runtime.car, _drift_cue(runtime.car), _speed_unit())
+	else:
+		_local_view.update(delta)
+		for slot: int in _participant_for_slot:
+			var runtime: Simulation.CarRuntime = simulation.cars[_participant_for_slot[slot]]
+			_local_view.update_seat(slot, runtime.car, _drift_cue(runtime.car), _speed_unit())
+	_update_status()
+	_update_local_status()
+
+
+func _update_local_status() -> void:
+	if _local_view == null:
+		return
+	_status.visible = paused or _results.visible
+	var ranks := simulation.state.ranking()
+	var countdown := simulation.state.countdown_ticks_remaining
+	var time := _format_race_time(float(simulation.state.race_ticks) / simulation.state.tick_rate_hz)
+	for slot: int in _participant_for_slot:
+		var id: String = _participant_for_slot[slot]
+		var player := "P%d" % (slot + 1)
+		var label := player
+		if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
+			label += "   %d" % ceili(float(countdown) / simulation.state.tick_rate_hz)
+		elif simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+			var lap := mini(simulation.state.participant(id).lap_index + 1, simulation.state.laps)
+			label += "   POS %d/%d\nLAP %d/%d   %s" % [ranks.find(id) + 1, ranks.size(), lap, simulation.state.laps, time]
+		_local_view.set_seat_status(slot, label)
+
+
+func _drift_cue(car: CarState) -> SpeedHud.DriftCue:
 	# CarState.drift_slip_deg is already in degrees.
-	var slip := runtime.car.drift_slip_deg
+	var slip := car.drift_slip_deg
 	var phase := SpeedHud.DriftPhase.GRIP
 	if absf(slip) >= HUD_SUSTAINED_SLIP_DEG:
 		phase = SpeedHud.DriftPhase.SUSTAINED
 	elif absf(slip) >= HUD_SLIP_CUE_DEG:
 		phase = SpeedHud.DriftPhase.ENTRY
-	speed_hud.update(runtime.car, SpeedHud.DriftCue.new(phase, false, slip), _speed_unit())
-	_update_status()
+	return SpeedHud.DriftCue.new(phase, false, slip)
 
 
 func _update_minimap() -> void:
-	_minimap.visible = not _results.visible
-	if not _minimap.visible:
+	var map := _minimap
+	if _local_view != null:
+		_minimap.hide()
+		map = _local_view.get_spare_minimap()
+	if map == null:
+		return
+	map.visible = not _results.visible
+	if not map.visible:
 		return
 	var ordered := simulation.state.ranking()
 	var markers: Array = []
 	for index in ordered.size():
 		var id: String = ordered[index]
-		var human := id == HUMAN_ID
+		var human := _slot_for_participant.has(id)
 		var runtime: Simulation.CarRuntime = simulation.cars[id]
 		markers.append({"participant_id": id, "station_m": runtime.station_m,
-			"is_human": human, "slot": 0 if human else Minimap.NO_SLOT, "position_rank": index + 1})
-	if not _minimap.update(markers):
-		push_error("RaceWorld minimap: " + _minimap.get_last_error())
+			"is_human": human, "slot": _slot_for_participant.get(id, Minimap.NO_SLOT), "position_rank": index + 1})
+	if not map.update(markers):
+		push_error("RaceWorld minimap: " + map.get_last_error())
 
 
 func _speed_unit() -> int:
@@ -887,7 +1068,12 @@ func _update_audio_from_simulation() -> void:
 	if _audio_director == null or _audio_mix == null:
 		return
 	var mix := _committed_audio_mix(_profile_volume("effects_volume", DEFAULT_EFFECTS_VOLUME))
-	update_audio_mix(mix.listener, mix.cars)
+	if _local_view == null:
+		update_audio_mix(mix.listener, mix.cars)
+	elif _audio_director.update_multi(_local_listeners(), mix.cars) and _audio_director.advance_multi(FIXED_DT):
+		_audio_revisions += 1
+	else:
+		_audio_reject(_audio_director.get_last_error())
 	_sync_audio_state()
 
 
@@ -905,7 +1091,10 @@ func snap_presentation() -> void:
 		return
 	for id in _car_nodes:
 		(_car_nodes[id] as Node3D).global_transform = _current_poses[id]
-	camera_rig.snap_to_target()
+	if _local_view == null:
+		camera_rig.snap_to_target()
+	else:
+		_local_view.snap()
 	_update_status()
 
 
@@ -937,11 +1126,13 @@ func visual_pose_for(id: String) -> Transform3D:
 
 
 func _submit_results() -> void:
+	if _local_controls != null:
+		_local_controls.lifecycle().complete_attempt()
 	var results := simulation.state.results()
 	var entries: Array = results["entries"]
 	var human: Dictionary = {}
 	for entry in entries:
-		if bool(entry["is_human"]):
+		if entry["participant_id"] == HUMAN_ID:
 			human = entry
 			break
 	var status := str(human.get("status", ""))
@@ -972,7 +1163,7 @@ func _submit_results() -> void:
 
 func _show_finish_results(entries: Array, human: Dictionary = {}) -> void:
 	var lines: Array[String] = ["%s - RESULTS" % _course_display_name.to_upper()]
-	if not human.is_empty() and str(human.get("status", "")) != STATUS_FINISHED:
+	if local_config == null and not human.is_empty() and str(human.get("status", "")) != STATUS_FINISHED:
 		lines.append("You: %s - no completion awarded" % _result_time_text(human))
 	for entry in entries:
 		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), _result_time_text(entry)])
@@ -1019,9 +1210,13 @@ func _update_status() -> void:
 	var snap := simulation.state.snapshot()
 	if flow.snapshot()["state"] == Flow.State.RESULTS:
 		_status.text = "RESULTS  |  Attempt %d" % attempt_id
+		if not _local_notice.is_empty():
+			_status.text += "\n" + _local_notice
 		return
 	if paused:
 		_status.text = "PAUSED"
+		if not _local_notice.is_empty():
+			_status.text += "\n" + _local_notice
 		return
 	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
 	var participant := simulation.state.participant(HUMAN_ID)
@@ -1044,6 +1239,9 @@ func _update_status() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _local_controls != null:
+		_handle_local_menu_input(event)
+		return
 	if event is InputEventJoypadMotion:
 		# Motion is sampled once by _controller_command(), never applied here.
 		if event.device == CONTROLLER_DEVICE:
@@ -1080,9 +1278,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		_pause_for_interruption()
+		if _local_controls != null and _initialized and flow.snapshot()["state"] == Flow.State.RACING:
+			_local_controls.focus_lost()
+			_apply_local_pause()
+		else:
+			_pause_for_interruption()
 		set_audio_focused(false)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		if _local_controls != null:
+			_local_controls.focus_gained()
 		set_audio_focused(true)
 
 
@@ -1093,7 +1297,7 @@ func _exit_tree() -> void:
 	if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
 	_teardown_audio()
-	if is_instance_valid(camera_rig):
+	if _local_view == null and is_instance_valid(camera_rig):
 		camera_rig.clear_target()
 		# The rig is parented to the viewport, so scene teardown cannot
 		# synchronously remove it while the tree is changing. Queue its own
@@ -1115,6 +1319,11 @@ func toggle_pause() -> void:
 	# The abandon confirm owns the pause while it is open.
 	if flow.snapshot()["state"] != Flow.State.RACING or _confirm_open:
 		return
+	if _local_controls != null:
+		var decision := _local_controls.request_resume() if paused else _local_controls.request_pause()
+		_local_notice = "" if bool(decision.get("ok", false)) else str(decision.get("error", "Cannot resume"))
+		_apply_local_pause()
+		return
 	paused = not paused
 	_clear_held_input()
 	_sync_audio_state()
@@ -1135,7 +1344,78 @@ func _pause_for_interruption() -> void:
 	_update_status()
 
 
+func _apply_local_pause() -> void:
+	paused = _local_controls.lifecycle().is_paused()
+	if paused:
+		for slot: int in _participant_for_slot:
+			_local_camera(slot).hold_rear(false)
+	_sync_audio_state()
+	_update_status()
+
+
+func _pause_for_local_input_error(sampled: Dictionary) -> void:
+	_local_notice = str(sampled.get("message", "Local input unavailable"))
+	if not _local_controls.lifecycle().is_paused():
+		_local_controls.request_pause()
+	_apply_local_pause()
+
+
+func _handle_local_joy_connection(device: int, connected: bool) -> void:
+	for slot in _local_controls.configured_slots():
+		var owner := _local_controls.device_for_slot(slot)
+		if owner.kind != PlayerRoster.Device.DeviceKind.GAMEPAD or owner.index != device:
+			continue
+		if connected and Input.get_joy_guid(device) == owner.guid:
+			_local_controls.device_reconnected(slot)
+			_local_notice = "P%d reconnected. Resume to continue." % (slot + 1)
+		elif not connected:
+			_local_controls.device_disconnected(slot)
+			_resume_on_confirm_cancel = false
+			_local_notice = "P%d disconnected. Reconnect the controller to resume." % (slot + 1)
+		_apply_local_pause()
+		return
+
+
+func _handle_local_menu_input(event: InputEvent) -> void:
+	if not _initialized:
+		return
+	var host := _local_controls.roster().host_slot()
+	var owner := _local_controls.device_for_slot(host)
+	if owner == null:
+		return
+	if event is InputEventKey and owner.kind == PlayerRoster.Device.DeviceKind.KEYBOARD:
+		if event.is_action_pressed("race_menu"):
+			request_menu()
+		elif paused and event.is_action_pressed("race_pause"):
+			toggle_pause()
+		elif event.is_action_pressed("race_rematch"):
+			rematch()
+		else:
+			return
+	elif event is InputEventJoypadButton and owner.kind == PlayerRoster.Device.DeviceKind.GAMEPAD \
+			and event.device == owner.index and Input.get_joy_guid(event.device) == owner.guid:
+		if _confirm_open:
+			_confirm_pad_input(event)
+			return
+		if not event.pressed:
+			return
+		if event.button_index == JOY_BUTTON_BACK:
+			request_menu()
+		elif event.button_index == JOY_BUTTON_START and paused:
+			toggle_pause()
+		elif event.button_index == JOY_BUTTON_Y:
+			rematch()
+		else:
+			return
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if _local_controls != null:
+		_handle_local_joy_connection(device, connected)
+		return
 	if device != CONTROLLER_DEVICE:
 		return
 	_controller_disconnected = not connected
@@ -1174,6 +1454,8 @@ func request_menu() -> void:
 
 func _open_abandon_confirm() -> void:
 	_resume_on_confirm_cancel = not paused
+	if _local_controls != null and not paused:
+		_local_controls.request_pause()
 	paused = true
 	_confirm_open = true
 	_clear_held_input()
@@ -1188,6 +1470,11 @@ func _cancel_abandon_confirm() -> void:
 		return
 	var resume := _resume_on_confirm_cancel
 	_hide_abandon_confirm()
+	if _local_controls != null:
+		if resume:
+			_local_controls.request_resume()
+		_apply_local_pause()
+		return
 	paused = not resume
 	_clear_held_input()
 	_sync_audio_state()
@@ -1239,6 +1526,8 @@ func return_to_menu() -> bool:
 		last_step_error = "menu transition refused: " + str(decision.get("error", ""))
 		return false
 	paused = true
+	if _local_controls != null and _local_controls.lifecycle().is_attempt_live():
+		_local_controls.lifecycle().retire_attempt("abandoned")
 	_hide_abandon_confirm()
 	_clear_held_input()
 	_sync_audio_state()
@@ -1302,7 +1591,7 @@ func ownership_report() -> Dictionary:
 	var participants: Array = []
 	if simulation != null:
 		for id in simulation.cars:
-			participants.append({"participant_id": id, "car_id": _recipe_for_id.get(id, ""), "is_human": id == HUMAN_ID, "personality": simulation.cars[id].personality_name, "grid_slot": simulation.state.participant(id).grid_slot})
+			participants.append({"participant_id": id, "car_id": _recipe_for_id.get(id, ""), "is_human": _slot_for_participant.has(id), "personality": simulation.cars[id].personality_name, "grid_slot": simulation.state.participant(id).grid_slot})
 	var mix_players := find_children("Voice*", "AudioStreamPlayer", true, false).size()
 	return {
 		"initialized": _initialized, "course_instances": course_instances,

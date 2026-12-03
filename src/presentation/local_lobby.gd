@@ -297,6 +297,7 @@ signal local_race_requested(config: LocalRaceConfig)
 const COURSE_CATALOG_PATH := "res://content/courses/catalog.json"
 const CAR_CATALOG_PATH := "res://content/cars/catalog.json"
 const MAIN_MENU_PATH := "res://scenes/main_menu.tscn"
+const RACE_PATH := "res://scenes/race.tscn"
 
 var model
 var _device_list: Array[PlayerRoster.Device] = []
@@ -310,6 +311,7 @@ var _back_button: Button
 var _last_actions: Dictionary = {}
 var _load_error := ""
 var _test_emit_only := false
+var _race_pending := false
 
 
 func _ready() -> void:
@@ -714,12 +716,31 @@ func _on_host_selected(index: int) -> void:
 
 
 func _on_start_pressed() -> void:
+	if _race_pending:
+		return
 	var result: Dictionary = model.build_config()
 	if not result["ok"]:
 		notice = result["message"]
 		_notice.text = notice
 		return
 	var config: LocalRaceConfig = model.validated_config()
-	notice = "%d-player lineup ready. Split-screen races are unavailable in this build." % config.players.size()
+	notice = "Starting a %d-player exhibition." % config.players.size()
 	_notice.text = notice
 	local_race_requested.emit(config)
+	if not _test_emit_only:
+		_race_pending = true
+		_start_button.disabled = true
+		_enter_local_race.call_deferred(config)
+
+
+func _enter_local_race(config: LocalRaceConfig) -> void:
+	var packed := load(RACE_PATH) as PackedScene
+	var race := packed.instantiate() as RaceWorld
+	race.local_config = config
+	var result := get_tree().change_scene_to_node(race)
+	if result != OK:
+		race.free()
+		_race_pending = false
+		notice = "Could not start local exhibition. " + error_string(result)
+		_notice.text = notice
+		_refresh()

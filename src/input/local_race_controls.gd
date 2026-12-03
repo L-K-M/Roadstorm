@@ -142,8 +142,7 @@ func sample_tick(p_dt: float, p_samples: Dictionary = {}) -> Dictionary:
 		elif _fresh_neutral_slots.has(slot):
 			if p_samples.has(slot) and _is_neutral_frame(frame, _router.preset_for(device_for_slot(slot)).deadzone):
 				_fresh_neutral_slots.erase(slot)
-			else:
-				frame = InputRouter.neutral_frame()
+			frame = InputRouter.neutral_frame()
 		var code := _router.set_raw(device_for_slot(slot), frame)
 		if code != InputRouter.Refusal.NONE:
 			return _refuse("invalid_frame", InputRouter.refusal_name(code))
@@ -153,8 +152,8 @@ func sample_tick(p_dt: float, p_samples: Dictionary = {}) -> Dictionary:
 func _is_neutral_frame(p_frame: Dictionary, p_deadzone: float) -> bool:
 	return (
 		absf(float(p_frame["steer"])) <= p_deadzone
-		and float(p_frame["throttle"]) == 0.0
-		and float(p_frame["brake"]) == 0.0
+		and float(p_frame["throttle"]) <= SessionLifecycle.NEUTRAL_PEDAL_THRESHOLD
+		and float(p_frame["brake"]) <= SessionLifecycle.NEUTRAL_PEDAL_THRESHOLD
 		and not bool(p_frame["handbrake"])
 		and int(p_frame["buttons"]) == 0
 		and (p_frame["keys"] as Array).is_empty()
@@ -228,6 +227,14 @@ func request_resume() -> Dictionary:
 	return _lifecycle.request_resume()
 
 
+func start_attempt() -> Dictionary:
+	var starting_again := _lifecycle.attempt_sequence() > 0
+	var result := _lifecycle.start_attempt()
+	if starting_again and bool(result.get("ok", false)):
+		_require_neutral_input()
+	return result
+
+
 func _require_neutral_input() -> void:
 	for slot in _configured_slots:
 		_fresh_neutral_slots[slot] = true
@@ -254,6 +261,7 @@ func _finish_tick(p_dt: float) -> Dictionary:
 			"command": command,
 			"authorized": authorized,
 			"reason": reason,
+			"rear_view": authorized and _router.is_rear_view_held(slot),
 		})
 	return {
 		"schema": SCHEMA, "ok": true, "tick": int(tick["tick"]),
