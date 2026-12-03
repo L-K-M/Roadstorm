@@ -1,0 +1,581 @@
+{
+  "schema": "roadstorm.road_source.v1",
+  "course_id": "course.metro_sunset",
+  "revision": "0.1.0",
+  "closed": true,
+  "knots": [
+    {
+      "anchor": [
+        0.0,
+        13.51241199,
+        0.0
+      ],
+      "handle_in": [
+        0.0,
+        13.51241199,
+        54.950475424
+      ],
+      "handle_out": [
+        0.0,
+        13.51241199,
+        -54.950475424
+      ],
+      "width_m": 20.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        0.0,
+        13.51241199,
+        -495.455106283
+      ],
+      "handle_in": [
+        -15.854563401,
+        13.51241199,
+        -327.000370147
+      ],
+      "handle_out": [
+        15.854563401,
+        13.51241199,
+        -663.909842419
+      ],
+      "width_m": 20.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        72.066197278,
+        13.51241199,
+        -765.703346074
+      ],
+      "handle_in": [
+        24.592589821,
+        13.35927132,
+        -704.447078388
+      ],
+      "handle_out": [
+        119.539804734,
+        13.665552659,
+        -826.95961376
+      ],
+      "width_m": 19.0,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        279.25651445,
+        14.413239456,
+        -855.786092671
+      ],
+      "handle_in": [
+        162.509274861,
+        15.061835231,
+        -862.272050426
+      ],
+      "handle_out": [
+        396.00375404,
+        13.76464368,
+        -849.300134916
+      ],
+      "width_m": 18.0,
+      "bank_deg": 4.0
+    },
+    {
+      "anchor": [
+        558.513028901,
+        10.809929592,
+        -738.678522095
+      ],
+      "handle_in": [
+        477.438556964,
+        12.251253537,
+        -798.133134849
+      ],
+      "handle_out": [
+        639.587500838,
+        9.368605646,
+        -679.223909341
+      ],
+      "width_m": 18.0,
+      "bank_deg": 1.0
+    },
+    {
+      "anchor": [
+        684.628874137,
+        7.206619728,
+        -558.513028901
+      ],
+      "handle_in": [
+        670.936296654,
+        8.233563039,
+        -616.706483203
+      ],
+      "handle_out": [
+        698.321451619,
+        6.179676417,
+        -500.319574599
+      ],
+      "width_m": 16.0,
+      "bank_deg": -4.0
+    },
+    {
+      "anchor": [
+        630.579226179,
+        5.404964796,
+        -432.397183665
+      ],
+      "handle_in": [
+        620.670124053,
+        5.999510923,
+        -487.888155569
+      ],
+      "handle_out": [
+        640.488328304,
+        4.810418668,
+        -376.906211762
+      ],
+      "width_m": 12.0,
+      "bank_deg": -5.0
+    },
+    {
+      "anchor": [
+        729.670247435,
+        4.50413733,
+        -306.28133843
+      ],
+      "handle_in": [
+        725.076027359,
+        4.810418668,
+        -355.286352578
+      ],
+      "handle_out": [
+        734.264467512,
+        4.197855991,
+        -257.276324281
+      ],
+      "width_m": 11.0,
+      "bank_deg": -6.0
+    },
+    {
+      "anchor": [
+        657.604050158,
+        3.603309864,
+        -144.132394555
+      ],
+      "handle_in": [
+        707.329726279,
+        3.603309864,
+        -200.344028432
+      ],
+      "handle_out": [
+        607.878374036,
+        3.603309864,
+        -87.920760679
+      ],
+      "width_m": 11.0,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        522.479930262,
+        4.50413733,
+        -72.066197278
+      ],
+      "handle_in": [
+        578.331233152,
+        3.783475357,
+        -97.289366325
+      ],
+      "handle_out": [
+        466.628627372,
+        5.224799303,
+        -46.84302823
+      ],
+      "width_m": 12.0,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        378.347535707,
+        7.206619728,
+        -18.016549319
+      ],
+      "handle_in": [
+        426.271556897,
+        5.495047542,
+        -52.247993026
+      ],
+      "handle_out": [
+        330.423514518,
+        8.918191913,
+        16.214894387
+      ],
+      "width_m": 13.0,
+      "bank_deg": 3.0
+    },
+    {
+      "anchor": [
+        270.248239791,
+        13.51241199,
+        108.099295916
+      ],
+      "handle_in": [
+        337.630134245,
+        11.134227479,
+        54.590144438
+      ],
+      "handle_out": [
+        202.866345336,
+        15.8905965,
+        161.608447395
+      ],
+      "width_m": 14.0,
+      "bank_deg": -2.0
+    },
+    {
+      "anchor": [
+        72.066197278,
+        18.016549319,
+        225.206866492
+      ],
+      "handle_in": [
+        145.573718501,
+        17.403986643,
+        208.361392879
+      ],
+      "handle_out": [
+        -1.441323946,
+        18.629111996,
+        242.052340106
+      ],
+      "width_m": 15.0,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        -162.148943874,
+        17.115721853,
+        207.190317173
+      ],
+      "handle_in": [
+        -67.021563468,
+        17.548119037,
+        243.944077784
+      ],
+      "handle_out": [
+        -257.276324281,
+        16.68332467,
+        170.436556561
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        -324.297887749,
+        16.214894387,
+        72.066197278
+      ],
+      "handle_in": [
+        -304.840014484,
+        16.431092979,
+        96.929035338
+      ],
+      "handle_out": [
+        -343.755761014,
+        15.998695796,
+        47.203359217
+      ],
+      "width_m": 16.0,
+      "bank_deg": 1.0
+    },
+    {
+      "anchor": [
+        -324.297887749,
+        15.314066921,
+        0.0
+      ],
+      "handle_in": [
+        -332.945831422,
+        15.530265513,
+        15.133901428
+      ],
+      "handle_out": [
+        -315.649944076,
+        15.09786833,
+        -15.133901428
+      ],
+      "width_m": 17.0,
+      "bank_deg": 3.0
+    },
+    {
+      "anchor": [
+        -252.231690471,
+        14.413239456,
+        -54.049647958
+      ],
+      "handle_in": [
+        -295.831739824,
+        14.809603541,
+        -77.83149306
+      ],
+      "handle_out": [
+        -208.631641118,
+        14.01687537,
+        -30.267802857
+      ],
+      "width_m": 18.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        -126.115845236,
+        13.51241199,
+        108.099295916
+      ],
+      "handle_in": [
+        -168.995232616,
+        13.665552659,
+        89.722415611
+      ],
+      "handle_out": [
+        -83.236457856,
+        13.35927132,
+        126.476176222
+      ],
+      "width_m": 19.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        0.0,
+        13.51241199,
+        54.049647958
+      ],
+      "handle_in": [
+        0.0,
+        13.51241199,
+        93.686056461
+      ],
+      "handle_out": [
+        0.0,
+        13.51241199,
+        35.132271173
+      ],
+      "width_m": 20.0,
+      "bank_deg": 0.0
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "metro_sunset.01_elevated_start",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "start_grid",
+        "gate_start",
+        "elevated_expressway",
+        "speed_straight",
+        "recovery",
+        "exclude_scenery_from_grid",
+        "skyline_view",
+        "landmark_skyline"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.02_expressway",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "elevated_expressway",
+        "speed_straight",
+        "acceleration_straight",
+        "skyline_view",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.03_skyline_sweep",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "broad_sweeper",
+        "elevated_expressway",
+        "skyline_view",
+        "landmark_skyline",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.04_crane_sweep",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "broad_sweeper",
+        "elevated_expressway",
+        "crane_view",
+        "landmark_cranes",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.05_ship_approach",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "broad_sweeper",
+        "downhill",
+        "ship_view",
+        "landmark_ship",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.06_docks_entry",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "tight_medium_sequence",
+        "width_transition",
+        "docks",
+        "scenery_containers",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.07_docks_right",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_corner",
+        "tight_medium_sequence",
+        "docks",
+        "scenery_containers",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.08_docks_left",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "tight_medium_sequence",
+        "docks",
+        "width_transition",
+        "scenery_containers",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.09_docks_exit",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "medium_corner",
+        "docks",
+        "crane_view",
+        "landmark_cranes",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.10_interchange_climb",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "sustained_climb",
+        "interchange",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.11_interchange_sweep",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "long_interchange_sweep",
+        "broad_sweeper",
+        "interchange",
+        "crest",
+        "compression",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.12_bridge_approach",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "bridge",
+        "suspension_bridge",
+        "landmark_suspension_bridge",
+        "exclude_scenery_from_bridge_corridor"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.13_suspension_bridge",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "bridge",
+        "suspension_bridge",
+        "landmark_suspension_bridge",
+        "skyline_view",
+        "exclude_scenery_from_bridge_corridor"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.14_bridge_return",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "bridge",
+        "suspension_bridge",
+        "broad_sweeper",
+        "exclude_scenery_from_bridge_corridor"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.15_harbor_sweeper",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "broad_sweeper",
+        "ship_view",
+        "landmark_ship",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.16_crane_return",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "medium_corner",
+        "crane_view",
+        "landmark_cranes",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.17_skyline_return",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "speed_straight",
+        "elevated_expressway",
+        "skyline_view",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.18_start_approach",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "start_approach",
+        "elevated_expressway",
+        "recovery",
+        "exclude_scenery_from_grid",
+        "skyline_view"
+      ]
+    },
+    {
+      "section_id": "metro_sunset.19_finish_return",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "start_grid",
+        "gate_finish",
+        "elevated_expressway",
+        "speed_straight",
+        "recovery",
+        "exclude_scenery_from_grid",
+        "skyline_view",
+        "landmark_skyline"
+      ]
+    }
+  ]
+}

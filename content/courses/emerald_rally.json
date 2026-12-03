@@ -1,0 +1,464 @@
+{
+  "schema": "roadstorm.road_source.v1",
+  "course_id": "course.emerald_rally",
+  "revision": "0.1.0",
+  "closed": true,
+  "knots": [
+    {
+      "anchor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "handle_in": [
+        -33.592530975,
+        0.0,
+        59.986662455
+      ],
+      "handle_out": [
+        33.592530975,
+        0.0,
+        -59.986662455
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        0.0,
+        0.0,
+        -328.348047122
+      ],
+      "handle_in": [
+        -22.226637036,
+        -0.277832963,
+        -200.544884165
+      ],
+      "handle_out": [
+        22.226637036,
+        0.277832963,
+        -456.151210079
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        101.030168345,
+        1.262877104,
+        -580.923467985
+      ],
+      "handle_in": [
+        49.504782489,
+        0.833498889,
+        -520.81051782
+      ],
+      "handle_out": [
+        152.555554201,
+        1.69225532,
+        -641.036418151
+      ],
+      "width_m": 15.0,
+      "bank_deg": 3.0
+    },
+    {
+      "anchor": [
+        303.090505036,
+        2.525754209,
+        -681.95363633
+      ],
+      "handle_in": [
+        197.008828273,
+        1.616482694,
+        -669.830016129
+      ],
+      "handle_out": [
+        409.172181798,
+        3.435025724,
+        -694.077256532
+      ],
+      "width_m": 14.0,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        543.037154856,
+        5.051508417,
+        -631.438552158
+      ],
+      "handle_in": [
+        462.21302018,
+        3.788631313,
+        -671.850619496
+      ],
+      "handle_out": [
+        623.861289532,
+        6.314385522,
+        -591.02648482
+      ],
+      "width_m": 13.0,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        707.211178417,
+        8.84013973,
+        -479.89329964
+      ],
+      "handle_in": [
+        654.422915456,
+        6.920566532,
+        -547.07836159
+      ],
+      "handle_out": [
+        759.999441377,
+        10.759712929,
+        -412.70823769
+      ],
+      "width_m": 12.0,
+      "bank_deg": -4.0
+    },
+    {
+      "anchor": [
+        820.870117805,
+        15.154525252,
+        -277.832962949
+      ],
+      "handle_in": [
+        812.535128917,
+        14.598859326,
+        -372.296170352
+      ],
+      "handle_out": [
+        829.205106694,
+        15.710191178,
+        -183.369755547
+      ],
+      "width_m": 11.0,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        745.097491546,
+        11.365893939,
+        -50.515084173
+      ],
+      "handle_in": [
+        783.741530938,
+        13.298095908,
+        -114.921816493
+      ],
+      "handle_out": [
+        706.453452154,
+        9.433691969,
+        13.891648147
+      ],
+      "width_m": 11.0,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        593.552239028,
+        3.788631313,
+        101.030168345
+      ],
+      "handle_in": [
+        678.417580438,
+        6.516445858,
+        34.350257237
+      ],
+      "handle_out": [
+        508.686897618,
+        1.060816768,
+        167.710079453
+      ],
+      "width_m": 12.0,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        391.491902338,
+        0.0,
+        227.317878777
+      ],
+      "handle_in": [
+        474.841791223,
+        0.757726263,
+        181.854303021
+      ],
+      "handle_out": [
+        308.142013453,
+        -0.757726263,
+        272.781454532
+      ],
+      "width_m": 13.0,
+      "bank_deg": 1.0
+    },
+    {
+      "anchor": [
+        176.802794604,
+        0.0,
+        328.348047122
+      ],
+      "handle_in": [
+        258.384655543,
+        -0.23994665,
+        299.554449144
+      ],
+      "handle_out": [
+        95.220933665,
+        0.23994665,
+        357.1416451
+      ],
+      "width_m": 15.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        -37.886313129,
+        1.262877104,
+        378.863131295
+      ],
+      "handle_in": [
+        51.020235014,
+        0.707211178,
+        387.198120183
+      ],
+      "handle_out": [
+        -126.792861273,
+        1.81854303,
+        370.528142406
+      ],
+      "width_m": 16.0,
+      "bank_deg": -2.0
+    },
+    {
+      "anchor": [
+        -227.317878777,
+        2.525754209,
+        290.461733993
+      ],
+      "handle_in": [
+        -184.38005723,
+        2.525754209,
+        339.840228771
+      ],
+      "handle_out": [
+        -270.255700324,
+        2.525754209,
+        241.083239214
+      ],
+      "width_m": 14.0,
+      "bank_deg": -5.0
+    },
+    {
+      "anchor": [
+        -290.461733993,
+        1.262877104,
+        88.401397302
+      ],
+      "handle_in": [
+        -302.585354194,
+        1.869058114,
+        161.143118511
+      ],
+      "handle_out": [
+        -278.338113791,
+        0.656696094,
+        15.659676094
+      ],
+      "width_m": 13.0,
+      "bank_deg": -2.0
+    },
+    {
+      "anchor": [
+        -176.802794604,
+        0.0,
+        -12.628771043
+      ],
+      "handle_in": [
+        -234.895141403,
+        0.252575421,
+        5.051508417
+      ],
+      "handle_out": [
+        -118.710447806,
+        -0.252575421,
+        -30.309050504
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "emerald_rally.01_start_grid",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_start",
+        "speed_straight",
+        "recovery",
+        "exclude_scenery_from_grid",
+        "forest"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.02_forest_entry",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "forest",
+        "scenery_forest",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.03_forest_right",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "forest",
+        "scenery_forest",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.04_gravel_entry",
+      "surface_id": "gravel",
+      "feature_tags": [
+        "gravel",
+        "width_transition",
+        "surface_warning",
+        "forest",
+        "scenery_gravel",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.05_gravel_exit",
+      "surface_id": "gravel",
+      "feature_tags": [
+        "gravel",
+        "surface_warning",
+        "width_transition",
+        "forest",
+        "scenery_gravel",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.06_lake_climb",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "sustained_climb",
+        "lake_view",
+        "broad_sweeper",
+        "scenery_lake",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.07_lake_crest",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "crest",
+        "compression",
+        "lake_view",
+        "scenery_lake",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.08_lake_compression",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "compression",
+        "medium_corner",
+        "width_transition",
+        "lake_view",
+        "scenery_lake",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.09_cascade_approach",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "downhill",
+        "cascade_view",
+        "landmark_cascade",
+        "scenery_cascade",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.10_timber_bridge_entry",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "bridge",
+        "timber_bridge",
+        "landmark_timber_bridge",
+        "scenery_lake",
+        "exclude_scenery_from_bridge_corridor"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.11_timber_bridge",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "bridge",
+        "timber_bridge",
+        "landmark_timber_bridge",
+        "scenery_lake",
+        "exclude_scenery_from_bridge_corridor"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.12_bridge_exit",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "bridge",
+        "timber_bridge",
+        "downhill",
+        "scenery_lake",
+        "exclude_scenery_from_bridge_corridor"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.13_cascade_bend",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_medium_sequence",
+        "cascade_view",
+        "landmark_cascade",
+        "scenery_cascade",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.14_forest_return",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_medium_sequence",
+        "forest",
+        "scenery_forest",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.15_start_return",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_finish",
+        "start_approach",
+        "speed_straight",
+        "recovery",
+        "exclude_scenery_from_grid",
+        "forest"
+      ]
+    }
+  ]
+}
