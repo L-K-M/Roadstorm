@@ -59,14 +59,16 @@ func _handle(request: Variant) -> Dictionary:
 		"reset":
 			var seed := int(request.get("seed", 0))
 			var family := str(request.get("scenario_family", ""))
-			var result := bridge.reset(seed)
+			var difficulty := str(request.get("scenario_difficulty", ""))
+			var result := bridge.reset(seed, difficulty)
 			if bool(result.get("ok", false)) and family in ["slower_lead", "faster_pursuer", "off_line_recovery"]:
 				# Reuse the committed held-out lab's exact traffic arrangement, but
 				# only on seeds owned by the training split.
 				EvalLab._arrange_traffic(bridge, seed, family)
 				result = {"ok": true, "observation": bridge.observation().duplicate(true),
 					"elapsed_ticks": 0, "terminated": bridge.terminal, "truncated": bridge.truncated,
-					"state_digest": bridge.state_digest(), "scenario_family": family}
+					"state_digest": bridge.state_digest(), "scenario_family": family,
+					"scenario_difficulty": difficulty}
 			result["id"] = id
 			return result
 		"step":

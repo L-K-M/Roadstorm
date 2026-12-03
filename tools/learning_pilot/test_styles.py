@@ -11,7 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from style_env import STYLE_PATH, training_scenarios
+from style_env import STYLE_PATH, training_scenarios, validate_scenario_manifest
+from bridge_env import BridgeError
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -66,13 +67,26 @@ class StyleTests(unittest.TestCase):
     def test_training_scenarios_exclude_evaluation_and_validation(self) -> None:
         scenarios = training_scenarios(ROOT)
         metadata = json.loads((ROOT / "tools/demonstration_lab/classic_demonstrations.jsonl.meta.json").read_text())
-        self.assertEqual(len(scenarios), 9)
+        self.assertEqual(len(scenarios), 27)
         self.assertEqual(len(set(scenarios)), len(scenarios))
+        self.assertEqual({record[2] for record in scenarios}, {"rookie", "racer", "expert"})
         evaluation = {2202, 3303, 6606}
-        self.assertFalse(evaluation.intersection(seed for seed, _ in scenarios))
-        for seed, family in scenarios:
+        validation = {1808, 1909, 4404}
+        self.assertFalse((evaluation | validation).intersection(seed for seed, _, _ in scenarios))
+        for seed, family, difficulty in scenarios:
             group = metadata["manifest"]["groups"][f"{seed}/{family}"]
             self.assertEqual(group["split"], "train")
+            self.assertIn(difficulty, ("rookie", "racer", "expert"))
+
+    def test_old_seed_keyed_dictionary_collapse_is_rejected(self) -> None:
+        scenarios = training_scenarios(ROOT)
+        old = dict((seed, family) for seed, family, _ in scenarios)
+        collapsed = sorted((seed, family, "rookie") for seed, family in old.items())
+        self.assertEqual(len(collapsed), 3)
+        self.assertEqual(set(family for _, family, _ in collapsed), {"slower_lead"})
+        with self.assertRaisesRegex(BridgeError, "ordered"):
+            validate_scenario_manifest([(seed, family) for seed, family, _ in scenarios])
+        self.assertEqual(len(scenarios), 27)
 
     def test_exported_style_artifacts_and_parity(self) -> None:
         for name in ("surge", "switch"):
@@ -87,7 +101,7 @@ class StyleTests(unittest.TestCase):
             self.assertEqual(card["model_sha256"], summary["export"]["model_sha256"])
             self.assertEqual(actor["checksum"], summary["export"]["tensor_checksum"])
             self.assertLessEqual(summary["export"]["numpy_max_abs_error_10000_observations"], 1e-4)
-            self.assertFalse(any(seed in (2202, 3303, 6606) for seed, _ in summary["training_scenarios"]))
+            self.assertFalse(any(record[0] in (2202, 3303, 6606) for record in summary["training_scenarios"]))
 
     def test_overlay_generator_requires_style_and_refuses_tracked_output(self) -> None:
         command = ["python3", str(Path(__file__).with_name("prepare_style_policy.py"))]

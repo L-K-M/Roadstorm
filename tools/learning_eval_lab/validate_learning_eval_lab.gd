@@ -339,18 +339,24 @@ func _run_recovery_case(scenarios: Dictionary) -> void:
 
 func _run_safety_case(scenarios: Dictionary) -> void:
 	var test := Case.new()
-	test.name = "classic_safety_substitution_execution"
-	# This valid arranged episode requires an emergency-stop substitution.
-	# It must execute that command and finish, not discard it as a refusal.
+	test.name = "classic_command_instrumentation_execution"
+	# Observation semantics changed, so the historical emergency fixture is not
+	# assumed to reproduce. Measure the available Classic safety seam directly.
 	var id := "2202/slower_lead/racer/balanced"
 	if scenarios.has(id):
 		var episode := Lab.run_episode(scenarios[id], "classic", null)
 		test.check(bool(episode.get("ok", false)), "episode with safety substitution completes: %s" % episode.get("last_refusal", ""))
-		test.check(int(episode.get("safety_interventions", 0)) > 0,
-			"valid emergency command is counted as an explicit intervention")
-		test.equal(int(episode.get("refusals", -1)), 0, "executable safety substitution is not a refusal")
-		test.check(str(episode.get("last_safety_intervention", "")).begins_with("emergency_stop:"),
-			"intervention identity is preserved")
+		test.equal(int(episode.get("refusals", -1)), 0, "executable Classic commands are not refusals")
+		var instrumentation: Dictionary = episode.get("command_instrumentation", {})
+		test.check(bool(instrumentation.get("safety_layer_available", false)), "Classic safety seam is available")
+		test.equal(int(instrumentation.get("proposals", 0)), int(episode.get("decisions", -1)),
+			"Classic intent proposals and final commands are counted")
+		test.check(instrumentation.has("correction_categories") and instrumentation.has("correction_magnitude_sum"),
+			"Classic correction category and magnitude are recorded")
+		var corrupted: Array[Dictionary] = [episode.duplicate(true)]
+		corrupted[0]["safety_interventions"] = int(episode.get("safety_interventions", 0)) + 999
+		test.check(float(Lab.aggregate(corrupted)["mean_safety_interventions"]) > float(Lab.aggregate([episode])["mean_safety_interventions"]),
+			"negative Classic intervention counter corruption changes aggregate")
 		test.check(int(episode.get("decisions", 0)) > 9,
 			"execution continues beyond the first emergency command")
 		test.check(bool(episode.get("participant_finished", false)),
@@ -395,10 +401,24 @@ func _run_deadline_case(scenarios: Dictionary) -> void:
 		"slow valid policy termination is participant finish")
 	test.equal(int(episode.get("bridge_truncated", -1)), 0, "slow valid policy is not truncated")
 	test.equal(int(episode.get("refusals", -1)), 0, "slow valid policy refusal count")
+	var instrumentation: Dictionary = episode.get("command_instrumentation", {})
+	test.equal(int(instrumentation.get("proposals", 0)), int(episode.get("decisions", -1)),
+		"learned proposals are recorded on every decision")
+	test.check(not bool(instrumentation.get("safety_layer_available", true)),
+		"learned raw-command path explicitly has no safety layer")
+	test.equal(int(instrumentation.get("uninstrumented_safety_absence_decisions", -1)), int(episode.get("decisions", -2)),
+		"learned safety absence is counted instead of hard-coded zero interventions")
+	test.check(instrumentation.has("last_proposed") and instrumentation.has("last_corrected")
+		and instrumentation.has("first_instrumentation_sample"), "proposed corrected and final command records exist")
+	var corrupted: Array[Dictionary] = [episode.duplicate(true)]
+	corrupted[0]["safety_interventions"] = 999
+	test.check(int(Lab.aggregate(corrupted)["mean_safety_interventions"]) > int(Lab.aggregate([episode])["mean_safety_interventions"]),
+		"negative intervention counter corruption changes aggregate")
 	test.measurements = {"scenario": id, "consumed_seconds": episode.get("consumed_seconds"),
 		"decisions": episode.get("decisions"), "standard_deadline_seconds": episode.get("standard_deadline_seconds"),
 		"safety_cap_seconds": episode.get("safety_cap_seconds"),
-		"termination_reason": episode.get("termination_reason"), "participant_status": episode.get("participant_status")}
+		"termination_reason": episode.get("termination_reason"), "participant_status": episode.get("participant_status"),
+		"command_instrumentation": instrumentation}
 	_add_case(test)
 
 
@@ -431,6 +451,17 @@ func _run_policy_cases(scenarios: Dictionary) -> void:
 			test.equal(float(episode.get("safety_cap_seconds", 0.0)), Lab.SAFETY_CAP_SECONDS,
 				"%s retains the safety cap" % id)
 			test.equal(int(episode.get("refusals", -1)), 0, "%s refusal count" % id)
+			var instrumentation: Dictionary = episode.get("command_instrumentation", {})
+			test.equal(int(instrumentation.get("proposals", 0)), int(episode.get("decisions", -1)),
+				"%s records every proposed command" % id)
+			test.check(instrumentation.has("last_proposed") and instrumentation.has("last_corrected"),
+				"%s records proposed and corrected command stages" % id)
+			if policy_name == "classic":
+				test.check(bool(instrumentation.get("safety_layer_available", false)), "%s classic safety seam is available" % id)
+			else:
+				test.check(not bool(instrumentation.get("safety_layer_available", true)), "%s learned raw path has no safety seam" % id)
+				test.equal(int(instrumentation.get("uninstrumented_safety_absence_decisions", -1)), int(episode.get("decisions", -2)),
+					"%s absence is counted rather than reported as zero corrections" % id)
 			test.check(is_finite(float(episode.get("mean_speed_m_s", INF))), "%s pace is finite" % id)
 			test.check(is_finite(float(episode.get("distance_gained_m", INF))), "%s progress is finite" % id)
 		var aggregate := Lab.aggregate(episodes)
@@ -451,6 +482,16 @@ func _run_policy_cases(scenarios: Dictionary) -> void:
 		if policy_name == "classic":
 			test.check(float(aggregate.get("mean_safety_interventions", 0.0)) > 0,
 				"classic safety interventions are measured rather than hidden")
+		else:
+			test.equal(int(aggregate.get("uninstrumented_safety_absence_decisions", -1)), int(aggregate["decisions"]),
+				"%s aggregate identifies every uninstrumented learned decision" % policy_name)
+			test.check(float(aggregate.get("mean_safety_interventions", -1.0)) == 0.0,
+				"%s does not fabricate learned corrections" % policy_name)
+		var corrupted: Array[Dictionary] = episodes.duplicate(true)
+		corrupted[0]["safety_interventions"] = 999
+		var corrupted_aggregate: Dictionary = Lab.aggregate(corrupted)
+		test.check(float(corrupted_aggregate.get("mean_safety_interventions", 0.0)) > float(aggregate.get("mean_safety_interventions", 0.0)),
+			"%s intervention counter corruption is observable" % policy_name)
 		test.check(not bool(aggregate["physical_contact_available"]),
 			"%s does not claim physical contact measurement" % policy_name)
 		var repeat := Lab.run_episode(scenarios[ids[0]], policy_name, policies[policy_name])

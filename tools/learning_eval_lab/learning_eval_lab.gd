@@ -252,6 +252,13 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 	var last_refusal := ""
 	var intervention_count := 0
 	var last_intervention := ""
+	var proposal_count := 0
+	var correction_magnitude_sum := 0.0
+	var correction_categories := {}
+	var last_proposal: Dictionary = {}
+	var last_corrected: Dictionary = {}
+	var safety_layer_available := policy_name == "classic"
+	var first_instrumentation_sample: Dictionary = {}
 	var consumed_ticks := 0
 	var command_abs_sum := 0.0
 	while not bridge.terminal and decisions < FULL_EPISODE_DECISION_GUARD:
@@ -260,12 +267,14 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 			break
 		var observation: Dictionary = bridge.observation()
 		var command: DriverCommand
+		var classic_plan: Variant = null
 		if policy_name == "classic":
 			var context := {"road_width_m": float(observation["raw_inputs"]["14"]),
 				"car_width_m": 1.8, "top_speed_m_s": top_speed,
 				"usable_half_width_m": float(observation["raw_inputs"]["14"]) * 0.5}
 			var classic := Planner.ClassicObservation.from_record(observation, context)
 			var plan := planner.plan(classic, personality)
+			classic_plan = plan
 			if plan.command == null:
 				refusal_count += 1
 				last_refusal = "%s: %s" % [plan.refusal_label, plan.refusal_detail]
@@ -282,6 +291,32 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 				refusal_count += 1
 				last_refusal = policy.last_error
 				break
+		proposal_count += 1
+		last_proposal = {"command": [command.steer, command.throttle, command.brake, command.handbrake],
+			"kind": "raw_controls_not_intent"}
+		last_corrected = last_proposal.duplicate(true)
+		if policy_name == "classic":
+			var telemetry: Dictionary = classic_plan.telemetry
+			var safety: Dictionary = telemetry.get("safety", {})
+			last_proposal = {"kind": "classic_intent", "intent": classic_plan.intent.duplicate(true),
+				"decision": str(classic_plan.decision)}
+			last_corrected = {"command": [command.steer, command.throttle, command.brake, command.handbrake],
+				"safety": safety.duplicate(true), "intent": classic_plan.intent.duplicate(true)}
+			for correction in safety.get("corrections", []):
+				var category := str(correction.get("category", correction.get("kind", "unknown")))
+				correction_categories[category] = int(correction_categories.get(category, 0)) + 1
+				correction_magnitude_sum += _correction_magnitude(correction)
+		else:
+			# The learned actor currently emits four raw controls. There is no
+			# downstream safety/follower seam to correct or measure them.
+			last_proposal["safety_layer_available"] = false
+			last_corrected["safety_layer_available"] = false
+		if first_instrumentation_sample.is_empty():
+			first_instrumentation_sample = {"tick": bridge.simulation._logical_ticks(),
+				"proposed": last_proposal.duplicate(true), "corrected": last_corrected.duplicate(true),
+				"final_command": [command.steer, command.throttle, command.brake, command.handbrake],
+				"category": "none" if last_corrected.get("safety", {}).get("corrections", []).is_empty() else "classic_safety",
+				"magnitude": correction_magnitude_sum}
 		var telemetry_start := bridge.simulation.telemetry.size()
 		var result := bridge.step(command_to_action(command))
 		if not bool(result.get("ok", false)):
@@ -335,8 +370,19 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 		"recovery_count": runtime.recovery_count, "refusals": refusal_count,
 		"last_refusal": last_refusal, "safety_interventions": intervention_count,
 		"last_safety_intervention": last_intervention, "state_digest": bridge.state_digest(),
+		"command_instrumentation": {"proposals": proposal_count, "safety_layer_available": safety_layer_available,
+			"uninstrumented_safety_absence_decisions": 0 if safety_layer_available else proposal_count,
+			"correction_categories": correction_categories, "correction_magnitude_sum": correction_magnitude_sum,
+			"last_proposed": last_proposal, "last_corrected": last_corrected,
+			"first_instrumentation_sample": first_instrumentation_sample},
 		"mean_command_magnitude": command_abs_sum / float(maxi(decisions * 4, 1)),
 	}
+
+
+static func _correction_magnitude(p_correction: Dictionary) -> float:
+	if p_correction.has("proposed") and p_correction.has("applied"):
+		return absf(float(p_correction["applied"]) - float(p_correction["proposed"]))
+	return absf(float(p_correction.get("magnitude", 0.0)))
 
 
 static func aggregate(episodes: Array[Dictionary]) -> Dictionary:
@@ -355,6 +401,9 @@ static func aggregate(episodes: Array[Dictionary]) -> Dictionary:
 	var errors := 0
 	var refusals := 0
 	var intervention_episodes := 0
+	var uninstrumented_safety_absence_decisions := 0
+	var correction_magnitude_sum := 0.0
+	var correction_categories := {}
 	var proximity_episodes := 0
 	var seeds := {}
 	var termination_reasons := {}
@@ -366,6 +415,11 @@ static func aggregate(episodes: Array[Dictionary]) -> Dictionary:
 		errors += int(not bool(episode.get("ok", false)))
 		refusals += int(episode.get("refusals", 0))
 		intervention_episodes += int(int(episode.get("safety_interventions", 0)) > 0)
+		var instrumentation: Dictionary = episode.get("command_instrumentation", {})
+		uninstrumented_safety_absence_decisions += int(instrumentation.get("uninstrumented_safety_absence_decisions", 0))
+		correction_magnitude_sum += float(instrumentation.get("correction_magnitude_sum", 0.0))
+		for category in instrumentation.get("correction_categories", {}):
+			correction_categories[category] = int(correction_categories.get(category, 0)) + int(instrumentation["correction_categories"][category])
 		proximity_episodes += int(int(episode.get("route_local_proximity_ticks", 0)) > 0)
 		seeds[int(episode["seed"])] = true
 		var reason := str(episode.get("termination_reason", ""))
@@ -384,6 +438,8 @@ static func aggregate(episodes: Array[Dictionary]) -> Dictionary:
 		"route_local_proximity_episodes": proximity_episodes,
 		"route_local_proximity_episode_rate": float(proximity_episodes) / float(maxi(count, 1)),
 		"refusals": refusals, "safety_intervention_episodes": intervention_episodes,
+		"uninstrumented_safety_absence_decisions": uninstrumented_safety_absence_decisions,
+		"correction_magnitude_sum": correction_magnitude_sum, "correction_categories": correction_categories,
 		"contact_channel": "route_local_proximity_only_not_jolt_collision_count",
 		"physical_contact_available": false}
 	for key in sum:

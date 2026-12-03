@@ -90,6 +90,15 @@ It is not a refusal. Null commands and bridge step errors remain fatal. This
 keeps executable planner safety behavior visible without treating it as a clean
 accepted plan or discarding it.
 
+Each decision records proposed and corrected/final command stages. Classic logs
+available safety correction categories and magnitudes. Learned policies currently
+emit raw controls with no downstream safety/follower seam, so their records carry
+`safety_layer_available: false` and count every decision in
+`uninstrumented_safety_absence_decisions`. Zero learned interventions therefore
+means unavailable instrumentation, not proven safety. The old assumption that
+the seed-2202 Classic fixture always produces an emergency stop is not reused
+as a positive control after the observation-semantic repair.
+
 The validation requires every evaluated episode to finish or truncate, records
 the exact seeds in the summary, and checks that unfinished episodes exceed the
 former 1,200-tick decision cap. Safety-cap terminations are recorded explicitly

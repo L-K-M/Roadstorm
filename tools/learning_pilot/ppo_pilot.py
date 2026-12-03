@@ -15,7 +15,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from gymnasium.wrappers import TimeLimit
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.distributions import SquashedDiagGaussianDistribution
@@ -153,7 +152,8 @@ def main() -> int:
     parser.add_argument("--steps", type=int, default=DEFAULT_STEPS)
     parser.add_argument("--wall-cap-seconds", type=float, default=DEFAULT_WALL_CAP)
     parser.add_argument("--seed", type=int, default=1729)
-    parser.add_argument("--max-episode-steps", type=int, default=100)
+    parser.add_argument("--max-episode-steps", type=int, default=None,
+                        help="optional decision guard; default is full participant episodes")
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--work", type=Path, default=pilot_root_work())
@@ -164,7 +164,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.steps < 128 or args.steps % 128:
         parser.error("--steps must be a positive multiple of 128")
-    if args.wall_cap_seconds <= 0 or args.learning_rate <= 0 or args.max_episode_steps < 1:
+    if (args.wall_cap_seconds <= 0 or args.learning_rate <= 0
+            or (args.max_episode_steps is not None and args.max_episode_steps < 1)):
         parser.error("wall cap, learning rate and episode cap must be positive")
     if not args.bc_actor.is_file():
         parser.error(f"BC actor is absent: {args.bc_actor}; run pilot.py first")
@@ -188,26 +189,31 @@ def main() -> int:
     try:
         env = RaceBridgeEnv(prepared.project, args.godot, seed=args.seed,
                             max_episode_steps=args.max_episode_steps)
-        env = TimeLimit(env, max_episode_steps=args.max_episode_steps)
         style_config = None
         if args.style != "none":
             style_config = json.loads(STYLE_PATH.read_text())
             env = StyleTrainingEnv(env.unwrapped, args.style,
                                    training_scenarios(Path(__file__).resolve().parents[2]),
                                    style_config, args.max_episode_steps)
-            env = TimeLimit(env, max_episode_steps=args.max_episode_steps)
         if args.check_only:
             from gymnasium.utils.env_checker import check_env
-            check_env(env, skip_render_check=True)
+            # Manifest resets intentionally ignore caller seeds; the generic
+            # Gymnasium seed checker is therefore valid only on the raw bridge.
+            check_env(env.unwrapped if isinstance(env, StyleTrainingEnv) else env, skip_render_check=True)
             observation, info = env.reset(seed=args.seed)
             result = env.step([0, 1, -1, -1])
             digest = result[4]["state_digest"]
-            env.reset(seed=args.seed)
-            replay = env.step([0, 1, -1, -1])
-            if replay[4]["state_digest"] != digest or replay[0].tolist() != result[0].tolist():
-                raise RuntimeError("bridge deterministic replay failed")
-            print(json.dumps({"pass": True, "checker": "gymnasium_0.29.1", "replay_digest": digest,
-                              "steps": 1, "reward": result[1], "wall_seconds": time.perf_counter() - started}))
+            replay_digest = digest
+            if not isinstance(env, StyleTrainingEnv):
+                env.reset(seed=args.seed)
+                replay = env.step([0, 1, -1, -1])
+                if replay[4]["state_digest"] != digest or replay[0].tolist() != result[0].tolist():
+                    raise RuntimeError("bridge deterministic replay failed")
+                replay_digest = replay[4]["state_digest"]
+            print(json.dumps({"pass": True, "checker": "gymnasium_0.29.1", "replay_digest": replay_digest,
+                              "steps": 1, "reward": result[1],
+                              "manifest_reset": isinstance(env, StyleTrainingEnv),
+                              "wall_seconds": time.perf_counter() - started}))
             return 0
 
         model = PPO(PilotPolicy, env, n_steps=128, batch_size=64, n_epochs=4, gamma=0.99,
@@ -272,7 +278,8 @@ def main() -> int:
             "total_wall_seconds": total_wall,
             "decision_steps_per_training_wall_second": completed_steps / training_wall,
             "rollout_decision_steps": 128, "episode_step_cap": args.max_episode_steps,
-            "termination_semantics": "committed bridge race-level all_terminal; Gymnasium TimeLimit truncates unfinished bounded episodes; actual terminal observation preserved",
+            "termination_semantics": "participant finish terminates; benchmark tick cap or explicit optional decision guard truncates; actual terminal observation preserved",
+            "realized_scenarios": getattr(env, "realized_scenarios", []),
             "transport": "regular-file stdin spool with synchronous stdout JSONL responses; no network listener; frozen while optimizing",
             "bridge": {"protocol": env.unwrapped.bridge.hello["protocol"],
                        "reward_revision": env.unwrapped.bridge.hello["reward_revision"],
@@ -299,7 +306,8 @@ def main() -> int:
             "source_sha256": source_hashes,
             "limitations": [f"BC initialization used {bc_corpus['transitions']} transitions with narrow decision coverage: "
                             + ", ".join(f"{name}={count}" for name, count in sorted(bc_corpus["decision_counts"].items())),
-                            "Race-level bridge termination differs from participant-level design",
+                            "Benchmark safety-cap truncation is not a participant finish",
+                            "Observation semantics changed under ai_shared_v1; old actor parity/results are historical and require rerun",
                             "No Jolt collision fidelity; contact, heavy contact and several reward components unavailable",
                             "No grade/bank/yaw-rate/long lane-target history; several observation features are zeros",
                             "Single environment, one trainable slot, no curriculum randomization or opponent-mix rotation",

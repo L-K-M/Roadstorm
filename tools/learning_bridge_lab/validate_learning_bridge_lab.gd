@@ -24,6 +24,9 @@ func _run() -> void:
 	_case_action_and_errors()
 	_case_observation_and_reward()
 	_case_delayed_traffic_history()
+	_case_temporal_positive_and_negative_controls()
+	_case_one_time_recovery_history_clear()
+	_case_difficulty_reset()
 	print("LEARNING_BRIDGE_SUMMARY {\"pass\":%s,\"cases\":%d,\"checks\":%d,\"failures\":%d}" % [
 		str(failures == 0).to_lower(), cases, checks, failures])
 
@@ -79,7 +82,7 @@ func _case_finish_terminal() -> void:
 		if result["terminated"]:
 			break
 	_check(result["terminated"] and not result["truncated"], "valid finish terminates without truncation")
-	_check(result["termination_reason"] == "all_terminal", "finish reason is committed all_terminal")
+	_check(result["termination_reason"] == "participant_finished", "finish terminates for the trainable participant")
 	_check(int(result["consumed_ticks"]) <= 12, "finish stops within decision budget")
 	_check(float(result["reward_details"]["components"]["valid_finish"]) == 2.0, "valid finish pays bounded bonus")
 
@@ -260,17 +263,191 @@ func _case_delayed_traffic_history() -> void:
 	if not final_obs["neighbor_ids"].is_empty():
 		var neighbor_id: String = final_obs["neighbor_ids"][0]
 		_check(is_equal_approx(float(final_obs["feature_vector"][27]), Bridge._clip(
-			(float(final_delayed[neighbor_id]["distance"]) - float(ego.distance_m)) / 70.0)),
-			"neighbor gap feature uses distance from the delayed snapshot")
+			(float(final_delayed[neighbor_id]["distance"]) - float(final_delayed[bridge.training_id]["distance"])) / 70.0)),
+			"neighbor gap feature uses delayed ego and opponent distance")
 		_check(is_equal_approx(float(final_obs["feature_vector"][29]), Bridge._clip(
-			(float(final_delayed[neighbor_id]["speed"]) - float(final_current[bridge.training_id]["speed"])) / 40.0)),
-			"neighbor relative-speed feature uses delayed traffic and current ego")
+			(float(final_delayed[neighbor_id]["speed"]) - float(final_delayed[bridge.training_id]["speed"])) / 40.0)),
+			"neighbor relative-speed feature uses delayed ego and opponent speed")
 	var frozen: String = bridge.state_digest()
 	var frozen_history: Array = bridge._traffic_history.duplicate(true)
 	for _index in range(100):
 		pass
 	_check(bridge.state_digest() == frozen and bridge._traffic_history == frozen_history,
 		"traffic history remains frozen while the trainer waits")
+
+
+func _case_difficulty_reset() -> void:
+	cases += 1
+	var made := Fixture.make_bridge()
+	if not bool(made.get("ok", false)):
+		_check(false, "difficulty fixture builds")
+		return
+	var bridge = made["bridge"]
+	bridge.reset(55, "racer")
+	var changed: Dictionary = bridge.reset(55, "expert")
+	_check(str(changed.get("scenario_difficulty", "")) == "expert", "same-seed reset applies explicit difficulty")
+	_check(str(changed["observation"]["difficulty"]) == "expert", "same-seed difficulty is realized in observation")
+	var restored: Dictionary = bridge.reset(55, "expert")
+	_check(restored["state_digest"] == changed["state_digest"], "same-seed same-difficulty reset remains deterministic")
+
+
+func _case_temporal_positive_and_negative_controls() -> void:
+	cases += 1
+	var made := Fixture.make_bridge()
+	if not bool(made.get("ok", false)):
+		_check(false, "temporal fixture builds")
+		return
+	var bridge = made["bridge"]
+	bridge.reset(31)
+	for _index in range(12):
+		bridge.step([0.4, 1.0, -1.0, -1.0])
+	var obs: Dictionary = bridge.observation()
+	var delayed: Dictionary = bridge._snapshot_at(int(obs["traffic_snapshot_tick"]))
+	var current: Dictionary = bridge._snapshot_now()
+	_check(not obs["neighbor_ids"].is_empty(), "temporal fixture has a delayed neighbor")
+	if obs["neighbor_ids"].is_empty():
+		return
+	var neighbor: String = obs["neighbor_ids"][0]
+	var expected_gap := Bridge._clip((float(delayed[neighbor]["distance"]) - float(delayed[bridge.training_id]["distance"])) / 70.0)
+	var expected_lateral := Bridge._clip((float(delayed[neighbor]["lateral"]) - float(delayed[bridge.training_id]["lateral"])) / 10.0)
+	var expected_relative := Bridge._clip((float(delayed[neighbor]["speed"]) - float(delayed[bridge.training_id]["speed"])) / 40.0)
+	_check(is_equal_approx(float(obs["feature_vector"][27]), expected_gap), "positive delayed ego gap control")
+	_check(is_equal_approx(float(obs["feature_vector"][28]), expected_lateral), "positive delayed lateral control")
+	_check(is_equal_approx(float(obs["feature_vector"][29]), expected_relative), "positive delayed relative-speed control")
+	var stale_gap := Bridge._clip((float(delayed[neighbor]["distance"]) - float(current[bridge.training_id]["distance"])) / 70.0)
+	var stale_relative := Bridge._clip((float(delayed[neighbor]["speed"]) - float(current[bridge.training_id]["speed"])) / 40.0)
+	_check(not is_equal_approx(stale_gap, expected_gap) and not is_equal_approx(stale_relative, expected_relative),
+		"negative old stale/current formulas differ from repaired features")
+	var frozen_features: Array = obs["feature_vector"].slice(27, 51)
+	bridge.simulation.cars[neighbor].lateral_m += 0.05
+	bridge.simulation.cars[neighbor].distance_m += 0.05
+	var current_only: Dictionary = bridge.observation()
+	_check(current_only["feature_vector"].slice(27, 51) == frozen_features, "negative current-only traffic mutation leaks into neighbors")
+	var entry: Dictionary = bridge._snapshot_at(int(obs["traffic_snapshot_tick"]))
+	entry[neighbor]["lateral"] += 1.0
+	var delayed_changed: Dictionary = bridge.observation()
+	_check(delayed_changed["feature_vector"].slice(27, 51) != frozen_features, "positive delayed snapshot mutation changes neighbors")
+	var target := int(obs["traffic_snapshot_tick"])
+	for record in bridge._traffic_history:
+		record["snapshot"][bridge.training_id]["proximity_delta"] = 0
+	_check(float(bridge.observation()["feature_vector"][56]) == 0.0, "contact defaults to zero without recent proximity")
+	var inside: Dictionary = bridge._snapshot_at(target - 60)
+	inside[bridge.training_id]["proximity_delta"] = 1
+	_check(float(bridge.observation()["feature_vector"][56]) == 1.0, "positive contact inside delayed two-second window")
+	var outside_bridge = Fixture.make_bridge()["bridge"]
+	outside_bridge.reset(32)
+	for _index in range(12):
+		outside_bridge.step([0.0, 1.0, -1.0, -1.0])
+	var outside_obs: Dictionary = outside_bridge.observation()
+	var outside_target := int(outside_obs["traffic_snapshot_tick"])
+	for record in outside_bridge._traffic_history:
+		record["snapshot"][outside_bridge.training_id]["proximity_delta"] = 0
+	var outside: Dictionary = outside_bridge._snapshot_at(outside_target - 121)
+	outside[outside_bridge.training_id]["proximity_delta"] = 1
+	_check(float(outside_bridge.observation()["feature_vector"][56]) == 0.0, "negative contact outside delayed two-second window excluded")
+
+
+func _case_one_time_recovery_history_clear() -> void:
+	cases += 1
+	var made := Fixture.make_bridge()
+	if not bool(made.get("ok", false)):
+		_check(false, "history fixture builds")
+		return
+	var bridge = made["bridge"]
+	bridge.reset(41)
+	var initial: Dictionary = bridge.observation()
+	_check(initial["reset"]["defaults_applied"] == ["history_0.2s", "history_0.6s"]
+		and initial["reset"]["post_reset_defaults_applied"] and int(initial["masks"]["history_valid"]) == 0,
+		"initial history lists exactly both unavailable fields")
+	var first: Dictionary = bridge.step([0.4, 1.0, -1.0, -1.0])
+	_check(first["observation"]["reset"]["defaults_applied"] == ["history_0.2s", "history_0.6s"],
+		"tick 12 does not backfill unavailable executed history")
+	var second: Dictionary = bridge.step([0.4, 1.0, -1.0, -1.0])
+	_check(is_equal_approx(float(second["observation"]["feature_vector"][51]), 0.4)
+		and second["observation"]["reset"]["defaults_applied"] == ["history_0.6s"]
+		and int(second["observation"]["masks"]["history_valid"]) == 0,
+		"tick 24 has exact 0.2-second history and only 0.6-second default")
+	var third: Dictionary = bridge.step([0.4, 1.0, -1.0, -1.0])
+	_check(is_equal_approx(float(third["observation"]["feature_vector"][51]), 0.4)
+		and float(third["observation"]["feature_vector"][52]) == 0.0
+		and third["observation"]["reset"]["defaults_applied"] == ["history_0.6s"]
+		and int(third["observation"]["masks"]["history_valid"]) == 0,
+		"tick 36 still lacks exact tick-zero executed history")
+	var fourth: Dictionary = bridge.step([0.4, 1.0, -1.0, -1.0])
+	_check(is_equal_approx(float(fourth["observation"]["feature_vector"][51]), 0.4)
+		and is_equal_approx(float(fourth["observation"]["feature_vector"][52]), 0.4)
+		and fourth["observation"]["reset"]["defaults_applied"] == []
+		and int(fourth["observation"]["masks"]["history_valid"]) == 1,
+		"tick 48 has fresh valid 0.2/0.6-second history")
+	# Use an explicit deterministic history ring to isolate exact-tick lookup
+	# from spontaneous fixture recoveries during initial traffic commit.
+	bridge.simulation.state._race_ticks = 36
+	bridge._executed_history.clear()
+	for sample in [{"tick": 0, "steer": 1.2}, {"tick": 12, "steer": -0.3},
+		{"tick": 24, "steer": 0.5}, {"tick": 36, "steer": 0.8}]:
+		bridge._executed_history.append(sample)
+	var at_36: Dictionary = bridge.observation()
+	_check(is_equal_approx(float(at_36["feature_vector"][51]), 0.5), "tick 36 index 51 uses tick 24 executed target")
+	_check(is_equal_approx(float(at_36["feature_vector"][52]), 1.0), "tick 36 index 52 uses tick 0 executed target and clips")
+	_check(not is_equal_approx(float(at_36["feature_vector"][51]), float(at_36["feature_vector"][52])),
+		"negative current-at-51 behavior differs from tick 24 target")
+	var current_target_at_36: float = bridge._executed_steer_at(36)
+	_check(is_equal_approx(current_target_at_36, 0.8)
+		and not is_equal_approx(current_target_at_36, float(at_36["feature_vector"][51])),
+		"negative control reproduces the old current-at-51 formula and rejects it")
+	_check(int(at_36["masks"]["history_valid"]) == 1 and at_36["reset"]["defaults_applied"] == []
+		and not at_36["reset"]["post_reset_defaults_applied"], "tick 36 has no history defaults")
+	bridge.simulation.state._race_ticks = 48
+	var at_48: Dictionary = bridge.observation()
+	_check(is_equal_approx(float(at_48["feature_vector"][51]), 0.8), "tick 48 index 51 uses tick 36 executed target")
+	_check(is_equal_approx(float(at_48["feature_vector"][52]), -0.3), "tick 48 index 52 uses tick 12 executed target")
+	bridge.simulation.state._race_ticks = 60
+	var at_60: Dictionary = bridge.observation()
+	_check(float(at_60["feature_vector"][51]) == 0.0
+		and at_60["reset"]["defaults_applied"] == ["history_0.2s"],
+		"current target is not reused when the exact 0.2-second sample is absent")
+	_check(int(at_60["masks"]["history_valid"]) == 0 and at_60["reset"]["post_reset_defaults_applied"],
+		"missing exact history sample invalidates the pair")
+	# Keep recovery on a separate committed fixture clock so the synthetic
+	# ring mutations above cannot leave planner/rules history behind it.
+	bridge = made["bridge"]
+	bridge.reset(43)
+	bridge.step([0.2, 1.0, -1.0, -1.0])
+	bridge.step([0.2, 1.0, -1.0, -1.0])
+	bridge.step([0.2, 1.0, -1.0, -1.0])
+	bridge.simulation.cars[bridge.training_id].recovery_count = bridge._history_recovery_count + 1
+	var recovery: Dictionary = bridge.step([-0.7, 1.0, -1.0, -1.0])
+	_check(bridge._executed_history.size() == 1 and float(bridge._executed_history[0]["steer"]) == -0.7,
+		"recovery clears old samples once and records fresh execution: size=%d" % bridge._executed_history.size())
+	_check(int(recovery["observation"]["reset"]["reset_generation"]) == bridge._history_recovery_count,
+		"recovery metadata remains present")
+	_check(float(recovery["observation"]["feature_vector"][51]) == 0.0
+		and float(recovery["observation"]["feature_vector"][52]) == 0.0
+		and recovery["observation"]["reset"]["defaults_applied"] == ["history_0.2s", "history_0.6s"],
+		"fresh recovery history defaults both unavailable fields")
+	var permanent_zero: Array = recovery["observation"]["feature_vector"].duplicate()
+	for index in range(51, 57):
+		permanent_zero[index] = 0.0
+	bridge.step([-0.7, 1.0, -1.0, -1.0])
+	var at_72: Dictionary = bridge.observation()
+	_check(is_equal_approx(float(at_72["feature_vector"][51]), -0.7) and float(at_72["feature_vector"][52]) == 0.0,
+		"post-recovery exact 0.2-second sample recovers while 0.6-second remains unavailable")
+	_check(at_72["reset"]["defaults_applied"] == ["history_0.6s"]
+		and at_72["reset"]["post_reset_defaults_applied"] and int(at_72["masks"]["history_valid"]) == 0,
+		"post-recovery partial defaults list only 0.6 seconds")
+	bridge.step([-0.7, 1.0, -1.0, -1.0])
+	var at_84: Dictionary = bridge.observation()
+	_check(is_equal_approx(float(at_84["feature_vector"][51]), -0.7)
+		and at_84["reset"]["defaults_applied"] == ["history_0.6s"],
+		"history recovery does not clear fresh samples again")
+	bridge.step([-0.7, 1.0, -1.0, -1.0])
+	var repaired: Dictionary = bridge.observation()
+	_check(is_equal_approx(float(repaired["feature_vector"][51]), -0.7)
+		and is_equal_approx(float(repaired["feature_vector"][52]), -0.7),
+		"post-recovery fresh 0.6-second history accumulates at exact tick 84")
+	_check(repaired["reset"]["defaults_applied"] == [] and not repaired["reset"]["post_reset_defaults_applied"]
+		and int(repaired["masks"]["history_valid"]) == 1, "fresh post-recovery history becomes valid after 0.6 seconds")
+	_check(repaired["feature_vector"] != permanent_zero, "negative permanent history erasure differs from repaired observations")
 
 
 func _check(p_condition: bool, p_label: String) -> void:

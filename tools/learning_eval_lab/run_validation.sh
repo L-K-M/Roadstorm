@@ -44,6 +44,7 @@ tar -xf "$stage/source.tar" -C "$stage/src" || exit 2
 rm -rf "$stage/src/tools/learning_eval_lab" || exit 2
 cp "$PROJECT/src/learning/roadstormer_policy.gd" "$stage/src/src/learning/roadstormer_policy.gd" || exit 2
 cp "$PROJECT/src/race/race_simulation.gd" "$stage/src/src/race/race_simulation.gd" || exit 2
+cp "$PROJECT/src/learning/race_training_bridge.gd" "$stage/src/src/learning/race_training_bridge.gd" || exit 2
 cp -R "$SCRIPT_DIR" "$stage/src/tools/learning_eval_lab" || exit 2
 find "$stage/src" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null
 run_godot() {

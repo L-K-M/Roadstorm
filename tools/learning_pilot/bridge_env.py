@@ -134,23 +134,29 @@ class BridgeProcess:
 class RaceBridgeEnv(gym.Env):
     """One trainable participant, frozen opponents, 12 ticks per decision step.
 
-    The committed bridge terminates at race resolution, not participant finish.
-    Gymnasium TimeLimit supplies the bounded time-limit truncation. Terminal and
-    truncated observations are the actual post-ending observations, never bootstrapped
-    by this wrapper as a successful finish.
+    The committed bridge terminates at participant finish (or race resolution)
+    and truncates only at its benchmark tick cap. An optional decision guard is
+    an explicit curriculum/environment diagnostic, not a successful finish.
+    Terminal and truncated observations are actual post-ending observations.
     """
 
     metadata = {"render_modes": []}
 
     def __init__(self, project: Path, godot: str, seed: int = 1729,
-                 max_episode_steps: int = 100, timeout: float = 20.0,
+                 max_episode_steps: int | None = None, timeout: float = 20.0,
                  style: str = "none", style_inputs: list[float] | None = None,
-                 scenario_families: dict[int, str] | None = None) -> None:
+                 scenario_family: str = "", scenario_difficulty: str = "") -> None:
         super().__init__()
         self.observation_space = spaces.Box(-1.0, 1.0, shape=(64,), dtype=np.float32)
         self.action_space = spaces.Box(-1.0, 1.0, shape=(4,), dtype=np.float32)
         self.bridge = BridgeProcess(project, godot, timeout)
         self.episode_seed = seed
+        if max_episode_steps is not None and max_episode_steps < 1:
+            raise BridgeError("episode guard must be positive or None for full episodes")
+        if scenario_family not in ("", "slower_lead", "faster_pursuer", "off_line_recovery"):
+            raise BridgeError("unknown scenario family")
+        if scenario_difficulty not in ("", "rookie", "racer", "expert"):
+            raise BridgeError("unknown scenario difficulty")
         self.max_episode_steps = max_episode_steps
         self.episode_count = 0
         if style not in ("none", "surge", "switch"):
@@ -162,7 +168,8 @@ class RaceBridgeEnv(gym.Env):
             raise BridgeError("style inputs must be two finite values in [-1,1]")
         self.style = style
         self.style_inputs = style_inputs
-        self.scenario_families = scenario_families or {}
+        self.scenario_family = scenario_family
+        self.scenario_difficulty = scenario_difficulty
         self.step_count = 0
         self.elapsed_seconds = 0.0
         self.last_observation: dict = {}
@@ -192,14 +199,19 @@ class RaceBridgeEnv(gym.Env):
         self.step_count = 0
         self.episode_count += 1
         response = self.bridge.request("reset", seed=self.episode_seed,
-                                       scenario_family=self.scenario_families.get(self.episode_seed, ""))
+                                       scenario_family=self.scenario_family,
+                                       scenario_difficulty=self.scenario_difficulty)
         if response.get("elapsed_ticks") != 0 or response.get("terminated") or response.get("truncated"):
             raise BridgeError(f"invalid reset response: {response}")
-        info = {"episode_seed": self.episode_seed, "state_digest": response.get("state_digest")}
-        return self._observation(response), info
+        observation = self._observation(response)
+        info = {"episode_seed": self.episode_seed, "state_digest": response.get("state_digest"),
+                "scenario_family": response.get("scenario_family", ""),
+                "scenario_difficulty": response.get("scenario_difficulty", "")}
+        self._assert_scenario(info, response)
+        return observation, info
 
     def step(self, action):
-        if self.step_count >= self.max_episode_steps:
+        if self.max_episode_steps is not None and self.step_count >= self.max_episode_steps:
             raise BridgeError("step after time limit; reset required")
         array = np.asarray(action, dtype=np.float32)
         if array.shape != (4,) or not np.isfinite(array).all() or np.any(np.abs(array) > 1):
@@ -218,16 +230,27 @@ class RaceBridgeEnv(gym.Env):
         if type(terminated) is not bool or type(truncated) is not bool:
             raise BridgeError("invalid terminal flags")
         self.step_count += 1
-        if not terminated and not truncated and self.step_count >= self.max_episode_steps:
+        if not terminated and not truncated and self.max_episode_steps is not None and self.step_count >= self.max_episode_steps:
             truncated = True
-        info = {"consumed_ticks": consumed, "elapsed_ticks": response.get("elapsed_ticks"),
+        info = {"episode_seed": self.episode_seed, "consumed_ticks": consumed, "elapsed_ticks": response.get("elapsed_ticks"),
                 "termination_reason": response.get("termination_reason"),
                 "time_limit_truncated": truncated and not response.get("truncated"),
                 "reward_details": response.get("reward_details"),
                 "state_digest": response.get("state_digest"),
-                "participant_terminal_semantics": "bridge_race_level_not_participant_level",
+                "participant_terminal_semantics": "participant_finish_terminates; benchmark_or_optional_guard_truncates",
+                "participant_finished": response.get("participant_finished", False),
+                "scenario_family": self.scenario_family, "scenario_difficulty": self.scenario_difficulty,
                 "style": self.style, "style_inputs": self.style_inputs}
+        self._assert_scenario(info, response)
         return self._observation(response), float(reward), terminated, truncated, info
+
+    def _assert_scenario(self, info: dict, response: dict) -> None:
+        if self.scenario_family and info.get("scenario_family") != self.scenario_family:
+            raise BridgeError(f"realized family mismatch: requested {self.scenario_family}, got {info.get('scenario_family')}")
+        if self.scenario_difficulty:
+            realized = response.get("observation", {}).get("difficulty")
+            if realized != self.scenario_difficulty or info.get("scenario_difficulty") != self.scenario_difficulty:
+                raise BridgeError(f"realized difficulty mismatch: requested {self.scenario_difficulty}, got {realized}/{info.get('scenario_difficulty')}")
 
     def close(self) -> None:
         self.bridge.close()

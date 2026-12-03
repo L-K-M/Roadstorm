@@ -138,7 +138,7 @@ work/learning-venv/bin/python tools/learning_pilot/failure_probe_ppo.py
 ```
 
 The defaults are seed 1729, 512 decisions, a 300-second training wall cap,
-100-decision episodes, 128-decision PPO rollouts, batch size 64, four epochs and
+full participant episodes, 128-decision PPO rollouts, batch size 64, four epochs and
 Adam learning rate 0.0003. `--steps` must be a multiple of 128. The callback
 stops at the first wall deadline; a partial rollout is not optimized. Outputs go
 to `artifacts/ppo/` using schema `roadstorm.learning_pilot.actor.ppo.v1`.
@@ -151,9 +151,11 @@ the identity `ai_shared_v1_norm` normalization and four-action contract. The
 `test_ppo.py` export check compares 10,000 observations against NumPy inference;
 this is not GDScript runtime parity.
 
-The bridge currently terminates at race-level `all_terminal`, not participant
-finish. Gymnasium `TimeLimit` supplies bounded unfinished-episode truncation, and
-actual terminal observations are preserved. The corpus contains 24,300 transitions with narrow `follow_line`/`recover`
+The bridge terminates when the trainable participant finishes. The benchmark tick
+cap truncates unfinished episodes. `--max-episode-steps N` adds an explicit
+deliberate decision guard; omitting it no longer silently truncates at 100.
+Terminal observations are preserved for both outcomes. A guard hit is not a
+successful finish and must be diagnosed before training. The corpus contains 24,300 transitions with narrow `follow_line`/`recover`
 coverage. There
 is no held-out tactical evaluation or style result. This does not produce Surge or
 Switch and does not meet M4B acceptance. See
@@ -164,12 +166,25 @@ re-run and deliberate shape-corruption refusal (`rc=75`, `PPO_TRANSFER_REFUSED`)
 ## Fixed-style extension
 
 `styles.json` defines Surge `[1,0]` and Switch `[0,1]` at observation indices
-60/61. `style_env.py` fixes those inputs and rotates only the nine train scenario
-groups, reweighting committed reward components without inventing contact or
+60/61. `style_env.py` fixes those inputs and rotates all 27 explicit ordered
+`(seed, family, difficulty)` train records (nine pairs across three difficulties),
+asserting the realized family and difficulty on reset and step. It reweights
+committed reward components without inventing contact or
 pressure rewards. `ppo_pilot.py --style surge|switch` records the definition,
 inputs, scenarios and reward weights in its summary and model card. The existing
 512-step default remains available for smoke checks; the measured style runs use
 4,096 decisions each.
+
+The December 3 prerequisite repair changes observation semantics without changing
+the 64-feature `ai_shared_v1` layout or schema: indices 51/52 now carry executed
+normalized steer history at 0.2/0.6 seconds, recovery clears that ring once,
+neighbor relative features use the delayed ego snapshot, and recent contact uses
+the delayed trailing two-second window. Existing Surge/Switch actors and their
+historical results remain byte-identical, but their parity and evaluation results
+are historical and must be rerun before reuse under the repaired semantics.
+Learned evaluation explicitly reports that its raw-command path has no safety
+layer and counts uninstrumented decisions; it does not claim zero corrections.
+No intent-action v2 architecture or usable-half-width ratification is included.
 
 ```sh
 work/learning-venv/bin/python tools/learning_pilot/test_styles.py
