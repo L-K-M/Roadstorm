@@ -1002,7 +1002,9 @@ func _begin_attempt() -> void:
 			return
 	_career_last = {}
 	if _active_event.mode == "time_attack":
-		var timed := TimeAttackRace.start(simulation, HUMAN_ID, _time_attack_identity())
+		var identity := _time_attack_identity()
+		var reference := TimeAttackMedalCatalog.for_identity(identity, _course_source_sha256, str(_human_car["file_sha256"]))
+		var timed := TimeAttackRace.start(simulation, HUMAN_ID, identity, null if reference.is_empty() else reference)
 		if not bool(timed.get("ok", false)):
 			last_step_error = str(timed.get("error", "Time Attack start refused"))
 			return
@@ -1416,7 +1418,8 @@ func _time_attack_identity() -> Dictionary:
 		"mode": "time_attack", "car_id": _active_event.car_id, "configuration": "stock",
 		"configuration_hash": JSON.stringify({"engine": 0, "tires": 0, "chassis": 0}).sha256_text(),
 		"assists": "standard", "course_id": _active_event.course_id, "course_revision": _course_entry["revision"],
-		"handling_revision": _human_car["revision"], "engine_revision": str(Engine.get_version_info()["string"]),
+		"handling_revision": "%s-drift.%d" % [_human_car["revision"], RaceDriftPhase.RULE_REVISION],
+		"engine_revision": str(Engine.get_version_info()["string"]),
 	}
 
 
@@ -1566,8 +1569,14 @@ func _submit_time_attack_result(timed: Dictionary, reason: String = "") -> bool:
 	if finished:
 		lines.append("Flying lap  " + _format_race_time(float(elapsed_us) / 1000000.0))
 		lines.append(_save_time_attack_record(timed))
-		if timed["medal_status"] == "pending":
-			lines.append("Medal times pending calibration")
+		match timed["medal_status"]:
+			"ready":
+				var medal := str(timed["medal"])
+				lines.append("No medal earned" if medal == "none" else "Medal  " + medal.to_upper())
+			"ineligible":
+				lines.append("Stock Comet only earns medals; best and ghost are still saved.")
+			_:
+				lines.append("Medal times pending calibration")
 	else:
 		lines.append("Lap invalid  " + str(payload["dnf_reason"]).replace("_", " "))
 	_results.text = "\n".join(lines)
@@ -1822,6 +1831,12 @@ func _update_status() -> void:
 		if timed["state"] == "running":
 			var flying_us := int(timed["clock_us"]) - int(timed["lap_start_us"])
 			_status.text = "FLYING LAP   " + _format_race_time(float(flying_us) / 1000000.0)
+			if timed["medal_status"] == "ready":
+				_status.text += "   GOLD " + _format_race_time(float(timed["thresholds_us"]["gold"]) / 1000000.0) \
+					+ "  SILVER " + _format_race_time(float(timed["thresholds_us"]["silver"]) / 1000000.0) \
+					+ "  BRONZE " + _format_race_time(float(timed["thresholds_us"]["bronze"]) / 1000000.0)
+			elif timed["medal_status"] == "ineligible":
+				_status.text += "   Medals: stock Comet only"
 		else:
 			_status.text = "RUN-UP   Cross the start line"
 		return

@@ -14,7 +14,7 @@ var _previous_recoveries := 0
 var _last_tick := 0
 
 
-static func start(race: RaceSimulation, participant_id: String, identity: Dictionary) -> Dictionary:
+static func start(race: RaceSimulation, participant_id: String, identity: Dictionary, reference: Variant = null) -> Dictionary:
 	if race == null or race.jolt_backend != null or race.cars.size() != 1 \
 			or not race.cars.has(participant_id) or not race.progress.closed \
 			or race.state.phase != RaceState.Phase.GRID:
@@ -24,7 +24,7 @@ static func start(race: RaceSimulation, participant_id: String, identity: Dictio
 	for index in range(1, gates.size() - 1):
 		route.append(index)
 	route.append(0)
-	var opened := TimeAttackSession.from_dictionary(identity, route)
+	var opened := TimeAttackSession.from_dictionary(identity, route, reference)
 	if not bool(opened.get("ok", false)):
 		return opened
 	var runtime: RaceSimulation.CarRuntime = race.cars[participant_id]

@@ -42,12 +42,18 @@ func _run() -> void:
 		return
 	world.set_physics_process(false)
 	_check(world._active_event.course_id == course, "the selected course reaches the race")
+	var identity := world._time_attack_identity()
+	var legacy_identity := identity.duplicate()
+	legacy_identity["handling_revision"] = world._human_car["revision"]
+	_check(TimeAttackRecords.key_for_validated_identity(identity) != TimeAttackRecords.key_for_validated_identity(legacy_identity),
+		"the playable drift rules keep older personal bests and ghosts in their original namespace")
 	if course == "course.stormpeak_finale":
 		_check(world._time_attack.session.snapshot()["route_gate_indices"].size() > 64,
 			"Stormpeak opens its complete extended route")
 	_check(world.simulation.cars.size() == 1 and world._active_event.mode == "time_attack", "Time Attack launches without opponents")
 	_check(world.simulation.cars[world.HUMAN_ID].distance_m <= -80.0, "car spawns with a real approach before the seam")
 	_check(world._time_attack.session.snapshot()["lap_start_us"] == -1, "flying clock has not started in the grid")
+	_check(world._time_attack.session.snapshot()["medal_status"] == "ready", "exact course source and stock recipe bind measured medals")
 	_check(world._flow_button_texts().has("Restart Run (R)"), "race offers a restart action")
 	for _tick in 240:
 		world.advance_fixed_tick(DriverCommand.create(0.0, 1.0, 0.0, 0.0))
@@ -65,6 +71,9 @@ func _run() -> void:
 			var timed := world._time_attack.session.snapshot()
 			_check(float(timed["lap_start_us"]) > 0.0 and timed["accepted_gate_indices"] == [0],
 				"first forward seam crossing starts the flying clock")
+			world._update_status()
+			_check(world._status.text.contains("GOLD") and world._status.text.contains("SILVER") and world._status.text.contains("BRONZE"),
+				"measured targets are visible before the finish")
 			world.toggle_pause()
 			world.advance_fixed_tick(DriverCommand.create(0.0, 1.0, 0.0, 0.0))
 			pause_checked = world._time_attack.session.snapshot()["clock_us"] == timed["clock_us"] and world.paused
@@ -79,8 +88,8 @@ func _run() -> void:
 	_check(int(timed_result["lap_time_us"]) > 0 and int(timed_result["lap_start_us"]) > 0
 		and is_equal_approx(float(result.get("elapsed_ms", -1)), float(roundi(float(timed_result["lap_time_us"]) / 1000.0))),
 		"displayed time uses only the timed lap after the run-up")
-	_check(timed_result["medal_status"] == "pending" and world._results.text.contains("Medal times pending calibration"),
-		"calibration remains pending without a measured reference")
+	_check(timed_result["medal_status"] == "ready" and world._results.text.contains("Medal  "),
+		"finished stock Comet run displays its earned medal")
 	_check(world._results.visible and world._flow_button_texts().has("Retry (R)"), "Time Attack results offer a fresh run")
 	var persisted := ProfileSession.new().load()
 	_check(persisted.ok and persisted.generation == before.generation + 1,
