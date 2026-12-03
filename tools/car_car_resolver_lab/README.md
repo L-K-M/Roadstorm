@@ -44,8 +44,9 @@ input order and of which label sorts first. The four budget values (4
 iterations, 2 passes, 0.25 m, 0.5 m) are hard ceilings. A `Config` may lower
 them, never raise them.
 
-The resolver owns no clock, RNG, node or physics body. `WorldProbe` is the
-only static-world seam:
+The resolver owns no clock, RNG, node or physics body. `CarContactWorldProbe`
+is the only static-world seam. It is a global script so the canonical
+resource scan can reload it without retaining the resolver's nested classes:
 
 - `AnalyticWallProbe` stands in for a kinematic route-local backend.
 - `JoltWallProbe` uses `cast_motion()` and `get_rest_info()` against pinned

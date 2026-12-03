@@ -38,6 +38,6 @@ func _pileup_digest(middle_mass_kg: float) -> String:
 	scenario.add_car("p1", Vector3(0, 0.5, -4.58), 0.0, Vector3(0, 0, -12), Vector3(0, 0, -12), middle_mass_kg)
 	scenario.add_car("p2", Vector3(0, 0.5, -8.4), 0.0, Vector3(0, 0, -12), Vector3(0, 0, -12))
 	var world := WorldScript.new()
-	world.setup(scenario, CarCarResolver.WorldProbe.new(), {"p0": "car.00", "p1": "car.01", "p2": "car.02"}, false)
+	world.setup(scenario, CarContactWorldProbe.new(), {"p0": "car.00", "p1": "car.01", "p2": "car.02"}, false)
 	world.run()
 	return world.physical_digest() if world.failure.is_empty() else ""

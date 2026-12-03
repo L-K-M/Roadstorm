@@ -1,7 +1,7 @@
 extends RefCounted
 ## Static-world probes for the car-car resolver laboratory.
 ##
-## Each class implements the backend seam `CarCarResolver.WorldProbe`, so the
+## Each class implements the backend seam `CarContactWorldProbe`, so the
 ## same resolver runs against an analytic barrier world (the shape a kinematic
 ## route-local backend would supply) and against real pinned-Jolt static
 ## bodies queried through `PhysicsDirectSpaceState3D.cast_motion()` (the shape
@@ -19,7 +19,7 @@ const APPROACH_EPSILON_M := 1e-7
 ## Infinite vertical barrier planes. A wall is `{normal (x, z), offset}` and
 ## the free side is `p . normal >= offset`. The cast is exact for an oriented
 ## box translating against a plane.
-class AnalyticWallProbe extends CarCarResolver.WorldProbe:
+class AnalyticWallProbe extends CarContactWorldProbe:
 	var walls: Array[PackedFloat64Array] = []
 	var calls := 0
 
@@ -31,9 +31,9 @@ class AnalyticWallProbe extends CarCarResolver.WorldProbe:
 		hull_size_m: Vector3,
 		from: Transform3D,
 		motion_m: Vector3
-	) -> CarCarResolver.WorldHit:
+	) -> CarContactWorldProbe.WorldHit:
 		calls += 1
-		var hit := CarCarResolver.WorldHit.new()
+		var hit := CarContactWorldProbe.WorldHit.new()
 		var right := from.basis.x
 		var forward := -from.basis.z
 		var half_width := hull_size_m.x * 0.5
@@ -71,7 +71,7 @@ class AnalyticWallProbe extends CarCarResolver.WorldProbe:
 
 ## Real Jolt static slabs, queried with the hull shape. The wall slabs live in
 ## their own `Node3D`; the caller frees it after the case.
-class JoltWallProbe extends CarCarResolver.WorldProbe:
+class JoltWallProbe extends CarContactWorldProbe:
 	const WALL_LAYER := 1
 	## Margin for the rest-info normal query at the unsafe pose.
 	const NORMAL_QUERY_MARGIN_M := 0.01
@@ -107,9 +107,9 @@ class JoltWallProbe extends CarCarResolver.WorldProbe:
 		hull_size_m: Vector3,
 		from: Transform3D,
 		motion_m: Vector3
-	) -> CarCarResolver.WorldHit:
+	) -> CarContactWorldProbe.WorldHit:
 		calls += 1
-		var hit := CarCarResolver.WorldHit.new()
+		var hit := CarContactWorldProbe.WorldHit.new()
 		if motion_m == Vector3.ZERO:
 			return hit
 		var space := root.get_world_3d().direct_space_state
@@ -162,7 +162,7 @@ class JoltWallProbe extends CarCarResolver.WorldProbe:
 		hit.normal_world = normal
 		return hit_with_fraction(hit, float(fractions[0]))
 
-	static func hit_with_fraction(hit: CarCarResolver.WorldHit, fraction: float) -> CarCarResolver.WorldHit:
+	static func hit_with_fraction(hit: CarContactWorldProbe.WorldHit, fraction: float) -> CarContactWorldProbe.WorldHit:
 		hit.fraction = clampf(fraction, 0.0, 1.0)
 		return hit
 
@@ -191,13 +191,13 @@ class JoltWallProbe extends CarCarResolver.WorldProbe:
 
 ## Deliberately faulty backend: every answer is nonfinite. The resolver must
 ## treat it as fully blocked and count the faults.
-class FaultProbe extends CarCarResolver.WorldProbe:
+class FaultProbe extends CarContactWorldProbe:
 	func cast_hull(
 		_participant_id: String,
 		_hull_size_m: Vector3,
 		_from: Transform3D,
 		_motion_m: Vector3
-	) -> CarCarResolver.WorldHit:
-		var hit := CarCarResolver.WorldHit.new()
+	) -> CarContactWorldProbe.WorldHit:
+		var hit := CarContactWorldProbe.WorldHit.new()
 		hit.fraction = NAN
 		return hit

@@ -160,7 +160,7 @@ func _labels(scenario: WorldScript.Scenario, reversed: bool) -> Dictionary:
 	return labels
 
 
-func _analytic_probe(scenario: WorldScript.Scenario) -> CarCarResolver.WorldProbe:
+func _analytic_probe(scenario: WorldScript.Scenario) -> CarContactWorldProbe:
 	var probe := ProbesScript.AnalyticWallProbe.new()
 	for wall in scenario.walls:
 		probe.add_wall(wall[0], wall[1], wall[2])
@@ -169,7 +169,7 @@ func _analytic_probe(scenario: WorldScript.Scenario) -> CarCarResolver.WorldProb
 
 func _new_world(
 	scenario: WorldScript.Scenario,
-	probe: CarCarResolver.WorldProbe,
+	probe: CarContactWorldProbe,
 	reversed_labels: bool,
 	reverse_input: bool
 ) -> RefCounted:
@@ -769,7 +769,7 @@ func _case_separated_controls() -> void:
 	var a := _participant_from(crossing.cars[0], "a")
 	var b := _participant_from(crossing.cars[1], "b")
 	b.proposed_displacement_m = Vector3.ZERO
-	var frozen := naive.resolve([a, b], CarCarResolver.WorldProbe.new())
+	var frozen := naive.resolve([a, b], CarContactWorldProbe.new())
 	d.check(frozen.ok and frozen.contacts.size() == 1, "sweeping against a frozen rival reports a false contact (discriminating control)")
 	var overpass_planar := ChecksScript.overlap_depth(
 		Vector3(0, 0, 0), 0.0, HULL, Vector3(-1.0, 0.0, -1.0), PI * 0.5, HULL
@@ -1023,7 +1023,7 @@ func _case_saturation_and_caps() -> void:
 
 func _case_refusals_and_purity() -> void:
 	var resolver := CarCarResolver.new()
-	var open_world := CarCarResolver.WorldProbe.new()
+	var open_world := CarContactWorldProbe.new()
 	var base := func() -> Array:
 		var a := _participant_from(_spec(Vector3(0, Y, 0), Vector3(0, 0, -30)), "a")
 		var b := _participant_from(_spec(Vector3(0, Y, -3.9), Vector3(0, 0, -20)), "b")

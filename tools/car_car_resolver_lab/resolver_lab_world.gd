@@ -69,7 +69,7 @@ class Car extends RefCounted:
 
 
 var scenario: Scenario
-var probe: CarCarResolver.WorldProbe
+var probe: CarContactWorldProbe
 var resolver: CarCarResolver
 var epochs := CarCarResolver.ContactEpochs.new()
 var ledger := ImpactEvent.Ledger.new(64, 512)
@@ -92,7 +92,7 @@ var resolve_usec: PackedInt64Array = []
 ## participant array handed to the resolver. Call once before `run()`.
 func setup(
 	p_scenario: Scenario,
-	p_probe: CarCarResolver.WorldProbe,
+	p_probe: CarContactWorldProbe,
 	labels: Dictionary,
 	reverse_input: bool
 ) -> void:

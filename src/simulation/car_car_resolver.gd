@@ -222,30 +222,6 @@ class Participant extends RefCounted:
 		return other
 
 
-## Static-world sweep answer. `fraction` is the reachable part of the motion
-## in [0, 1]; `normal_world` is the blocking surface normal pointing out of the
-## geometry, or zero when the backend cannot supply one.
-class WorldHit extends RefCounted:
-	var fraction := 1.0
-	var normal_world := Vector3.ZERO
-
-	func is_hit() -> bool:
-		return fraction < 1.0
-
-
-## Backend seam for static-world queries. The default instance is an empty
-## world. Implementations must be nonmutating and must exclude car hulls,
-## because the resolver owns car-car response.
-class WorldProbe extends RefCounted:
-	func cast_hull(
-		_participant_id: String,
-		_hull_size_m: Vector3,
-		_from: Transform3D,
-		_motion_m: Vector3
-	) -> CarCarResolver.WorldHit:
-		return CarCarResolver.WorldHit.new()
-
-
 ## One detected pair contact in physical processing order. A is the
 ## participant whose ID sorts first.
 class Contact extends RefCounted:
@@ -616,10 +592,10 @@ func _init(p_config: Config = null) -> void:
 
 
 ## Resolve one tick. `participants` holds `Participant` records in any order;
-## `world` is the static-world probe (pass `WorldProbe.new()` for an empty
+## `world` is the static-world probe (pass `CarContactWorldProbe.new()` for an empty
 ## world). A refusal returns `ok == false`, a stable `reason`, no outcomes and
 ## no contacts, and leaves every input untouched.
-func resolve(participants: Array, world: WorldProbe) -> Result:
+func resolve(participants: Array, world: CarContactWorldProbe) -> Result:
 	var result := Result.new()
 	if config == null:
 		return _refuse(result, "invalid config: null")
@@ -1055,7 +1031,7 @@ static func _assign_contact_times(contacts: Array[WorkContact]) -> void:
 ## contact-time pose; a wall that opposes the push limits the body's approach
 ## speed to the remaining gap over the remaining tick time.
 func _find_wall_constraints(
-	contacts: Array[WorkContact], world: WorldProbe, result: Result
+	contacts: Array[WorkContact], world: CarContactWorldProbe, result: Result
 ) -> Array[WallConstraint]:
 	var walls: Array[WallConstraint] = []
 	var by_body := {}
@@ -1418,7 +1394,7 @@ func _integrate_contacting_bodies(
 	bodies: Array[WorkBody],
 	contacts: Array[WorkContact],
 	walls: Array[WallConstraint],
-	world: WorldProbe,
+	world: CarContactWorldProbe,
 	result: Result
 ) -> void:
 	# Piecewise movement starts at the earliest contact that actually changed
@@ -1468,7 +1444,7 @@ func _contact_changed_velocity(contact: WorkContact) -> bool:
 ## instead of losing the whole tick to a sub-tolerance inward component.
 ## Returns the end point as [x, z].
 func _slide_move(
-	world: WorldProbe, result: Result, body: WorkBody, basis: Basis,
+	world: CarContactWorldProbe, result: Result, body: WorkBody, basis: Basis,
 	x: float, z: float, motion_x: float, motion_z: float
 ) -> PackedFloat64Array:
 	if motion_x == 0.0 and motion_z == 0.0:
@@ -1503,7 +1479,7 @@ func _slide_move(
 
 ## Road-plane unit normal of a blocking hit; when the backend supplies none,
 ## the reverse motion direction is the conservative stand-in.
-static func _blocking_normal(hit: WorldHit, motion_x: float, motion_z: float) -> Vector2:
+static func _blocking_normal(hit: CarContactWorldProbe.WorldHit, motion_x: float, motion_z: float) -> Vector2:
 	var normal := _planar_unit(hit.normal_world)
 	if normal != Vector2.ZERO:
 		return normal
@@ -1530,7 +1506,7 @@ func _world_clamp(body: WorkBody, normal: Vector2, result: Result) -> void:
 func _correct_positions(
 	bodies: Array[WorkBody],
 	contacts: Array[WorkContact],
-	world: WorldProbe,
+	world: CarContactWorldProbe,
 	result: Result
 ) -> Array[WorkContact]:
 	var contact_by_pair := {}
@@ -1902,11 +1878,11 @@ static func _pair_key(a: WorkBody, b: WorkBody) -> int:
 ## Probe wrapper: a nonfinite or out-of-range answer is a fault and is treated
 ## as fully blocked, the safe direction for an authoritative world check.
 func _probe(
-	world: WorldProbe, result: Result, body: WorkBody, from: Transform3D, motion: Vector3
-) -> WorldHit:
+	world: CarContactWorldProbe, result: Result, body: WorkBody, from: Transform3D, motion: Vector3
+) -> CarContactWorldProbe.WorldHit:
 	result.probe_calls += 1
 	var hit := world.cast_hull(body.id, body.hull, from, motion)
-	var safe := WorldHit.new()
+	var safe := CarContactWorldProbe.WorldHit.new()
 	if hit == null or not is_finite(hit.fraction) or not _finite3(hit.normal_world):
 		result.probe_faults += 1
 		safe.fraction = 0.0
