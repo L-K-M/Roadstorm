@@ -69,7 +69,7 @@ if [ -r "$PROJECT/tools/toolchain/pin/engine.txt" ]; then
 fi
 cp "$PROJECT/project.godot" "$STAGE/" || exit 2
 mkdir -p "$STAGE/tools" "$STAGE/cache" "$STAGE/config" "$STAGE/data" "$STAGE/home" "$STAGE/tmp" || exit 2
-for path in src scenes assets content/progression; do cp -R "$PROJECT/$path" "$STAGE/$path" || exit 2; done
+for path in src scenes assets content; do cp -R "$PROJECT/$path" "$STAGE/$path" || exit 2; done
 cp -R "$PROJECT/tools/menu_save_lab" "$STAGE/tools/menu_save_lab" || exit 2
 if [ -f "$PROJECT/tools/toolchain/pin/engine.txt" ]; then
 	mkdir -p "$STAGE/tools/toolchain/pin"

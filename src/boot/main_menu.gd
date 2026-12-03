@@ -5,6 +5,7 @@ extends Control
 const GAME_SCENE_PATH := "res://scenes/game.tscn"
 const RACE_SCENE_PATH := "res://scenes/race.tscn"
 const JOIN_SCENE_PATH := "res://scenes/join.tscn"
+const LOBBY_SCENE_PATH := "res://scenes/lobby.tscn"
 const LICENSES_SCENE_PATH := "res://scenes/licenses.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const PROFILE_PATH := "user://roadstorm-profile.json"
@@ -65,12 +66,10 @@ func _ready() -> void:
 	_publish_profile_snapshot(false)
 	_load_profile()
 	_race_graybox_button.pressed.connect(_on_race_graybox_pressed)
-	_practice_button.pressed.connect(_on_practice_pressed)
-	# The scene predates the single-entry flow. Reuse Join as the one visible
-	# Practice button; retain the old node hidden for scene/lab compatibility.
 	_join_button.text = "Practice"
-	_practice_button.hide()
 	_join_button.pressed.connect(_on_practice_pressed)
+	_practice_button.text = "Local Multiplayer Lobby"
+	_practice_button.pressed.connect(_on_local_lobby_pressed)
 	_tutorial_button.pressed.connect(_on_tutorial_pressed)
 	_licenses_button.pressed.connect(_on_licenses_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
@@ -78,6 +77,19 @@ func _ready() -> void:
 	# Stable ready marker, printed last so it proves _ready completed. The boot
 	# smoke wrapper and the exported-package launch probe require this exact line.
 	print("[menu] main menu ready")
+
+
+func _on_local_lobby_pressed() -> void:
+	if _profile_load_refused:
+		_profile_status.text = "Local lobby refused: no valid profile. Restore a backup or use the quarantine/create flow."
+		return
+	if not _has_valid_profile:
+		var checked := ProfileStore.serialize_profile(_profile)
+		if not checked.ok:
+			_profile_status.text = "Local lobby refused: " + checked.message
+			return
+		FlowSceneScript.profile_snapshot = checked.profile
+	get_tree().change_scene_to_file(LOBBY_SCENE_PATH)
 
 
 func _load_course_catalog() -> void:

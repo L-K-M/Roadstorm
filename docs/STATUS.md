@@ -1057,3 +1057,9 @@ J36 adds shared one-to-four-listener audio targets. The isolated headless lab
 passed 917 checks and detected the deliberate failure. RaceWorld still uses
 the single-listener entry. Split-screen playback, real-time mix behavior and
 listening checks remain open.
+
+J37 opens the local lobby from the real menu with four join slots, stock
+loaners, readiness and host controls. The player-facing entry works without a
+saved profile. The synthetic device and rendered lobby lab passed 109 checks,
+the established UI flow passed 115 and the menu-save lab passed 42.
+The lobby produces a validated lineup for the future shared race.
