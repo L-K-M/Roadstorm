@@ -86,7 +86,7 @@ run_godot() {
 }
 error_re='^(ERROR|SCRIPT ERROR|FATAL|USER ERROR):|^Failed to load script|^Parse Error'
 cp "$PROJECT/project.godot" "$STAGE/" || exit 2
-mkdir -p "$STAGE/tools" "$STAGE/cache" "$STAGE/config" "$STAGE/data" "$STAGE/home" || exit 2
+mkdir -p "$STAGE/tools" "$STAGE/cache" "$STAGE/config" "$STAGE/data" "$STAGE/home" "$STAGE/content" || exit 2
 for path in src scenes assets content/progression; do cp -R "$PROJECT/$path" "$STAGE/$path" || exit 2; done
 cp -R "$PROJECT/tools/save_lab" "$STAGE/tools/save_lab" || exit 2
 export HOME="$STAGE/home" XDG_CACHE_HOME="$STAGE/cache" XDG_CONFIG_HOME="$STAGE/config" XDG_DATA_HOME="$STAGE/data"

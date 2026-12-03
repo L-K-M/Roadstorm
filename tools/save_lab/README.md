@@ -48,23 +48,29 @@ The checksum is SHA-256 of canonical UTF-8 JSON with `checksum` removed,
 `JSON.stringify(..., "", true, true)` key sorting/full precision, and one
 newline. Parsing and direct validation reject stale or modified checksums.
 Serialization seals caller-mutated candidates. Strict duplicate-member,
-nonfinite-number and 65,536-byte bounds remain active.
+nonfinite-number and 1,048,576-byte bounds remain active.
 
 Bounds: credits/counters use nonnegative safe integers; at most 12 catalog cars;
 three starter cars are mandatory; nonstarters require an earned completed cup;
 every unlocked car has purchased/equipped Engine/Tires/Chassis levels 0..2 with
 equipped <= purchased and paint index 0..3; at most four catalog cups with
 prerequisite-consistent completion, six completed event IDs, eight roster rows
-and points; at most 32 records and 32 ghosts; at most 128 ordered unique
-`event-NNNNNNNNNNNN` applied IDs below `next_event_sequence`; at most eight
+and points; at most 320 records and 32 ghosts; at most 128 ordered unique
+`event-NNNNNNNNNNNN` recent applied IDs below `next_event_sequence`; at most eight
 fingerprint-keyed BindingPreset-compatible presets with four codes per action;
 exactly four J20 SlotSettings-shaped preferences.
 
 The canonical fixture in `profile()` is 1,512 bytes with SHA-256
 `5c0b2bc0fe564663138696ea9707d9e77367000a37134a116afd95b9fc15ae14`.
-The maximally populated bounded fixture is 59,516 bytes with SHA-256
-`912f4252492dafe4cf2f3b385066aa4658eb49f7521c617a59d8f7472a89e1a6`,
-below 65,536 bytes. The validator asserts both exact values.
+The maximally populated bounded fixture is 279,676 bytes with SHA-256
+`add9cc3f023bfdbd1c335ec96f00cff1e28354dccba2c03e8635a1e721f9eead`,
+below the 1 MiB bound. The validator saves and reloads it through the real
+filesystem with all 320 records and 32 ghosts intact, and refuses a 321st
+record. The record cap covers 216 Arcade Rush and 72 Time Attack stock
+bindings plus 32 revision/headroom slots without eviction. A full 128-receipt
+window does not block new accepted events: only its oldest actual receipt is
+pruned. Pruned IDs fail closed as stale; no historical receipts are invented.
+The validator asserts the fixture properties and prints its exact bytes/digest.
 
 ## Failure coverage
 
@@ -80,4 +86,5 @@ not fsync or power-loss durability. No cross-process lock, concurrent writer,
 symlink adversary, Windows/Linux replace test, or full M6.4 acceptance is
 claimed. J40 owns generation selection/conflict handling and per-profile locks;
 J45 owns pre-GO event allocation, pending results, archival of transaction
-history and atomic progression mutation.
+history and atomic progression mutation. This bounded receipt window is not
+archival history; an ID outside it is deliberately not replayable.

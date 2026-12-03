@@ -145,7 +145,7 @@ static func serialize_profile(value: Variant) -> Result:
 		return _failure(Result.new(), candidate.code, candidate.message)
 	var encoded := JSON.stringify(candidate.profile, "", true, true) + "\n"
 	if encoded.to_utf8_buffer().size() > MAX_TEXT_LENGTH:
-		return _failure(Result.new(), FILE_TOO_LARGE, "serialized profile exceeds 65536 bytes")
+		return _failure(Result.new(), FILE_TOO_LARGE, "serialized profile exceeds %d bytes" % MAX_TEXT_LENGTH)
 	var result := Result.new()
 	result.ok = true
 	result.profile = candidate.profile
@@ -157,7 +157,7 @@ static func serialize_profile(value: Variant) -> Result:
 static func parse_profile(text: String) -> Result:
 	var result := Result.new()
 	if text.length() > MAX_TEXT_LENGTH or text.to_utf8_buffer().size() > MAX_TEXT_LENGTH:
-		return _failure(result, FILE_TOO_LARGE, "profile text exceeds 65536 bytes")
+		return _failure(result, FILE_TOO_LARGE, "profile text exceeds %d bytes" % MAX_TEXT_LENGTH)
 	var parser := _StrictJson.new()
 	var parsed: Variant = parser.parse(text)
 	if not parser.ok:

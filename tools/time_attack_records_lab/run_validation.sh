@@ -16,12 +16,17 @@ STAGE="$RUN_DIR/stage"
 cleanup() { rm -rf "$RUN_DIR"; }
 trap cleanup EXIT HUP INT TERM
 mkdir -p "$STAGE/src/modes" "$STAGE/src/save" "$STAGE/src/input" \
-	"$STAGE/tools/time_attack_records_lab" "$RUN_DIR/home" "$RUN_DIR/tmp" \
+	"$STAGE/src/progression" "$STAGE/tools/time_attack_records_lab" "$RUN_DIR/home" "$RUN_DIR/tmp" \
 	"$RUN_DIR/cache" "$RUN_DIR/config" "$RUN_DIR/data" || exit 2
 cp "$SCRIPT_DIR/lab_project.godot" "$STAGE/project.godot" || exit 2
 cp "$ARCHIVE_ROOT/src/modes/time_attack_session.gd" "$STAGE/src/modes/" || exit 2
 cp "$ARCHIVE_ROOT/src/modes/time_attack_records.gd" "$STAGE/src/modes/" || exit 2
 cp "$ARCHIVE_ROOT/src/save/profile_schema_v2.gd" "$STAGE/src/save/" || exit 2
+cp "$ARCHIVE_ROOT/src/progression"/*.gd "$STAGE/src/progression/" || exit 2
+mkdir -p "$STAGE/src/data" "$STAGE/src/course" "$STAGE/content" || exit 2
+cp "$ARCHIVE_ROOT/src/data"/*.gd "$STAGE/src/data/" || exit 2
+cp "$ARCHIVE_ROOT/src/course"/*.gd "$STAGE/src/course/" || exit 2
+cp -R "$ARCHIVE_ROOT/content/progression" "$STAGE/content/" || exit 2
 cp "$ARCHIVE_ROOT/src/input/binding_preset.gd" "$ARCHIVE_ROOT/src/input/player_roster.gd" "$STAGE/src/input/" || exit 2
 cp "$SCRIPT_DIR"/*.gd "$STAGE/tools/time_attack_records_lab/" || exit 2
 export HOME="$RUN_DIR/home" TMPDIR="$RUN_DIR/tmp" XDG_CACHE_HOME="$RUN_DIR/cache" \

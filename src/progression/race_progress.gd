@@ -32,8 +32,6 @@ static func complete(
 	var sequence: int = profile["next_event_sequence"]
 	if sequence >= MAX_EVENT_SEQUENCE or event_id != "event-%012d" % sequence:
 		return _refuse("The race result does not match the next profile event.")
-	if profile["applied_transaction_ids"].size() >= ProfileSchemaV2.MAX_APPLIED_TRANSACTIONS:
-		return _refuse("The profile transaction list is full.")
 	var place: Variant = result.get("finish_position")
 	if not place is int or best_lap_us <= 0 or best_lap_us > ProfileSchemaV2.MAX_SAFE_INT:
 		return _refuse("The race result needs a classified place and a completed lap.")
@@ -50,7 +48,7 @@ static func complete(
 		progression["best_lap_ms"] = lap_ms
 	next["credits"] += int(payout["credits"])
 	next["next_event_sequence"] = sequence + 1
-	next["applied_transaction_ids"].append(event_id)
+	ProfileSchemaV2.append_receipt(next, event_id)
 	next["checksum"] = ""
 	var sealed := ProfileSchemaV2.seal(next)
 	if not sealed.ok:

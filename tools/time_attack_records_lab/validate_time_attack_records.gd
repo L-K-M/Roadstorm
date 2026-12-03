@@ -162,7 +162,7 @@ func _events_idempotence_and_capacity() -> void:
 	var full := Fixture.full_profile()
 	var new_key := Records.record_attempt(full, Fixture.complete_with_config(40_000, {"course_id": "course.new"}), Fixture.event(1))
 	_check(not new_key.ok and new_key["code"] == "record_capacity", "full book refuses distinct key without eviction")
-	_check(full["records"].size() == Schema.MAX_RECORDS, "capacity refusal retains all 32 records")
+	_check(full["records"].size() == Schema.MAX_RECORDS, "capacity refusal retains every record")
 	var existing_fast := Records.record_attempt(full, Fixture.complete_with_config(40_000, {"course_id": "course.fixture"}), Fixture.event(1))
 	_check(existing_fast.ok and existing_fast["disposition"] == "recorded", "full book can still improve existing record: " + str(existing_fast))
 	var transaction_full := Fixture.profile()
@@ -170,8 +170,13 @@ func _events_idempotence_and_capacity() -> void:
 	for index in range(128):
 		transaction_full["applied_transaction_ids"].append(Fixture.event(index + 1))
 	transaction_full["checksum"] = Schema.checksum_for(transaction_full)
-	_check(Schema.validate(transaction_full).ok, "transaction-capacity fixture schema-valid")
-	_check(Records.record_attempt(transaction_full, Fixture.complete(40_000), Fixture.event(129))["code"] == "transaction_capacity", "bounded transaction capacity refuses atomically")
+	_check(Schema.validate(transaction_full).ok, "full recent-receipt fixture schema-valid")
+	var beyond_window := Records.record_attempt(transaction_full, Fixture.complete(40_000), Fixture.event(129))
+	_check(beyond_window.ok and beyond_window["disposition"] == "recorded", "full receipt window does not block a real record")
+	_check(beyond_window["profile"]["applied_transaction_ids"].size() == Schema.MAX_APPLIED_TRANSACTIONS, "receipt window stays bounded")
+	_check(beyond_window["profile"]["applied_transaction_ids"].front() == Fixture.event(2), "only oldest actual receipt pruned")
+	_check(Records.record_attempt(beyond_window["profile"], {"malformed": true}, Fixture.event(129)).get("disposition") == "duplicate", "newest receipt remains idempotent")
+	_check(not Records.record_attempt(beyond_window["profile"], Fixture.complete(40_000), Fixture.event(1)).ok, "pruned receipt cannot be replayed")
 
 
 func _detachment_and_preservation() -> void:

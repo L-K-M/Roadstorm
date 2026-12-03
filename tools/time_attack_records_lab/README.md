@@ -28,11 +28,13 @@ physics, ghost storage or the network.
   A committed change appends it once to `applied_transaction_ids` and advances
   the sequence once. An already-applied ID is an
   idempotent `duplicate` no-op. Invalid snapshots consume nothing.
-- At `ProfileSchemaV2.MAX_RECORDS` (32), a distinct key is refused with
-  `record_capacity`. No eviction or silent destruction occurs. Improving an
-  existing key remains possible. The 128 applied-transaction limit is also
-  enforced before mutation. Unknown stale IDs, future IDs, exhausted safe
-  sequences and semantically foreign same-key entries are refused.
+- At `ProfileSchemaV2.MAX_RECORDS` (320), a distinct key is refused with
+  `record_capacity`. No eviction or silent destruction occurs. This covers all
+  216 Arcade Rush and 72 Time Attack stock bindings plus 32 headroom slots.
+  Improving an existing key remains possible. The recent applied-ID window is
+  bounded at 128 actual accepted receipts; a full window prunes its oldest
+  receipt when a new event commits, rather than refusing the event. Pruned IDs
+  fail closed as stale. Invalid snapshots consume nothing.
 - Results are `recorded`, `no_op`, `duplicate`, or `refused`. Only `recorded`
   returns a detached, validated, sealed `profile`. Every disposition leaves the
   input untouched. All unrelated fields, previous ghost-index entries,

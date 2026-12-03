@@ -37,7 +37,7 @@ static func record(profile: Dictionary, timer: ArcadeRushTimer, event_id: String
 		"timer_rule_revision": rule_revision, "style_rule_revision": STYLE_REVISION,
 		"time_ms": time_ms, "event_sequence": sequence,
 	}
-	next["applied_transaction_ids"].append(event_id)
+	ProfileSchemaV2.append_receipt(next, event_id)
 	next["next_event_sequence"] = sequence + 1
 	next["checksum"] = ""
 	var sealed := ProfileSchemaV2.seal(next)

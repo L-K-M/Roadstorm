@@ -6,6 +6,7 @@ const Store = preload("res://src/save/profile_store.gd")
 const Schema = preload("res://src/save/profile_schema_v2.gd")
 const PlayerRoster = preload("res://src/input/player_roster.gd")
 const BindingPreset = preload("res://src/input/binding_preset.gd")
+const RaceProgress = preload("res://src/progression/race_progress.gd")
 const ROOT := "res://work/agents/continuation-20261203/j28/private/save-lab-scratch"
 const EXPECTED_BYTES := 1512
 const EXPECTED_SHA256 := "5c0b2bc0fe564663138696ea9707d9e77367000a37134a116afd95b9fc15ae14"
@@ -90,6 +91,7 @@ func run_all(intentional_failure := false) -> Dictionary:
 		Callable(self, "_bounded_reads"),
 		Callable(self, "_v1_migration_and_integrity"),
 		Callable(self, "_v2_bounds_and_consistency"),
+		Callable(self, "_recent_receipt_window"),
 		Callable(self, "_quarantine_new_profile"),
 	]
 	var cases: Array[Dictionary] = []
@@ -226,7 +228,7 @@ func _strict_json_and_versions() -> Dictionary:
 	c.check(Store.parse_profile(huge_exponent).code == ProfileStore.INVALID_JSON, "overflowing nonfinite number refused")
 	var version := text.replace('"schema_version":2', '"schema_version":9')
 	c.check(Store.parse_profile(version).code == ProfileStore.UNSUPPORTED_VERSION, "unsupported on-disk version refused")
-	var over_limit := text.replace('"display_name":"Racer One"', '"display_name":"' + "x".repeat(65536) + '"')
+	var over_limit := text.replace('"display_name":"Racer One"', '"display_name":"' + "x".repeat(ProfileStore.MAX_TEXT_LENGTH) + '"')
 	c.check(Store.parse_profile(over_limit).code == ProfileStore.FILE_TOO_LARGE, "text size bound enforced")
 	return c.result()
 
@@ -411,11 +413,13 @@ func _v2_bounds_and_consistency() -> Dictionary:
 		worst["cups"][cup_id]["completed_event_ids"] = ["finished_" + cup_id]
 	worst["records"] = {}
 	worst["ghost_index"] = {}
-	for index in range(32):
-		var key := "record_%02d_%s" % [index, "k".repeat(150)]
+	for index in range(Schema.MAX_RECORDS):
+		var key := "record_%03d_%s" % [index, "k".repeat(148)]
 		worst["records"][key] = {"car_id": Schema.CAR_IDS[index % 12], "configuration_hash": "h".repeat(64), "assists": "a".repeat(64), "course_revision": "c".repeat(64), "handling_revision": "h".repeat(64), "timer_rule_revision": "t".repeat(64), "style_rule_revision": "s".repeat(64), "time_ms": ProfileStore.MAX_GENERATION, "event_sequence": ProfileStore.MAX_GENERATION}
-		var ghost_key := "ghost_%02d_%s" % [index, "g".repeat(151)]
-		worst["ghost_index"][ghost_key] = {"path": "user://ghosts/" + "p".repeat(100), "course_id": "c".repeat(128), "car_id": Schema.CAR_IDS[index % 12], "configuration_hash": "h".repeat(64), "assists": "a".repeat(64), "duration_ms": 3600000}
+		var ghost_key := ""
+		if index < Schema.MAX_GHOSTS:
+			ghost_key = "ghost_%03d_%s" % [index, "g".repeat(149)]
+			worst["ghost_index"][ghost_key] = {"path": "user://ghosts/" + "p".repeat(100), "course_id": "c".repeat(128), "car_id": Schema.CAR_IDS[index % 12], "configuration_hash": "h".repeat(64), "assists": "a".repeat(64), "duration_ms": 3600000}
 	worst["next_event_sequence"] = ProfileStore.MAX_GENERATION
 	worst["applied_transaction_ids"] = []
 	for index in range(128):
@@ -443,12 +447,26 @@ func _v2_bounds_and_consistency() -> Dictionary:
 	if not sealed.ok:
 		return c.result()
 	var serialized := Store.serialize_profile(sealed.profile)
-	c.check(serialized.ok and serialized.message.to_utf8_buffer().size() == 59516 and Schema.sha256_text(serialized.message) == "912f4252492dafe4cf2f3b385066aa4658eb49f7521c617a59d8f7472a89e1a6", "worst-case canonical profile is exact and under 64 KiB")
+	c.check(serialized.ok and serialized.message.to_utf8_buffer().size() < Schema.MAX_FILE_BYTES, "worst-case metadata-rich profile fits the 1 MiB file bound")
 	print("PROFILE_SAVE_WORST_BYTES ", serialized.message.to_utf8_buffer().size(), " ", Schema.sha256_text(serialized.message))
+	if not serialized.ok:
+		return c.result()
+	var next_generation := sealed.profile.duplicate(true)
+	next_generation["generation"] = 8
+	var real_fs := Store.FileSystem.new()
+	var saved := store.save(next_generation, primary, backup, real_fs)
+	c.check(saved.ok, "worst-case real filesystem save: " + saved.message)
+	var loaded := store.load(primary, backup, real_fs)
+	c.check(loaded.ok and loaded.profile["records"].size() == Schema.MAX_RECORDS, "worst-case real filesystem round trip preserves every record")
+	c.check(saved.ok and FileAccess.get_file_as_string(primary) == Store.serialize_profile(next_generation).message, "worst-case canonical bytes published unchanged")
 	var too_many := sealed.profile.duplicate(true)
 	too_many["applied_transaction_ids"].append("event-000000000001")
 	too_many["checksum"] = ""
 	c.check(not Schema.seal(too_many).ok, "transaction bound enforced")
+	too_many = sealed.profile.duplicate(true)
+	too_many["records"]["extra"] = too_many["records"].values()[0].duplicate(true)
+	too_many["checksum"] = ""
+	c.check(not Schema.seal(too_many).ok, "321st record refused without evicting any entry")
 	too_many = sealed.profile.duplicate(true)
 	too_many["control_presets"]["extra"] = BindingPreset.keyboard_default().to_dictionary()
 	too_many["checksum"] = ""
@@ -466,6 +484,31 @@ func _v2_bounds_and_consistency() -> Dictionary:
 	sequence["applied_transaction_ids"] = ["event-000000000002"]
 	c.check(not Schema.seal(sequence).ok, "applied ID cannot meet or exceed next sequence")
 	c.check(not Schema.seal(_nested("progress", "wins", 5)).ok, "historical progress consistency retained")
+	return c.result()
+
+
+func _recent_receipt_window() -> Dictionary:
+	var c := Case.new()
+	c.name = "recent_receipt_window"
+	var current := Schema.seal(Schema.default_profile()).profile
+	var result := {"mode": GameFlow.Mode.QUICK_RACE, "outcome": GameFlow.Outcome.COMPLETED,
+		"reward_eligible": true, "profile_id": current["profile_id"],
+		"car_id": "car.sparrow", "finish_position": 1}
+	var total_credits := 0
+	for index in range(160):
+		var event_id := "event-%012d" % (index + 1)
+		var accepted := RaceProgress.complete(current, result, event_id, 1, 1_000_000, 0.0)
+		if not accepted.get("ok", false):
+			c.check(false, "race %d accepted beyond receipt window: %s" % [index + 1, accepted.get("message", "")])
+			return c.result()
+		current = accepted["profile"]
+		total_credits += int(accepted["credits"])
+	c.check(current["progress"]["races_completed"] == 160 and current["credits"] == total_credits, "all 160 real race rewards credited once")
+	c.check(current["applied_transaction_ids"].size() == Schema.MAX_APPLIED_TRANSACTIONS, "receipt ledger remains bounded at 128")
+	c.check(current["applied_transaction_ids"].front() == "event-000000000033" and current["applied_transaction_ids"].back() == "event-000000000160", "ledger retains the latest 128 actual receipts in order")
+	c.check(RaceProgress.complete(current, result, "event-000000000160", 1, 1_000_000, 0.0).get("already_applied", false), "recent duplicate cannot pay twice")
+	c.check(not RaceProgress.complete(current, result, "event-000000000001", 1, 1_000_000, 0.0).get("ok", false), "pruned old event fails closed instead of replaying")
+	c.check(current["next_event_sequence"] == 161 and Schema.validate(current).ok, "receipt window leaves valid event identity and seal")
 	return c.result()
 
 

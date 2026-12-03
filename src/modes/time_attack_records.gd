@@ -6,7 +6,9 @@ extends RefCounted
 ##
 ## A key is SHA-256 over sorted JSON of the complete record binding below.
 ## Dictionary insertion order cannot affect it. Records are never evicted:
-## when all 32 slots are occupied, a new distinct key is refused explicitly.
+## when all 320 slots are occupied, a new distinct key is refused explicitly.
+## Applied IDs are a bounded window of the 128 most recent accepted receipts;
+## a full window is pruned, never a reason to lose a race reward or record.
 ## Equal and slower times leave the book and its transaction budget intact.
 
 const Schema = preload("res://src/save/profile_schema_v2.gd")
@@ -63,12 +65,10 @@ static func record_attempt(p_profile: Variant, p_snapshot: Variant, p_event_id: 
 		return unchanged
 	if not records.has(record_key) and records.size() >= Schema.MAX_RECORDS:
 		return _result(false, "record_capacity", "Record book is full; no record was evicted.", "refused")
-	if profile["applied_transaction_ids"].size() >= Schema.MAX_APPLIED_TRANSACTIONS:
-		return _result(false, "transaction_capacity", "Applied transaction limit reached; no event was consumed.", "refused")
 	var next := profile.duplicate(true)
 	next["records"][record_key] = _record_for(binding, time_ms, int(profile["next_event_sequence"]))
 	next["ghost_index"].erase(record_key)
-	next["applied_transaction_ids"].append(str(p_event_id))
+	Schema.append_receipt(next, str(p_event_id))
 	next["next_event_sequence"] = int(profile["next_event_sequence"]) + 1
 	next["checksum"] = ""
 	var sealed := Schema.seal(next)

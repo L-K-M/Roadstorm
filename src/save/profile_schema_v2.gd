@@ -9,13 +9,17 @@ extends RefCounted
 const SCHEMA_VERSION := 2
 const SCHEMA_ID := "roadstorm.profile.v2"
 const MAX_SAFE_INT := 9007199254740991
-const MAX_FILE_BYTES := 65536
+# Maximum metadata-rich v2 profile with UTF-8 JSON escaping, including
+# 320 records, 32 ghosts, receipts, cups, presets and slots.
+const MAX_FILE_BYTES := 1048576
 const ID_PATTERN := "^[a-z][a-z0-9_]{0,31}$"
 const MAX_CREDITS := MAX_SAFE_INT
 const MAX_APPLIED_TRANSACTIONS := 128
 const MAX_CONTROL_PRESETS := 8
 const MAX_BINDING_CODES := 4
-const MAX_RECORDS := 32
+# 216 Arcade Rush + 72 Time Attack stock bindings, with revision headroom.
+# Existing entries are never evicted to satisfy this bound.
+const MAX_RECORDS := 320
 const MAX_GHOSTS := 32
 const MAX_CUPS := 4
 const MAX_CUP_EVENTS := 6
@@ -208,6 +212,18 @@ static func sha256_text(text: String) -> String:
 	context.start(HashingContext.HASH_SHA256)
 	context.update(text.to_utf8_buffer())
 	return context.finish().hex_encode()
+
+
+## Record one newly accepted event in the bounded recent receipt window.
+## Only actual accepted IDs are retained; pruned IDs remain stale and cannot
+## be replayed because they no longer equal next_event_sequence. The caller
+## works on a detached candidate and advances next_event_sequence separately.
+static func append_receipt(profile: Dictionary, event_id: String) -> void:
+	var receipts: Array = profile["applied_transaction_ids"]
+	receipts.append(event_id)
+	if receipts.size() > MAX_APPLIED_TRANSACTIONS:
+		receipts.sort()
+		receipts.pop_front()
 
 
 static func _valid_cars(value: Variant, cups: Dictionary) -> bool:
