@@ -1,5 +1,6 @@
 extends SceneTree
-## Real menu -> RaceWorld -> real-menu checks for all twelve catalog selections.
+## Real menu -> RaceWorld -> real-menu checks for all twelve catalog selections,
+## each with a full-lap Riviera top-speed sanity drive by the lab driver.
 ## Negative controls mutate only the runner's disposable source snapshot.
 
 const MENU_PATH := "res://scenes/main_menu.tscn"
@@ -10,11 +11,33 @@ const CarCatalog := preload("res://src/data/car_catalog.gd")
 const Flow := preload("res://src/presentation/flow_scene.gd")
 const Motor := preload("res://src/simulation/arcade_motor.gd")
 
+## Top-speed sanity gate. The lab driver keeps Classic's steering at full
+## throttle, so a correctly scaled recipe clears 150 km/h on Riviera's opening
+## straight and finishes the one-lap race inside the standard deadline. A
+## dimensionless drag coefficient stored where the motor expects k (1/m)
+## settles near 15 km/h instead and fails both conditions.
+const HANDLING_SCHEMA_PATH := "res://schemas/handling_config_v1_1.schema.json"
+const DRAG_SCHEMA_KEYS := ["properties", "handling", "properties", "drag", "properties", "aerodynamic"]
+const RIVIERA_ID := "course.riviera_run"
+const RIVIERA_SOURCE_PATH := "res://content/courses/riviera_run.json"
+const OPENING_SECTION_TAG := "speed_straight"
+const MIN_RUNNING_TICKS := 600
+const OPENING_MIN_SPEED_KMH := 150.0
+const KMH_PER_M_S := 3.6
+## Countdown ticks that may remain after the shared 180-tick entry step.
+const MAX_COUNTDOWN_TICKS := 600
+const REGRESSION_CAR_ID := "car.longshot"
+const REGRESSION_SOURCE_PATH := "res://content/cars/rewards_a/longshot.json"
+## The dimensionless drag coefficient Longshot carried before the unit fix.
+const REGRESSION_AUTHORED_DRAG := "0.42"
+
 var checks := 0
 var failures: Array[String] = []
 var summary: Dictionary = {}
 var _catalog: Array = []
 var _manifest: Dictionary = {}
+var _drag_maximum := -1.0
+var _opening_end_m := -1.0
 
 
 func _initialize() -> void:
@@ -36,6 +59,17 @@ func _run() -> void:
 		return
 	_catalog = loaded["entries"]
 	_check(_catalog.size() == 12, "exactly twelve entries")
+	_drag_maximum = _schema_drag_maximum()
+	_check(_drag_maximum > 0.0, "handling schema declares an aerodynamic drag maximum")
+	_opening_end_m = _riviera_opening_end_m()
+	_check(_opening_end_m > 0.0, "Riviera opening straight resolved from the course source")
+	summary["sanity_gate"] = {
+		"schema_drag_maximum": _drag_maximum, "opening_end_m": _opening_end_m,
+		"min_running_ticks": MIN_RUNNING_TICKS, "opening_min_speed_kmh": OPENING_MIN_SPEED_KMH,
+	}
+	if not failures.is_empty():
+		_finish()
+		return
 	_manifest = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cars/starter/manifest.json"))
 	var car_reports: Array = []
 	for index in _catalog.size():
@@ -53,6 +87,7 @@ func _run() -> void:
 		await _negative("missing-source", "car.sparrow", "source-missing", _missing_source)
 		await _negative("provisional-release-included", "car.sparrow", "release-included", _provisional_release)
 		await _invalid_menu_catalog()
+		await _drag_unit_regression()
 	_finish()
 
 
@@ -121,10 +156,25 @@ func _positive_selection(index: int, entry: Dictionary) -> bool:
 		_check(human.mesh is ArrayMesh, car_id + ": starter LOD0 ArrayMesh")
 	_check_ownership(world, car_id)
 	_check(world.flow.snapshot()["car_id"] == car_id, car_id + ": FlowScene selection carried into flow")
+	var drag := float(source["handling"]["drag"]["aerodynamic"])
+	_check(drag <= _drag_maximum, car_id + ": aerodynamic drag within the schema maximum")
+	_check(ownership["course_id"] == RIVIERA_ID, car_id + ": sanity drive runs on Riviera")
+	var drive := _drive(world, true)
+	drive["drag_aerodynamic"] = drag
+	drive["declared_top_speed_kmh"] = float(source["engine"]["top_speed_kmh"])
+	var gate := _gate_failures(drive, true)
+	drive["gate_failures"] = gate
+	print("[race-world-car] ", car_id, " sanity drive ", JSON.stringify(drive))
+	_check(not gate.has("step-error"), car_id + ": sanity drive has no step error")
+	_check(not gate.has("too-few-running-ticks"), car_id + ": at least %d running ticks driven" % MIN_RUNNING_TICKS)
+	_check(not gate.has("opening-not-above-150-kmh"), car_id + ": exceeds 150 km/h on the Riviera opening")
+	_check(not gate.has("lap-not-finished"), car_id + ": lab driver finishes the Riviera lap")
+	_check(not gate.has("finish-after-standard-deadline"), car_id + ": finish inside the standard deadline")
 	summary["car_report"] = {
 		"car_id": car_id, "display_name": str(entry["display_name"]),
 		"source_sha256": str(entry["file_sha256"]), "visual_kind": expected_kind,
 		"dimensions": ownership["human_visual_dimensions"], "ownership": ownership,
+		"sanity_drive": drive,
 	}
 	_check(world.return_to_menu(), car_id + ": menu transition accepted")
 	if not await _wait_for_scene(MENU_PATH):
@@ -177,6 +227,172 @@ func _check_ownership(world: RaceWorldScript, car_id: String) -> void:
 			_check(participant["car_id"] == id.get_slice(".ai", 0), car_id + ": unchanged AI starter recipe " + id)
 
 
+## Drives the human with the lab driver through RaceWorld's shared fixed-step
+## path for the opening. After MIN_RUNNING_TICKS, pass the same lab command
+## to the same simulation tick directly. The rest of the lap checks handling
+## and race classification and does not need per-tick HUD or audio updates.
+func _drive(world: RaceWorldScript, full_lap: bool) -> Dictionary:
+	world.set_lab_driver(true)
+	var sim := world.simulation
+	var options: Dictionary = sim.initial_state()["options"]
+	var deadline_s := float(options["standard_deadline_seconds"])
+	var tick_rate := float(options["tick_rate_hz"])
+	var limit := int(ceil(deadline_s * tick_rate)) + 1 if full_lap else MIN_RUNNING_TICKS
+	var running_ticks := 0
+	var countdown_ticks := 0
+	var start_distance := -1.0
+	var opening_max := 0.0
+	var overall_max := 0.0
+	var first_fast_tick := -1
+	var first_fast_distance := -1.0
+	var step_error := ""
+	while running_ticks < limit and countdown_ticks <= MAX_COUNTDOWN_TICKS and not sim.state.is_finished:
+		if sim.state.participant(world.HUMAN_ID).status != RaceState.ParticipantStatus.ACTIVE:
+			break
+		var was_running := sim.state.phase == RaceState.Phase.RUNNING
+		if running_ticks < MIN_RUNNING_TICKS:
+			world.advance_fixed_tick()
+			step_error = world.last_step_error
+		else:
+			var step := sim._step_tick({
+				world.HUMAN_ID: world._command_record(world._lab_command()),
+			})
+			if not bool(step.get("ok", false)):
+				step_error = str(step.get("error", "step refused"))
+		if not step_error.is_empty():
+			break
+		if not was_running:
+			countdown_ticks += 1
+			continue
+		running_ticks += 1
+		var runtime: RaceSimulation.CarRuntime = sim.cars[world.HUMAN_ID]
+		var speed := runtime.car.speed_m_s()
+		if start_distance < 0.0:
+			start_distance = runtime.distance_m
+		overall_max = maxf(overall_max, speed)
+		if runtime.distance_m <= _opening_end_m:
+			opening_max = maxf(opening_max, speed)
+		if first_fast_tick < 0 and speed * KMH_PER_M_S > OPENING_MIN_SPEED_KMH:
+			first_fast_tick = running_ticks
+			first_fast_distance = runtime.distance_m
+	var human := _human_result(sim)
+	var human_runtime: RaceSimulation.CarRuntime = sim.cars[world.HUMAN_ID]
+	return {
+		"running_ticks": running_ticks, "extra_countdown_ticks": countdown_ticks,
+		"start_distance_m": start_distance, "opening_end_m": _opening_end_m,
+		"opening_max_speed_kmh": opening_max * KMH_PER_M_S, "max_speed_kmh": overall_max * KMH_PER_M_S,
+		"first_150_kmh_running_tick": first_fast_tick, "first_150_kmh_distance_m": first_fast_distance,
+		"lap_length_m": sim.progress.lap_length_m,
+		"human_status": str(human.get("status", "missing")), "finish_time_s": human.get("finish_time_s"),
+		"place": human.get("place"), "recoveries": human_runtime.recovery_count,
+		"standard_deadline_s": deadline_s, "step_error": step_error,
+	}
+
+
+## Gate codes a drive fails. Pure so the positive cars and the negative control
+## are judged by the same rule.
+func _gate_failures(drive: Dictionary, full_lap: bool) -> Array[String]:
+	var found: Array[String] = []
+	if not str(drive["step_error"]).is_empty():
+		found.append("step-error")
+	if int(drive["running_ticks"]) < MIN_RUNNING_TICKS:
+		found.append("too-few-running-ticks")
+	if float(drive["opening_max_speed_kmh"]) <= OPENING_MIN_SPEED_KMH:
+		found.append("opening-not-above-150-kmh")
+	if not full_lap:
+		return found
+	if drive["human_status"] != "finished":
+		found.append("lap-not-finished")
+	elif float(drive["finish_time_s"]) > float(drive["standard_deadline_s"]):
+		found.append("finish-after-standard-deadline")
+	return found
+
+
+func _human_result(sim: RaceSimulation) -> Dictionary:
+	for result in sim.state.results()["entries"]:
+		if bool(result["is_human"]):
+			return result
+	return {}
+
+
+## The bound the lab enforces is read from the schema, so the schema stays the
+## single declaration. A schema without the maximum fails the lab.
+func _schema_drag_maximum() -> float:
+	var node: Variant = JSON.parse_string(FileAccess.get_file_as_string(HANDLING_SCHEMA_PATH))
+	for key in DRAG_SCHEMA_KEYS:
+		if not node is Dictionary or not (node as Dictionary).has(key):
+			return -1.0
+		node = node[key]
+	if not node is Dictionary or not (node as Dictionary).has("maximum"):
+		return -1.0
+	return float(node["maximum"])
+
+
+## Riviera's first section is the tagged start straight between knots 0 and 1.
+## The handles are checked collinear, so the straight ends at the anchor
+## distance from station 0.
+func _riviera_opening_end_m() -> float:
+	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(RIVIERA_SOURCE_PATH))
+	if not source is Dictionary or source.get("course_id") != RIVIERA_ID:
+		return -1.0
+	var sections: Array = source.get("sections", [])
+	var knots: Array = source.get("knots", [])
+	if sections.is_empty() or knots.size() < 2:
+		return -1.0
+	if not OPENING_SECTION_TAG in sections[0].get("feature_tags", []):
+		return -1.0
+	var start := _vector3(knots[0]["anchor"])
+	var end := _vector3(knots[1]["anchor"])
+	var direction := (end - start).normalized()
+	for handle in [_vector3(knots[0]["handle_out"]), _vector3(knots[1]["handle_in"])]:
+		if (handle - start).cross(direction).length() > 1e-6:
+			return -1.0
+	return start.distance_to(end)
+
+
+func _vector3(values: Array) -> Vector3:
+	return Vector3(float(values[0]), float(values[1]), float(values[2]))
+
+
+## Negative control: put Longshot's former dimensionless drag back in the
+## disposable stage and re-pin only its staged catalog hash, so selection still
+## loads. The schema maximum and the driven gate must both refuse it.
+func _drag_unit_regression() -> void:
+	var label := "drag-unit-regression"
+	var catalog_text := FileAccess.get_file_as_string(CAR_CATALOG_PATH)
+	var source_text := FileAccess.get_file_as_string(REGRESSION_SOURCE_PATH)
+	var pattern := RegEx.create_from_string("\"aerodynamic\":\\s*[0-9.eE+-]+")
+	var mutated := pattern.sub(source_text, "\"aerodynamic\": " + REGRESSION_AUTHORED_DRAG)
+	_check(mutated != source_text, label + ": staged drag literal replaced")
+	_write(REGRESSION_SOURCE_PATH, mutated)
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update(mutated.to_utf8_buffer())
+	var mutated_sha := digest.finish().hex_encode()
+	_mutate_catalog_entry(REGRESSION_CAR_ID, func(entry: Dictionary) -> void: entry["file_sha256"] = mutated_sha)
+	Flow.selected_car_id = REGRESSION_CAR_ID
+	var world := _standalone_world()
+	var report := {"name": label, "initialized": world._initialized, "setup_error": world.setup_error}
+	_check(world._initialized, label + ": regressed recipe still loads through the real catalog")
+	if world._initialized:
+		var source: Dictionary = JSON.parse_string(mutated)
+		var drag := float(source["handling"]["drag"]["aerodynamic"])
+		_check(drag > _drag_maximum, label + ": schema maximum refuses the dimensionless value")
+		var drive := _drive(world, false)
+		var gate := _gate_failures(drive, false)
+		drive["gate_failures"] = gate
+		report["drag_aerodynamic"] = drag
+		report["sanity_drive"] = drive
+		_check(int(drive["running_ticks"]) == MIN_RUNNING_TICKS, label + ": drove exactly %d running ticks" % MIN_RUNNING_TICKS)
+		_check(gate.has("opening-not-above-150-kmh"), label + ": sanity gate refuses the regressed car")
+	summary["negative_controls"].append(report)
+	world.queue_free()
+	await _settle(3)
+	_check(_collect_worlds(root).is_empty() and _collect_cameras(root).is_empty(), label + ": world and camera torn down")
+	_write(CAR_CATALOG_PATH, catalog_text)
+	_write(REGRESSION_SOURCE_PATH, source_text)
+
+
 func _negative(label: String, car_id: String, code: String, mutation: Callable = Callable()) -> void:
 	Flow.selected_car_id = car_id
 	var catalog_text := FileAccess.get_file_as_string(CAR_CATALOG_PATH)
@@ -216,6 +432,17 @@ func _provisional_release() -> void:
 func _mutate_catalog(mutator: Callable) -> void:
 	var document: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CAR_CATALOG_PATH))
 	mutator.call(document["entries"][0])
+	_write(CAR_CATALOG_PATH, JSON.stringify(document))
+
+
+func _mutate_catalog_entry(car_id: String, mutator: Callable) -> void:
+	var document: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CAR_CATALOG_PATH))
+	var found := false
+	for entry: Dictionary in document["entries"]:
+		if entry["car_id"] == car_id:
+			mutator.call(entry)
+			found = true
+	_check(found, "control catalog entry exists: " + car_id)
 	_write(CAR_CATALOG_PATH, JSON.stringify(document))
 
 
@@ -304,6 +531,7 @@ func _finish() -> void:
 		"limitations": [
 			"Headless dummy renderer/audio; synthetic menu signals and lab driver, not human input.",
 			"Kinematic graybox only; no handling, final-art, M5/M7 or release acceptance.",
+			"Top-speed sanity gate: full-throttle lab driver on Riviera only; a unit-error tripwire, not pace, balance or handling evidence.",
 		],
 	})
 	print("RACE_WORLD_CAR_RESULT ", JSON.stringify(summary))

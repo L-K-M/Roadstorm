@@ -263,7 +263,9 @@
                 "number",
                 "null"
               ],
-              "minimum": 0
+              "minimum": 0,
+              "maximum": 0.002,
+              "description": "Quadratic drag k in 1/m: the motor decelerates by rolling + k*|v|^2 (m/s^2). Not a dimensionless drag coefficient Cd. The maximum is a unit gate: k = rho*Cd*A/(2*m) is at most about 0.0018 even for rho = 1.225 kg/m^3, Cd*A = 1.5 m^2 and a 500 kg car, and at 0.002 a car would need about 6.5 m/s^2 of top-end acceleration just to hold the 205 km/h stock floor."
             },
             "rolling": {
               "type": [

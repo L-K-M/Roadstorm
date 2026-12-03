@@ -51,7 +51,7 @@
     ],
     "braking_acceleration_m_s2": 8.2,
     "drag": {
-      "aerodynamic": 0.45,
+      "aerodynamic": 0.000786207,
       "rolling": 0.017
     },
     "yaw_gain": {
@@ -192,7 +192,7 @@
     "model": "longcat/LongCat-2.5",
     "provider": "longcat",
     "date_utc": "2026-11-28",
-    "note": "Authored provisional version-1.1.0 coefficients for the reward-car-recipes-b-longcat-20261128 job, run through the known standard public provider route pi-longcat. Unlicense/CC0 release-rights clearance remains unresolved. Unmeasured and unfrozen; no score-to-coefficient mapping, gravel response, balance, pace spread, production art, source-signature or rights claim is made."
+    "note": "Authored provisional version-1.1.0 coefficients for the reward-car-recipes-b-longcat-20261128 job, run through the known standard public provider route pi-longcat. Unlicense/CC0 release-rights clearance remains unresolved. Unmeasured and unfrozen; no score-to-coefficient mapping, gravel response, balance, pace spread, production art, source-signature or rights claim is made. Aerodynamic drag re-derived 2026-12-03 (J02) as the motor's quadratic coefficient k = (a_top - drag_rolling) / v_top^2 = (2.9 - 0.017) / (218 km/h)^2 = 0.000786207 1/m; the authored 0.45 was a dimensionless drag coefficient, about 572x the motor's k (docs/evidence/wave1-j02-20261203.md)."
   },
-  "content_hash": "sha256:0274959d85e5afb8f3218fa42106a6ceb4c7883eaed1dd03219e2eaf8683ce1b"
+  "content_hash": "sha256:4c061643d8c1c420c389d7aab149e95a383ae609f909f0a2502056b8861cd3b0"
 }

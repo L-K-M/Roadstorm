@@ -22,6 +22,8 @@ INPUTS = [
     "src/presentation/flow_scene.gd", "src/boot/main_menu.gd", "scenes/main_menu.tscn",
     "scenes/race.tscn", "tools/race_world_car_lab/run_validation.py",
     "tools/race_world_car_lab/validate_car_selection.gd",
+    "tools/race_world_car_lab/check_drag_units.py", "schemas/handling_config_v1_1.schema.json",
+    "content/courses/riviera_run.json", "src/simulation/arcade_motor.gd",
 ]
 INPUTS += [str(path.relative_to(ROOT)) for path in sorted((ROOT / "content/cars").glob("*/*.json"))]
 ERROR_RE = ("ERROR:", "SCRIPT ERROR:", "FATAL:", "USER ERROR:", "Failed to load script", "Parse Error")
@@ -51,7 +53,10 @@ def main() -> int:
     godot = args.godot or Path(os.environ.get("ROADSTORM_GODOT", default_godot))
     output = (args.output_dir or ROOT / "work/race_world_car_lab").resolve()
     output.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix="race-world-car-selection.", dir=output))
+    # A summary left by an earlier run must never stand in for this one.
+    for stale in ("summary.json", "drag-units.json"):
+        (output / stale).unlink(missing_ok=True)
+    stage =Path(tempfile.mkdtemp(prefix="race-world-car-selection.", dir=output))
     try:
         subprocess.run([
             "rsync", "-a", "--exclude=.git", "--exclude=.godot", "--exclude=work",
@@ -102,6 +107,13 @@ def main() -> int:
                 return 1
             return result.returncode
 
+        # Static drag-unit and top-speed gate first. Godot still runs on a
+        # refusal so the driven sanity evidence is recorded either way.
+        with (output / "drag-units.log").open("w") as stream:
+            drag_gate = subprocess.run([
+                sys.executable, "-I", str(stage / "tools/race_world_car_lab/check_drag_units.py"),
+                "--root", str(stage), "--self-test", "--summary-out", str(output / "drag-units.json"),
+            ], cwd=stage, env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=120).returncode
         with (output / "version.log").open("w") as stream:
             version_result = subprocess.run([str(godot), "--version"], stdout=stream, stderr=subprocess.STDOUT)
         version = (output / "version.log").read_text().strip().splitlines()[-1]
@@ -127,12 +139,13 @@ def main() -> int:
                 "--script", "res://tools/race_world_car_lab/validate_car_selection.gd", "--",
                 f"--summary-out={output / 'summary.json'}"], args.timeout, allow_refusals=True)
         summary = json.loads((output / "summary.json").read_text()) if (output / "summary.json").is_file() else {}
-        if not summary.get("pass"):
+        if not summary.get("pass") or drag_gate != 0:
             status = 1
         print(json.dumps({
             "status": "pass" if status == 0 else "fail", "engine": version,
             "checks": summary.get("checks"), "cars": len(summary.get("cars", [])),
             "negative_controls": len(summary.get("negative_controls", [])),
+            "drag_unit_gate": "pass" if drag_gate == 0 else "fail",
             "regression": args.regression,
             "artifacts": str(output), "scratch_removed": not args.keep_scratch,
         }))

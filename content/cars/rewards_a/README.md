@@ -25,6 +25,28 @@ and drift-exit divisor `1 + 0.05L`; chassis yaw gain `1 + 0.04L` and impact-loss
 `1 - 0.05L`. Recorded maxima are 6% acceleration and 3% top speed. These factors
 are transcribed, not empirically validated.
 
+## Aerodynamic drag units
+
+`handling.drag.aerodynamic` is the motor's quadratic coefficient k in 1/m:
+`src/simulation/arcade_motor.gd` decelerates by `drag.rolling + k * |v|^2`.
+These recipes first stored a dimensionless drag coefficient, which left every
+car settling near 15-17 km/h. On 2026-12-03 (job J02) k was re-derived as
+`(a_top - drag.rolling) / v_top^2` from the declared top speed and the clamped
+final acceleration-curve point, the rule the starters already use
+(`docs/evidence/m17-drag-reconciliation-20261128.md`). Only that literal, the
+provenance note and `content_hash` changed.
+
+| Stable ID | Declared top speed | Former value | k (1/m) |
+| --- | --- | --- | --- |
+| `car.trailbox` | 219 km/h | 0.34 | 0.000563948 |
+| `car.longshot` | 228 km/h | 0.42 | 0.000694072 |
+| `car.meridian` | 233 km/h | 0.32 | 0.000570069 |
+
+`schemas/handling_config_v1_1.schema.json` now bounds k at 0.002 1/m, and
+`tools/race_world_car_lab/` refuses out-of-bound or top-speed-inconsistent
+values and drives every car on Riviera (`docs/evidence/wave1-j02-20261203.md`).
+k inherits the authored, unmeasured status of the curve and top speed.
+
 ## Missing empirical gates
 
 - M1 handling benchmarks and calibration for every coefficient; no hardware,
