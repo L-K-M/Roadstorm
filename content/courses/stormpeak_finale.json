@@ -1,0 +1,371 @@
+{
+  "schema": "roadstorm.road_source.v1",
+  "course_id": "course.stormpeak_finale",
+  "revision": "0.1.0",
+  "closed": true,
+  "knots": [
+    {
+      "anchor": [
+        1044.337831666,
+        5.224290319,
+        0.0
+      ],
+      "handle_in": [
+        1061.162684085,
+        5.224290319,
+        -230.813796129
+      ],
+      "handle_out": [
+        1027.512979246,
+        5.224290319,
+        230.813796129
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        807.752971803,
+        13.682153189,
+        309.21456672
+      ],
+      "handle_in": [
+        1052.863996632,
+        13.682153189,
+        165.011624517
+      ],
+      "handle_out": [
+        562.641946973,
+        13.682153189,
+        453.417508923
+      ],
+      "width_m": 13.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        404.187479876,
+        19.787360681,
+        464.179003333
+      ],
+      "handle_in": [
+        653.297389943,
+        19.787360681,
+        392.937886433
+      ],
+      "handle_out": [
+        155.07756981,
+        19.787360681,
+        535.420120233
+      ],
+      "width_m": 12.5,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        0.0,
+        21.904027379,
+        564.158611613
+      ],
+      "handle_in": [
+        283.620722778,
+        21.904027379,
+        516.403002944
+      ],
+      "handle_out": [
+        -283.620722778,
+        21.904027379,
+        611.914220282
+      ],
+      "width_m": 11.0,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        -481.243604291,
+        21.366917939,
+        552.672182396
+      ],
+      "handle_in": [
+        -179.232893841,
+        21.366917939,
+        631.282779045
+      ],
+      "handle_out": [
+        -783.254314741,
+        21.366917939,
+        474.061585747
+      ],
+      "width_m": 12.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        -845.608889746,
+        20.22187419,
+        323.706127473
+      ],
+      "handle_in": [
+        -703.392444299,
+        20.22187419,
+        518.453580513
+      ],
+      "handle_out": [
+        -987.825335193,
+        20.22187419,
+        128.958674434
+      ],
+      "width_m": 12.5,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        -933.937831666,
+        18.775709681,
+        0.0
+      ],
+      "handle_in": [
+        -950.762684085,
+        18.775709681,
+        206.413796129
+      ],
+      "handle_out": [
+        -917.112979246,
+        18.775709681,
+        -206.413796129
+      ],
+      "width_m": 13.5,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        -807.752971803,
+        15.513999234,
+        -309.21456672
+      ],
+      "handle_in": [
+        -957.254792054,
+        15.513999234,
+        -128.411624517
+      ],
+      "handle_out": [
+        -658.251151551,
+        15.513999234,
+        -490.017508923
+      ],
+      "width_m": 13.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        -459.387479876,
+        9.408791742,
+        -527.57206289
+      ],
+      "handle_in": [
+        -740.367124802,
+        9.408791742,
+        -444.13094599
+      ],
+      "handle_out": [
+        -178.40783495,
+        9.408791742,
+        -611.01317979
+      ],
+      "width_m": 11.0,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        -0.0,
+        2.095972621,
+        -564.158611613
+      ],
+      "handle_in": [
+        -283.620722778,
+        2.095972621,
+        -589.603002944
+      ],
+      "handle_out": [
+        283.620722778,
+        2.095972621,
+        -538.714220282
+      ],
+      "width_m": 12.5,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        426.043604291,
+        -2.563070362,
+        -489.279122839
+      ],
+      "handle_in": [
+        155.902628701,
+        -2.563070362,
+        -555.689719488
+      ],
+      "handle_out": [
+        696.184579881,
+        -2.563070362,
+        -422.86852619
+      ],
+      "width_m": 13.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        845.608889746,
+        -1.418026613,
+        -323.706127473
+      ],
+      "handle_in": [
+        607.783239721,
+        -1.418026613,
+        -481.853580513
+      ],
+      "handle_out": [
+        1083.43453977,
+        -1.418026613,
+        -165.558674434
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "stormpeak_finale.01_start_grid",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_start",
+        "speed_straight",
+        "recovery",
+        "scenery_peak",
+        "exclude_scenery_from_grid"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.02_dam_approach",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "dam",
+        "climb",
+        "scenery_cliff",
+        "exclude_landmark_from_turn_sightline"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.03_dam_spillway",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "sustained_climb",
+        "climb",
+        "dam_spillway",
+        "width_transition",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.04_summit_esses_entry",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "tight_medium_sequence",
+        "climb",
+        "scenery_peak"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.05_summit_tight_right",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_corner",
+        "tight_medium_sequence",
+        "squeeze",
+        "climb",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.06_tunnel_crest",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "tunnel",
+        "crest",
+        "compression",
+        "mountain_tunnel",
+        "exclude_scenery_from_tunnel_portal"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.07_storm_light_burst",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "sustained_descent",
+        "downhill",
+        "speed_straight",
+        "storm_light",
+        "recovery",
+        "scenery_peak"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.08_turbine_sweeper",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "turbine_ridge",
+        "downhill",
+        "exclude_landmark_from_turn_sightline"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.09_turbine_esses",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_medium_sequence",
+        "tight_corner",
+        "width_transition",
+        "scenery_peak"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.10_ridge_compression",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "crest",
+        "compression",
+        "rolling_ridge",
+        "scenery_peak"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.11_final_climb",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "sustained_climb",
+        "climb",
+        "acceleration_straight",
+        "recovery",
+        "scenery_peak"
+      ]
+    },
+    {
+      "section_id": "stormpeak_finale.12_finish_return",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_finish",
+        "start_approach",
+        "summit_view",
+        "racing_line",
+        "recovery",
+        "exclude_scenery_from_grid"
+      ]
+    }
+  ]
+}

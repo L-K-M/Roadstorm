@@ -1,0 +1,373 @@
+{
+  "schema": "roadstorm.road_source.v1",
+  "course_id": "course.alpine_switchback",
+  "revision": "0.1.0",
+  "closed": true,
+  "knots": [
+    {
+      "anchor": [
+        850.392326176,
+        3.918217739,
+        0.0
+      ],
+      "handle_in": [
+        867.765815087,
+        3.918217739,
+        -208.86829064
+      ],
+      "handle_out": [
+        833.018837265,
+        3.918217739,
+        208.86829064
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        669.547915903,
+        8.313057733,
+        284.836388039
+      ],
+      "handle_in": [
+        858.076059532,
+        8.313057733,
+        145.772120748
+      ],
+      "handle_out": [
+        481.019772274,
+        8.313057733,
+        423.900655331
+      ],
+      "width_m": 13.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        341.367506394,
+        12.891963352,
+        435.669584831
+      ],
+      "handle_in": [
+        554.721945243,
+        12.891963352,
+        372.584150137
+      ],
+      "handle_out": [
+        128.013067545,
+        12.891963352,
+        498.755019524
+      ],
+      "width_m": 12.5,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        0.0,
+        16.428020534,
+        507.395128081
+      ],
+      "handle_in": [
+        229.535891275,
+        16.428020534,
+        480.593609936
+      ],
+      "handle_out": [
+        -229.535891275,
+        16.428020534,
+        534.196646226
+      ],
+      "width_m": 11.0,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        -382.936330518,
+        17.973745613,
+        488.721711963
+      ],
+      "handle_in": [
+        -136.895375415,
+        17.973745613,
+        550.930593363
+      ],
+      "handle_out": [
+        -628.977285621,
+        17.973745613,
+        426.512830563
+      ],
+      "width_m": 12.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        -708.638265953,
+        17.114962801,
+        301.46604792
+      ],
+      "handle_in": [
+        -560.542029043,
+        17.114962801,
+        470.532212893
+      ],
+      "handle_out": [
+        -856.734502863,
+        17.114962801,
+        132.399882947
+      ],
+      "width_m": 12.5,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        -812.392326176,
+        14.081782261,
+        0.0
+      ],
+      "handle_in": [
+        -829.765815087,
+        14.081782261,
+        199.534957306
+      ],
+      "handle_out": [
+        -795.018837265,
+        14.081782261,
+        -199.534957306
+      ],
+      "width_m": 13.5,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        -669.547915903,
+        9.686942267,
+        -284.836388039
+      ],
+      "handle_in": [
+        -825.167094188,
+        9.686942267,
+        -131.772120748
+      ],
+      "handle_out": [
+        -513.928737618,
+        9.686942267,
+        -437.900655331
+      ],
+      "width_m": 13.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        -360.367506394,
+        5.108036648,
+        -459.918296137
+      ],
+      "handle_in": [
+        -584.691600358,
+        5.108036648,
+        -392.166194776
+      ],
+      "handle_out": [
+        -136.04341243,
+        5.108036648,
+        -527.670397497
+      ],
+      "width_m": 11.0,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        -0.0,
+        1.571979466,
+        -507.395128081
+      ],
+      "handle_in": [
+        -229.535891275,
+        1.571979466,
+        -508.593609936
+      ],
+      "handle_out": [
+        229.535891275,
+        1.571979466,
+        -506.196646226
+      ],
+      "width_m": 12.5,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        363.936330518,
+        0.026254387,
+        -464.473000657
+      ],
+      "handle_in": [
+        128.86503053,
+        0.026254387,
+        -522.01521539
+      ],
+      "handle_out": [
+        599.007630506,
+        0.026254387,
+        -406.930785923
+      ],
+      "width_m": 13.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        708.638265953,
+        0.885037199,
+        -301.46604792
+      ],
+      "handle_in": [
+        527.633063699,
+        0.885037199,
+        -456.532212893
+      ],
+      "handle_out": [
+        889.643468207,
+        0.885037199,
+        -146.399882947
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "alpine_switchback.01_start_grid",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_start",
+        "racing_line",
+        "recovery",
+        "scenery_pine",
+        "exclude_scenery_from_road",
+        "exclude_scenery_from_grid"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.02_waterfall_climb",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "sustained_climb",
+        "climb",
+        "broad_sweeper",
+        "waterfall",
+        "scenery_cliff",
+        "exclude_landmark_from_turn_sightline"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.03_switchback_entry",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_medium_sequence",
+        "medium_corner",
+        "climb",
+        "width_transition",
+        "scenery_pine"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.04_switchback_hairpin",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_corner",
+        "tight_medium_sequence",
+        "squeeze",
+        "climb",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.05_switchback_exit",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "width_transition",
+        "climb",
+        "recovery",
+        "scenery_pine"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.06_traverse",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "broad_sweeper",
+        "crest",
+        "bridge",
+        "cable_car_crossing",
+        "scenery_peak",
+        "exclude_scenery_from_bridge_corridor"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.07_viaduct_descent",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "sustained_descent",
+        "downhill",
+        "bridge",
+        "speed_straight",
+        "scenery_peak",
+        "recovery"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.08_forest_esses_entry",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "medium_corner",
+        "downhill",
+        "scenery_pine"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.09_forest_esses",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_medium_sequence",
+        "tight_corner",
+        "width_transition",
+        "scenery_pine"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.10_lake_sweeper",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "downhill",
+        "lake_view",
+        "scenery_lake"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.11_summit_return",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "acceleration_straight",
+        "speed_straight",
+        "climb",
+        "recovery",
+        "scenery_peak"
+      ]
+    },
+    {
+      "section_id": "alpine_switchback.12_finish_return",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_finish",
+        "start_approach",
+        "racing_line",
+        "recovery",
+        "exclude_scenery_from_grid"
+      ]
+    }
+  ]
+}

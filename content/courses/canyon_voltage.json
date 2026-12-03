@@ -1,0 +1,371 @@
+{
+  "schema": "roadstorm.road_source.v1",
+  "course_id": "course.canyon_voltage",
+  "revision": "0.1.0",
+  "closed": true,
+  "knots": [
+    {
+      "anchor": [
+        1051.863677969,
+        3.26518145,
+        0.0
+      ],
+      "handle_in": [
+        1084.050352162,
+        3.26518145,
+        -203.200937789
+      ],
+      "handle_out": [
+        1019.677003776,
+        3.26518145,
+        203.200937789
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    },
+    {
+      "anchor": [
+        783.164199423,
+        6.927548111,
+        262.047308286
+      ],
+      "handle_in": [
+        1048.247903606,
+        6.927548111,
+        149.020395704
+      ],
+      "handle_out": [
+        518.080495239,
+        6.927548111,
+        375.074220868
+      ],
+      "width_m": 13.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        366.228222372,
+        10.743302793,
+        367.620685273
+      ],
+      "handle_in": [
+        607.804751634,
+        10.743302793,
+        327.121194719
+      ],
+      "handle_out": [
+        124.651693109,
+        10.743302793,
+        408.120175826
+      ],
+      "width_m": 12.5,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        0.0,
+        13.690017112,
+        433.347186632
+      ],
+      "handle_in": [
+        249.245440677,
+        13.690017112,
+        391.743545906
+      ],
+      "handle_out": [
+        -249.245440677,
+        13.690017112,
+        474.950827357
+      ],
+      "width_m": 11.0,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        -447.639938644,
+        14.978121344,
+        449.341942939
+      ],
+      "handle_in": [
+        -142.96699598,
+        14.978121344,
+        489.414170122
+      ],
+      "handle_out": [
+        -752.312881308,
+        14.978121344,
+        409.269715756
+      ],
+      "width_m": 12.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        -855.584216357,
+        14.262469001,
+        286.279098398
+      ],
+      "handle_in": [
+        -673.02696291,
+        14.262469001,
+        445.573061887
+      ],
+      "handle_out": [
+        -1038.141469804,
+        14.262469001,
+        126.985134909
+      ],
+      "width_m": 12.5,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        -972.663677969,
+        11.73481855,
+        0.0
+      ],
+      "handle_in": [
+        -1004.850352162,
+        11.73481855,
+        187.900937789
+      ],
+      "handle_out": [
+        -940.477003776,
+        11.73481855,
+        -187.900937789
+      ],
+      "width_m": 13.5,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        -783.164199423,
+        8.072451889,
+        -262.047308286
+      ],
+      "handle_in": [
+        -979.658691627,
+        8.072451889,
+        -126.070395704
+      ],
+      "handle_out": [
+        -586.669707219,
+        8.072451889,
+        -398.024220868
+      ],
+      "width_m": 13.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        -405.828222372,
+        4.256697207,
+        -407.371251306
+      ],
+      "handle_in": [
+        -670.267822294,
+        4.256697207,
+        -359.221760753
+      ],
+      "handle_out": [
+        -141.388622449,
+        4.256697207,
+        -455.52074186
+      ],
+      "width_m": 11.0,
+      "bank_deg": 2.0
+    },
+    {
+      "anchor": [
+        -0.0,
+        1.309982888,
+        -433.347186632
+      ],
+      "handle_in": [
+        -249.245440677,
+        1.309982888,
+        -437.643545906
+      ],
+      "handle_out": [
+        249.245440677,
+        1.309982888,
+        -429.050827357
+      ],
+      "width_m": 12.5,
+      "bank_deg": 5.0
+    },
+    {
+      "anchor": [
+        408.039938644,
+        0.021878656,
+        -409.591376905
+      ],
+      "handle_in": [
+        126.23006664,
+        0.021878656,
+        -442.013604088
+      ],
+      "handle_out": [
+        689.849810648,
+        0.021878656,
+        -377.169149722
+      ],
+      "width_m": 13.5,
+      "bank_deg": -3.0
+    },
+    {
+      "anchor": [
+        855.584216357,
+        0.737530999,
+        -286.279098398
+      ],
+      "handle_in": [
+        604.437750931,
+        0.737530999,
+        -422.623061887
+      ],
+      "handle_out": [
+        1106.730681784,
+        0.737530999,
+        -149.935134909
+      ],
+      "width_m": 16.0,
+      "bank_deg": 0.0
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "canyon_voltage.01_start_grid",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_start",
+        "speed_straight",
+        "recovery",
+        "scenery_canyon",
+        "exclude_scenery_from_grid"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.02_wind_farm_sweeper",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "wind_farm",
+        "speed_straight",
+        "scenery_canyon",
+        "exclude_landmark_from_turn_sightline"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.03_rock_cut_entry",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "rock_cut",
+        "width_transition",
+        "scenery_cliff",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.04_gorge_compression",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_corner",
+        "tight_medium_sequence",
+        "crest",
+        "compression",
+        "squeeze",
+        "scenery_cliff"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.05_gorge_exit",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "width_transition",
+        "recovery",
+        "scenery_canyon"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.06_ridge_accelerator",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "acceleration_straight",
+        "speed_straight",
+        "downhill",
+        "wind_farm",
+        "scenery_canyon"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.07_train_bridge",
+      "surface_id": "concrete",
+      "feature_tags": [
+        "bridge",
+        "freight_train_crossing",
+        "broad_sweeper",
+        "crest",
+        "exclude_scenery_from_bridge_corridor"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.08_bridge_descent",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "sustained_descent",
+        "downhill",
+        "speed_straight",
+        "recovery",
+        "scenery_canyon"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.09_red_rock_esses",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "tight_medium_sequence",
+        "tight_corner",
+        "medium_corner",
+        "width_transition",
+        "scenery_cliff"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.10_overlook_sweeper",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "canyon_overlook",
+        "downhill",
+        "scenery_canyon"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.11_rolling_ridge",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "medium_corner",
+        "crest",
+        "rolling_ridge",
+        "climb",
+        "scenery_canyon"
+      ]
+    },
+    {
+      "section_id": "canyon_voltage.12_finish_return",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "start_grid",
+        "gate_finish",
+        "start_approach",
+        "speed_straight",
+        "recovery",
+        "exclude_scenery_from_grid"
+      ]
+    }
+  ]
+}
