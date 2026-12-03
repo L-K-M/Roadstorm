@@ -4,6 +4,7 @@ extends SceneTree
 
 const RaceScene := preload("res://scenes/race.tscn")
 const Simulation := preload("res://src/race/race_simulation.gd")
+const EventConfig := preload("res://src/modes/event_config.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 ## A catalog car with no starter mesh, so RaceWorld builds a dimension graybox.
@@ -110,7 +111,14 @@ func _ownership() -> Dictionary:
 	c.equal(report["course_description_name"], "Course", "course root keeps baker ownership metadata")
 	c.equal(report["course_id"], "course.riviera_run", "course identity is Riviera Run")
 	c.check(not str(report["course_revision"]).is_empty(), "course revision is recorded")
-	c.equal(str(report["course_scene_digest"]).length(), 64, "course scene digest is recorded")
+	c.equal(report["course_scene_digest"].length(), 64, "course scene digest is recorded")
+	c.equal(str(report["course_look_palette_id"]), "riviera_run", "J04 selected-course palette is applied")
+	var unstyled_meshes := 0
+	for node in world.find_children("*", "MeshInstance3D", true, false):
+		if (node as MeshInstance3D).get_active_material(0) == null:
+			unstyled_meshes += 1
+	c.equal(unstyled_meshes, 0, "all visible mesh instances have an applied material")
+	c.equal(report["event_config"]["course_id"], "course.riviera_run", "validated event selects Riviera")
 	c.equal(report["simulations"], 1, "exactly one RaceSimulation")
 	c.equal(report["cars"], 8, "eight visible car roots")
 	c.equal(report["unique_ids"], 8, "eight unique participant IDs")
@@ -330,6 +338,7 @@ func _finish_rematch() -> Dictionary:
 	var lap_pattern := RegEx.create_from_string("LAP (\\d+) / (\\d+)")
 	var lap_violations := 0
 	var post_finish_running := 0
+	var deadline_visible_after_human := false
 	var last_running_status := ""
 	while not world.simulation.state.is_finished and guard < 18000:
 		world.advance_fixed_tick()
@@ -342,9 +351,11 @@ func _finish_rematch() -> Dictionary:
 			lap_violations += 1
 		if int(world.simulation.state.participant(world.HUMAN_ID).status) == Simulation.RaceState.ParticipantStatus.FINISHED:
 			post_finish_running += 1
+			deadline_visible_after_human = deadline_visible_after_human or last_running_status.contains("DEADLINE ")
 	c.check(guard < 18000, "bounded automated race finishes")
 	# J03 regression: the lap counter is clamped to LAP n/N.
 	c.check(post_finish_running > 0, "human finished while the race kept running (%d ticks)" % post_finish_running)
+	c.check(deadline_visible_after_human, "finish deadline countdown is visible after the human finishes")
 	c.equal(lap_violations, 0, "lap counter never exceeds LAP N/N (last: %s)" % last_running_status)
 	c.check(last_running_status.contains("LAP 1 / 1"), "finished human reads LAP 1 / 1 (got %s)" % last_running_status)
 	c.check(world.simulation.state.is_finished, "RaceState reaches finished")
@@ -443,6 +454,7 @@ func _fresh_world_cases() -> void:
 	results.append(_graybox_orientation())
 	results.append(_forced_dnf_results())
 	results.append(await _esc_abandon_confirm())
+	await _configured_event_case()
 
 
 ## J03 regression: the dimension graybox long axis lies along car forward.
@@ -510,6 +522,8 @@ func _forced_dnf_results() -> Dictionary:
 	c.equal(fresh.flow.snapshot()["outcome_name"], "dnf", "flow outcome is DNF")
 	var accepted: Dictionary = fresh.flow.accepted_result()
 	c.equal(accepted.get("completion_awarded", null), false, "DNF is never a completion")
+	c.equal(accepted.get("mode_name", ""), "quick_race", "configured mode reaches results")
+	c.equal(accepted.get("reward_eligible", null), false, "DNF never earns a reward")
 	c.equal(accepted.get("dnf_reason", ""), str(human.get("dnf_reason", "")), "DNF reason recorded")
 	c.equal(accepted.get("finish_position", 0), int(human.get("place", -1)), "DNF classified place recorded")
 	var text := fresh._results.text
@@ -519,9 +533,49 @@ func _forced_dnf_results() -> Dictionary:
 	c.equal(_button_texts(fresh), RESULTS_BUTTONS, "DNF results offer rematch")
 	c.check(fresh.rematch(), "rematch accepted after DNF")
 	c.equal(fresh.attempt_id, 2, "DNF rematch is a fresh attempt")
-	c.equal(float(fresh.simulation.initial_state()["options"]["safety_cap_seconds"]), 300.0, "rematch restores the standard scenario")
+	c.equal(float(fresh.simulation.initial_state()["options"]["safety_cap_seconds"]), 600.0, "rematch restores the GAME_DESIGN safety cap")
 	c.equal(_button_texts(fresh), fresh_initial_buttons, "post-rematch buttons equal the initial set")
 	return c.result()
+
+
+## J10: the supported pre-tree EventConfig entry point must drive the real
+## scene and preserve the selected profile identity for GameFlow.
+func _configured_event_case() -> void:
+	if is_instance_valid(current_scene):
+		current_scene.free()
+	var saved_profile: Dictionary = Presentation.profile_snapshot.duplicate(true)
+	Presentation.profile_snapshot = {"profile_id": "profile.j10.lab", "settings": {"effects_volume": 0.0, "music_volume": 0.0}}
+	var built := EventConfig.from_dictionary({"course_id": "course.riviera_run", "car_id": GRAYBOX_CAR_ID,
+		"laps": 3, "difficulty": "expert", "configuration": "garage", "seed": 77,
+		"finish_policy": "wait_for_humans"})
+	var c := Case.new()
+	c.name = "configured_event_entry_point"
+	c.check(bool(built.get("ok", false)), "explicit event config validates")
+	if not bool(built.get("ok", false)):
+		results.append(c.result())
+		Presentation.profile_snapshot = saved_profile
+		return
+	fresh = RaceScene.instantiate() as RaceWorld
+	fresh.event_config = built["config"]
+	fresh.set_physics_process(false)
+	root.add_child(fresh)
+	current_scene = fresh
+	await process_frame
+	await process_frame
+	Presentation.profile_snapshot = saved_profile
+	c.check(fresh.setup_error.is_empty(), "configured scene initializes (%s)" % fresh.setup_error)
+	var report := fresh.ownership_report()
+	c.equal(report["event_config"]["laps"], 3, "scene receives three laps")
+	c.equal(report["event_config"]["seed"], 77, "scene receives explicit seed")
+	c.equal(report["event_config"]["finish_policy"], "wait_for_humans", "scene receives finish policy")
+	c.equal(report["cars"], 8, "scene fills the standard eight-car field")
+	c.equal(report["human_car_id"], GRAYBOX_CAR_ID, "scene receives selected car")
+	c.equal(str(fresh.flow.snapshot()["profile_id"]), "profile.j10.lab", "GameFlow receives real selected profile id")
+	c.equal(str(fresh.flow.snapshot()["car_id"]), GRAYBOX_CAR_ID, "GameFlow receives selected catalog car id")
+	c.equal(str(report["course_look_palette_id"]), "riviera_run", "configured course keeps selected look")
+	c.equal(fresh.simulation.state.laps, 3, "RaceState receives configured laps")
+	c.equal(fresh.simulation.state.finish_policy_name, "wait_for_humans", "RaceState receives configured finish policy")
+	results.append(c.result())
 
 
 ## J03 regression: Esc during RACING opens a confirm instead of abandoning.

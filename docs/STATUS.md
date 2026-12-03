@@ -1001,3 +1001,30 @@ canonical scan and log gates active. The music regeneration suite passed
 on the inherited J57 files, including deterministic repeats and loudness
 checks. These unintegrated tracks still need an eligible authoring-route
 disposition and a listening review.
+
+`1442c87` closes the reproduced resolver scan regression. Moving the
+static-world interface to `CarContactWorldProbe` releases the reloaded
+scripts cleanly. The canonical scan and the 56,275-check resolver suite
+passed. The merged race-core and RaceWorld candidate also passed all
+186 RaceWorld checks. Hosted CI reached the bake behaviour suite, where
+legacy test recipe values still exceeded the new drag bound.
+`7086965` updates those fixtures and passes all 22 bake cases locally.
+
+The dual J16 review is recorded in `bfcf49f`. StepFun 5 Preview and
+GLM 5.3 approved implementing the Jolt backend. The complete race-tick
+budget and interactive/headless parity remain open. The grounded
+body-adapter integration and event-driven RaceWorld are in progress.
+
+`a191371` integrates the J11 Practice identity and mode-tagged results.
+The candidate passed 604 GameFlow, 115 UI flow and 53 Practice flow
+checks. Source boot and ad-hoc macOS headless package launch printed the
+menu marker. The coordinator's canonical resource scan passed on the
+integrated commit. The v2 profile migration and quarantine path is in
+progress.
+
+Hosted CI passed on `7086965` and passed the rerun on `a191371` after
+a transient Linux import abort. The J10 event-config integration passed its
+48-check quick-race suite, a separate 427-check race-start run and the
+configured RaceWorld scene checks. The coordinator reproduced a combined
+result refusal and verified the fix against the active Quick Race mode and
+reward classification. See [event integration evidence](evidence/wave2-j10-20261203.md).

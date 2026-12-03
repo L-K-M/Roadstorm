@@ -112,6 +112,8 @@ func _capture(label: String) -> void:
 		failures.append(label + ": rendered world camera mismatch")
 	if int(ownership["physics_objects"]) != 0:
 		failures.append(label + ": kinematic graybox contains physics objects")
+	if str(ownership.get("course_look_palette_id", "")) != "riviera_run":
+		failures.append(label + ": selected course palette is not applied")
 	captures.append({"capture": label, "path": path, "colors": colors.size(), "objects": objects, "draw_calls": draws, "ownership": ownership})
 
 

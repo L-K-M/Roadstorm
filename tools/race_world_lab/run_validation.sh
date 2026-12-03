@@ -49,9 +49,11 @@ cleanup() { [ "$KEEP_SCRATCH" -eq 1 ] || rm -rf "$stage"; }
 trap cleanup EXIT HUP INT TERM
 source_sha=$(git -C "$PROJECT" rev-parse --verify HEAD^{commit}) || exit 2
 git -C "$PROJECT" archive --format=tar "$source_sha" | tar -x -C "$stage" || exit 2
-mkdir -p "$stage/src/presentation" "$stage/src/input" "$stage/scenes" || exit 2
+mkdir -p "$stage/src/presentation" "$stage/src/input" "$stage/src/modes" "$stage/src/race" "$stage/scenes" || exit 2
 # RaceWorld's result contract and controller mapping are candidate inputs too.
 cp "$PROJECT/src/presentation/race_world.gd" "$stage/src/presentation/" || exit 2
+cp "$PROJECT/src/modes/event_config.gd" "$stage/src/modes/" || exit 2
+cp "$PROJECT/src/race/race_simulation.gd" "$stage/src/race/" || exit 2
 cp "$PROJECT/src/presentation/game_flow.gd" "$stage/src/presentation/" || exit 2
 cp "$PROJECT/src/input/controller_map.gd" "$stage/src/input/" || exit 2
 cp "$PROJECT/scenes/race.tscn" "$stage/scenes/" || exit 2
@@ -61,8 +63,8 @@ find "$stage" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null
 printf '%s\n' "$source_sha" > "$stage/source_sha.txt"
 (
 	cd "$stage" || exit 2
-	shasum -a 256 src/presentation/race_world.gd src/presentation/game_flow.gd \
-		src/input/controller_map.gd scenes/race.tscn \
+	shasum -a 256 src/presentation/race_world.gd src/modes/event_config.gd src/race/race_simulation.gd \
+		src/presentation/game_flow.gd src/input/controller_map.gd scenes/race.tscn \
 		tools/race_world_lab/run_validation.sh tools/race_world_lab/validate_race_world_lab.gd \
 		tools/race_world_lab/negative_controls.gd tools/race_world_lab/render_smoke.gd
 ) > "$stage/input_hashes.txt" || exit 2

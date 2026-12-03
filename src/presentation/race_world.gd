@@ -10,6 +10,8 @@ const RoadFrames := preload("res://src/course/road_transport_frame.gd")
 const CourseProgress := preload("res://src/course/course_progress.gd")
 const CourseBaker := preload("res://src/course/course_scene_baker.gd")
 const CourseInstance := preload("res://src/course/course_scene_instance.gd")
+const CourseLook := preload("res://src/course/course_look.gd")
+const EventConfig := preload("res://src/modes/event_config.gd")
 const Simulation := preload("res://src/race/race_simulation.gd")
 const Motor := preload("res://src/simulation/arcade_motor.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
@@ -69,6 +71,10 @@ var paused := false
 var lab_driver_enabled := false
 var setup_error := ""
 var last_step_error := ""
+## Legitimate pre-tree entry point for a validated event. Null keeps the
+## menu's course/car selection and historical one-lap defaults.
+var event_config: EventConfig.Config = null
+var _active_event: EventConfig.Config = null
 
 var _car_nodes: Dictionary = {}
 var _previous_poses: Dictionary = {}
@@ -147,12 +153,20 @@ func _ensure_input_actions() -> void:
 
 
 func _initialize() -> bool:
+	_active_event = event_config if event_config != null else EventConfig.default_config()
+	if event_config == null:
+		_active_event.course_id = Presentation.selected_course_id
+		_active_event.car_id = Presentation.selected_car_id
+	var checked := EventConfig.validate(_active_event)
+	if not bool(checked.get("ok", false)):
+		setup_error = "EventConfig: " + str(checked.get("error", "invalid"))
+		return false
 	var human_car := _load_selected_car()
 	if not bool(human_car.get("ok", false)):
 		setup_error = str(human_car.get("error", "human car setup failed"))
 		return false
 	_human_car = human_car
-	var course_id := Presentation.selected_course_id
+	var course_id := _active_event.course_id
 	var catalog := CourseCatalog.load_catalog(FileAccess.get_file_as_string(CATALOG_PATH), "res://")
 	if not bool(catalog.get("ok", false)):
 		setup_error = "CourseCatalog %s: %s" % [str(catalog.get("code", "failed")), str(catalog.get("error", ""))]
@@ -194,9 +208,9 @@ func _initialize() -> bool:
 	if str(baked["scene"].course_id) != course_id or str(baked["scene"].revision) != str(entry["revision"]):
 		setup_error = "CourseCatalog scene-identity: baked scene mismatch"
 		return false
-	var instantiated := CourseInstance.instantiate(baked["scene"])
+	var instantiated := CourseInstance.instantiate_with_look(baked["scene"], course_id)
 	if not bool(instantiated.get("ok", false)):
-		setup_error = "CourseSceneInstance failed"
+		setup_error = "CourseSceneInstance failed: " + str(instantiated.get("error", ""))
 		return false
 	_course = instantiated["root"]
 	_course.name = _course_display_name
@@ -215,27 +229,10 @@ func _initialize() -> bool:
 	add_child(_course)
 	course_root = _course
 
-	_environment = WorldEnvironment.new()
-	_environment.name = "GrayboxEnvironment"
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("4d8bc4")
-	sky_material.sky_horizon_color = Color("d6e9f4")
-	sky.sky_material = sky_material
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("dce8f2")
-	env.ambient_light_energy = 0.65
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	_environment.environment = env
+	_environment = instantiated["environment"]
+	_environment.name = "CourseEnvironment"
 	add_child(_environment)
-	var sun := DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-48, -32, 0)
-	sun.shadow_enabled = true
-	add_child(sun)
+	add_child(instantiated["sun"])
 
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(STARTER_MANIFEST_PATH))
 	if typeof(manifest) != TYPE_DICTIONARY or not manifest.get("cars") is Array:
@@ -250,12 +247,13 @@ func _initialize() -> bool:
 	if not bool(recipes.get("ok", false)):
 		setup_error = str(recipes.get("error", "recipe load failed"))
 		return false
-	for slot in range(8):
+	for slot in range(_active_event.participant_count):
 		var is_human := slot == 0
 		var starter_keys := {"car.sparrow": "sparrow", "car.balanced_starter": "comet", "car.slidewinder": "slidewinder"}
 		var recipe_name: String = str(starter_keys.get(_human_car["car_id"], _human_car["car_id"])) if is_human else RECIPES[slot % RECIPES.size()]
 		var id := HUMAN_ID if is_human else "%s.ai%d" % [recipe_name, (slot - 1) / RECIPES.size() + 1]
-		participants.append({"participant_id": id, "display_name": "You" if is_human else "%s %d" % [recipe_name.capitalize(), slot], "is_human": is_human, "grid_slot": slot})
+		var personality: int = Planner.Personality.BALANCED if is_human else [Planner.Personality.CAUTIOUS, Planner.Personality.BALANCED, Planner.Personality.ASSERTIVE][(slot - 1) % 3]
+		participants.append({"participant_id": id, "display_name": "You" if is_human else "%s %d" % [recipe_name.capitalize(), slot], "is_human": is_human, "grid_slot": slot, "personality": personality})
 		tuning_by_id[id] = human_car["tuning"] if is_human else recipes["tuning"][recipe_name]
 		_recipe_for_id[id] = recipe_name
 		_audio_ids.append(id)
@@ -268,10 +266,14 @@ func _initialize() -> bool:
 		visual.material_override = car_material
 		add_child(visual)
 		_car_nodes[id] = visual
+	var safety_seconds := _active_event.safety_cap_seconds()
 	var built_sim := Simulation.build(progress, participants, tuning_by_id, {
-		"seed": 20261203, "laps": 1, "tick_rate_hz": 60.0, "countdown_seconds": 3.0,
-		"difficulty": "rookie", "standard_deadline_seconds": 180.0,
-		"safety_cap_seconds": 300.0, "max_ticks": 18000,
+		"seed": _active_event.seed, "laps": _active_event.laps, "tick_rate_hz": 60.0, "countdown_seconds": 3.0,
+		"difficulty": _active_event.difficulty, "finish_policy": _active_event.finish_policy,
+		"standard_finish_deadline_seconds": 45.0, "wait_for_humans_deadline_seconds": 300.0,
+		"reference_event_seconds": _active_event.reference_event_seconds,
+		"safety_cap_seconds": safety_seconds, "seeded_grid": _active_event.seeded_grid,
+		"max_ticks": int(ceil((safety_seconds + 45.0) * 60.0)),
 	})
 	if not bool(built_sim.get("ok", false)):
 		setup_error = "RaceSimulation build failed: " + str(built_sim.get("error", ""))
@@ -434,7 +436,7 @@ func _teardown_audio() -> void:
 
 
 func _load_selected_car() -> Dictionary:
-	var selected := Presentation.selected_car_id
+	var selected := _active_event.car_id
 	if selected.strip_edges().is_empty():
 		return _car_failure("missing-selection", "no human car selected")
 	var catalog := CarCatalog.load_catalog(FileAccess.get_file_as_string(car_catalog_path), car_source_root)
@@ -633,10 +635,15 @@ func _initialize_abandon_confirm() -> void:
 		from.focus_neighbor_right = NodePath(".")
 
 
+func _profile_id() -> String:
+	var value: Variant = Presentation.profile_snapshot.get("profile_id", "")
+	return str(value) if value is String and not str(value).strip_edges().is_empty() else "player_one"
+
+
 func _initialize_flow() -> void:
 	flow = Flow.new()
 	flow.apply_event(Flow.Event.JOIN)
-	flow.apply_event(Flow.Event.SELECT_PROFILE, {"profile_id": "profile.graybox.local", "car_id": str(_human_car.get("car_id", ""))})
+	flow.apply_event(Flow.Event.SELECT_PROFILE, {"profile_id": _profile_id(), "car_id": str(_human_car.get("car_id", ""))})
 	flow.apply_event(Flow.Event.SET_READY, {"ready_state": Flow.ReadyState.READY})
 
 
@@ -743,7 +750,7 @@ func _controller_command() -> DriverCommand:
 func _lab_command() -> DriverCommand:
 	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
 	var observation := simulation._observation(simulation.state.participant(HUMAN_ID), runtime)
-	var plan := runtime.planner.plan(observation, simulation.personality)
+	var plan := runtime.planner.plan(observation, runtime.personality)
 	if plan.command == null:
 		return DriverCommand.create()
 	# The bounded lab driver must complete the long Riviera route inside the
@@ -850,7 +857,10 @@ func _submit_results() -> void:
 			human = entry
 			break
 	var status := str(human.get("status", ""))
-	var payload := {"attempt_id": attempt_id, "finish_position": int(human.get("place", 0))}
+	var payload := {"attempt_id": attempt_id, "finish_position": int(human.get("place", 0)),
+		"mode": Flow.MODE_NAMES.find_key(_active_event.mode), "course_id": _active_event.course_id,
+		"laps": _active_event.laps, "seed": _active_event.seed,
+		"finish_policy": _active_event.finish_policy, "event_config": _active_event.to_dictionary()}
 	if status == STATUS_FINISHED:
 		payload["outcome"] = Flow.Outcome.COMPLETED
 		payload["elapsed_ms"] = int(round(float(human["finish_time_s"]) * 1000.0))
@@ -935,7 +945,12 @@ func _update_status() -> void:
 		# lap_index counts completed laps, so a finished car would read N+1.
 		var laps := maxi(1, int(simulation.state.laps))
 		var lap := clampi(int(participant.lap_index) + 1, 1, laps)
-		_status.text = "POS %d / 8    LAP %d / %d    ATTEMPT %d" % [rank, lap, laps, attempt_id]
+		_status.text = "POS %d / %d    LAP %d / %d    ATTEMPT %d" % [rank, _active_event.participant_count, lap, laps, attempt_id]
+		var deadline := simulation.deadline_status()
+		if float(deadline["seconds_remaining"]) >= 0.0:
+			_status.text += "    DEADLINE %s" % _format_race_time(float(deadline["seconds_remaining"]))
+		elif bool(deadline["safety_warning"]):
+			_status.text += "    SAFETY CAP %s" % _format_race_time(float(deadline["safety_cap_seconds_remaining"]))
 	else:
 		_status.text = "GRID"
 
@@ -1196,7 +1211,7 @@ func ownership_report() -> Dictionary:
 	var participants: Array = []
 	if simulation != null:
 		for id in simulation.cars:
-			participants.append({"participant_id": id, "car_id": _recipe_for_id.get(id, ""), "is_human": id == HUMAN_ID})
+			participants.append({"participant_id": id, "car_id": _recipe_for_id.get(id, ""), "is_human": id == HUMAN_ID, "personality": simulation.cars[id].personality_name, "grid_slot": simulation.state.participant(id).grid_slot})
 	var mix_players := find_children("Voice*", "AudioStreamPlayer", true, false).size()
 	return {
 		"initialized": _initialized, "course_instances": course_instances,
@@ -1221,6 +1236,9 @@ func ownership_report() -> Dictionary:
 		"human_graybox_label": str(human.get_meta(&"graybox_label", "")) if human != null else "",
 		"human_tuning_source": str(_human_car.get("source_path", "")),
 		"participants": participants, "hud_present": speed_hud != null,
+		"event_config": _active_event.to_dictionary() if _active_event != null else {},
+		"course_look_palette_id": str(course_root.get_meta(&"course_look_palette_id", "")) if course_root != null else "",
+		"deadline": simulation.deadline_status() if simulation != null else {},
 		"setup_error": setup_error,
 		"audio": {
 			"setup": _audio_director != null and _audio_director.is_setup_complete() and _audio_mix != null and _audio_mix.is_setup_complete(),

@@ -60,6 +60,9 @@ class CarRuntime extends RefCounted:
 	var car := CarState.new()
 	var planner := ClassicPlanner.new()
 	var command := DriverCommand.create()
+	var personality := ClassicPlanner.Personality.BALANCED
+	var personality_name := "balanced"
+	var requested_grid_slot := -1
 	var station_m := 0.0
 	var lateral_m := 0.0
 	var distance_m := 0.0
@@ -82,6 +85,8 @@ var diagnostic := ""
 var last_refusal: Dictionary = {}
 var _frame_index := 0
 var _initial: Dictionary = {}
+var _seeded_grid := false
+var _reference_event_seconds := 0.0
 
 
 static func build(
@@ -95,7 +100,7 @@ static func build(
 	if typeof(p_participants) != TYPE_ARRAY or p_participants.is_empty():
 		return _refuse(Refusal.BAD_PARTICIPANTS, "participants must be a non-empty array")
 	for key in p_options:
-		if not ["seed", "laps", "max_ticks", "tick_rate_hz", "countdown_seconds", "difficulty", "personality", "standard_deadline_seconds", "safety_cap_seconds"].has(key):
+		if not ["seed", "laps", "max_ticks", "tick_rate_hz", "countdown_seconds", "difficulty", "personality", "finish_policy", "standard_finish_deadline_seconds", "wait_for_humans_deadline_seconds", "reference_event_seconds", "standard_deadline_seconds", "safety_cap_seconds", "seeded_grid"].has(key):
 			return _refuse(Refusal.BAD_OPTIONS, "unknown option '%s'" % key)
 	var difficulty_label := str(p_options.get("difficulty", "rookie"))
 	if difficulty_label not in ["rookie", "racer", "expert"]:
@@ -106,6 +111,32 @@ static func build(
 	sim.seed_value = int(p_options.get("seed", 0))
 	sim.max_ticks = int(p_options.get("max_ticks", DEFAULT_MAX_TICKS))
 	sim.personality = int(p_options.get("personality", ClassicPlanner.Personality.BALANCED))
+	if not ClassicPlanner.PersonalityProfile.preset(sim.personality).label in ["cautious", "balanced", "assertive"]:
+		return _refuse(Refusal.BAD_OPTIONS, "unknown personality")
+	var seeded_grid := bool(p_options.get("seeded_grid", false))
+	sim._seeded_grid = seeded_grid
+	sim._reference_event_seconds = float(p_options.get("reference_event_seconds", 0.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sim.seed_value
+	var grid_permutation: Array[int] = []
+	var requested_slots: Dictionary = {}
+	for slot in range(p_progress.start_grid.slot_count):
+		grid_permutation.append(slot)
+	if seeded_grid and sim.seed_value != 0:
+		for index in range(grid_permutation.size() - 1, 0, -1):
+			var other := rng.randi_range(0, index)
+			var swap := grid_permutation[index]
+			grid_permutation[index] = grid_permutation[other]
+			grid_permutation[other] = swap
+	var state_participants: Array = []
+	for raw in p_participants:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return _refuse(Refusal.BAD_PARTICIPANTS, "participant must be a dictionary")
+		var record: Dictionary = raw
+		var id := str(record.get("participant_id", ""))
+		if id.is_empty() or sim.cars.has(id):
+			return _refuse(Refusal.BAD_PARTICIPANTS, "participant ids must be non-empty and unique")
+		requested_slots[id] = int(record.get("requested_grid_slot", record.get("grid_slot", -1)))
 	if sim.max_ticks < 1 or sim.max_ticks > 1000000:
 		return _refuse(Refusal.BAD_OPTIONS, "max_ticks must be in 1..1000000")
 	for raw in p_participants:
@@ -125,9 +156,17 @@ static func build(
 			return _refuse(Refusal.BAD_TUNING, "recipe '%s' has no positive top speed" % id)
 		var runtime := CarRuntime.new()
 		runtime.car.surface_id = record.get("surface_id", &"asphalt")
-		var grid_slot := int(record.get("grid_slot", -1))
-		if grid_slot < 0 or grid_slot >= p_progress.start_grid.slot_count:
+		var requested_slot := int(requested_slots[id])
+		if requested_slot < 0 or requested_slot >= p_progress.start_grid.slot_count:
 			return _refuse(Refusal.BAD_PARTICIPANTS, "grid_slot outside committed grid")
+		if requested_slot >= grid_permutation.size():
+			return _refuse(Refusal.BAD_PARTICIPANTS, "participant count exceeds committed grid")
+		var grid_slot := grid_permutation[requested_slot] if seeded_grid else requested_slot
+		runtime.requested_grid_slot = requested_slot
+		runtime.personality = _participant_personality(record, sim.personality)
+		if runtime.personality < 0:
+			return _refuse(Refusal.BAD_PARTICIPANTS, "unknown personality for '%s'" % id)
+		runtime.personality_name = ClassicPlanner.PersonalityProfile.preset(runtime.personality).label
 		var slot: CourseProgress.GridSlot = p_progress.start_grid.slots[grid_slot]
 		# The grid line is station L on a closed loop and 0 on an open table; both
 		# are gate 0, so the slot's distance from the line is the race origin.
@@ -137,11 +176,15 @@ static func build(
 		runtime.car.position_m = Vector2(runtime.lateral_m, runtime.station_m)
 		sim.cars[id] = runtime
 		sim.tuning_by_id[id] = tuning
-	var built_state := RaceState.build_state(p_progress, p_participants, {
+		state_participants.append({"participant_id": id, "display_name": str(record.get("display_name", id)), "is_human": bool(record.get("is_human", false)), "grid_slot": grid_slot})
+	var built_state := RaceState.build_state(p_progress, state_participants, {
 		"laps": int(p_options.get("laps", 1)),
 		"tick_rate_hz": float(p_options.get("tick_rate_hz", 60.0)),
 		"countdown_seconds": float(p_options.get("countdown_seconds", 3.0)),
-		"standard_finish_deadline_seconds": float(p_options.get("standard_deadline_seconds", 120.0)),
+		"finish_policy": p_options.get("finish_policy", RaceState.FINISH_POLICY_STANDARD),
+		"standard_finish_deadline_seconds": float(p_options.get("standard_finish_deadline_seconds", p_options.get("standard_deadline_seconds", 120.0))),
+		"wait_for_humans_deadline_seconds": float(p_options.get("wait_for_humans_deadline_seconds", RaceState.DEFAULT_WAIT_FOR_HUMANS_DEADLINE_SECONDS)),
+		"reference_event_seconds": float(p_options.get("reference_event_seconds", 0.0)),
 		"safety_cap_seconds": float(p_options.get("safety_cap_seconds", 600.0)),
 	})
 	if not bool(built_state["ok"]):
@@ -153,6 +196,39 @@ static func build(
 	sim.rules = built_rules["rules"]
 	sim._initial = sim.initial_state()
 	return {"ok": true, "simulation": sim}
+
+
+static func _participant_personality(p_record: Dictionary, p_default: int) -> int:
+	var raw: Variant = p_record.get("personality", p_default)
+	if typeof(raw) == TYPE_STRING:
+		match raw:
+			"cautious": return ClassicPlanner.Personality.CAUTIOUS
+			"assertive": return ClassicPlanner.Personality.ASSERTIVE
+			"balanced": return ClassicPlanner.Personality.BALANCED
+		return -1
+	if typeof(raw) != TYPE_INT or int(raw) not in [ClassicPlanner.Personality.CAUTIOUS, ClassicPlanner.Personality.BALANCED, ClassicPlanner.Personality.ASSERTIVE]:
+		return -1
+	return int(raw)
+
+
+## Presentation projection of the existing RaceState deadline API. Returns
+## seconds remaining, or -1 when no finish deadline is active.
+func deadline_seconds_remaining() -> float:
+	if state.deadline_tick < 0:
+		return -1.0
+	return float(state.deadline_tick - state.race_ticks) / state.tick_rate_hz
+
+
+func deadline_status() -> Dictionary:
+	var remaining := deadline_seconds_remaining()
+	return {
+		"finish_policy": state.finish_policy_name,
+		"deadline_tick": state.deadline_tick,
+		"deadline_reason": state.deadline_reason,
+		"seconds_remaining": remaining,
+		"safety_cap_seconds_remaining": float(state.safety_cap_ticks_remaining) / state.tick_rate_hz if state.safety_cap_tick >= 0 else -1.0,
+		"safety_warning": state.safety_cap_tick >= 0 and state.safety_cap_ticks_remaining <= 30 * int(state.tick_rate_hz),
+	}
 
 
 ## Restores only the diagnostic initial state, never a mid-race state. Planner
@@ -184,12 +260,18 @@ func initial_state() -> Dictionary:
 		"seed": seed_value,
 		"difficulty": difficulty,
 		"personality": personality,
+		"finish_policy": state.finish_policy_name,
+		"seeded_grid": _seeded_grid,
 		"participants": _participant_records(),
 		"options": {
 			"seed": seed_value, "laps": state.laps, "max_ticks": max_ticks,
 			"tick_rate_hz": state.tick_rate_hz, "difficulty": difficulty,
 			"personality": personality, "countdown_seconds": float(state.countdown_ticks) / state.tick_rate_hz,
-			"standard_deadline_seconds": float(state.snapshot()["standard_deadline_ticks"]) / state.tick_rate_hz,
+			"finish_policy": state.finish_policy_name,
+			"standard_finish_deadline_seconds": float(state.snapshot()["standard_deadline_ticks"]) / state.tick_rate_hz,
+			"wait_for_humans_deadline_seconds": float(state.snapshot()["wait_for_humans_deadline_ticks"]) / state.tick_rate_hz,
+			"reference_event_seconds": _reference_event_seconds,
+			"seeded_grid": _seeded_grid,
 			"safety_cap_seconds": float(state.safety_cap_tick) / state.tick_rate_hz,
 		},
 		"tuning_identity": tuning_identity,
@@ -206,6 +288,8 @@ func _participant_records() -> Array:
 			"display_name": participant.display_name,
 			"is_human": participant.is_human,
 			"grid_slot": participant.grid_slot,
+			"requested_grid_slot": cars[participant.participant_id].requested_grid_slot,
+			"personality": cars[participant.participant_id].personality,
 		})
 	return records
 
@@ -214,7 +298,7 @@ func _grid_state() -> Dictionary:
 	var out := {}
 	for id in cars:
 		var runtime: CarRuntime = cars[id]
-		out[id] = {"station_m": runtime.station_m, "lateral_m": runtime.lateral_m, "distance_m": runtime.distance_m}
+		out[id] = {"station_m": runtime.station_m, "lateral_m": runtime.lateral_m, "distance_m": runtime.distance_m, "grid_slot": state.participant(id).grid_slot, "personality": runtime.personality_name}
 	return out
 
 
@@ -287,7 +371,7 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		if state.phase == RaceState.Phase.RUNNING:
 			if _needs_replan(state.race_ticks, runtime):
 				var observation := _observation(participant, runtime)
-				var plan := runtime.planner.plan(observation, personality)
+				var plan := runtime.planner.plan(observation, runtime.personality)
 				if plan.command == null:
 					return _refuse(Refusal.TICK_REFUSED, "planner failed for '%s'" % id)
 				runtime.command = plan.command
@@ -586,6 +670,7 @@ func _tick_car_telemetry() -> Dictionary:
 			"station_m": runtime.station_m, "lateral_m": runtime.lateral_m,
 			"distance_m": runtime.distance_m, "progress_m": participant.progress_m,
 			"speed_m_s": runtime.car.speed_m_s(), "recovery_count": runtime.recovery_count,
+			"personality": runtime.personality_name,
 			"planner": runtime.last_planner_telemetry.duplicate(true),
 			"rules": runtime.last_rules.duplicate(true),
 			"command": {"steer": runtime.command.steer, "throttle": runtime.command.throttle, "brake": runtime.command.brake},
