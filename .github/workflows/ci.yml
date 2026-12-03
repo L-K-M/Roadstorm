@@ -209,6 +209,7 @@ jobs:
           GODOT_BIN: ${{ steps.godot.outputs.bin }}
         run: |
           set -euo pipefail
+          tools/ci/scripts/import_retry_test.sh
           tools/ci/scripts/runtime_error_gate.sh
 
       # Warning watch. Every WARNING line the checks printed is written to the

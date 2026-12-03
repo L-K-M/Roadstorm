@@ -339,7 +339,7 @@ ci_log_warning_gate() {
 # bare integer. `grep -c` prints 0 *and* exits 1 when nothing matches, so the
 # `|| printf 0` idiom would otherwise produce "0\n0".
 ci_count_lines() {
-	_n="$(grep -c . 2>/dev/null)"
+	_n="$(grep -c . 2>/dev/null || :)"
 	case "$_n" in
 		'' | *[!0-9]*) _n=0 ;;
 	esac
@@ -687,6 +687,22 @@ ci_tools_fingerprint() {
 		ci_sha256_stdin
 }
 
+# The pinned editor has occasionally aborted during shutdown after a clean
+# headless import. Retry that specific exit once using a new scratch cache.
+# Errors, early aborts, warnings barred by the current gate, and failed retries
+# still fail the preparation. Both logs retain their own invocation numbers.
+ci_import_scratch() {
+	ci_run_godot import --headless --path "$CI_PROJECT_COPY" --import && return "$CI_OK"
+	[ "$CI_LAST_EXIT" -eq 134 ] || return "$CI_FAIL"
+	grep -Eq '\[ DONE \].*loading_editor_layout' "$CI_LAST_LOG" || return "$CI_FAIL"
+	[ "$(ci_log_error_count "$CI_LAST_LOG")" -eq 0 ] || return "$CI_FAIL"
+	ci_log_warning_gate "$CI_LAST_LOG" "aborted headless import" || return "$CI_FAIL"
+	ci_warn "editor aborted after import completed; retrying once with a fresh scratch cache (original log: $CI_LAST_LOG)"
+	[ "$CI_PROJECT_COPY" != "$CI_PROJECT" ] || return "$CI_FAIL"
+	rm -rf -- "$CI_PROJECT_COPY/.godot" || return "$CI_FAIL"
+	ci_run_godot import-retry --headless --path "$CI_PROJECT_COPY" --import
+}
+
 # ci_prepare_copy : creates a fresh scratch copy and imports it once.
 ci_prepare_copy() {
 	# Per-attempt scratch copy root: concurrent exports that share a CI_OUT must
@@ -694,7 +710,7 @@ ci_prepare_copy() {
 	CI_PROJECT_COPY="${ROADSTORM_CI_COPY_BASE:-$CI_OUT/project-copy}"
 	_stamp="$CI_PROJECT_COPY/.ci-tools-fingerprint"
 	_fingerprint="$(ci_tools_fingerprint)"
-	if [ "${CI_REUSE_COPY:-0}" -eq 1 ] && [ -f "$CI_PROJECT_COPY/project.godot" ] &&
+	if [ "${CI_REUSE_COPY:-0}" -eq 1 ] && [ -f "$CI_PROJECT_COPY/project.godot" ] && [ -d "$CI_PROJECT_COPY/.godot" ] &&
 		[ -f "$_stamp" ] && [ "$(cat "$_stamp" 2>/dev/null)" = "$_fingerprint" ]; then
 		ci_info "reusing scratch copy: $CI_PROJECT_COPY"
 		return "$CI_OK"
@@ -711,15 +727,13 @@ ci_prepare_copy() {
 		(cd "$CI_PROJECT_COPY/tools/ci" 2>/dev/null && tar -xf - 2>/dev/null); then
 		ci_warn "could not overlay tools/ci into the scratch copy; using the project's own tooling"
 	fi
-	printf '%s\n' "$_fingerprint" >"$_stamp" 2>/dev/null
 	ci_info "scratch copy: $CI_PROJECT_COPY"
 
 	if [ -d "$CI_PROJECT_COPY/.godot" ]; then
 		ci_info "scratch copy already has an import cache"
 	else
 		ci_step "importing the scratch copy (headless --import)"
-		ci_run_godot import --headless --path "$CI_PROJECT_COPY" --import
-		if [ "$CI_LAST_EXIT" -ne 0 ]; then
+		if ! ci_import_scratch; then
 			ci_fail "headless import exited $CI_LAST_EXIT (log: $CI_LAST_LOG)"
 			ci_log_error_lines "$CI_LAST_LOG" | sed 's/^/    /'
 			return "$CI_FAIL"
@@ -736,6 +750,11 @@ ci_prepare_copy() {
 	# (the nested tools/tick_probe/project.godot) is visible on every run rather
 	# than only when someone greps the log by hand. Fatal only in strict mode.
 	ci_log_warning_gate "$CI_LAST_LOG" "headless import" || return "$CI_FAIL"
+	if [ ! -d "$CI_PROJECT_COPY/.godot" ]; then
+		ci_fail "headless import produced no scratch cache (log: $CI_LAST_LOG)"
+		return "$CI_FAIL"
+	fi
+	printf '%s\n' "$_fingerprint" >"$_stamp" 2>/dev/null
 	return "$CI_OK"
 }
 
