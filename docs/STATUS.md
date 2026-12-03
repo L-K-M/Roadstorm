@@ -1080,3 +1080,8 @@ lab passes 135 checks, including a stale-reclaim regression that blocks a
 third writer. The runtime menu still uses the J28 profile store. Applying
 the lease and recovery protocol to its writes, exactly-once progression and
 native interruption checks remain open.
+
+J24 route projection now keeps a closed-loop station continuous across the
+seam and evaluates ordered, height-bounded gates using accepted travel.
+The lab passed 40 checks including a reverse seam regression and a synthetic
+overpass. The production race still needs to consume these results.

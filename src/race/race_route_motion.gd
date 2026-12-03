@@ -1,0 +1,391 @@
+class_name RaceRouteMotion
+extends RefCounted
+## Branch-continuous route projection and ordered world-space gate sweeps.
+##
+## This component is deliberately independent of RaceSimulation and RaceState.
+## The J24 coordinator supplies the participant's lap index and next required
+## gate index, then commits the returned crossing only after the accepted Jolt
+## motion is known. It never reads or writes a body pose.
+
+const CourseProgress := preload("res://src/course/course_progress.gd")
+const EPSILON := 1.0e-9
+const STATION_EPSILON_M := 1.0e-6
+const CONTINUITY_EPSILON_M := 1.0e-5
+
+enum MotionKind {
+	TRAVEL,
+	CORRECTION,
+	TELEPORT,
+	RESET,
+}
+
+enum Status {
+	OK,
+	INVALID_INPUT,
+	OUTSIDE_SEARCH_BOUNDS,
+	SEGMENT_TOO_LONG,
+}
+
+## Cross-section values are required because CourseProgress.Gate carries road
+## width but no authored runoff/height profile. The normal gate limit is the
+## gate's road half-width plus Config.runoff_m. An entry in
+## Config.limits_by_gate_index replaces that derived half-width with an exact
+## declared span; height limits always come from Config.
+class Config extends RefCounted:
+	var search_radius_m := 4.0
+	var max_projection_distance_m := 4.0
+	var max_segment_length_m := 4.0
+	var runoff_m := -1.0
+	var min_height_m := NAN
+	var max_height_m := NAN
+	var limits_by_gate_index: Dictionary = {}
+
+	func is_valid() -> bool:
+		return (
+			is_finite(search_radius_m)
+			and search_radius_m > 0.0
+			and is_finite(max_projection_distance_m)
+			and max_projection_distance_m > 0.0
+			and is_finite(max_segment_length_m)
+			and max_segment_length_m > 0.0
+			and max_segment_length_m <= 4.0 + EPSILON
+			and is_finite(runoff_m)
+			and runoff_m >= 0.0
+			and is_finite(min_height_m)
+			and is_finite(max_height_m)
+			and min_height_m <= max_height_m
+		)
+
+	func half_width_for(p_gate: CourseProgress.Gate) -> float:
+		if p_gate == null:
+			return NAN
+		if limits_by_gate_index.has(p_gate.gate_index):
+			var declared: Variant = limits_by_gate_index[p_gate.gate_index]
+			if declared is float or declared is int:
+				var half_width := float(declared)
+				return half_width if is_finite(half_width) and half_width >= 0.0 else NAN
+			return NAN
+		return p_gate.width_m * 0.5 + runoff_m
+
+## One accepted world-space segment from the production Jolt commit. Only
+## TRAVEL can earn a gate. Times are absolute race microseconds when known;
+## leaving them at -1 preserves the geometric fractions without inventing time.
+class AcceptedSegment extends RefCounted:
+	var from_position := Vector3.ZERO
+	var to_position := Vector3.ZERO
+	var motion_kind: int = MotionKind.TRAVEL
+	var start_time_us := -1
+	var end_time_us := -1
+
+	static func make(
+		p_from: Vector3,
+		p_to: Vector3,
+		p_motion_kind: int = MotionKind.TRAVEL,
+		p_start_time_us: int = -1,
+		p_end_time_us: int = -1
+	) -> AcceptedSegment:
+		var segment := AcceptedSegment.new()
+		segment.from_position = p_from
+		segment.to_position = p_to
+		segment.motion_kind = p_motion_kind
+		segment.start_time_us = p_start_time_us
+		segment.end_time_us = p_end_time_us
+		return segment
+
+class RouteProjection extends RefCounted:
+	var status: int = Status.INVALID_INPUT
+	var station_s := 0.0
+	var canonical_station_s := 0.0
+	var lateral_m := 0.0
+	var height_m := 0.0
+	var distance_m := INF
+	var sample_index := -1
+	var segment_fraction := 0.0
+	var error := ""
+
+	func get_ok() -> bool:
+		return status == Status.OK
+
+class GateCrossing extends RefCounted:
+	var gate_index := -1
+	var segment_index := -1
+	var within_segment_fraction := 0.0
+	var station_s := 0.0
+	var crossing_time_us := -1
+	var lateral_m := 0.0
+	var height_m := 0.0
+
+class TickResult extends RefCounted:
+	var status: int = Status.INVALID_INPUT
+	var projection: RouteProjection = null
+	var crossings: Array[GateCrossing] = []
+	var error := ""
+
+	func get_ok() -> bool:
+		return status == Status.OK
+
+var _progress: CourseProgress.Progress
+var _config: Config
+var _samples: Array[CourseProgress.ProgressSample] = []
+var _gates: Array[CourseProgress.Gate] = []
+var _lap_length_m := 0.0
+var _closed := false
+
+
+func _init(p_progress: CourseProgress.Progress, p_config: Config) -> void:
+	_progress = p_progress
+	_config = p_config
+	if _progress != null:
+		_closed = _progress.closed
+		_lap_length_m = _progress.lap_length_m
+		for sample in _progress.progress_samples:
+			_samples.append(sample as CourseProgress.ProgressSample)
+		for gate in _progress.gates:
+			_gates.append(gate as CourseProgress.Gate)
+
+
+## Project one accepted world position into the local route branch containing
+## p_previous_station_s. On a closed course station_s remains unwrapped across
+## the seam; canonical_station_s is always in [0, lap_length_m).
+func project(p_previous_station_s: float, p_world_position: Vector3) -> RouteProjection:
+	var result := RouteProjection.new()
+	if not _input_valid() or not is_finite(p_previous_station_s) or not _finite_vector(p_world_position):
+		result.error = "invalid route-motion input"
+		return result
+	if _samples.size() < 2:
+		result.error = "route needs at least two cached progress samples"
+		return result
+
+	var lookup_station := p_previous_station_s
+	if _closed:
+		lookup_station = fposmod(p_previous_station_s, _lap_length_m)
+	var minimum := lookup_station - _config.search_radius_m
+	var maximum := lookup_station + _config.search_radius_m
+	var candidate_indices: Array[int] = []
+	_append_segment_indices(candidate_indices, minimum, maximum)
+	if _closed:
+		if minimum < 0.0:
+			_append_segment_indices(candidate_indices, minimum + _lap_length_m, _lap_length_m)
+		if maximum > _lap_length_m:
+			_append_segment_indices(candidate_indices, 0.0, maximum - _lap_length_m)
+	var best_distance := INF
+	var best_station_delta := INF
+	var best_index := -1
+	var best_fraction := 0.0
+	var best_point := Vector3.ZERO
+	var best_station := p_previous_station_s
+
+	for index in candidate_indices:
+		var a := _samples[index]
+		var b := _samples[index + 1]
+		var span := b.station_s - a.station_s
+		if span <= EPSILON:
+			continue
+		var start_station := a.station_s
+		if _closed:
+			start_station += roundf((p_previous_station_s - a.station_s) / _lap_length_m) * _lap_length_m
+		var end_station := start_station + span
+		if (
+			end_station < p_previous_station_s - _config.search_radius_m - EPSILON
+			or start_station > p_previous_station_s + _config.search_radius_m + EPSILON
+		):
+			continue
+		var chord := b.position - a.position
+		var length_squared := chord.length_squared()
+		if length_squared <= EPSILON * EPSILON:
+			continue
+		var fraction := clampf((p_world_position - a.position).dot(chord) / length_squared, 0.0, 1.0)
+		var point := a.position + chord * fraction
+		var distance := point.distance_to(p_world_position)
+		var station := lerpf(start_station, end_station, fraction)
+		var station_delta := absf(station - p_previous_station_s)
+		if (
+			distance < best_distance - EPSILON
+			or (
+				absf(distance - best_distance) <= EPSILON
+				and station_delta < best_station_delta - EPSILON
+			)
+		):
+			best_distance = distance
+			best_station_delta = station_delta
+			best_index = index
+			best_fraction = fraction
+			best_point = point
+			best_station = station
+
+	if best_index < 0:
+		result.status = Status.OUTSIDE_SEARCH_BOUNDS
+		result.error = "no route segment in the bounded local search"
+		return result
+	result.distance_m = best_distance
+	result.sample_index = best_index
+	result.segment_fraction = best_fraction
+	result.station_s = best_station
+	result.canonical_station_s = fposmod(best_station, _lap_length_m) if _closed else best_station
+	if best_distance > _config.max_projection_distance_m + EPSILON:
+		result.status = Status.OUTSIDE_SEARCH_BOUNDS
+		result.error = "accepted position is outside the local projection bound"
+		return result
+	var frame := _frame_at(best_index, best_fraction)
+	result.lateral_m = (p_world_position - best_point).dot(frame["right"])
+	result.height_m = (p_world_position - best_point).dot(frame["up"])
+	result.status = Status.OK
+	return result
+
+
+## Sweep accepted world-space segments in order. The coordinator must call this
+## once per committed Jolt tick and pass RaceParticipant.lap_index and
+## RaceParticipant.next_gate_index unchanged. A crossing is emitted only for
+## that expected gate, on a forward legal TRAVEL segment, inside the declared
+## cross-section. Correction, teleport and reset segments update projection
+## continuity but can never emit a crossing.
+func sweep(
+	p_previous_station_s: float,
+	p_segments: Array[AcceptedSegment],
+	p_lap_index: int,
+	p_next_gate_index: int
+) -> TickResult:
+	var result := TickResult.new()
+	if not _input_valid() or p_lap_index < 0 or p_next_gate_index < 0:
+		result.error = "invalid route-motion sweep input"
+		return result
+	if p_segments.is_empty():
+		result.status = Status.OK
+		return result
+	var gate: CourseProgress.Gate = _progress.gate(p_next_gate_index)
+	if gate == null:
+		result.error = "next required gate does not exist"
+		return result
+	var half_width := _config.half_width_for(gate)
+	if not is_finite(half_width):
+		result.error = "expected gate has no valid declared cross-section"
+		return result
+
+	var station := p_previous_station_s
+	var previous_to := Vector3.ZERO
+	for index in range(p_segments.size()):
+		var segment := p_segments[index]
+		if segment == null:
+			result.status = Status.INVALID_INPUT
+			result.error = "null accepted segment"
+			return result
+		if (
+			not _finite_vector(segment.from_position)
+			or not _finite_vector(segment.to_position)
+			or segment.motion_kind < MotionKind.TRAVEL
+			or segment.motion_kind > MotionKind.RESET
+		):
+			result.status = Status.INVALID_INPUT
+			result.error = "invalid accepted segment at index %d" % index
+			return result
+		if index > 0 and segment.from_position.distance_to(previous_to) > CONTINUITY_EPSILON_M:
+			result.status = Status.INVALID_INPUT
+			result.error = "accepted segments are not contiguous at index %d" % index
+			return result
+		var motion := segment.to_position - segment.from_position
+		if motion.length() > _config.max_segment_length_m + EPSILON:
+			result.status = Status.SEGMENT_TOO_LONG
+			result.error = "accepted segment exceeds the reviewed 4 m tick envelope"
+			return result
+
+		var from_projection := project(station, segment.from_position)
+		if not from_projection.get_ok():
+			result.status = from_projection.status
+			result.error = "segment start: " + from_projection.error
+			return result
+		var to_projection := project(from_projection.station_s, segment.to_position)
+		if not to_projection.get_ok():
+			result.status = to_projection.status
+			result.error = "segment end: " + to_projection.error
+			return result
+		station = to_projection.station_s
+		previous_to = segment.to_position
+		result.projection = to_projection
+
+		if segment.motion_kind != MotionKind.TRAVEL or not result.crossings.is_empty():
+			continue
+		var forward_delta := motion.dot(gate.forward)
+		if forward_delta <= EPSILON:
+			continue
+		var from_plane := (segment.from_position - gate.position).dot(gate.forward)
+		var to_plane := (segment.to_position - gate.position).dot(gate.forward)
+		if from_plane >= 0.0 or to_plane < 0.0:
+			continue
+		var gate_station := _continuous_gate_station(gate, from_projection.station_s)
+		if (
+			gate_station < from_projection.station_s - STATION_EPSILON_M
+			or gate_station > to_projection.station_s + STATION_EPSILON_M
+			or to_projection.station_s <= from_projection.station_s + EPSILON
+		):
+			continue
+		var fraction := clampf(from_plane / (from_plane - to_plane), 0.0, 1.0)
+		var crossing_point := segment.from_position.lerp(segment.to_position, fraction)
+		var lateral := (crossing_point - gate.position).dot(gate.right)
+		var height := (crossing_point - gate.position).dot(gate.up)
+		if absf(lateral) > half_width + EPSILON:
+			continue
+		if height < _config.min_height_m - EPSILON or height > _config.max_height_m + EPSILON:
+			continue
+		var crossing := GateCrossing.new()
+		crossing.gate_index = gate.gate_index
+		crossing.segment_index = index
+		crossing.within_segment_fraction = fraction
+		crossing.station_s = lerpf(from_projection.station_s, to_projection.station_s, fraction)
+		crossing.lateral_m = lateral
+		crossing.height_m = height
+		if segment.start_time_us >= 0 and segment.end_time_us >= segment.start_time_us:
+			crossing.crossing_time_us = segment.start_time_us + roundi(fraction * float(segment.end_time_us - segment.start_time_us))
+		result.crossings.append(crossing)
+
+	result.status = Status.OK
+	return result
+
+
+func _input_valid() -> bool:
+	return (
+		_progress != null
+		and _config != null
+		and _config.is_valid()
+		and _samples.size() >= 2
+		and is_finite(_lap_length_m)
+		and _lap_length_m > 0.0
+	)
+
+
+func _finite_vector(p_value: Vector3) -> bool:
+	return is_finite(p_value.x) and is_finite(p_value.y) and is_finite(p_value.z)
+
+
+func _append_segment_indices(indices: Array[int], minimum: float, maximum: float) -> void:
+	var first := maxi(0, _lower_bound_station(minimum) - 1)
+	var last := mini(_samples.size() - 2, _lower_bound_station(maximum))
+	for index in range(first, last + 1):
+		if not indices.has(index):
+			indices.append(index)
+
+
+func _lower_bound_station(p_station: float) -> int:
+	var lo := 0
+	var hi := _samples.size()
+	while lo < hi:
+		var mid := (lo + hi) / 2
+		if _samples[mid].station_s < p_station:
+			lo = mid + 1
+		else:
+			hi = mid
+	return lo
+
+
+func _continuous_gate_station(p_gate: CourseProgress.Gate, p_near_station: float) -> float:
+	if not _closed:
+		return p_gate.station_s
+	return p_gate.station_s + roundf((p_near_station - p_gate.station_s) / _lap_length_m) * _lap_length_m
+
+
+func _frame_at(p_index: int, p_fraction: float) -> Dictionary:
+	var a := _samples[p_index]
+	var b := _samples[p_index + 1]
+	return {
+		"right": a.right.lerp(b.right, p_fraction).normalized(),
+		"up": a.up.lerp(b.up, p_fraction).normalized(),
+	}
