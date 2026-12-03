@@ -1,7 +1,7 @@
 class_name RaceWorld
 extends Node3D
 ## Scene-driven, kinematic catalog-selected graybox. The only simulation authority is one
-## RaceSimulation; this node owns presentation, keyboard commands and lifecycle.
+## RaceSimulation; this node owns presentation, keyboard/controller commands and lifecycle.
 ## CourseSceneInstance collision shapes are inert here (no car physics bodies).
 
 const RoadSource := preload("res://src/course/road_source.gd")
@@ -13,6 +13,9 @@ const CourseInstance := preload("res://src/course/course_scene_instance.gd")
 const Simulation := preload("res://src/race/race_simulation.gd")
 const Motor := preload("res://src/simulation/arcade_motor.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
+const ControllerMap := preload("res://src/input/controller_map.gd")
+## Bounded local slot: device 0 only, standard-layout buttons.
+const CONTROLLER_DEVICE := 0
 const Planner := preload("res://src/race/classic_planner.gd")
 const Flow := preload("res://src/presentation/game_flow.gd")
 const Rig := preload("res://src/presentation/camera_rig.gd")
@@ -64,6 +67,8 @@ var _status: Label = null
 var _buttons: VBoxContainer = null
 var _results: Label = null
 var _held := DriverCommand.create()
+var _controller_buttons: Dictionary = {}
+var _controller_last_error := ""
 var _initialized := false
 var _ticks_advanced := 0
 var _frame_updates := 0
@@ -612,7 +617,12 @@ func advance_fixed_tick() -> void:
 			last_step_error = "countdown refused"
 			return
 	if phase_before == Simulation.RaceState.Phase.RUNNING:
-		_held = _lab_command() if lab_driver_enabled else _keyboard_command()
+		if lab_driver_enabled:
+			_held = _lab_command()
+		else:
+			# Sample both adapters exactly once. Controller mapping is pure;
+			# the resulting command is read-only input to the simulation.
+			_held = _keyboard_command()
 	var step := simulation._step_tick({HUMAN_ID: _command_record(_held)} if phase_before == Simulation.RaceState.Phase.RUNNING else {})
 	if not bool(step.get("ok", false)):
 		last_step_error = str(step.get("error", "step refused"))
@@ -628,10 +638,30 @@ func advance_fixed_tick() -> void:
 
 func _keyboard_command() -> DriverCommand:
 	var steer := Input.get_axis("race_left", "race_right")
-	return DriverCommand.create(steer,
+	var keyboard := DriverCommand.create(steer,
 		float(Input.is_action_pressed("race_throttle")),
 		float(Input.is_action_pressed("race_brake")),
 		float(Input.is_action_pressed("race_handbrake")))
+	var controller := _controller_command()
+	if controller == null:
+		return keyboard
+	# An active controller sample wins; all-neutral controller input preserves
+	# the existing keyboard path without feeding both devices into the motor.
+	if is_zero_approx(controller.steer) and is_zero_approx(controller.throttle) \
+			and is_zero_approx(controller.brake) and is_zero_approx(controller.handbrake):
+		return keyboard
+	return controller
+
+
+func _controller_command() -> DriverCommand:
+	var command := ControllerMap.command_for_raw(CONTROLLER_DEVICE,
+		Input.get_joy_axis(CONTROLLER_DEVICE, JOY_AXIS_LEFT_X),
+		Input.get_joy_axis(CONTROLLER_DEVICE, JOY_AXIS_LEFT_Y),
+		Input.get_joy_axis(CONTROLLER_DEVICE, JOY_AXIS_TRIGGER_RIGHT),
+		Input.get_joy_axis(CONTROLLER_DEVICE, JOY_AXIS_TRIGGER_LEFT),
+		bool(_controller_buttons.get(ControllerMap.ACTION_HANDBRAKE, false)))
+	_controller_last_error = "" if command != null else "invalid_controller_sample"
+	return command
 
 
 ## Lab-only automated human: still a DriverCommand override through the same
@@ -793,6 +823,26 @@ func _update_status() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion:
+		# Motion is sampled once by _controller_command(), never applied here.
+		if event.device == CONTROLLER_DEVICE:
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE:
+		var action := ControllerMap.action_for_button(event.button_index)
+		if action.is_empty():
+			return
+		_controller_buttons[action] = event.pressed
+		if not event.pressed:
+			_controller_buttons.erase(action)
+		if event.pressed and action == ControllerMap.ACTION_PAUSE:
+			toggle_pause()
+		elif event.pressed and action == ControllerMap.ACTION_MENU:
+			return_to_menu()
+		elif event.pressed and action == ControllerMap.ACTION_REMATCH and flow.snapshot()["state"] == Flow.State.RESULTS:
+			rematch()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("race_pause"):
 		toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -824,6 +874,8 @@ func _exit_tree() -> void:
 
 func _clear_held_input() -> void:
 	_held = DriverCommand.create()
+	_controller_buttons.clear()
+	_controller_last_error = ""
 	for action in ["race_left", "race_right", "race_throttle", "race_brake", "race_handbrake"]:
 		Input.action_release(action)
 

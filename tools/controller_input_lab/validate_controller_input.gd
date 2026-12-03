@@ -1,0 +1,200 @@
+extends SceneTree
+## Synthetic-device-only controller seam proof against the real RaceWorld.
+## No hardware discovery, physical-controller, tuning or M5 acceptance claim.
+const RaceScene := preload("res://scenes/race.tscn")
+const ControllerMap := preload("res://src/input/controller_map.gd")
+const Simulation := preload("res://src/race/race_simulation.gd")
+
+var checks := 0
+var failures: Array[String] = []
+var world: RaceWorld
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures.append(label)
+		printerr("[controller-input] FAIL: ", label)
+
+
+func _near(actual: float, expected: float) -> bool:
+	return absf(actual - expected) <= 1.0e-6
+
+
+func _run() -> void:
+	_pure_checks()
+	world = RaceScene.instantiate() as RaceWorld
+	world.set_physics_process(false)
+	root.add_child(world)
+	current_scene = world
+	await process_frame
+	await process_frame
+	_check(world.setup_error.is_empty(), "real RaceWorld setup")
+	if not world.setup_error.is_empty():
+		_finish()
+		return
+	await _runtime_checks()
+	await _finish_and_menu_checks()
+	_finish()
+
+
+func _pure_checks() -> void:
+	var dz: float = ControllerMap.DEADZONE
+	_check(_near(dz, 0.15), "documented radial deadzone is 0.15")
+	_check(_near(ControllerMap.command_for_raw(0, 0.1, 0.1, 0.2, 0.3, false).steer, 0.0), "inside radial deadzone neutral")
+	_check(_near(ControllerMap.command_for_raw(0, dz, 0.0, 0.2, 0.3, false).steer, 0.0), "exact radial deadzone neutral")
+	_check(_near(ControllerMap.command_for_raw(0, -0.8, 0.0, 0.2, 0.3, false).steer, -(0.8 - dz) / (1.0 - dz)), "negative radial normalization")
+	_check(_near(ControllerMap.command_for_raw(0, 0.6, 0.8, 0.2, 0.3, false).steer, 0.6), "radial vector reaches unit circle")
+	_check(_near(ControllerMap.command_for_raw(0, -0.6, 0.8, 0.2, 0.3, false).steer, -0.6), "radial sign preserved")
+	_check(_near(ControllerMap.command_for_raw(0, 0.0, 1.0, 0.0, 0.0, false).steer, 0.0), "pure vertical stick does not steer")
+	var triggers := ControllerMap.command_for_raw(0, 0.0, 0.0, 0.75, 0.25, true)
+	_check(_near(triggers.throttle, 0.75) and _near(triggers.brake, 0.25) and _near(triggers.handbrake, 1.0), "triggers and A mapped")
+	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_A) == "race_handbrake", "A maps existing handbrake action")
+	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_START) == "race_pause", "Start maps pause action")
+	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_BACK) == "race_menu", "Back maps menu action")
+	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_Y) == "race_rematch", "Y maps rematch action")
+	_check(ControllerMap.action_for_button(2).is_empty(), "unknown button refused")
+	for bad in [NAN, INF, -INF]:
+		_check(ControllerMap.command_for_raw(0, bad, 0.0, 0.0, 0.0, false) == null, "nonfinite X refused " + str(bad))
+		_check(ControllerMap.command_for_raw(0, 0.0, bad, 0.0, 0.0, false) == null, "nonfinite Y refused " + str(bad))
+		_check(ControllerMap.command_for_raw(0, 0.0, 0.0, bad, 0.0, false) == null, "nonfinite RT refused " + str(bad))
+		_check(ControllerMap.command_for_raw(0, 0.0, 0.0, 0.0, bad, false) == null, "nonfinite LT refused " + str(bad))
+	for args in [[-1.01, 0.0, 0.0, 0.0], [1.01, 0.0, 0.0, 0.0], [0.0, -1.01, 0.0, 0.0], [0.0, 1.01, 0.0, 0.0], [0.0, 0.0, -0.01, 0.0], [0.0, 0.0, 1.01, 0.0], [0.0, 0.0, 0.0, -0.01], [0.0, 0.0, 0.0, 1.01]]:
+		_check(ControllerMap.command_for_raw(0, args[0], args[1], args[2], args[3], false) == null, "out-of-range raw refused " + str(args))
+	_check(ControllerMap.command_for_raw(-1, 0.0, 0.0, 0.0, 0.0, false) == null, "unknown device refused")
+	_check(ControllerMap.command_for_raw(1, 0.0, 0.0, 0.0, 0.0, false) == null, "second device refused")
+	_check(ControllerMap.command_for_raw(0, 0.2, 0.0, 0.5, 0.0, false) != null, "known device accepted")
+
+
+func _runtime_checks() -> void:
+	# Reach RUNNING deterministically; controller samples are read once per tick.
+	for _i in range(180):
+		world.advance_fixed_tick()
+	_check(world.simulation.state.phase == Simulation.RaceState.Phase.RUNNING, "runtime race is running")
+	await _motion(JOY_AXIS_LEFT_X, 0.0)
+	await _motion(JOY_AXIS_LEFT_Y, 0.0)
+	await _motion(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _motion(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_check(world._controller_command().is_normalized(), "neutral synthetic sample normalized")
+	await _motion(JOY_AXIS_LEFT_X, 0.1)
+	_check(_near(world._controller_command().steer, 0.0), "synthetic stick deadzone")
+	await _motion(JOY_AXIS_LEFT_X, 0.8)
+	await _motion(JOY_AXIS_LEFT_Y, 0.0)
+	await _motion(JOY_AXIS_TRIGGER_RIGHT, 0.7)
+	await _motion(JOY_AXIS_TRIGGER_LEFT, 0.2)
+	var sample := world._controller_command()
+	_check(_near(sample.steer, (0.8 - 0.15) / 0.85), "synthetic normalized steering")
+	_check(_near(sample.throttle, 0.7) and _near(sample.brake, 0.2), "synthetic trigger levels")
+	var before_station: float = world.simulation.cars[world.HUMAN_ID].station_m
+	world.advance_fixed_tick()
+	_check(world.simulation.cars[world.HUMAN_ID].station_m != before_station, "mapped command advances real simulation")
+	_check(world.last_step_error.is_empty(), "mapped step has no error")
+	# Keyboard remains functional when the controller is neutral.
+	await _motion(JOY_AXIS_LEFT_X, 0.0)
+	await _motion(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _motion(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_W
+	key.pressed = true
+	Input.parse_input_event(key)
+	await process_frame
+	_check(_near(world._keyboard_command().throttle, 1.0), "keyboard W preserved with neutral controller")
+	key.pressed = false
+	Input.parse_input_event(key)
+	await process_frame
+	await _motion(JOY_AXIS_LEFT_X, -0.8)
+	_check(_near(world._keyboard_command().steer, -(0.8 - 0.15) / 0.85), "active controller wins keyboard")
+	await _motion(JOY_AXIS_LEFT_X, 0.0)
+	await _button(ControllerMap.JOY_BUTTON_A, true)
+	await process_frame
+	_check(_near(world._controller_command().handbrake, 1.0), "synthetic A applies handbrake")
+	await _button(ControllerMap.JOY_BUTTON_A, false)
+	await process_frame
+	_check(_near(world._controller_command().handbrake, 0.0), "synthetic A release clears handbrake")
+	await _button(99, true)
+	await process_frame
+	_check(world._controller_buttons.is_empty(), "unknown synthetic button ignored")
+	var other := InputEventJoypadButton.new()
+	other.device = 1
+	other.button_index = ControllerMap.JOY_BUTTON_START
+	other.pressed = true
+	Input.parse_input_event(other)
+	await process_frame
+	_check(not world.paused, "unknown device button ignored")
+	await _button(ControllerMap.JOY_BUTTON_START, true)
+	await process_frame
+	_check(world.paused, "synthetic Start pauses")
+	_check(world._held.steer == 0.0 and world._held.throttle == 0.0 and world._held.handbrake == 0.0, "pause clears held command")
+	await _button(ControllerMap.JOY_BUTTON_START, false)
+	await _button(ControllerMap.JOY_BUTTON_A, true)
+	world._held = world._controller_command()
+	world._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(world._held.handbrake == 0.0, "focus loss clears held controller command")
+	await _button(ControllerMap.JOY_BUTTON_A, false)
+	world._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	await _button(ControllerMap.JOY_BUTTON_START, true)
+	await process_frame
+	_check(not world.paused, "synthetic Start resumes")
+	await _button(ControllerMap.JOY_BUTTON_START, false)
+	await _button(ControllerMap.JOY_BUTTON_Y, true)
+	_check(world.attempt_id == 1, "Y during racing does not rematch")
+	await _button(ControllerMap.JOY_BUTTON_Y, false)
+
+
+func _finish_and_menu_checks() -> void:
+	world.set_lab_driver(true)
+	var guard := 0
+	while not world.simulation.state.is_finished and guard < 18000:
+		world.advance_fixed_tick()
+		guard += 1
+	_check(world.simulation.state.is_finished and guard < 18000, "bounded race reaches results")
+	_check(world.flow.snapshot()["state_name"] == "results", "real results state reached")
+	var old_attempt: int = world.attempt_id
+	await _button(ControllerMap.JOY_BUTTON_Y, true)
+	_check(world.attempt_id == old_attempt + 1, "synthetic Y rematches from results")
+	_check(world.simulation.state.race_ticks == 0 and not world.paused, "Y rematch resets simulation")
+	await _button(ControllerMap.JOY_BUTTON_Y, false)
+	await _button(ControllerMap.JOY_BUTTON_BACK, true)
+	_check(world.flow.snapshot()["state_name"] == "menu", "synthetic Back returns to menu")
+	_check(world._menu_transition_pending, "Back requests real menu scene")
+	await _button(ControllerMap.JOY_BUTTON_BACK, false)
+	await process_frame
+	await process_frame
+	_check(current_scene.scene_file_path == "res://scenes/main_menu.tscn", "real main menu loaded after Back")
+
+
+func _motion(axis: int, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = 0
+	event.axis = axis
+	event.axis_value = value
+	Input.parse_input_event(event)
+	await process_frame
+
+
+func _button(index: int, pressed: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.device = 0
+	event.button_index = index
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	await process_frame
+
+
+func _finish() -> void:
+	var result := {"schema": "roadstorm.controller_input.summary.v1", "pass": failures.is_empty(),
+		"checks": checks, "checks_failed": failures.size(), "failures": failures,
+		"evidence_kind": "synthetic_device_only", "physical_controller_verified": false,
+		"m5_acceptance": false}
+	print("CONTROLLER_INPUT_SUMMARY ", JSON.stringify(result))
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--summary-out="):
+			var file := FileAccess.open(arg.trim_prefix("--summary-out="), FileAccess.WRITE)
+			if file != null:
+				file.store_string(JSON.stringify(result, "  ", false, true))
+				file.close()
+	quit(0 if failures.is_empty() else 1)
