@@ -7,9 +7,10 @@
 
 An original, colorful arcade racer inspired by the energy of early polygonal racing games: generous drifting, memorable roads, lively scenery, assertive opponents, and four-player local split-screen.
 
-Implementation is in progress. A placeholder shell, validation tooling and
-desktop smoke exports exist; a playable game and public release are not yet
-verified. See [current status](docs/STATUS.md) for measured gates and limits.
+The development build includes solo Quick Race, Time Attack with local
+personal-best ghosts, and local exhibitions for up to four players. The
+pinned macOS development package has passed a native headless launch.
+See [current status](docs/STATUS.md) for play checks and remaining release gates.
 
 ## Implementation execution
 
