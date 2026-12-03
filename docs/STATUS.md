@@ -901,6 +901,10 @@ The main menu and RaceWorld now support all twelve launch cars for the human slo
 
 Hosted CI passed `899675a` and `e52b853`. The later status-only `e2aa95f` run hit the known transient Linux Godot import abort inside the runtime-error self-test; the identical product code at `899675a` passed all jobs.
 
+The one-car full-Riviera Jolt laboratory is committed as `9b0379a`. It completes a full post-grid lap in 15,507 logical ticks, crosses all 38 ordered gates, reaches 3,607.027 m and reproduces identical completion/event/pose digests in a fresh world. The canonical runner passes 85 checks, the separated negative and invalid-recipe probe. The original eight-car full-lap attempt was narrowed after measured performance failure; eight-car full-race performance remains unresolved, and the separate eight-car start-span lab retains the real paired-contact evidence. The 0.90 m ground-support clearance and batched logical steps are laboratory mechanics, not production handling or M1.8/M4.5 acceptance.
+
+Hosted CI passed `bdb26a4`, `42433b2` and `b13f88d`. The newer `9b0379a` run is pending.
+
 Hosted CI run `47053879629` passed all jobs on `6708060`, including import, validation, tests and export preparation. The earlier `f236aa9` export self-test was cancelled while a newer run was queued; its other three jobs had already passed, and the cancellation is not treated as a pass.
 
 The four-course source cohort is committed as `47651c5`. Alpine Switchback, Canyon Voltage and Stormpeak Finale add three provisional closed-loop recipes alongside Riviera, with original section/theme metadata. Coordinator reproduction passes the source gate and 7,814 Godot checks across sampling, baking, progress, gates, eight-slot grids, clearance, deterministic hashes and four negative controls. The recipes share a twelve-knot topological family, so distinct driving layout and final design review remain open. The six-course target still lacks two source recipes. No car was driven and no visual, handling, M2.7, M7 or release acceptance is claimed.
