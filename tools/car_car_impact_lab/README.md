@@ -1,4 +1,4 @@
-# M1.8 car-car impact publication laboratory
+# M1.8 car-car impact publication laboratories
 
 Pure contract laboratory for `src/simulation/car_car_impact_producer.gd`, the
 bounded seam that turns one committed car-car contact witness into the two
@@ -62,6 +62,41 @@ tools/car_car_impact_lab/run_car_car_impact_lab.sh --help
 tools/car_car_impact_lab/run_car_car_impact_lab.sh
 tools/car_car_impact_lab/run_car_car_impact_lab.sh --log /path/to/validator.log
 ```
+
+## Real-Jolt paired-contact slice
+
+`validate_jolt_paired_contact_lab.gd` runs the separate bounded
+`JoltPairedContactLab` in `src/laboratory/two_car_lab.gd`. It builds one Jolt
+world with exactly two `CharacterBody3D` box hulls, no adapters and no motors.
+Each body advances through real swept `move_and_collide()` calls. B is queried
+first, its start pose is restored for A's independent query, and B's captured
+Jolt result is then committed. This gives both participants same-tick-start
+witnesses without duplicating bodies or worlds.
+
+Scenarios cover rear-end, lateral side-swipe, offset bumper, persistent pressed
+contact, and separation/recontact. Persistent ticks coalesce into one contact
+identity; a separated recontact receives a new deterministic identity. Every
+scenario is repeated in-process and event payloads, samples and ledger digests
+must match exactly. Negative controls cover missing witnesses, swapped bodies,
+nonfinite transforms, duplicate event IDs and masked/suppressed contacts.
+Publication uses a separate ledger and checks that simulation state is unchanged.
+
+```sh
+tools/car_car_impact_lab/run_jolt_paired_contact_lab.sh --capture work/paired-contact.json
+```
+
+The optional capture contains exact engine/backend, source SHA-256 identities,
+recipe SHA-256 and recipes, per-tick poses, contact epochs and event records. It
+is capped at 262,144 bytes, six stored cases, 64 samples per case and four events
+per case; the validator refuses to write an oversized document. The runner uses
+an isolated scratch copy, private engine directories, the shared lock, a pinned
+engine check and a per-invocation timeout. It does not mutate Git.
+
+The paired lab proves only this bounded contact seam. It does not implement a
+mutual-impulse resolver, cosmetic consumption, whole-race M4.5 telemetry,
+cross-platform determinism, gameplay fairness or release readiness.
+
+## Synthetic producer contract lab
 
 Use `--project`, `--godot`, `--lock`, `--stage-dir`, `--timeout` and
 `--outer-timeout` to point at a source tree, the engine binary, the shared test

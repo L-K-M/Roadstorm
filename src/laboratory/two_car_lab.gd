@@ -596,3 +596,403 @@ func _road_plane_normal(normal: Vector3) -> Vector3:
 
 func _finite_vector(value: Vector3) -> bool:
 	return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+
+
+## Bounded real-Jolt paired-contact laboratory used by
+## `tools/car_car_impact_lab/validate_jolt_paired_contact_lab.gd`.
+##
+## Unlike the first-onset integration laboratory above, this slice deliberately
+## has one physics world and exactly two `CharacterBody3D` hulls. It owns no
+## motor or adapter. Bounded road-plane velocities feed real Jolt swept
+## `move_and_collide()` calls; the selected car-car collision supplies the
+## response normal, point and collision-time frame. This isolates the paired
+## contact seam without claiming a mutual-impulse product resolver.
+class JoltPairedContactLab extends RefCounted:
+	const DT := 1.0 / 60.0
+	const HULL := Vector3(1.8, 1.0, 3.8)
+	const GROUND_SIZE := Vector3(120.0, 1.0, 120.0)
+	const SUBSTEP_MAX_M := 0.25
+	const MAX_TICKS := 90
+	const SEPARATION_TICKS := 4
+	const CONTACT_GAP_TICKS := 4
+	const PENETRATION_LIMIT_M := 0.04
+	const POINT_TOLERANCE_M := 0.06
+	const CAR_A := "jolt_paired.car_a"
+	const CAR_B := "jolt_paired.car_b"
+
+	class Scenario extends RefCounted:
+		var id := ""
+		var origin_a := Vector2.ZERO
+		var origin_b := Vector2.ZERO
+		var velocity_a := Vector2.ZERO
+		var velocity_b := Vector2.ZERO
+		var region_a: int = ImpactEvent.ContactRegion.FRONT
+		var region_b: int = ImpactEvent.ContactRegion.FRONT
+		var ticks := 36
+		var expect_contact := true
+		var collision_enabled := true
+		## Optional authored release and second approach for identity separation.
+		var release_tick := 0
+		var release_ticks := 0
+		var release_velocity_a := Vector2.ZERO
+		var release_velocity_b := Vector2.ZERO
+
+	var root: Node3D
+	var bodies: Array[CharacterBody3D] = []
+	var states: Array[CarState] = []
+	var velocities: Array[Vector3] = []
+	## Velocity at the selected response, before the normal component is removed.
+	var pre_response: Array[Vector3] = []
+	var frames: Array[Transform3D] = []
+	var points: Array[Vector3] = []
+	var normals: Array[Vector3] = []
+	var ledger: ImpactEvent.Ledger
+	var contact_epoch := 0
+	var active_epoch := -1
+	var missing_ticks := 0
+	var contact_ticks := 0
+	var tick := 0
+	var events: Array[ImpactEvent] = []
+	var samples: Array[Dictionary] = []
+	var failure := ""
+	var contacts: Array[Dictionary] = []
+	var last_witness: CarCarImpactProducer.Witness = null
+
+
+	static func build(tree: SceneTree) -> JoltPairedContactLab:
+		var lab := JoltPairedContactLab.new()
+		lab.root = Node3D.new()
+		lab.root.name = "JoltPairedContactWorld"
+		tree.root.add_child(lab.root)
+		var ground := StaticBody3D.new()
+		ground.name = "Ground"
+		ground.collision_layer = 1
+		ground.collision_mask = 0
+		var ground_shape := CollisionShape3D.new()
+		var ground_box := BoxShape3D.new()
+		ground_box.size = GROUND_SIZE
+		ground_shape.shape = ground_box
+		ground.add_child(ground_shape)
+		ground.position.y = -0.5
+		lab.root.add_child(ground)
+		for index in range(2):
+			var body := CharacterBody3D.new()
+			body.name = "PairedCar%d" % index
+			body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+			body.collision_layer = 2
+			body.collision_mask = 1 | 2
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = HULL
+			shape.shape = box
+			body.add_child(shape)
+			lab.root.add_child(body)
+			lab.bodies.append(body)
+			var state := CarState.new()
+			state.grounded = true
+			lab.states.append(state)
+			lab.velocities.append(Vector3.ZERO)
+			lab.pre_response.append(Vector3.ZERO)
+			lab.frames.append(Transform3D())
+			lab.points.append(Vector3.ZERO)
+			lab.normals.append(Vector3.ZERO)
+		lab.ledger = ImpactEvent.Ledger.new()
+		return lab
+
+
+	func place(scenario: Scenario) -> void:
+		tick = 0
+		contact_epoch = 0
+		active_epoch = -1
+		missing_ticks = 0
+		contact_ticks = 0
+		events.clear()
+		samples.clear()
+		contacts.clear()
+		last_witness = null
+		failure = ""
+		for index in range(2):
+			var origin: Vector2 = scenario.origin_a if index == 0 else scenario.origin_b
+			var velocity: Vector2 = scenario.velocity_a if index == 0 else scenario.velocity_b
+			states[index].position_m = origin
+			states[index].heading_rad = 0.0
+			states[index].velocity_m_s = velocity
+			states[index].grounded = true
+			velocities[index] = MotorBodyAdapter.road_vector_to_world(velocity)
+			bodies[index].global_transform = Transform3D(
+				Basis.IDENTITY, Vector3(origin.x, HULL.y * 0.5, -origin.y)
+			)
+			bodies[index].collision_mask = 1 | 2 if scenario.collision_enabled else 1
+			bodies[index].force_update_transform()
+
+
+	## One logical tick. B commits before A so A queries B's synchronized pose.
+	## No frame is awaited between these two bounded sweeps.
+	func step(scenario: Scenario) -> bool:
+		tick += 1
+		var releasing := scenario.release_tick > 0 and tick > scenario.release_tick \
+			and tick <= scenario.release_tick + scenario.release_ticks
+		for index in range(2):
+			var commanded: Vector2 = scenario.velocity_a if index == 0 else scenario.velocity_b
+			if releasing:
+				commanded = scenario.release_velocity_a if index == 0 else scenario.release_velocity_b
+			states[index].velocity_m_s = commanded
+			velocities[index] = MotorBodyAdapter.road_vector_to_world(commanded)
+			pre_response[index] = velocities[index]
+			points[index] = Vector3.ZERO
+			normals[index] = Vector3.ZERO
+		# Both witnesses see the same logical tick-start poses. Query B first,
+		# restore that start pose for A's independent swept query, then commit
+		# B's already captured Jolt result. No second body/world is created.
+		var start_b: Transform3D = bodies[1].global_transform
+		_move_body(1, 0)
+		var accepted_b: Transform3D = bodies[1].global_transform
+		bodies[1].global_transform = start_b
+		bodies[1].force_update_transform()
+		_move_body(0, 1)
+		bodies[0].force_update_transform()
+		bodies[1].global_transform = accepted_b
+		bodies[1].force_update_transform()
+		var pair := _pair_witness()
+		if pair.is_empty():
+			missing_ticks += 1
+			if missing_ticks >= SEPARATION_TICKS:
+				active_epoch = -1
+		else:
+			missing_ticks = 0
+			contact_ticks += 1
+			if active_epoch < 0:
+				contact_epoch += 1
+				active_epoch = contact_epoch
+				_publish(pair, active_epoch)
+		var sample := {
+			"tick": tick,
+			"a": _pose_sample(0),
+			"b": _pose_sample(1),
+			"contact": not pair.is_empty(),
+			"epoch": active_epoch,
+		}
+		if samples.size() < 64:
+			samples.append(sample)
+		return pair.is_empty() if not scenario.expect_contact else true
+
+
+	func _move_body(index: int, other: int) -> void:
+		var start: Transform3D = bodies[index].global_transform
+		var motion := velocities[index] * DT
+		var remaining := motion
+		var substeps := maxi(1, ceili(remaining.length() / SUBSTEP_MAX_M))
+		if substeps > 24:
+			failure = "travel envelope exceeded"
+			return
+		for substep in range(substeps):
+			var before: Transform3D = bodies[index].global_transform
+			var segment := remaining / float(substeps - substep)
+			var collision := bodies[index].move_and_collide(segment, false, 0.0, false, 8)
+			remaining -= segment
+			if collision == null or collision.get_collider() != bodies[other]:
+				continue
+			var best_normal := Vector3.ZERO
+			var best_point := Vector3.ZERO
+			var best_dot := INF
+			for contact_index in range(collision.get_collision_count()):
+				if collision.get_collider(contact_index) != bodies[other]:
+					continue
+				var normal := collision.get_normal(contact_index)
+				var dot := normal.dot(velocities[index])
+				if dot < best_dot:
+					best_dot = dot
+					best_normal = normal
+					best_point = collision.get_position(contact_index)
+			if not _finite(best_normal) or not _finite(best_point):
+				failure = "nonfinite Jolt collision witness"
+				continue
+			points[index] = best_point
+			normals[index] = best_normal
+			pre_response[index] = velocities[index]
+			frames[index] = before
+			var planar := Vector3(best_normal.x, 0.0, best_normal.z)
+			if planar.length_squared() > 1.0e-12:
+				var inward := velocities[index].dot(planar.normalized())
+				if inward < 0.0:
+					velocities[index] -= planar.normalized() * inward
+				remaining = velocities[index] * (DT / float(substeps)) * float(substeps - substep - 1)
+			states[index].velocity_m_s = Vector2(velocities[index].x, -velocities[index].z)
+			break
+		if not _finite(start.origin):
+			failure = "nonfinite committed transform"
+
+
+	func _pair_witness() -> Dictionary:
+		if points[0] == Vector3.ZERO or points[1] == Vector3.ZERO:
+			return {}
+		if not _finite(points[0]) or not _finite(points[1]):
+			failure = "nonfinite paired point"
+			return {}
+		var midpoint := (points[0] + points[1]) * 0.5
+		if not _shared_point_valid(midpoint):
+			return {}
+		var planar_a := Vector3(normals[0].x, 0.0, normals[0].z)
+		var planar_b := Vector3(normals[1].x, 0.0, normals[1].z)
+		if planar_a.length_squared() < 1.0e-12 or planar_b.length_squared() < 1.0e-12:
+			return {}
+		if planar_a.normalized().dot(planar_b.normalized()) > -0.98:
+			return {}
+		return {"point": midpoint, "normal": normals[0]}
+
+
+	func _shared_point_valid(point: Vector3) -> bool:
+		for index in range(2):
+			var local := frames[index].affine_inverse() * point
+			if not _finite(local):
+				return false
+			var half := HULL * 0.5 + Vector3.ONE * POINT_TOLERANCE_M
+			if absf(local.x) > half.x or absf(local.y) > half.y or absf(local.z) > half.z:
+				return false
+		return true
+
+
+	func _publish(pair: Dictionary, epoch: int) -> void:
+		var witness := CarCarImpactProducer.Witness.new()
+		witness.car_a = states[0].copy()
+		witness.car_b = states[1].copy()
+		witness.frame_a = frames[0]
+		witness.frame_b = frames[1]
+		last_witness = witness
+		witness.hull_size_a_m = HULL
+		witness.hull_size_b_m = HULL
+		witness.contact_point_world_m = pair["point"]
+		witness.contact_normal_world_m = pair["normal"]
+		for index in range(2):
+			var pre := pre_response[index]
+			var post := MotorBodyAdapter.road_vector_to_world(states[index].velocity_m_s)
+			if index == 0:
+				witness.pre_response_velocity_a_world_m_s = pre
+				witness.post_contact_velocity_a_world_m_s = post
+			else:
+				witness.pre_response_velocity_b_world_m_s = pre
+				witness.post_contact_velocity_b_world_m_s = post
+		var contact_id := "jolt_paired.%s.contact.%d" % [String(_active_scenario_id), epoch]
+		var outcome := CarCarImpactProducer.produce(
+			witness, CAR_A, CAR_B, contact_id + ".a", contact_id + ".b",
+			contact_id, tick
+		)
+		if outcome.is_refused():
+			failure = "producer refused: " + outcome.reason
+			return
+		var published := CarCarImpactProducer.publish(outcome.events, ledger)
+		for entry in published:
+			if not entry.is_published():
+				failure = "ledger refused: " + entry.reason
+				return
+			events.append(entry.event.copy())
+		contacts.append({"tick": tick, "contact_id": contact_id, "pair": pair.duplicate()})
+
+
+	var _active_scenario_id := ""
+
+
+	func run(tree: SceneTree, scenario: Scenario) -> Dictionary:
+		_active_scenario_id = scenario.id
+		place(scenario)
+		for settle in range(4):
+			await tree.physics_frame
+		for index in range(mini(scenario.ticks, MAX_TICKS)):
+			await step(scenario)
+			if not failure.is_empty():
+				break
+			await tree.physics_frame
+		return {
+			"scenario": scenario.id,
+			"pass": failure.is_empty() and (
+				events.size() >= 2 if scenario.expect_contact else events.is_empty()
+			),
+			"failure": failure,
+			"ticks": tick,
+			"contact_ticks": contact_ticks,
+			"contact_epochs": contact_epoch,
+			"events": _event_dicts(),
+			"samples": samples.duplicate(true),
+			"ledger_digest": ledger.content_digest(),
+		}
+
+
+	## Independent witness used by refusal/purity controls, never by publication.
+	func control_witness() -> CarCarImpactProducer.Witness:
+		if last_witness == null:
+			return null
+		var witness := CarCarImpactProducer.Witness.new()
+		witness.car_a = last_witness.car_a.copy()
+		witness.car_b = last_witness.car_b.copy()
+		witness.frame_a = last_witness.frame_a
+		witness.frame_b = last_witness.frame_b
+		witness.hull_size_a_m = last_witness.hull_size_a_m
+		witness.hull_size_b_m = last_witness.hull_size_b_m
+		witness.contact_point_world_m = last_witness.contact_point_world_m
+		witness.contact_normal_world_m = last_witness.contact_normal_world_m
+		witness.pre_response_velocity_a_world_m_s = last_witness.pre_response_velocity_a_world_m_s
+		witness.pre_response_velocity_b_world_m_s = last_witness.pre_response_velocity_b_world_m_s
+		witness.post_contact_velocity_a_world_m_s = last_witness.post_contact_velocity_a_world_m_s
+		witness.post_contact_velocity_b_world_m_s = last_witness.post_contact_velocity_b_world_m_s
+		witness.imparted_motion_a_m = last_witness.imparted_motion_a_m
+		witness.imparted_motion_b_m = last_witness.imparted_motion_b_m
+		return witness
+
+
+	func _event_dicts() -> Array[Dictionary]:
+		var result: Array[Dictionary] = []
+		for event in events:
+			result.append(event.to_dict())
+		return result
+
+
+	func _pose_sample(index: int) -> Dictionary:
+		var position := bodies[index].global_transform.origin
+		return {
+			"position": [position.x, position.y, position.z],
+			"velocity": [
+				states[index].velocity_m_s.x, states[index].velocity_m_s.y
+			],
+		}
+
+
+	func _finite(value: Vector3) -> bool:
+		return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+
+
+	## Independent fail-closed negative-control seam. It validates the actual
+	## shared witness rather than trusting producer classification. Swapping the
+	## authored offset frames puts the point outside one hull and is rejected.
+	static func witness_control_error(
+		witness: CarCarImpactProducer.Witness, swapped_bodies := false,
+		expected_region_a: int = ImpactEvent.REGION_UNSET,
+		expected_region_b: int = ImpactEvent.REGION_UNSET
+	) -> String:
+		if witness == null:
+			return "missing witness"
+		if witness.car_a == null or witness.car_b == null:
+			return "missing body"
+		if not is_finite(witness.frame_a.origin.x) \
+				or not is_finite(witness.frame_a.origin.y) \
+				or not is_finite(witness.frame_a.origin.z) \
+				or not is_finite(witness.frame_b.origin.x) \
+				or not is_finite(witness.frame_b.origin.y) \
+				or not is_finite(witness.frame_b.origin.z):
+			return "nonfinite transform"
+		var frame_a := witness.frame_b if swapped_bodies else witness.frame_a
+		var frame_b := witness.frame_a if swapped_bodies else witness.frame_b
+		var local_a := frame_a.affine_inverse() * witness.contact_point_world_m
+		var local_b := frame_b.affine_inverse() * witness.contact_point_world_m
+		for local in [local_a, local_b]:
+			var half := HULL * 0.5 + Vector3.ONE * POINT_TOLERANCE_M
+			if absf(local.x) > half.x or absf(local.y) > half.y or absf(local.z) > half.z:
+				return "point outside hull"
+		if swapped_bodies:
+			# Authored offset contact must remain A-front/B-rear. Swapping the
+			# frames reverses those signs even when the midpoint still fits both
+			# equal-sized hull envelopes.
+			if expected_region_a == ImpactEvent.ContactRegion.FRONT and local_a.z >= 0.0:
+				return "swapped bodies: expected A front"
+			if expected_region_b == ImpactEvent.ContactRegion.REAR and local_b.z <= 0.0:
+				return "swapped bodies: expected B rear"
+		return ""

@@ -73,9 +73,10 @@ extends RefCounted
 ## published only after both succeed, so one invalid perspective can never leak
 ## a lone record. The builder is called with `source_committed = true` only
 ## after every authoritative check passes. This module makes no M1.8 acceptance
-## claim. A synthetic witness proves the publication contract, not that the
-## witness came from a real multi-car resolver; a real car-car physics witness
-## and DriveLab/race integration remain later work.
+## claim. Synthetic witnesses prove the publication contract. The separate
+## `JoltPairedContactLab` in `src/laboratory/two_car_lab.gd` supplies bounded
+## real-Jolt swept-collision witnesses for paired-contact validation; that
+## laboratory does not prove a mutual-impulse resolver or whole-race integration.
 
 ## Minimum absolute basis determinant for a committed contact frame. The
 ## laboratory frames are orthonormal; this rejects a collapsed or degenerate
