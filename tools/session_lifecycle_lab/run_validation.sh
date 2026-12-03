@@ -10,8 +10,9 @@
 # The runner exports a plain frozen `git archive` of the selected checkout's
 # current committed HEAD by default, or of the exact commit named by
 # --source-sha / ROADSTORM_SESSION_LIFECYCLE_SOURCE_SHA for a historical candidate.
-# It overlays only src/input/session_lifecycle.gd and
-# tools/session_lifecycle_lab/** from the selected project checkout, imports that
+# It overlays only src/input/session_lifecycle.gd, its roster dependency
+# src/input/player_roster.gd and tools/session_lifecycle_lab/** from the
+# selected project checkout, imports that
 # private copy, runs the session-lifecycle validator, and runs the deliberate
 # failure probe. It never imports or writes the live checkout's .godot cache
 # and never mutates Git. Every engine call is bounded by `timeout -k 5` and by
@@ -75,8 +76,9 @@ Usage: run_validation.sh [--project DIR] [--godot BIN] [--lock FILE]
        [--evidence-out FILE] [--keep-scratch]
 
 Runs the session-lifecycle validator against a frozen git archive of the selected
-checkout's current committed HEAD, overlaid only with src/input/session_lifecycle.gd
-and tools/session_lifecycle_lab/** from the selected checkout. --source-sha COMMIT
+checkout's current committed HEAD, overlaid only with src/input/session_lifecycle.gd,
+src/input/player_roster.gd and tools/session_lifecycle_lab/** from the selected
+checkout. --source-sha COMMIT
 pins an exact historical candidate instead. The resolved source SHA and archive
 SHA-256 are recorded in the evidence. The private stage defaults to the ignored
 work/session_lifecycle_lab directory; --work-root, when supplied, must still resolve
@@ -177,10 +179,12 @@ done
 	echo "run_validation: project has no .git directory for read-only archive export: $PROJECT" >&2
 	exit 2
 }
-[ -f "$PROJECT/src/input/session_lifecycle.gd" ] || {
-	echo "run_validation: missing owned overlay src/input/session_lifecycle.gd" >&2
-	exit 2
-}
+for _owned in src/input/session_lifecycle.gd src/input/player_roster.gd; do
+	[ -f "$PROJECT/$_owned" ] || {
+		echo "run_validation: missing owned overlay $_owned" >&2
+		exit 2
+	}
+done
 [ -d "$PROJECT/tools/session_lifecycle_lab" ] || {
 	echo "run_validation: missing owned overlay tools/session_lifecycle_lab" >&2
 	exit 2
@@ -419,13 +423,13 @@ tar -xf "$ARCHIVE" -C "$STAGE" 2>"$LOGS/tar-extract.log" || \
 # other untracked or locally modified path can enter the frozen build.
 OVERLAY_LIST="$RUN_DIR/overlay-files.txt"
 {
-	printf '%s\n' "src/input/session_lifecycle.gd"
+	printf '%s\n' "src/input/player_roster.gd" "src/input/session_lifecycle.gd"
 	( cd "$PROJECT" && find tools/session_lifecycle_lab -type f -print | sort )
 } >"$OVERLAY_LIST"
 [ -s "$OVERLAY_LIST" ] || fatal 2 "owned overlay file list is empty"
 while IFS= read -r _rel; do
 	case "$_rel" in
-	src/input/session_lifecycle.gd | tools/session_lifecycle_lab/*) ;;
+	src/input/session_lifecycle.gd | src/input/player_roster.gd | tools/session_lifecycle_lab/*) ;;
 	*)
 		fatal 2 "refusing non-owned overlay path: $_rel"
 	;;
@@ -461,7 +465,10 @@ cat "$OVERLAY_HASHES" >>"$SUMMARY"
 
 # Serialize the whole bounded engine sequence on the coordinator lock. The lock
 # is held by this shell and is released by the kernel if the shell exits.
-exec 9<>"$LOCK_FILE" 2>"$LOGS/lock-open.log" || \
+# The braces scope the stderr redirection to the open itself: a bare
+# `exec 9<>file 2>log` would send this shell's stderr, and so every later
+# fatal message, into a scratch log that cleanup deletes.
+{ exec 9<>"$LOCK_FILE"; } 2>"$LOGS/lock-open.log" || \
 	fatal 2 "cannot open shared lock file: $LOCK_FILE"
 if ! /usr/bin/lockf -k -t "$LOCK_WAIT_S" 9 2>"$LOGS/lock-acquire.log"; then
 	fatal 2 "timed out after ${LOCK_WAIT_S}s waiting for shared lock: $LOCK_FILE"

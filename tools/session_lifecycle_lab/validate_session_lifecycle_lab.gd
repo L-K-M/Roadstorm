@@ -2,8 +2,9 @@ extends SceneTree
 ## Headless entry point for the bounded M3.3 session-lifecycle laboratory.
 ##
 ## Prints SESSION_LIFECYCLE_LAB_CASE per case, SESSION_LIFECYCLE_LAB_SUMMARY
-## and CHECKS_TOTAL/CHECKS_FAILED, then exits 0/1. This validates only the
-## pure session-lifecycle slice; it is not M3.3 acceptance.
+## and CHECKS_TOTAL/CHECKS_FAILED, then exits 0/1. A case aborted by a script
+## error is reported as a failed case. This validates only the pure
+## session-lifecycle slice; it is not M3.3 acceptance.
 
 const ChecksScript = preload(
 	"res://tools/session_lifecycle_lab/session_lifecycle_checks.gd"
@@ -12,16 +13,25 @@ const ChecksScript = preload(
 
 func _initialize() -> void:
 	var checks := ChecksScript.new()
-	var summary: Dictionary = checks.run_all()
+	var outcome: Variant = checks.run_all()
+	# A malformed summary must still end the run with a failing exit code
+	# rather than leave the SceneTree running until the outer timeout.
+	var summary: Dictionary = outcome if outcome is Dictionary else {}
+	var passed := bool(summary.get("pass", false))
 
 	print("SESSION_LIFECYCLE_LAB_SUMMARY ", JSON.stringify(summary))
-	print("CHECKS_TOTAL=", summary["checks"], " CHECKS_FAILED=", summary["checks_failed"])
+	print(
+		"CHECKS_TOTAL=",
+		summary.get("checks", 0),
+		" CHECKS_FAILED=",
+		summary.get("checks_failed", 1)
+	)
 
 	var out_path := _summary_out_path()
-	if not out_path.is_empty() and bool(summary["pass"]):
+	if not out_path.is_empty() and passed:
 		_write_summary(out_path, summary)
 
-	quit(0 if bool(summary["pass"]) else 1)
+	quit(0 if passed else 1)
 
 
 func _summary_out_path() -> String:

@@ -17,6 +17,15 @@ extends SceneTree
 ##   * per-device control preference: built-in ids, remap ids, deadzone range,
 ##     atomic refusal, default assignment, leave/rejoin persistence, copy
 ##     isolation;
+##   * the (kind, index, GUID, name) device fingerprint, bounded GUID/name
+##     validation, stored device copies, and FINGERPRINT_MISMATCH refusal of a
+##     reused index presented with a different GUID;
+##   * explicit replace_device() by an unowned pad preserving slot settings,
+##     host status and position, including the reused-index replacement;
+##   * per-slot settings defaults, validation, copy isolation, reset on leave
+##     and carry on reassignment;
+##   * host slot: initiating join, explicit transfer, lowest-slot succession;
+##   * slot generations: incremented on every occupant change only;
 ##   * deterministic replay of one recorded operation script against two fresh
 ##     instances, comparing the refusal and the full snapshot after every step;
 ##   * instance independence.
@@ -66,15 +75,31 @@ func _initialize() -> void:
 
 
 func _run_checks() -> void:
-	_check_structure()
-	_check_join_and_ownership()
-	_check_leave()
-	_check_reassign()
-	_check_ready()
-	_check_preferences()
-	_check_refusal_names()
-	_check_deterministic_replay()
-	_check_instance_independence()
+	for group in [
+		Callable(self, "_check_structure"),
+		Callable(self, "_check_join_and_ownership"),
+		Callable(self, "_check_leave"),
+		Callable(self, "_check_reassign"),
+		Callable(self, "_check_ready"),
+		Callable(self, "_check_preferences"),
+		Callable(self, "_check_fingerprint"),
+		Callable(self, "_check_replace_device"),
+		Callable(self, "_check_slot_settings"),
+		Callable(self, "_check_host"),
+		Callable(self, "_check_generation"),
+		Callable(self, "_check_refusal_names"),
+		Callable(self, "_check_deterministic_replay"),
+		Callable(self, "_check_instance_independence"),
+	]:
+		# Each group returns true at its end. A script error aborts the group
+		# without returning true, which must fail the run instead of silently
+		# skipping that group's remaining checks.
+		var finished: Variant = group.call()
+		_check(
+			finished is bool and finished,
+			"group.%s.completed" % String(group.get_method()).trim_prefix("_check_"),
+			"the check group aborted before finishing (script error)"
+		)
 
 	if _has_user_flag("--expect-failure"):
 		_check(
@@ -84,7 +109,7 @@ func _run_checks() -> void:
 		)
 
 
-func _check_structure() -> void:
+func _check_structure() -> bool:
 	var roster := PlayerRoster.new()
 	_check(roster != null, "structure.instance_created", str(roster))
 	var as_object: Object = roster
@@ -127,14 +152,32 @@ func _check_structure() -> void:
 		"structure.snapshot_counts",
 		str(snapshot)
 	)
+	_check(
+		snapshot.get("host_slot") == PlayerRoster.NO_HOST and roster.host_slot() == PlayerRoster.NO_HOST,
+		"structure.no_host_when_empty",
+		str(snapshot.get("host_slot"))
+	)
+	for index in range(slots.size()):
+		var record: Dictionary = slots[index]
+		_check(
+			record.get("fingerprint", null) == {} and record.get("generation", -1) == 0,
+			"structure.snapshot_slot_identity_empty",
+			"%d: %s" % [index, str(record)]
+		)
+		_check(
+			record.get("settings", {}) == PlayerRoster.SlotSettings.new().to_dictionary(),
+			"structure.snapshot_slot_default_settings",
+			"%d: %s" % [index, str(record.get("settings"))]
+		)
 
 	# A default-constructed Device is not an implicit keyboard; the factories
 	# are the supported way to name a known device.
 	var default_device := PlayerRoster.Device.new()
 	_check(not default_device.is_valid(), "structure.default_device_invalid", default_device.id())
+	return true
 
 
-func _check_join_and_ownership() -> void:
+func _check_join_and_ownership() -> bool:
 	var roster := PlayerRoster.new()
 	var keyboard := PlayerRoster.Device.keyboard()
 	var pad0 := PlayerRoster.Device.gamepad(0)
@@ -217,9 +260,10 @@ func _check_join_and_ownership() -> void:
 	_check(targeted_join == PlayerRoster.Refusal.NONE, "join.slot_targeted", _refusal(targeted_join))
 	_check(targeted.slot_index_for_device(pad2) == 1, "join.slot_targeted_index", str(targeted.slot_index_for_device(pad2)))
 	_check(targeted.device_at(0).id() == "gamepad:0", "join.slot_targeted_other", targeted.device_at(0).id())
+	return true
 
 
-func _check_leave() -> void:
+func _check_leave() -> bool:
 	var roster := PlayerRoster.new()
 	var keyboard := PlayerRoster.Device.keyboard()
 	var pad0 := PlayerRoster.Device.gamepad(0)
@@ -251,9 +295,10 @@ func _check_leave() -> void:
 	_check(leave_slot_zero == PlayerRoster.Refusal.NONE, "leave.slot", _refusal(leave_slot_zero))
 	_check(roster.player_count() == 0, "leave.all_gone", str(roster.player_count()))
 	_check(not roster.all_ready(), "leave.all_ready_empty", str(roster.all_ready()))
+	return true
 
 
-func _check_reassign() -> void:
+func _check_reassign() -> bool:
 	var roster := PlayerRoster.new()
 	var keyboard := PlayerRoster.Device.keyboard()
 	var pad0 := PlayerRoster.Device.gamepad(0)
@@ -306,9 +351,10 @@ func _check_reassign() -> void:
 	var ready_move := ready.reassign(keyboard, 2)
 	_check(ready_move == PlayerRoster.Refusal.NONE, "reassign.ready_move", _refusal(ready_move))
 	_check(not ready.is_ready(2), "reassign.ready_cleared", str(ready.is_ready(2)))
+	return true
 
 
-func _check_ready() -> void:
+func _check_ready() -> bool:
 	var roster := PlayerRoster.new()
 	var keyboard := PlayerRoster.Device.keyboard()
 	var pad0 := PlayerRoster.Device.gamepad(0)
@@ -355,9 +401,10 @@ func _check_ready() -> void:
 	var rejoin_join := rejoin.join(keyboard)
 	_check(rejoin_join == PlayerRoster.Refusal.NONE, "ready.rejoin", _refusal(rejoin_join))
 	_check(not rejoin.is_ready(0), "ready.rejoin_cleared", str(rejoin.is_ready(0)))
+	return true
 
 
-func _check_preferences() -> void:
+func _check_preferences() -> bool:
 	var roster := PlayerRoster.new()
 	var keyboard := PlayerRoster.Device.keyboard()
 	var pad0 := PlayerRoster.Device.gamepad(0)
@@ -459,9 +506,349 @@ func _check_preferences() -> void:
 	# Preferences are per device, not shared between devices.
 	_check(roster.preference_for(keyboard).mapping_id == PlayerRoster.KEYBOARD_ARROWS, "preference.per_device_keyboard", roster.preference_for(keyboard).mapping_id)
 	_check(roster.preference_for(pad0).mapping_id == "remap_0", "preference.per_device_pad", roster.preference_for(pad0).mapping_id)
+	return true
 
 
-func _check_refusal_names() -> void:
+func _check_fingerprint() -> bool:
+	var pad_a := PlayerRoster.Device.gamepad(1, "lab-guid-a", "Lab Pad A")
+	_check(
+		pad_a.fingerprint() == {"kind": "gamepad", "index": 1, "guid": "lab-guid-a", "name": "Lab Pad A"},
+		"fingerprint.gamepad_fields",
+		str(pad_a.fingerprint())
+	)
+	var keyboard := PlayerRoster.Device.keyboard()
+	_check(
+		keyboard.fingerprint() == {"kind": "keyboard", "index": 0, "guid": "", "name": PlayerRoster.KEYBOARD_NAME},
+		"fingerprint.keyboard_fields",
+		str(keyboard.fingerprint())
+	)
+	_check(pad_a.is_valid(), "fingerprint.valid_gamepad", str(pad_a.to_dictionary()))
+	_check(
+		pad_a.matches(PlayerRoster.Device.gamepad(1, "lab-guid-a", "Renamed")),
+		"fingerprint.name_not_compared",
+		"same index and GUID must match"
+	)
+	_check(
+		not pad_a.matches(PlayerRoster.Device.gamepad(1, "lab-guid-b", "Lab Pad A")),
+		"fingerprint.guid_compared",
+		"different GUID must not match"
+	)
+	_check(not pad_a.matches(PlayerRoster.Device.gamepad(2, "lab-guid-a")), "fingerprint.index_compared", "")
+	_check(not pad_a.matches(null), "fingerprint.null_never_matches", "")
+
+	# GUID and name are bounded text; a keyboard carries no GUID.
+	var keyboard_with_guid := PlayerRoster.Device.keyboard()
+	keyboard_with_guid.guid = "lab-guid-k"
+	var invalid_devices := {
+		"keyboard_guid": keyboard_with_guid,
+		"guid_too_long": PlayerRoster.Device.gamepad(0, "g".repeat(PlayerRoster.MAX_GUID_LENGTH + 1)),
+		"guid_control_char": PlayerRoster.Device.gamepad(0, "lab\nguid"),
+		"name_too_long": PlayerRoster.Device.gamepad(0, "", "n".repeat(PlayerRoster.MAX_DEVICE_NAME_LENGTH + 1)),
+		"name_control_char": PlayerRoster.Device.gamepad(0, "", "pad\u0007"),
+	}
+	var roster := PlayerRoster.new()
+	for label in invalid_devices:
+		var device: PlayerRoster.Device = invalid_devices[label]
+		_check(not device.is_valid(), "fingerprint.invalid_%s" % label, str(device.to_dictionary()))
+		var before := roster.snapshot()
+		_check_refusal_atomic(roster, "fingerprint.join_%s" % label, before, roster.join(device), PlayerRoster.Refusal.UNKNOWN_DEVICE)
+	var boundary_device := PlayerRoster.Device.gamepad(
+		0,
+		"g".repeat(PlayerRoster.MAX_GUID_LENGTH),
+		"n".repeat(PlayerRoster.MAX_DEVICE_NAME_LENGTH)
+	)
+	_check(boundary_device.is_valid(), "fingerprint.bounds_inclusive", "")
+
+	# A reused index presented with a different GUID is refused everywhere.
+	var impostor := PlayerRoster.Device.gamepad(1, "lab-guid-b", "Lab Pad B")
+	_check(roster.join(keyboard) == PlayerRoster.Refusal.NONE, "fingerprint.keyboard_join", "")
+	_check(roster.join(pad_a) == PlayerRoster.Refusal.NONE, "fingerprint.owner_join", "")
+	var before := roster.snapshot()
+	_check_refusal_atomic(roster, "fingerprint.reused_join", before, roster.join(impostor), PlayerRoster.Refusal.FINGERPRINT_MISMATCH)
+	before = roster.snapshot()
+	_check_refusal_atomic(roster, "fingerprint.reused_leave", before, roster.leave(impostor), PlayerRoster.Refusal.FINGERPRINT_MISMATCH)
+	before = roster.snapshot()
+	_check_refusal_atomic(roster, "fingerprint.reused_reassign", before, roster.reassign(impostor, 3), PlayerRoster.Refusal.FINGERPRINT_MISMATCH)
+	before = roster.snapshot()
+	_check_refusal_atomic(
+		roster,
+		"fingerprint.reused_preference",
+		before,
+		roster.set_preference(impostor, PlayerRoster.ControlPreference.remap(1)),
+		PlayerRoster.Refusal.FINGERPRINT_MISMATCH
+	)
+	before = roster.snapshot()
+	_check_refusal_atomic(roster, "fingerprint.owner_duplicate", before, roster.join(pad_a), PlayerRoster.Refusal.DUPLICATE_DEVICE)
+	var record: Dictionary = roster.snapshot()["slots"][1]
+	_check(record.get("fingerprint", {}).get("guid", "") == "lab-guid-a", "fingerprint.snapshot_guid", str(record))
+
+	# Once the owner leaves, the index is free for the other controller.
+	_check(roster.leave(pad_a) == PlayerRoster.Refusal.NONE, "fingerprint.owner_leaves", "")
+	_check(roster.join(impostor) == PlayerRoster.Refusal.NONE, "fingerprint.freed_index_joins", "")
+
+	# The roster stores a copy: mutating the caller's device or a returned
+	# device cannot change ownership.
+	var caller_device := PlayerRoster.Device.gamepad(2, "lab-guid-c")
+	roster.join(caller_device)
+	var slot := roster.slot_index_for_device(caller_device)
+	caller_device.index = 3
+	caller_device.guid = "tampered"
+	_check(roster.device_at(slot).id() == "gamepad:2", "fingerprint.stored_copy_id", roster.device_at(slot).id())
+	_check(roster.device_at(slot).guid == "lab-guid-c", "fingerprint.stored_copy_guid", roster.device_at(slot).guid)
+	var returned := roster.device_at(slot)
+	returned.guid = "tampered"
+	_check(roster.device_at(slot).guid == "lab-guid-c", "fingerprint.returned_copy", roster.device_at(slot).guid)
+	return true
+
+
+func _check_replace_device() -> bool:
+	var roster := PlayerRoster.new()
+	var keyboard := PlayerRoster.Device.keyboard()
+	var pad0 := PlayerRoster.Device.gamepad(0, "lab-guid-a", "Lab Pad A")
+	var pad1 := PlayerRoster.Device.gamepad(1, "lab-guid-b", "Lab Pad B")
+	var pad2 := PlayerRoster.Device.gamepad(2, "lab-guid-c", "Lab Pad C")
+	var pad3 := PlayerRoster.Device.gamepad(3, "lab-guid-d", "Lab Pad D")
+	roster.join(keyboard)
+	roster.join(pad0)
+	roster.join(pad1)
+	roster.set_preference(pad0, PlayerRoster.ControlPreference.remap(3, 0.2))
+	var settings := _custom_settings()
+	roster.set_slot_settings(1, settings)
+	roster.set_ready(1, true)
+	var settings_before := roster.slot_settings(1).to_dictionary()
+	var generation_before := roster.slot_generation(1)
+
+	var replaced := roster.replace_device(1, pad2)
+	_check(replaced == PlayerRoster.Refusal.NONE, "replace.accepted", _refusal(replaced))
+	_check(roster.device_at(1).matches(pad2), "replace.new_owner", roster.device_at(1).id())
+	_check(roster.slot_settings(1).to_dictionary() == settings_before, "replace.settings_preserved", str(roster.slot_settings(1).to_dictionary()))
+	_check(not roster.is_ready(1), "replace.ready_reset", str(roster.is_ready(1)))
+	_check(roster.host_slot() == 0, "replace.host_unchanged", str(roster.host_slot()))
+	_check(roster.slot_generation(1) == generation_before + 1, "replace.generation_advanced", str(roster.slot_generation(1)))
+	_check(roster.slot_index_for_device(pad0) == -1, "replace.old_device_released", str(roster.slot_index_for_device(pad0)))
+	_check(roster.player_count() == 3, "replace.count_unchanged", str(roster.player_count()))
+	var old_preference := roster.preference_for(pad0)
+	_check(old_preference != null and old_preference.mapping_id == "remap_3", "replace.old_preference_kept", str(old_preference))
+	var new_preference := roster.preference_for(pad2)
+	_check(
+		new_preference != null and new_preference.mapping_id == PlayerRoster.GAMEPAD_DEFAULT,
+		"replace.new_default_preference",
+		str(new_preference)
+	)
+
+	var before := roster.snapshot()
+	_check_refusal_atomic(roster, "replace.owned_elsewhere", before, roster.replace_device(1, pad1), PlayerRoster.Refusal.DEVICE_ALREADY_OWNED)
+	before = roster.snapshot()
+	_check_refusal_atomic(roster, "replace.own_device", before, roster.replace_device(1, pad2), PlayerRoster.Refusal.DUPLICATE_DEVICE)
+	before = roster.snapshot()
+	_check_refusal_atomic(roster, "replace.empty_slot", before, roster.replace_device(3, pad3), PlayerRoster.Refusal.EMPTY_SLOT)
+	before = roster.snapshot()
+	_check_refusal_atomic(roster, "replace.invalid_slot", before, roster.replace_device(PlayerRoster.MAX_PLAYERS, pad3), PlayerRoster.Refusal.INVALID_SLOT)
+	before = roster.snapshot()
+	_check_refusal_atomic(roster, "replace.null_device", before, roster.replace_device(1, null), PlayerRoster.Refusal.UNKNOWN_DEVICE)
+	before = roster.snapshot()
+	_check_refusal_atomic(roster, "replace.unknown_device", before, roster.replace_device(1, PlayerRoster.Device.gamepad(-1)), PlayerRoster.Refusal.UNKNOWN_DEVICE)
+
+	# A different controller that reused another slot's index is refused.
+	before = roster.snapshot()
+	_check_refusal_atomic(
+		roster,
+		"replace.reused_index_elsewhere",
+		before,
+		roster.replace_device(0, PlayerRoster.Device.gamepad(1, "lab-guid-x")),
+		PlayerRoster.Refusal.FINGERPRINT_MISMATCH
+	)
+
+	# A different controller that reused the target slot's own index is the
+	# explicit reused-index replacement.
+	var reused := PlayerRoster.Device.gamepad(2, "lab-guid-y", "Lab Pad Y")
+	var reused_result := roster.replace_device(1, reused)
+	_check(reused_result == PlayerRoster.Refusal.NONE, "replace.reused_index_target", _refusal(reused_result))
+	_check(roster.device_at(1).guid == "lab-guid-y", "replace.reused_index_owner", roster.device_at(1).guid)
+	_check(roster.slot_settings(1).to_dictionary() == settings_before, "replace.reused_settings_preserved", "")
+
+	# The host slot keeps hosting when its device is replaced.
+	var host_replace := roster.replace_device(0, pad3)
+	_check(host_replace == PlayerRoster.Refusal.NONE, "replace.host_slot", _refusal(host_replace))
+	_check(roster.host_slot() == 0, "replace.host_kept", str(roster.host_slot()))
+	_check(roster.slot_index_for_device(keyboard) == -1, "replace.keyboard_released", "")
+	return true
+
+
+func _check_slot_settings() -> bool:
+	var roster := PlayerRoster.new()
+	_check(roster.slot_settings(0) == null, "settings.empty_slot_null", "")
+	_check(roster.slot_settings(PlayerRoster.MAX_PLAYERS) == null, "settings.invalid_slot_null", "")
+	var keyboard := PlayerRoster.Device.keyboard()
+	var pad0 := PlayerRoster.Device.gamepad(0, "lab-guid-a")
+	roster.join(keyboard)
+	roster.join(pad0)
+
+	var defaults := roster.slot_settings(0)
+	_check(defaults != null, "settings.defaults_present", "")
+	if defaults != null:
+		_check(defaults.stability_assist == PlayerRoster.STABILITY_STANDARD, "settings.default_stability", defaults.stability_assist)
+		_check(not defaults.auto_accelerate, "settings.default_auto_accelerate", str(defaults.auto_accelerate))
+		_check(_near(defaults.steering_smoothing, PlayerRoster.DEFAULT_STEERING_SMOOTHING), "settings.default_smoothing", str(defaults.steering_smoothing))
+		_check(defaults.camera_mode == PlayerRoster.CAMERA_CHASE, "settings.default_camera", defaults.camera_mode)
+		_check(_near(defaults.fov_deg, PlayerRoster.DEFAULT_FOV_DEG), "settings.default_fov", str(defaults.fov_deg))
+		_check(_near(defaults.hud_scale, PlayerRoster.DEFAULT_HUD_SCALE), "settings.default_hud_scale", str(defaults.hud_scale))
+
+	var custom := _custom_settings()
+	var set_result := roster.set_slot_settings(0, custom)
+	_check(set_result == PlayerRoster.Refusal.NONE, "settings.set", _refusal(set_result))
+	_check(roster.slot_settings(0).to_dictionary() == custom.to_dictionary(), "settings.stored", str(roster.slot_settings(0).to_dictionary()))
+	_check(
+		roster.slot_settings(1).to_dictionary() == PlayerRoster.SlotSettings.new().to_dictionary(),
+		"settings.per_slot",
+		str(roster.slot_settings(1).to_dictionary())
+	)
+	var stored := custom.to_dictionary()
+	custom.fov_deg = 61.0
+	var returned := roster.slot_settings(0)
+	returned.camera_mode = "bogus"
+	_check(roster.slot_settings(0).to_dictionary() == stored, "settings.copy_isolated", str(roster.slot_settings(0).to_dictionary()))
+
+	var invalid_cases := {
+		"stability": func(s: PlayerRoster.SlotSettings) -> void: s.stability_assist = "turbo",
+		"camera": func(s: PlayerRoster.SlotSettings) -> void: s.camera_mode = "drone",
+		"smoothing_high": func(s: PlayerRoster.SlotSettings) -> void: s.steering_smoothing = 1.5,
+		"smoothing_nan": func(s: PlayerRoster.SlotSettings) -> void: s.steering_smoothing = NAN,
+		"fov_low": func(s: PlayerRoster.SlotSettings) -> void: s.fov_deg = PlayerRoster.MIN_FOV_DEG - 0.1,
+		"fov_high": func(s: PlayerRoster.SlotSettings) -> void: s.fov_deg = PlayerRoster.MAX_FOV_DEG + 0.1,
+		"fov_inf": func(s: PlayerRoster.SlotSettings) -> void: s.fov_deg = INF,
+		"hud_low": func(s: PlayerRoster.SlotSettings) -> void: s.hud_scale = 0.9,
+		"hud_high": func(s: PlayerRoster.SlotSettings) -> void: s.hud_scale = 1.6,
+	}
+	for label in invalid_cases:
+		var candidate := PlayerRoster.SlotSettings.new()
+		invalid_cases[label].call(candidate)
+		var before := roster.snapshot()
+		_check_refusal_atomic(roster, "settings.invalid_%s" % label, before, roster.set_slot_settings(0, candidate), PlayerRoster.Refusal.INVALID_SETTINGS)
+	var before_null := roster.snapshot()
+	_check_refusal_atomic(roster, "settings.null", before_null, roster.set_slot_settings(0, null), PlayerRoster.Refusal.INVALID_SETTINGS)
+	var before_empty := roster.snapshot()
+	_check_refusal_atomic(roster, "settings.empty_slot", before_empty, roster.set_slot_settings(3, custom), PlayerRoster.Refusal.EMPTY_SLOT)
+	var before_invalid := roster.snapshot()
+	_check_refusal_atomic(roster, "settings.invalid_slot", before_invalid, roster.set_slot_settings(-1, custom), PlayerRoster.Refusal.INVALID_SLOT)
+
+	var bounds := PlayerRoster.SlotSettings.new()
+	bounds.steering_smoothing = 1.0
+	bounds.fov_deg = PlayerRoster.MAX_FOV_DEG
+	bounds.hud_scale = PlayerRoster.MAX_HUD_SCALE
+	_check(roster.set_slot_settings(1, bounds) == PlayerRoster.Refusal.NONE, "settings.upper_bounds_inclusive", "")
+	bounds.steering_smoothing = 0.0
+	bounds.fov_deg = PlayerRoster.MIN_FOV_DEG
+	bounds.hud_scale = PlayerRoster.MIN_HUD_SCALE
+	_check(roster.set_slot_settings(1, bounds) == PlayerRoster.Refusal.NONE, "settings.lower_bounds_inclusive", "")
+
+	# Settings belong to the occupant: a lobby move carries them, a leave
+	# resets the freed slot to defaults.
+	var moved := roster.reassign(keyboard, 3)
+	_check(moved == PlayerRoster.Refusal.NONE, "settings.move", _refusal(moved))
+	_check(roster.slot_settings(3).to_dictionary() == stored, "settings.carried_by_move", str(roster.slot_settings(3).to_dictionary()))
+	_check(roster.slot_settings(0) == null, "settings.source_freed", "")
+	roster.join(PlayerRoster.Device.gamepad(1), 0)
+	_check(
+		roster.slot_settings(0).to_dictionary() == PlayerRoster.SlotSettings.new().to_dictionary(),
+		"settings.new_occupant_defaults",
+		str(roster.slot_settings(0).to_dictionary())
+	)
+	roster.leave(keyboard)
+	roster.join(keyboard, 3)
+	_check(
+		roster.slot_settings(3).to_dictionary() == PlayerRoster.SlotSettings.new().to_dictionary(),
+		"settings.reset_after_leave",
+		str(roster.slot_settings(3).to_dictionary())
+	)
+	return true
+
+
+func _check_host() -> bool:
+	var roster := PlayerRoster.new()
+	var pads: Array[PlayerRoster.Device] = []
+	for index in range(PlayerRoster.MAX_GAMEPADS):
+		pads.append(PlayerRoster.Device.gamepad(index, "lab-guid-%d" % index))
+	_check(roster.host_slot() == PlayerRoster.NO_HOST, "host.empty", str(roster.host_slot()))
+	roster.join(pads[0], 2)
+	_check(roster.host_slot() == 2, "host.initiating_slot", str(roster.host_slot()))
+	roster.join(pads[1])
+	roster.join(pads[2])
+	roster.join(pads[3])
+	_check(roster.host_slot() == 2, "host.later_joins_keep_host", str(roster.host_slot()))
+
+	var transfer := roster.transfer_host(3)
+	_check(transfer == PlayerRoster.Refusal.NONE, "host.transfer", _refusal(transfer))
+	_check(roster.host_slot() == 3, "host.transferred", str(roster.host_slot()))
+	_check(roster.transfer_host(3) == PlayerRoster.Refusal.NONE, "host.transfer_same_noop", "")
+	var before := roster.snapshot()
+	_check_refusal_atomic(roster, "host.transfer_invalid", before, roster.transfer_host(PlayerRoster.MAX_PLAYERS), PlayerRoster.Refusal.INVALID_SLOT)
+
+	# Leaving host passes hosting to the lowest remaining occupied slot.
+	roster.leave_slot(3)
+	_check(roster.host_slot() == 0, "host.lowest_after_leave", str(roster.host_slot()))
+	before = roster.snapshot()
+	_check_refusal_atomic(roster, "host.transfer_empty", before, roster.transfer_host(3), PlayerRoster.Refusal.EMPTY_SLOT)
+	roster.leave_slot(0)
+	_check(roster.host_slot() == 1, "host.next_lowest", str(roster.host_slot()))
+	_check(roster.snapshot().get("host_slot") == 1, "host.snapshot", str(roster.snapshot().get("host_slot")))
+
+	# Leaving a non-host slot keeps the host; a moved host keeps hosting.
+	roster.leave_slot(2)
+	_check(roster.host_slot() == 1, "host.non_host_leave_keeps", str(roster.host_slot()))
+	var host_device := roster.device_at(1)
+	_check(roster.reassign(host_device, 3) == PlayerRoster.Refusal.NONE, "host.move", "")
+	_check(roster.host_slot() == 3, "host.follows_move", str(roster.host_slot()))
+
+	# An emptied roster has no host; the next join becomes host.
+	roster.leave(host_device)
+	_check(roster.host_slot() == PlayerRoster.NO_HOST, "host.none_when_empty", str(roster.host_slot()))
+	roster.join(pads[3], 1)
+	_check(roster.host_slot() == 1, "host.rejoin_initiates", str(roster.host_slot()))
+	return true
+
+
+func _check_generation() -> bool:
+	var roster := PlayerRoster.new()
+	var keyboard := PlayerRoster.Device.keyboard()
+	var pad0 := PlayerRoster.Device.gamepad(0, "lab-guid-a")
+	_check(roster.slot_generation(PlayerRoster.MAX_PLAYERS) == -1, "generation.invalid_slot", "")
+	_check(roster.slot_generation(0) == 0, "generation.initial", str(roster.slot_generation(0)))
+	roster.join(keyboard)
+	_check(roster.slot_generation(0) == 1, "generation.join", str(roster.slot_generation(0)))
+	roster.set_ready(0, true)
+	roster.set_slot_settings(0, _custom_settings())
+	roster.set_preference(keyboard, PlayerRoster.ControlPreference.built_in(PlayerRoster.KEYBOARD_ARROWS))
+	roster.transfer_host(0)
+	roster.reassign(keyboard, 0)
+	_check(roster.slot_generation(0) == 1, "generation.non_occupant_changes", str(roster.slot_generation(0)))
+	roster.reassign(keyboard, 2)
+	_check(
+		roster.slot_generation(0) == 2 and roster.slot_generation(2) == 1,
+		"generation.move_both_slots",
+		"%d/%d" % [roster.slot_generation(0), roster.slot_generation(2)]
+	)
+	roster.replace_device(2, pad0)
+	_check(roster.slot_generation(2) == 2, "generation.replace", str(roster.slot_generation(2)))
+	roster.leave(pad0)
+	_check(roster.slot_generation(2) == 3, "generation.leave", str(roster.slot_generation(2)))
+	var before := roster.snapshot()
+	_check_refusal_atomic(roster, "generation.refusal_keeps", before, roster.leave_slot(2), PlayerRoster.Refusal.EMPTY_SLOT)
+	return true
+
+
+func _custom_settings() -> PlayerRoster.SlotSettings:
+	var settings := PlayerRoster.SlotSettings.new()
+	settings.stability_assist = PlayerRoster.STABILITY_STRONG
+	settings.auto_accelerate = true
+	settings.steering_smoothing = 0.3
+	settings.camera_mode = PlayerRoster.CAMERA_HOOD
+	settings.fov_deg = 90.0
+	settings.hud_scale = 1.25
+	return settings
+
+
+func _check_refusal_names() -> bool:
 	var expected := {
 		PlayerRoster.Refusal.NONE: "none",
 		PlayerRoster.Refusal.ROSTER_FULL: "roster_full",
@@ -476,6 +863,8 @@ func _check_refusal_names() -> void:
 		PlayerRoster.Refusal.OUT_OF_RANGE_REMAP: "out_of_range_remap",
 		PlayerRoster.Refusal.INVALID_DEADZONE: "invalid_deadzone",
 		PlayerRoster.Refusal.INVALID_PREFERENCE: "invalid_preference",
+		PlayerRoster.Refusal.FINGERPRINT_MISMATCH: "fingerprint_mismatch",
+		PlayerRoster.Refusal.INVALID_SETTINGS: "invalid_settings",
 	}
 	for code in expected:
 		_check(
@@ -483,16 +872,19 @@ func _check_refusal_names() -> void:
 			"refusal_name.%s" % str(expected[code]),
 			PlayerRoster.refusal_name(code)
 		)
+	return true
 
 
-func _check_deterministic_replay() -> void:
+func _check_deterministic_replay() -> bool:
 	var script := _replay_script()
 	var left := PlayerRoster.new()
 	var right := PlayerRoster.new()
 	var steps := 0
+	var refusal_names: Array[String] = []
 	for operation in script:
 		var left_refusal := _apply_operation(left, operation)
 		var right_refusal := _apply_operation(right, operation)
+		refusal_names.append(PlayerRoster.refusal_name(left_refusal))
 		_check(
 			left_refusal == right_refusal,
 			"replay.refusal_match.%d" % steps,
@@ -510,12 +902,25 @@ func _check_deterministic_replay() -> void:
 		)
 		steps += 1
 	_check(steps == script.size(), "replay.steps", "%d of %d" % [steps, script.size()])
+	# The recorded outcomes pin what the script exercises, so a replay that
+	# silently stops reaching a rule fails here rather than passing as equal.
+	var expected_names: Array[String] = [
+		"none", "none", "none", "none", "roster_full", "duplicate_device",
+		"unknown_device", "none", "out_of_range_remap", "none", "none", "none",
+		"none", "device_already_owned", "none", "none", "none", "none", "none",
+		"none", "none", "none", "fingerprint_mismatch", "none", "invalid_settings",
+		"none", "device_already_owned", "none", "none", "empty_slot",
+		"fingerprint_mismatch",
+	]
+	_check(refusal_names == expected_names, "replay.expected_outcomes", str(refusal_names))
+	_check(left.host_slot() == 0, "replay.final_host", str(left.host_slot()))
 	_measured["replay_steps"] = steps
 	_measured["replay_final_player_count"] = left.player_count()
 	_measured["replay_final_all_ready"] = left.all_ready()
+	return true
 
 
-func _check_instance_independence() -> void:
+func _check_instance_independence() -> bool:
 	var left := PlayerRoster.new()
 	var right := PlayerRoster.new()
 	var keyboard := PlayerRoster.Device.keyboard()
@@ -526,6 +931,7 @@ func _check_instance_independence() -> void:
 	var right_join := right.join(keyboard)
 	_check(right_join == PlayerRoster.Refusal.NONE, "independence.right_join", _refusal(right_join))
 	_check(left.player_count() == 1 and right.player_count() == 1, "independence.both_count", "%d/%d" % [left.player_count(), right.player_count()])
+	return true
 
 
 # --- Replay script and operation application --------------------------------
@@ -554,6 +960,16 @@ func _replay_script() -> Array:
 		{"op": "preference", "device": "gamepad:3", "mapping_id": "keyboard_arrows", "deadzone": 0.05},
 		{"op": "leave", "device": "gamepad:3"},
 		{"op": "join", "device": "gamepad:3"},
+		{"op": "join", "device": "gamepad:1@replay-guid-b"},
+		{"op": "join", "device": "gamepad:1@replay-guid-x"},
+		{"op": "settings", "slot": 2, "camera_mode": "hood", "fov_deg": 90.0},
+		{"op": "settings", "slot": 2, "camera_mode": "drone", "fov_deg": 90.0},
+		{"op": "replace", "slot": 2, "device": "gamepad:1@replay-guid-x"},
+		{"op": "replace", "slot": 2, "device": "gamepad:0"},
+		{"op": "transfer_host", "slot": 2},
+		{"op": "leave_slot", "slot": 2},
+		{"op": "transfer_host", "slot": 2},
+		{"op": "leave", "device": "gamepad:3@replay-guid-z"},
 	]
 
 
@@ -583,14 +999,30 @@ func _apply_operation(p_roster: PlayerRoster, p_operation: Dictionary) -> int:
 				float(p_operation["deadzone"])
 			)
 			return p_roster.set_preference(_device_from_id(String(p_operation["device"])), preference)
+		"settings":
+			var settings := PlayerRoster.SlotSettings.new()
+			settings.camera_mode = String(p_operation["camera_mode"])
+			settings.fov_deg = float(p_operation["fov_deg"])
+			return p_roster.set_slot_settings(int(p_operation["slot"]), settings)
+		"replace":
+			return p_roster.replace_device(
+				int(p_operation["slot"]),
+				_device_from_id(String(p_operation["device"]))
+			)
+		"transfer_host":
+			return p_roster.transfer_host(int(p_operation["slot"]))
 	return -1
 
 
+## Device from a replay id: "keyboard", "gamepad:<index>" or
+## "gamepad:<index>@<guid>".
 func _device_from_id(p_identity: String) -> PlayerRoster.Device:
 	if p_identity == "keyboard":
 		return PlayerRoster.Device.keyboard()
 	if p_identity.begins_with("gamepad:"):
-		return PlayerRoster.Device.gamepad(int(p_identity.substr("gamepad:".length())))
+		var parts := p_identity.substr("gamepad:".length()).split("@", true, 1)
+		var guid := parts[1] if parts.size() > 1 else ""
+		return PlayerRoster.Device.gamepad(int(parts[0]), guid)
 	return PlayerRoster.Device.gamepad(PlayerRoster.MAX_GAMEPADS)
 
 
@@ -676,6 +1108,8 @@ func _finish() -> void:
 			"No keyboard/gamepad event routing, scene/UI wiring, save/load, car selection or integrated menu flow.",
 			"No OneSlotControls integration; the roster stores a deadzone preference but does not configure the normalizer.",
 			"Remap ids use a provisional MAX_REMAPS bound pending the M3 remap catalog; default mappings and the default deadzone are provisional.",
+			"Slot settings are stored, validated values only; the value set and FOV/HUD/smoothing ranges are provisional and no assist, camera or HUD behaviour is exercised.",
+			"Device GUIDs and names are synthetic lab strings; no real controller GUID was read.",
 			"The deliberate-failure case proves only that a failing check exits nonzero.",
 			"No M3.1 acceptance claim; the coordinator independently verifies and integrates the slice.",
 		],

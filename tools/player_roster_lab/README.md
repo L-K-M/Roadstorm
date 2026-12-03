@@ -10,20 +10,44 @@ local-play implementation.
 
 | Path | Role |
 | --- | --- |
-| `src/input/player_roster.gd` | owned component: device identity, slot ownership, join/leave/reassign, per-slot ready state, per-device control preference, deterministic snapshot |
+| `src/input/player_roster.gd` | owned component: device fingerprint, slot ownership, join/leave/reassign/replace, per-slot ready state and settings, host slot, per-device control preference, deterministic snapshot |
 | `tools/player_roster_lab/validate_player_roster.gd` | headless `SceneTree` validation entry point |
 | `tools/player_roster_lab/run_player_roster_lab.sh` | pinned-engine wrapper that stages an isolated copy, imports, bounds every Godot run, and runs the pass plus deliberate-failure cases |
 
 ## Component behaviour
 
 A `Device` is the single keyboard (`Device.keyboard()`) or one gamepad
-(`Device.gamepad(index)`). A device is known only when its kind is valid and its
-index is in range: keyboard index 0, gamepad index 0..`MAX_GAMEPADS` - 1. A
-device owns at most one of the `MAX_PLAYERS` (4) slots and a slot at most one
+(`Device.gamepad(index, guid, name)`). Its fingerprint is (kind, index, GUID,
+name); kind and index form the routing key `id()`, and `matches()` also
+compares the GUID (names are informational). A device is known only when its
+kind is valid, its index is in range (keyboard index 0, gamepad index
+0..`MAX_GAMEPADS` - 1), its GUID and name are bounded text without control
+characters, and a keyboard has no GUID. A reused index presented with a
+different GUID than its owning slot recorded is refused as
+`FINGERPRINT_MISMATCH` by `join`, `leave`, `reassign` and `set_preference`.
+The roster stores and returns device copies.
+
+A device owns at most one of the `MAX_PLAYERS` (4) slots and a slot at most one
 device. `join()` uses the lowest free slot, or a caller-selected free slot.
-`leave()` frees a device's slot. `reassign()` moves an owned device; a target
-owned by a different device is refused as `DEVICE_ALREADY_OWNED` instead of
-being stolen. Joining and reassigning clear the destination slot's ready state.
+`leave()` frees a device's slot. `reassign()` moves an owned device, with its
+slot settings and host status; a target owned by a different device is refused
+as `DEVICE_ALREADY_OWNED` instead of being stolen. `replace_device(slot,
+device)` puts an unowned device into an occupied slot and keeps the slot's
+settings, host status and position; it refuses an owned device, the slot's own
+device, and a reused index owned by another slot, and accepts a different
+controller that reused the target slot's own index. Joining, reassigning and
+replacing clear the destination slot's ready state. Every occupant change
+increments `slot_generation()`.
+
+Slot settings (`SlotSettings`: stability assist, auto-accelerate, steering
+smoothing, camera mode, FOV, HUD scale) belong to the slot. A new occupant
+starts from defaults, `set_slot_settings()` validates atomically, and a leave
+resets the freed slot. Value sets and ranges are provisional.
+
+The first join into an empty roster makes that slot host. `transfer_host()`
+hands hosting to another occupied slot; when the host slot is freed, hosting
+passes to the lowest remaining occupied slot, and an empty roster has
+`NO_HOST`.
 
 Each device carries one `ControlPreference`: a mapping id (`keyboard_wasd`,
 `keyboard_arrows`, `gamepad_default`, or `remap_<index>` with
@@ -39,14 +63,15 @@ Ready state is per occupied slot. `all_ready()` is true only when at least one
 slot is occupied and every occupied slot is ready; an empty roster is false.
 
 Every mutating method returns a `Refusal` code (`Refusal.NONE` on success) and a
-refusal never mutates roster state. `snapshot()` serializes slots, preferences
-(sorted by device id), player count and the all-ready flag. The roster holds no
+refusal never mutates roster state. `snapshot()` (schema v2) serializes slots
+with fingerprints, settings and generations, preferences (sorted by device id),
+player count, the all-ready flag and the host slot. The roster holds no
 clock, RNG or engine global state, so the same operation sequence applied to
 two fresh instances produces identical snapshots.
 
 Unimplemented seams, explicitly not claimed: real device enumeration and
 hotplug, keyboard/gamepad event routing, scene/UI wiring, save/load, car
-selection, assists, and `OneSlotControls` integration. `OneSlotControls` is
+selection, assist/camera/HUD behaviour, and `OneSlotControls` integration. `OneSlotControls` is
 unchanged and remains the per-slot normalization seam. No M3.1 acceptance
 claim; rendering, real device discovery and the integrated menu flow are
 separate.
@@ -78,12 +103,17 @@ call with `timeout -k 5`. It runs:
 Exit code 0 means both cases passed; 1 means a check failed or the output was
 invalid; 2 means unsafe inputs or an unpinned engine. The validator prints one
 machine-readable `PLAYER_ROSTER_RESULT <json>` line per run and a
-`CHECKS_TOTAL=... CHECKS_FAILED=...` line.
+`CHECKS_TOTAL=... CHECKS_FAILED=...` line. Each check group must report that it
+finished (`group.<name>.completed`), so a group aborted by a script error fails
+the run instead of silently skipping its remaining checks.
 
 ## Scope limits
 
 - Pure headless component checks; no real device enumeration, hotplug or
-  physical controller verification.
+  physical controller verification. GUIDs and names are synthetic lab strings.
+- Preferences are keyed by routing key (kind and index), so a different
+  controller that later receives a free index starts from that index's stored
+  preference; per-model presets belong to the future input router.
 - No rendering, audio, GUI, integrated race wiring or save/load.
 - Remap ids use a provisional `MAX_REMAPS` bound pending the M3 remap catalog;
   default mappings and the default deadzone are provisional starting values.
