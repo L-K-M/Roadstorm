@@ -36,6 +36,7 @@ def build(matrix: Path, repo: Path) -> dict:
                 "recipe_sha256": car["file_sha256"],
                 "engine_revision": measured["engine"],
                 "driver_revision": measured["policy"],
+                "drift_phase_revision": measured.get("drift_phase_revision", 0),
                 "sector_us": series["reference_sector_us"],
                 "margins_us": {
                     "rookie": series["measured_rookie_mistake_margin_us"],

@@ -364,6 +364,7 @@ func _initialize() -> bool:
 	var safety_seconds: Variant = null if free_run else _active_event.safety_cap_seconds()
 	var built_sim := Simulation.build(progress, participants, tuning_by_id, {
 		"seed": _active_event.seed, "laps": _active_event.laps, "tick_rate_hz": 60.0, "countdown_seconds": 3.0,
+		"drift_phase_revision": RaceDriftPhase.RULE_REVISION,
 		"difficulty": _active_event.difficulty, "finish_policy": _active_event.finish_policy,
 		"standard_finish_deadline_seconds": 45.0, "wait_for_humans_deadline_seconds": 300.0,
 		"reference_event_seconds": _active_event.reference_event_seconds,
@@ -1389,7 +1390,8 @@ func _time_attack_identity() -> Dictionary:
 		"mode": "time_attack", "car_id": _active_event.car_id, "configuration": "stock",
 		"configuration_hash": JSON.stringify({"engine": 0, "tires": 0, "chassis": 0}).sha256_text(),
 		"assists": "standard", "course_id": _active_event.course_id, "course_revision": _course_entry["revision"],
-		"handling_revision": _human_car["revision"], "engine_revision": str(Engine.get_version_info()["string"]),
+		"handling_revision": "%s-drift.%d" % [_human_car["revision"], RaceDriftPhase.RULE_REVISION],
+		"engine_revision": str(Engine.get_version_info()["string"]),
 	}
 
 

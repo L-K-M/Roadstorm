@@ -20,7 +20,8 @@ static func for_event(course: Dictionary, car: Dictionary, difficulty: String) -
 		return {"ok": false, "error": "Arcade Rush timing is unavailable for this course and car."}
 	var engine_revision := str(Engine.get_version_info()["string"])
 	if entry.get("course_sha256") != course["file_sha256"] or entry.get("recipe_sha256") != car["file_sha256"] \
-			or entry.get("engine_revision") != engine_revision:
+			or entry.get("engine_revision") != engine_revision \
+			or entry.get("drift_phase_revision") != RaceDriftPhase.RULE_REVISION:
 		return {"ok": false, "error": "Arcade Rush timing needs fresh measurements for this course or car."}
 	var margins_by_difficulty: Variant = entry.get("margins_us")
 	if not margins_by_difficulty is Dictionary:
