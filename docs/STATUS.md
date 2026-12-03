@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-03. Baseline `0ea596a4fa85ade19375e130313f020ed6010619` was fast-forwarded from origin/main in the user-authorized shared main checkout. Later committed progress and active jobs are recorded below. No milestone is complete and no playable game build is verified. M0 is in progress; M1–M9 including M4B are open. The coordinator lease is `work/agents/coordinator.lock`, run `ab3613a4-6630-4106-aa0d-0b17c834251e` (Claude Code, `claude-opus-5-5`), which took over from run `e3a36bbc-1828-417d-8d73-b3204bab698b` on 2026-12-03. The current whole-project assessment is [state-review-20261203.md](evidence/state-review-20261203.md).
+Updated 2026-12-03. Baseline `0ea596a4fa85ade19375e130313f020ed6010619` was fast-forwarded from origin/main in the user-authorized shared main checkout. Later committed progress and active jobs are recorded below. Development builds have verified playable race paths. Milestone acceptance and public release remain open. The active coordinator lease and current worker assignments are recorded in `work/agents/coordinator.lock/owner.txt`. The current whole-project assessment is [state-review-20261203.md](evidence/state-review-20261203.md).
 
 Current evidence: Godot 4.7.2 on macOS ARM64 has a publisher-checksummed editor binary and selected templates; the boot/menu shell has a local headless launch and desktop cross-exports. Python publisher artifacts have digest and Sigstore evidence, distinct from the locally installed Homebrew build. Hardware, controller, audible quality, target-platform launches, provider-output release clearance (conditional) and milestone gates remain open. The user confirmed standard public LongCat and StepFun agreements; provenance OI-02/OI-03 are resolved COMPATIBLE-WITH-CONDITIONS with recorded conditions; release clearance remains conditional. Both Opus 5.5 and GPT-6.2 Sol have completed multiple independent checkpoints; their exact candidates, verdicts, and remaining findings are recorded chronologically below. The most recent entries give current active jobs and ownership; the initial table and earlier entries are historical, not current state.
 
@@ -1110,3 +1110,44 @@ passed 808 checks, including seven refusal controls. The canonical recipe
 checker passed 114 tests, the baker passed 24 and the starter radius lab
 passed 99. The starter values remain provisional for J39 and production
 Jolt validation.
+
+
+## 2026-12-03 development race paths
+
+- `7a91f1d` exercised twelve ordinary solo menu-to-finish runs with
+  player-rate input across the six courses and two car choices. The player
+  finished each. The Longshot grids on Canyon and Stormpeak had 1/7 and 0/7
+  rival finishes respectively, so opponent pace and course acceptance
+  remain open.
+- `6ad623e` starts one-to-four-seat local exhibitions from the lobby.
+  Headless 155 and windowed GL 159 checks exercised fixed-step control
+  isolation, shared simulation, layouts and a completed one-seat race.
+  Physical controller checks and a four-view frame budget remain open.
+  See [local exhibition evidence](evidence/j47-local-exhibition-20261203.md).
+- `0bb37a7` starts Quick Race with 1, 3 or 5 laps and three difficulties.
+  The normal result saves earned credits through ProfileSession. The
+  menu-to-result progression lab passes 12 on exact `7dd5027`. The
+  finish currently omits style credits, and the selection uses stock cars.
+  [Quick Race CI](https://github.com/L-K-M/Roadstorm/actions/runs/47208815293).
+- `688810b` adds a local Time Attack ghost to a personal best. The normal
+  menu-to-race path saves a 20 Hz transform capture and verified index,
+  and retry plays it from the actual start-line crossing. The exact
+  archive passes 30 race checks, and the windowed candidate passed 31.
+  Riviera and stock Comet have full-lap evidence. Measured medals,
+  other course timing, and garage configurations remain open.
+  See [Time Attack ghost evidence](evidence/j58-time-attack-ghost-20261203.md).
+- `7dd5027` has an internal macOS Universal development package that
+  reached the menu headlessly under the packaged application. It uses an
+  ad hoc signature and is unnotarized. It is marked NOT_FOR_DISTRIBUTION.
+  SHA-256 `e5bf63368dadaeb4c4723cdd23b517807701cd233fc7b3cd9528318c362e6caa`.
+  The archive and export report are under
+  `work/agents/continuation-20261203/7dd5027-mac/output/`.
+  [Source CI](https://github.com/L-K-M/Roadstorm/actions/runs/47209351358).
+- `7159a49` fixed the early Jolt rival stall in the optional world backend.
+  The eight-car 1,500-tick run reached 549.52 m for the slowest rival.
+  It still exceeds the 4 ms p99 budget and another independent run found
+  elevated-road placement failures. Kinematic remains the normal backend.
+- `d400b25` passed a real M4B development dry run of eight rollout decisions
+  and 54 evaluation rows without optimization. A frozen-source run and
+  independent implementation rechecks are pending. The pilot training
+  process has not started.
