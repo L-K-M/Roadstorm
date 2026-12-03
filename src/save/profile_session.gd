@@ -85,6 +85,8 @@ func save(profile: Variant, accept_recovered_primary := false) -> Result:
 	if not recovery.ok or not recovery.writable:
 		if recovery.code != Recovery.NOT_FOUND or baseline_generation != 0:
 			var refused := _copy_failure(recovery, true) if not recovery.ok else _from_recovery(recovery)
+			if recovery.code == Recovery.NOT_FOUND:
+				refused = _failure(STALE_WRITER, "Saved profile was removed. Reload before saving.")
 			var release := _finish(lease, acquired)
 			if not release.ok:
 				return _failure(release.code, release.message)
@@ -108,7 +110,9 @@ func save(profile: Variant, accept_recovered_primary := false) -> Result:
 	if not release.ok:
 		return _failure(release.code, release.message)
 	if not saved.ok:
-		return _failure(saved.code, saved.message)
+		var failure := _failure(saved.code, saved.message)
+		failure.quarantined_paths = recovery.quarantined_paths + preserved.quarantined_paths
+		return failure
 	_remember_profile(saved.profile)
 	var result := _result(true, saved.code, saved.message)
 	result.profile = saved.profile
@@ -132,7 +136,10 @@ func create_new_profile_after_quarantine(profile: Variant) -> Result:
 	# observed no-valid-snapshot state may reach the legacy explicit quarantine.
 	var recovery := Recovery.new().recover(primary_path, profile_id, lease, backup_path, filesystem)
 	if recovery.code not in [Recovery.NO_VALID_SNAPSHOT, Recovery.NOT_FOUND]:
-		var refused := _copy_failure(recovery, true) if not recovery.ok else _from_recovery(recovery)
+		var refused := _copy_failure(recovery, true)
+		if recovery.ok and recovery.writable:
+			refused = _failure(STALE_WRITER, "A valid profile is available. Reload it before changing progression.")
+		refused.ok = false
 		var release := _finish(lease, acquired)
 		if not release.ok:
 			return _failure(release.code, release.message)

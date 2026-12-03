@@ -197,6 +197,10 @@ func _load_profile() -> void:
 		if not result.writable:
 			_refuse_writes(result)
 	elif result.code == ProfileStore.NOT_FOUND:
+		_has_valid_profile = false
+		_recovered_primary = false
+		_apply_profile(_default_profile())
+		_publish_profile_snapshot(false)
 		_profile_status.text = "No saved profile yet. Defaults shown; Save to create one."
 	elif result.code in [ProfileSession.CONTESTED, ProfileSession.READ_ONLY, ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, "identity_mismatch"]:
 		_refuse_writes(result)
@@ -335,7 +339,10 @@ func _create_new_profile_after_quarantine() -> void:
 	_session.filesystem = _filesystem if _filesystem != null else Recovery.FileSystem.new()
 	var result := _session.create_new_profile_after_quarantine(candidate)
 	if not result.ok:
-		_profile_status.text = "New profile not created: %s. Old bytes were not deleted." % result.message
+		if result.read_only:
+			_refuse_writes(result)
+		else:
+			_profile_status.text = "New profile not created. %s" % result.message
 		return
 	_has_valid_profile = true
 	_recovered_primary = false

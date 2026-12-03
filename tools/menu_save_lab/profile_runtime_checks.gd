@@ -78,6 +78,7 @@ func _run() -> void:
 	_contested_and_processes()
 	await _conflict_and_menu_selection()
 	await _interrupted_choice_in_menu()
+	await _deleted_profile_reload()
 	_corruption_and_failure()
 	_interrupted_invalid_temp()
 	var passed := failures.is_empty()
@@ -286,6 +287,33 @@ func _interrupted_choice_in_menu() -> void:
 	await process_frame
 
 
+func _deleted_profile_reload() -> void:
+	var folder := _folder("deleted-reload")
+	var primary := folder.path_join("profile.json")
+	var menu = MENU.instantiate()
+	menu._primary_path = primary
+	menu._backup_path = primary + ".bak"
+	_write(primary, _text(_profile(6, 123)))
+	_write(primary + ".bak", _text(_profile(5, 88)))
+	root.add_child(menu)
+	await process_frame
+	_check(menu._profile["generation"] == 6 and FlowSceneScript.has_valid_profile, "menu begins with existing progression")
+	DirAccess.remove_absolute(primary)
+	DirAccess.remove_absolute(primary + ".bak")
+	menu._on_save_pressed()
+	_check(menu._profile_write_refused and menu._save_button.disabled, "external deletion makes existing session read-only")
+	_check(not FileAccess.file_exists(primary), "stale save does not resurrect either snapshot")
+	menu._reload_button.pressed.emit()
+	_check(not menu._has_valid_profile and not FlowSceneScript.has_valid_profile, "explicit reload clears deleted profile validity")
+	_check(menu._profile["generation"] == ProfileSchemaV2.default_profile()["generation"] and menu._profile["credits"] == 0, "explicit reload shows a genuinely fresh profile")
+	_check(not menu._profile_write_refused and not menu._recovered_primary, "fresh defaults remain editable after reload")
+	menu._on_save_pressed()
+	var created := Store.new().load(primary, primary + ".bak")
+	_check(created.ok and created.profile["generation"] == 1 and created.profile["credits"] == 0, "next save creates a fresh generation 1")
+	menu.queue_free()
+	await process_frame
+
+
 func _corruption_and_failure() -> void:
 	var folder := _folder("corrupt")
 	var primary := folder.path_join("a.json")
@@ -323,6 +351,17 @@ func _interrupted_invalid_temp() -> void:
 	var fresh := _session(temp_only)
 	_write_bytes(fresh.primary_path + ".tmp", raw)
 	_check(fresh.load().code == Recovery.NO_VALID_SNAPSHOT, "incomplete temp without snapshots is recoverable")
+	var fs := InjectedFileSystem.new()
+	fs.injection = "primary_flush"
+	running.filesystem = fs
+	_write_bytes(running.primary_path + ".tmp", raw)
+	var failed := running.save(_profile(3, 123))
+	_check(not failed.ok and failed.quarantined_paths.size() == 1, "failed save reports retained incomplete temp")
+	if failed.quarantined_paths.size() == 1:
+		_check(_bytes(failed.quarantined_paths[0]) == raw, "reported evidence holds original raw bytes")
+	var exists := running.create_new_profile_after_quarantine(_profile(1))
+	_check(not exists.ok and exists.code == Session.STALE_WRITER, "quarantine command refuses if a valid profile appeared")
+
 	var created := fresh.create_new_profile_after_quarantine(_profile(1))
 	_check(created.ok and created.generation == 1, "explicit create recovers a temp-only crash")
 	_check(_has_preserved_temp(fresh.primary_path, raw), "explicit create preserves invalid temp raw bytes")
