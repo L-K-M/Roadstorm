@@ -73,7 +73,9 @@ removed unless `KEEP_SCRATCH=1`. The deliberate probe exits 3 after a distinctiv
 
 `deterministic_repeat`, `eight_car_voices`, `priority_eviction`,
 `listener_attenuation`, `pause_mute`, `atomic_refusals`, `extreme_limiting`,
-`steady_state`, `teardown_reset`, `unsorted_tie_break`.
+`steady_state`, `teardown_reset`, `unsorted_tie_break`, `multi_listener_layouts`,
+`multi_normalization_pan_mono`, `multi_smoothing_admission`, `multi_atomic_ties`,
+`multi_steady_warmup`, `limited_transition_capture`.
 
 The lab checks real component behavior, including identical repeated snapshots,
 16 active voices and 16 global headroom, a five-voice pool's exact priority
@@ -82,9 +84,75 @@ extreme attenuation, listener rotation, pause/mute stability and restoration,
 complete-output atomicity for malformed records, 16 simultaneous 1e6 gains
 bounded to a 0.89 worst-case peak, 1000 steady updates with unchanged engine
 object/orphan counts and voice identities, and teardown/re-setup. The deliberate
-probe asserts the real 16-voice count is zero and must fail with exit 3.
+probe asserts the real 16-voice count is zero and deliberately asserts a real
+multi-listener pan as 2.0; both assertions must fail with exit 3.
 
-## Limits
+The J36 cases cover eight cars with four divergent listeners, 1..4 listeners,
+slot swaps, independently calculated normalized gain and weighted pan, mono and
+collinear-forward fallback, exact 0.125/0.25-second transitions, oversized steps,
+new-admission fade-in and transition voice budgets, atomic malformed-input
+refusal during a transition, listener and car admission ties, mode exclusivity,
+20 warmup updates and 1000 changing steady multi updates without retained-object
+or orphan growth. `limited_transition_capture` forces the limiter with a 3.6
+unlimited source gain, advances to the independently calculated 0.625 audible
+midpoint, then verifies another update and half-step start from that actual
+limited midpoint rather than 3.6 or 0.89. It also checks interpolation beneath
+pause/mute and token reactivation after slot reordering. The ten original cases
+still contribute exactly 554 checks; the new case adds 34, for 917 total.
+
+## J36 multi-listener contract
+
+`MultiListenerMix` contains `listeners: Array[ListenerRecord]` and `mono: bool`.
+Each listener has a unique nonnegative `listener_id`; the default `-1` is only
+valid for the unchanged single-listener API. `setup_multi(mix, cars,
+voice_budget=16)` accepts 1..4 listeners and exactly the same eight validated
+cars as `setup`. `update_multi(mix, cars)` and
+`advance_multi(delta_seconds)` require multi setup. Single and multi setup/update
+are mutually exclusive until `teardown()`. Idempotent setup does not replace an
+existing configuration. Invalid mixes, cars, budgets and negative/nonfinite
+deltas are refused atomically without changing revision, targets or transition
+time.
+
+Listeners are visited in ascending `listener_id` order, never slot order. Each
+car's engine/tire attenuation is the arithmetic mean of its per-listener
+distance gain times orientation gain. This gives equal listener weights without
+host privilege or fourfold loudness. Pan is the attenuation-weighted mean of
+`dot(normalized_source_offset, normalized_right)`, where `right =
+normalized_forward.cross(Vector3.UP)` and collinear forward uses
+`Vector3.RIGHT`. Behind/side status does not add a separate pan term. Pan is
+clamped to [-1,1]; mono forces voice and ambience pan to zero immediately while
+retaining gains. Summed gains use the unchanged global 0.89 limiter and the same
+priority, combined-gain, car-ID, engine-before-tire admission order. Eight cars
+still use at most 16 audio voices within the global 32-voice budget.
+
+The existing `get_snapshot()` keys and numeric single-listener behavior are
+unchanged. `VoiceTarget.pan` defaults to zero. `get_multi_snapshot()` adds `pan`
+to every target, plus `mode`, `mono`, sorted `listeners`, `transition_seconds`
+and `ambience`. Ambience has `gain`, `pan`, `listener_id`, `position` and
+`forward`, and consumes no voice. Because the API has no independent ambience
+source position, relevance is evaluated over every car/listener pair and the
+strongest pair supplies this single target. Maximum attenuation wins; exact ties
+use lowest listener ID, then exact position and forward lexicographic values.
+This is an explicit laboratory interpretation, not a new authored ambience
+source or an audible-environment model.
+
+Initial multi setup commits desired gains immediately. An accepted multi update
+stores new desired gains/pans/ambience and starts interpolation from the current
+committed values. `advance_multi(delta)` is the only clock: updates and wall time
+do not advance it. Progress is clamped to 0.25 seconds; 0.125 gives the exact
+linear midpoint, 0.25 settles, and oversized deltas do not overshoot. Listener
+count, layout, car motion and mono changes use the same interpolation, except
+mono pan is always zero. Each call rebuilds admission from desired targets.
+Retained stream tokens interpolate by token; newly admitted tokens start at zero
+and fade in, while evicted targets disappear immediately with no extra crossfade
+voices. Committed gains are captured after global limiter scaling and before
+pause/mute zeroing, so a later transition resumes from the actual audible gain.
+Inactive tokens have their committed gain and pan cleared, and activity during
+capture is keyed by stream token rather than reorderable slot. Repeating the same
+desired state remains stable after settling. Pause and mute zero gains but leave
+pan inspectable and preserve admitted objects and underlying interpolation state.
+
+## Validation cases
 
 Headless results do not prove audible quality, speaker output, mix balance,
 timbre, stereo placement, four-player presentation, frame-time performance,

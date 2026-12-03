@@ -1052,3 +1052,8 @@ Three 34/33/33-seed shards are running against frozen `b90d546`.
 The recorded limits still apply. Production query-phase work can start
 from this measured baseline while the aggregate is collected. In-race
 adoption and M4 acceptance still require the production measurements.
+
+J36 adds shared one-to-four-listener audio targets. The isolated headless lab
+passed 917 checks and detected the deliberate failure. RaceWorld still uses
+the single-listener entry. Split-screen playback, real-time mix behavior and
+listening checks remain open.

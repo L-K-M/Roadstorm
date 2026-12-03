@@ -53,6 +53,8 @@ enum VoiceKind { ENGINE, TIRE }
 
 
 class ListenerRecord extends RefCounted:
+	## Used only by the multi-listener API; slots may be reordered freely.
+	var listener_id := -1
 	var position_m := Vector3.ZERO
 	var forward := Vector3.FORWARD
 
@@ -112,6 +114,12 @@ class VoiceTarget extends RefCounted:
 	var volume_db := MIN_VOLUME_DB
 	var priority := 0
 	var stream_token := -1
+	var pan := 0.0
+
+
+class MultiListenerMix extends RefCounted:
+	var listeners: Array[ListenerRecord] = []
+	var mono := false
 
 
 var _listener := ListenerRecord.new()
@@ -130,6 +138,20 @@ var _limiter_gain := 1.0
 var _evicted_requests := 0
 var _last_distance := 0.0
 var _last_orientation_gain := 1.0
+var _multi_mode := false
+var _mono := false
+var _listeners: Array[ListenerRecord] = []
+var _desired_gains: Array[float] = []
+var _desired_pans: Array[float] = []
+var _start_gains: Array[float] = []
+var _start_pans: Array[float] = []
+var _committed_gains: Array[float] = []
+var _committed_pans: Array[float] = []
+var _desired_ambience := {}
+var _committed_ambience := {}
+var _start_ambience := {}
+var _transition_elapsed := 0.0
+const LAYOUT_SMOOTHING_SECONDS := 0.25
 
 
 func _init() -> void:
@@ -182,11 +204,177 @@ func setup(listener, cars, voice_budget: int = AUDIO_VOICE_BUDGET) -> bool:
 	return true
 
 
+## Multi-listener setup is a mutually exclusive mode. Idempotent setup does not
+## replace configuration or advance interpolation; teardown is required to switch.
+func setup_multi(mix, cars, voice_budget: int = AUDIO_VOICE_BUDGET) -> bool:
+	if _configured:
+		return _multi_mode
+	if not _validate_multi(mix, voice_budget):
+		return false
+	if not _validate_cars(cars, "setup"):
+		return false
+	_voice_budget = voice_budget
+	_configured = true
+	_multi_mode = true
+	_mono = mix.mono
+	_copy_listeners(mix)
+	_copy_cars(cars)
+	_revision += 1
+	_transition_elapsed = LAYOUT_SMOOTHING_SECONDS
+	_capture_transition(true)
+	_rebuild_targets()
+	_last_error = ""
+	return true
+
+
+## Atomically accept a new desired layout. Existing targets interpolate only
+## when advance_multi is called. Invalid input preserves even transition time.
+func update_multi(mix, cars) -> bool:
+	if not _configured or not _multi_mode:
+		return _reject("update_multi requires successful setup_multi first")
+	if not _validate_multi(mix, -1) or not _validate_cars(cars, "mix"):
+		return false
+	_copy_listeners(mix)
+	_copy_cars(cars)
+	_mono = mix.mono
+	_revision += 1
+	_capture_transition(false)
+	_rebuild_targets()
+	_last_error = ""
+	return true
+
+
+## Explicit deterministic smoothing clock. Oversized steps settle, never overshoot.
+func advance_multi(delta_seconds: float) -> bool:
+	if not _configured or not _multi_mode:
+		return _reject("advance_multi requires successful setup_multi first")
+	if not CarMixRecord._valid_number(delta_seconds) or delta_seconds < 0.0:
+		return _reject("delta_seconds must be finite and nonnegative")
+	_transition_elapsed = minf(LAYOUT_SMOOTHING_SECONDS, _transition_elapsed + delta_seconds)
+	_rebuild_targets()
+	return true
+
+
+func get_multi_snapshot() -> Dictionary:
+	var snapshot := get_snapshot()
+	snapshot["mode"] = "multi" if _multi_mode else "single"
+	snapshot["mono"] = _mono
+	snapshot["transition_seconds"] = _transition_elapsed
+	snapshot["ambience"] = _committed_ambience.duplicate()
+	snapshot["listeners"] = _listener_snapshots()
+	var targets: Array[Dictionary] = []
+	for voice in _voices:
+		var target: Dictionary = snapshot["targets"][voice.slot]
+		target["pan"] = voice.pan
+		targets.append(target)
+	snapshot["targets"] = targets
+	return snapshot
+
+
+func _listener_snapshots() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for listener in _listeners:
+		result.append({"listener_id": listener.listener_id, "position": listener.position_m, "forward": listener.forward})
+	return result
+
+
+func _validate_multi(mix, voice_budget: int) -> bool:
+	if mix == null or not mix is MultiListenerMix:
+		return _reject("mix must be a MultiListenerMix")
+	if mix.listeners == null or mix.listeners.size() < 1 or mix.listeners.size() > 4:
+		return _reject("multi mix requires 1 through 4 listeners")
+	if voice_budget != -1 and (voice_budget < 1 or voice_budget > AUDIO_VOICE_BUDGET):
+		return _reject("voice_budget must be between 1 and 16")
+	var ids := {}
+	for entry in mix.listeners:
+		if entry == null or not entry is ListenerRecord or not entry.is_valid():
+			return _reject("multi listeners must be valid ListenerRecord entries")
+		if entry.listener_id < 0 or ids.has(entry.listener_id):
+			return _reject("listener IDs must be unique and nonnegative")
+		ids[entry.listener_id] = true
+	if typeof(mix.mono) != TYPE_BOOL:
+		return _reject("mix.mono must be bool")
+	return true
+
+
+func _validate_cars(cars, context: String) -> bool:
+	if cars == null or cars.size() != MAX_CARS:
+		return _reject("%s requires exactly eight CarMixRecord entries" % context)
+	var seen := 0
+	for i in range(MAX_CARS):
+		var entry = cars[i]
+		if entry == null or not entry is CarMixRecord:
+			return _reject("car[%d] must be a CarMixRecord" % i)
+		if not entry.is_valid():
+			return _reject("car[%d] has invalid/out-of-range fields" % i)
+		var bit: int = 1 << int(entry.car_id)
+		if (seen & bit) != 0:
+			return _reject("duplicate car_id %d" % entry.car_id)
+		seen |= bit
+	if seen != 255:
+		return _reject("car IDs must cover 0 through 7 exactly")
+	return true
+
+
+func _copy_listeners(mix: MultiListenerMix) -> void:
+	# Insertion order is canonical by ID, so float summation never follows slots.
+	_listeners.clear()
+	for entry in mix.listeners:
+		_listeners.append(entry)
+	_listeners.sort_custom(func(a, b): return a.listener_id < b.listener_id)
+	for i in range(_listeners.size()):
+		var copy := ListenerRecord.new()
+		copy.listener_id = _listeners[i].listener_id
+		copy.position_m = _listeners[i].position_m
+		copy.forward = _listeners[i].forward
+		_listeners[i] = copy
+
+
+func _copy_cars(cars: Array) -> void:
+	for i in range(MAX_CARS):
+		_copy_car(_cars[i], cars[i])
+
+
+static func _float_array(size: int) -> Array[float]:
+	var values: Array[float] = []
+	values.resize(size)
+	return values
+
+
+func _capture_transition(immediate: bool) -> void:
+	if _committed_gains.size() != AUDIO_VOICE_BUDGET:
+		_committed_gains = _float_array(AUDIO_VOICE_BUDGET)
+		_committed_pans = _float_array(AUDIO_VOICE_BUDGET)
+	_start_gains = _committed_gains.duplicate()
+	_start_pans = _committed_pans.duplicate()
+	if _start_gains.size() != AUDIO_VOICE_BUDGET:
+		_start_gains = _float_array(AUDIO_VOICE_BUDGET)
+		_start_pans = _float_array(AUDIO_VOICE_BUDGET)
+	# Admission can reorder slots. Activity belongs to stream tokens, not slots.
+	_start_gains.fill(0.0)
+	_start_pans.fill(0.0)
+	for voice in _voices:
+		if not voice.active:
+			continue
+		var token := voice.stream_token
+		_start_gains[token] = _committed_gains[token]
+		_start_pans[token] = _committed_pans[token]
+	_start_ambience = _committed_ambience.duplicate()
+	_transition_elapsed = 0.0
+	if immediate:
+		_start_gains.fill(0.0)
+		_start_pans.fill(0.0)
+		_start_ambience.clear()
+		_transition_elapsed = LAYOUT_SMOOTHING_SECONDS
+
+
 ## Atomically replace the complete listener/car mix. Empty participation is
 ## represented by both request flags false, never by omitting cars. Any bad
 ## entry preserves every voice target, counters and revision from the last
 ## accepted complete mix. Returns false and records an actionable reason.
 func update(listener, cars) -> bool:
+	if _multi_mode:
+		return _reject("update is unavailable in multi mode; use update_multi or teardown")
 	if not _configured:
 		return _reject("update requires successful setup first")
 	if not _accept(listener, cars):
@@ -308,6 +496,20 @@ func teardown() -> void:
 		voice.pitch = 1.0
 		voice.volume_db = MIN_VOLUME_DB
 		voice.stream_token = -1
+		voice.pan = 0.0
+	_multi_mode = false
+	_mono = false
+	_listeners.clear()
+	_desired_gains.clear()
+	_desired_pans.clear()
+	_start_gains.clear()
+	_start_pans.clear()
+	_committed_gains.clear()
+	_committed_pans.clear()
+	_desired_ambience = {}
+	_committed_ambience = {}
+	_start_ambience = {}
+	_transition_elapsed = 0.0
 
 
 func _accept(listener, cars) -> bool:
@@ -371,6 +573,8 @@ func _rebuild_targets() -> void:
 	_limiter_gain = 1.0
 	if not _configured:
 		return
+	if _multi_mode:
+		_compute_multi_desired()
 	for i in range(MAX_CARS):
 		var car := _cars[i]
 		var distance := _distance_to(car.position_m)
@@ -385,8 +589,12 @@ func _rebuild_targets() -> void:
 		_pending_cars[i].engine_requested = car.engine_requested
 		_pending_cars[i].tire_requested = car.tire_requested
 		_pending_cars[i].priority = car.priority
-		_pending_cars[i].engine_input_gain = car.engine_input_gain * _engine_level(car) * attenuation
-		_pending_cars[i].tire_input_gain = car.tire_input_gain * _tire_level(car) * attenuation
+		if _multi_mode:
+			_pending_cars[i].engine_input_gain = _desired_gains[car.car_id * VOICES_PER_CAR]
+			_pending_cars[i].tire_input_gain = _desired_gains[car.car_id * VOICES_PER_CAR + 1]
+		else:
+			_pending_cars[i].engine_input_gain = car.engine_input_gain * _engine_level(car) * attenuation
+			_pending_cars[i].tire_input_gain = car.tire_input_gain * _tire_level(car) * attenuation
 		if _active_voices == 0:
 			_last_distance = distance
 			_last_orientation_gain = orientation
@@ -427,6 +635,19 @@ func _rebuild_targets() -> void:
 		)
 		voice.gain = source_gain
 		voice.stream_token = selected_car.car_id * VOICES_PER_CAR + int(selected_kind)
+		voice.pan = 0.0
+		if _multi_mode:
+			var token := voice.stream_token
+			var progress := _transition_elapsed / LAYOUT_SMOOTHING_SECONDS
+			if progress >= 1.0:
+				# Avoid lerp round-off at the endpoint so identical desired states
+				# remain bit-identical even when their start was limiter-scaled.
+				voice.gain = _desired_gains[token]
+				voice.pan = 0.0 if _mono else _desired_pans[token]
+			else:
+				voice.gain = lerpf(_start_gains[token], _desired_gains[token], progress)
+				voice.pan = 0.0 if _mono else lerpf(_start_pans[token], _desired_pans[token], progress)
+			source_gain = voice.gain
 		voice.volume_db = MIN_VOLUME_DB
 		_peak_estimate += source_gain * SOURCE_PEAK_ASSUMPTION
 		admitted += 1
@@ -437,11 +658,21 @@ func _rebuild_targets() -> void:
 		if _cars[i].tire_requested and _pending_cars[i].tire_requested:
 			_evicted_requests += 1
 	_limiter_gain = minf(1.0, PEAK_CEILING / maxf(_peak_estimate, 1.0e-12))
+	if _multi_mode:
+		# Tokens absent from this admission must not retain stale starts.
+		_committed_gains.fill(0.0)
+		_committed_pans.fill(0.0)
 	for i in range(AUDIO_VOICE_BUDGET):
 		var voice := _voices[i]
 		if not voice.active:
 			continue
 		voice.gain *= _limiter_gain
+		if _multi_mode:
+			# Capture what is audible before pause/mute zero the output. A later
+			# update must resume from this limited gain, including while silent.
+			var token := voice.stream_token
+			_committed_gains[token] = voice.gain
+			_committed_pans[token] = voice.pan
 		if _paused or _muted:
 			voice.gain = 0.0
 		voice.volume_db = MIN_VOLUME_DB if voice.gain <= SILENCE_LINEAR else clampf(linear_to_db(voice.gain), MIN_VOLUME_DB, 0.0)
@@ -451,6 +682,96 @@ func _rebuild_targets() -> void:
 ## Greater priority wins; then louder; then lower ID; then engine. The selected
 ## flags use the caller's requested flags, while the unused flags mark already
 ## admitted candidates. This keeps the comparison stateless and repeatable.
+func _compute_multi_desired() -> void:
+	if _desired_gains.size() != AUDIO_VOICE_BUDGET:
+		_desired_gains.resize(AUDIO_VOICE_BUDGET)
+		_desired_pans.resize(AUDIO_VOICE_BUDGET)
+		_committed_gains = _float_array(AUDIO_VOICE_BUDGET)
+		_committed_pans = _float_array(AUDIO_VOICE_BUDGET)
+	var strongest := -1.0
+	var best_id := 0
+	_desired_ambience = {}
+	for car in _cars:
+		var attenuation_sum := 0.0
+		var pan_sum := 0.0
+		for listener in _listeners:
+			var distance := _copy_finite_vector(car.position_m).distance_to(listener.position_m)
+			var attenuation := _distance_gain(distance) * _orientation_for(car.position_m, listener)
+			attenuation_sum += attenuation
+			pan_sum += _pan_for(car.position_m, listener) * attenuation
+			# Relevance has no source-independent ambience input. Select the
+			# strongest car/listener pair; ID and exact geometry break ties.
+			if _ambience_better(attenuation, listener, strongest, best_id, _desired_ambience):
+				strongest = attenuation
+				best_id = listener.listener_id
+				_desired_ambience = {
+					"gain": attenuation, "pan": 0.0 if _mono else _pan_for(car.position_m, listener),
+					"listener_id": listener.listener_id, "position": listener.position_m,
+					"forward": listener.forward,
+				}
+		var pan := 0.0 if attenuation_sum <= 0.0 or _mono else clampf(pan_sum / attenuation_sum, -1.0, 1.0)
+		var engine_attenuation := attenuation_sum / float(_listeners.size())
+		_desired_gains[car.car_id * VOICES_PER_CAR] = car.engine_input_gain * _engine_level(car) * engine_attenuation
+		_desired_gains[car.car_id * VOICES_PER_CAR + 1] = car.tire_input_gain * _tire_level(car) * engine_attenuation
+		_desired_pans[car.car_id * VOICES_PER_CAR] = pan
+		_desired_pans[car.car_id * VOICES_PER_CAR + 1] = pan
+	if _transition_elapsed >= LAYOUT_SMOOTHING_SECONDS:
+		_committed_ambience = _desired_ambience.duplicate()
+	elif _desired_ambience.is_empty():
+		_committed_ambience = {}
+	else:
+		_committed_ambience = _interpolated_ambience()
+
+
+func _interpolated_ambience() -> Dictionary:
+	var progress := _transition_elapsed / LAYOUT_SMOOTHING_SECONDS
+	if _start_ambience.is_empty():
+		return _desired_ambience.duplicate()
+	return {
+		"gain": lerpf(float(_start_ambience["gain"]), float(_desired_ambience["gain"]), progress),
+		"pan": 0.0 if _mono else lerpf(float(_start_ambience["pan"]), float(_desired_ambience["pan"]), progress),
+		"listener_id": _desired_ambience["listener_id"],
+		"position": _desired_ambience["position"], "forward": _desired_ambience["forward"],
+	}
+
+
+func _ambience_better(attenuation: float, listener: ListenerRecord, strongest: float, best_id: int, best: Dictionary) -> bool:
+	if best.is_empty() or attenuation != strongest:
+		return best.is_empty() or attenuation > strongest
+	if listener.listener_id != best_id:
+		return listener.listener_id < best_id
+	var old_position: Vector3 = best["position"]
+	var old_forward: Vector3 = best["forward"]
+	if listener.position_m != old_position:
+		return _vector_lex_less(listener.position_m, old_position)
+	return _vector_lex_less(listener.forward, old_forward)
+
+
+static func _vector_lex_less(a: Vector3, b: Vector3) -> bool:
+	if a.x != b.x:
+		return a.x < b.x
+	if a.y != b.y:
+		return a.y < b.y
+	return a.z < b.z
+
+
+func _orientation_for(position_m: Vector3, listener: ListenerRecord) -> float:
+	var offset := _copy_finite_vector(position_m) - listener.position_m
+	if offset.length_squared() <= 1.0e-12:
+		return FRONT_GAIN
+	return clampf(SIDE_GAIN + 0.5 * offset.normalized().dot(listener.forward.normalized()), BEHIND_GAIN, FRONT_GAIN)
+
+
+func _pan_for(position_m: Vector3, listener: ListenerRecord) -> float:
+	var offset := _copy_finite_vector(position_m) - listener.position_m
+	if offset.length_squared() <= 1.0e-12:
+		return 0.0
+	var right := listener.forward.normalized().cross(Vector3.UP)
+	if right.length_squared() <= 1.0e-12:
+		right = Vector3.RIGHT
+	return clampf(offset.normalized().dot(right.normalized()), -1.0, 1.0)
+
+
 func _candidate_better(candidate: int, kind: int, selected: int, selected_kind: int) -> bool:
 	if selected < 0:
 		return true

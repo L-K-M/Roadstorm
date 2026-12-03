@@ -8,7 +8,9 @@ const CASE_IDS := [
 	"deterministic_repeat", "eight_car_voices", "priority_eviction",
 	"listener_attenuation", "pause_mute", "atomic_refusals",
 	"extreme_limiting", "steady_state", "teardown_reset",
-	"unsorted_tie_break",
+	"unsorted_tie_break", "multi_listener_layouts", "multi_normalization_pan_mono",
+	"multi_smoothing_admission", "multi_atomic_ties", "multi_steady_warmup",
+	"limited_transition_capture",
 ]
 var _requested_case := "all"
 var _checks := 0
@@ -34,6 +36,9 @@ func _run() -> void:
 		var director: Director = _make_director()
 		check(director.get_active_voice_count() == 16, "failure control sees sixteen active voices")
 		check_eq(director.get_active_voice_count(), 0, "deliberate failure: sixteen voices asserted zero")
+		var multi := Director.new()
+		check(multi.setup_multi(_multi([_listener()], false), _cars()), "J36 failure control sees multi setup")
+		check_eq(multi.get_voice(0).pan, 2.0, "deliberate J36 failure: real pan asserted out of range")
 		print("INTENTIONAL_FAILURE_PROOF " + JSON.stringify({
 			"schema": "roadstorm.audio_mix.failure_proof.v1", "pass": _failures.is_empty(),
 			"checks": _checks, "failures": _failures.duplicate(),
@@ -61,6 +66,12 @@ func _run() -> void:
 			"steady_state": _case_steady_state()
 			"teardown_reset": _case_teardown_reset()
 			"unsorted_tie_break": _case_unsorted_tie_break()
+			"multi_listener_layouts": _case_multi_layouts()
+			"multi_normalization_pan_mono": _case_multi_pan_mono()
+			"multi_smoothing_admission": _case_multi_smoothing()
+			"multi_atomic_ties": _case_multi_atomic_ties()
+			"multi_steady_warmup": _case_multi_steady()
+			"limited_transition_capture": _case_limited_transition_capture()
 		var failures: Array[String] = []
 		for i in range(before, _failures.size()):
 			failures.append(_failures[i])
@@ -458,14 +469,349 @@ func _case_unsorted_tie_break() -> void:
 	))
 
 
+func _case_multi_layouts() -> void:
+	var cars: Array = _cars()
+	for count in range(1, 5):
+		var mix := _multi(_divergent_listeners(), false)
+		while mix.listeners.size() > count:
+			mix.listeners.pop_back()
+		var first := Director.new()
+		var second := Director.new()
+		check(first.setup_multi(mix, cars), "%d listener setup accepted" % count)
+		check(second.setup_multi(_multi(_divergent_listeners(), false), cars), "second setup accepted")
+		var snapshot := first.get_multi_snapshot()
+		check_eq(snapshot["active_voices"], 16, "%d listeners retain eight-car pool" % count)
+		check_eq(snapshot["total_headroom"], 16, "%d listeners retain global budget" % count)
+		check_eq(snapshot["listeners"].size(), count, "%d listeners introspected" % count)
+		for i in range(16):
+			check(snapshot["targets"][i].has("pan"), "multi target exposes pan")
+		var swapped := _multi(_divergent_listeners(), false)
+		while swapped.listeners.size() > count:
+			swapped.listeners.pop_back()
+		swapped.listeners.reverse()
+		check(second.update_multi(swapped, cars), "swapped update accepted")
+		check(second.advance_multi(0.25), "swapped settles")
+		check(_targets_equal(first.get_multi_snapshot(), second.get_multi_snapshot()), "%d listener slot swap is identical" % count)
+		var revision: int = first.get_revision()
+		check(first.setup_multi(mix, cars), "idempotent setup_multi accepted")
+		check_eq(first.get_revision(), revision, "idempotent setup does not advance")
+		check(not first.update(_listener(), cars), "single update excluded in multi mode")
+		first.teardown()
+		check(not first.update_multi(mix, cars), "multi update requires setup")
+		check(first.setup(_listener(), cars), "single setup works after multi teardown")
+		check(not first.setup_multi(mix, cars), "multi setup excluded in single mode")
+		check(not first.update_multi(mix, cars), "multi update excluded after single setup")
+	_measured["multi_listener_counts"] = [1, 2, 3, 4]
+
+
+func _case_multi_pan_mono() -> void:
+	var cars: Array = _cars()
+	for car in cars:
+		car.engine_requested = car.car_id == 0
+		car.tire_requested = false
+		car.speed_m_s = 0.0
+		car.throttle = 0.0
+	cars[0].position_m = Vector3(10, 0, 0)
+	var single := Director.new()
+	check(single.setup(_listener(Vector3.ZERO, Vector3.FORWARD), cars), "single pan reference setup")
+	check(single.get_voice(0).pan == 0.0, "old VoiceTarget pan defaults zero")
+	var one := Director.new()
+	check(one.setup_multi(_multi([_listener(Vector3.ZERO, Vector3.FORWARD, 9)], false), cars), "one listener pan setup")
+	check_close(one.get_voice(0).gain, single.get_voice(0).gain, 1.0e-7, "one listener equals old gain")
+	check_close(one.get_voice(0).pan, 1.0, 1.0e-7, "right source pans right")
+	var four := Director.new()
+	check(four.setup_multi(_multi(_divergent_listeners(), false), cars), "four listener normalization setup")
+	var unnormalized := 0.0
+	var weighted_pan := 0.0
+	for listener in _divergent_listeners():
+		var distance: float = cars[0].position_m.distance_to(listener.position_m)
+		var gain := single._distance_gain(distance) * single._orientation_for(cars[0].position_m, listener)
+		var right: Vector3 = listener.forward.normalized().cross(Vector3.UP).normalized()
+		weighted_pan += (cars[0].position_m - listener.position_m).normalized().dot(right) * gain
+		unnormalized += gain
+	var four_gain: float = four.get_voice(0).gain
+	check_close(four_gain, 0.18 * unnormalized / 4.0, 1.0e-7, "four gains average equal listener weights")
+	check(four_gain < 0.18 * unnormalized, "no four-times loudness from listener copies")
+	check_close(four.get_voice(0).pan, weighted_pan / unnormalized, 1.0e-7, "pan uses attenuation-weighted listener-relative directions")
+	var mono := Director.new()
+	check(mono.setup_multi(_multi([_listener(Vector3.ZERO, Vector3.FORWARD, 9)], true), cars), "mono setup accepted")
+	check_eq(mono.get_voice(0).gain, single.get_voice(0).gain, "mono preserves gain")
+	check_eq(mono.get_voice(0).pan, 0.0, "mono forces voice pan zero")
+	check_eq(mono.get_multi_snapshot()["ambience"]["pan"], 0.0, "mono forces ambience pan zero")
+	var vertical := Director.new()
+	check(vertical.setup_multi(_multi([_listener(Vector3.ZERO, Vector3.UP, 9)], false), cars), "collinear listener accepted")
+	check_close(vertical.get_voice(0).pan, 1.0, 1.0e-7, "collinear right fallback is Vector3.RIGHT")
+	check(mono.update_multi(_multi([_listener(Vector3.ZERO, Vector3.FORWARD, 9)], true), cars), "mono update accepted")
+	check(mono.advance_multi(0.25), "mono settles")
+	check_eq(mono.get_voice(0).pan, 0.0, "mono remains zero after update")
+
+
+func _case_multi_smoothing() -> void:
+	var cars: Array = _cars()
+	for car in cars:
+		car.engine_requested = car.car_id == 0
+		car.tire_requested = false
+		car.speed_m_s = 0.0
+		car.throttle = 0.0
+	var listeners := [_listener(Vector3.ZERO, Vector3.FORWARD, 7), _listener(Vector3.ZERO, Vector3.BACK, 2)]
+	var director := Director.new()
+	check(director.setup_multi(_multi(listeners, false), cars, 5), "smoothing setup accepted")
+	var initial: float = director.get_voice(0).gain
+	check_close(initial, 0.18 * (1.0 + Director.BEHIND_GAIN) / 2.0, 1.0e-7, "setup commits normalized gain immediately")
+	cars[0].position_m = Vector3(0, 0, 100)
+	check(director.update_multi(_multi(listeners, false), cars), "layout update accepted")
+	check_eq(director.get_voice(0).gain, initial, "update does not advance clock")
+	check(director.advance_multi(0.125), "half step accepted")
+	var expected := 0.18 * (Director.FAR_GAIN + Director.BEHIND_GAIN * Director.FAR_GAIN) / 2.0
+	check_close(director.get_voice(0).gain, (initial + expected) * 0.5, 1.0e-7, "exact half interpolation")
+	check_eq(director.get_multi_snapshot()["transition_seconds"], 0.125, "explicit half progress")
+	check(director.advance_multi(0.125), "second half accepted")
+	check_close(director.get_voice(0).gain, expected, 1.0e-7, "exact quarter-second settling")
+	check(director.advance_multi(1000.0), "oversized step settles")
+	check_close(director.get_voice(0).gain, expected, 1.0e-7, "no overshoot")
+	# New car 1 starts at zero while retained car 0 starts at its committed gain.
+	cars[1].engine_requested = true
+	check(director.update_multi(_multi(listeners, false), cars), "admission update accepted")
+	check(director.get_active_voice_count() == 2, "transition admits only requested voices")
+	var token := director.get_voice(0).stream_token
+	var new_gain := 0.0
+	for voice in director.get_multi_snapshot()["targets"]:
+		if voice["active"] and voice["car_id"] == 1:
+			new_gain = voice["gain"]
+	check_eq(new_gain, 0.0, "newly admitted target starts silent")
+	check(director.advance_multi(0.125), "admission half fade")
+	for voice in director.get_multi_snapshot()["targets"]:
+		if voice["active"] and voice["car_id"] == 1:
+			check(voice["gain"] > 0.0, "new admission fades in")
+			check(voice["stream_token"] == 2, "stream token identifies newly admitted source")
+	check(director.advance_multi(0.125), "admission settles")
+	# Restore all cars: budget is always respected, evictions are immediate.
+	for car in cars:
+		car.engine_requested = true
+	check(director.update_multi(_multi(listeners, false), cars), "five-voice transition update")
+	check_eq(director.get_active_voice_count(), 5, "transition voice budget holds")
+	check_eq(director.get_evicted_request_count(), 3, "transition evictions counted")
+	check(director.advance_multi(0.25), "budgeted transition settles")
+	check_eq(director.get_active_voice_count(), 5, "settled budget holds")
+	check_eq(director.get_total_voice_headroom(), 27, "global ceiling includes unused audio slots")
+	director.set_paused(true)
+	for voice in director.get_multi_snapshot()["targets"]:
+		if voice["active"]:
+			check_eq(voice["gain"], 0.0, "multi pause zeroes gain")
+			check(is_finite(float(voice["pan"])), "multi pause keeps inspectable pan")
+	director.set_muted(true)
+	director.set_paused(false)
+	for voice in director.get_multi_snapshot()["targets"]:
+		if voice["active"]:
+			check_eq(voice["gain"], 0.0, "multi mute zeroes gain")
+
+
+func _case_multi_atomic_ties() -> void:
+	var director := Director.new()
+	var mix := _multi(_divergent_listeners(), false)
+	var cars: Array = _cars()
+	check(director.setup_multi(mix, cars), "atomic multi setup")
+	check(director.update_multi(mix, cars), "pre-transition update accepted")
+	check(director.advance_multi(0.125), "pre-transition half step")
+	var baseline := JSON.stringify(director.get_multi_snapshot())
+	var empty := _multi([], false)
+	var too_many := _multi(_divergent_listeners() + [_listener()], false)
+	var duplicate := _multi([_listener(Vector3.ZERO, Vector3.FORWARD, 4), _listener(Vector3.ZERO, Vector3.FORWARD, 4)], false)
+	var negative := _multi([_listener(Vector3.ZERO, Vector3.FORWARD, -1)], false)
+	var wrong := RefCounted.new()
+	var zero := _multi([_listener(Vector3.ZERO, Vector3.ZERO, 0)], false)
+	var bad_cars: Array = cars.duplicate()
+	bad_cars[0] = RefCounted.new()
+	for invalid in [[null, cars], [empty, cars], [too_many, cars], [duplicate, cars], [negative, cars], [wrong, cars], [zero, cars], [mix, null], [mix, bad_cars]]:
+		check(not director.update_multi(invalid[0], invalid[1]), "invalid multi update refused")
+		check_eq(JSON.stringify(director.get_multi_snapshot()), baseline, "invalid multi update is atomic")
+	for bad_delta in [-0.1, NAN, INF]:
+		check(not director.advance_multi(bad_delta), "invalid delta refused")
+		check_eq(JSON.stringify(director.get_multi_snapshot()), baseline, "invalid delta preserves transition")
+	var small := Director.new()
+	check(not small.setup_multi(mix, cars, 17), "multi refuses oversized budget")
+	check(not small.setup_multi(mix, cars, 0), "multi refuses zero budget")
+	check(not small.is_setup_complete(), "failed multi setup inert")
+	# Exact relevance ties use smallest listener ID, never slot.
+	var tied := Director.new()
+	var tie_mix := _multi([_listener(Vector3.ZERO, Vector3.FORWARD, 8), _listener(Vector3.ZERO, Vector3.FORWARD, 3)], false)
+	check(tied.setup_multi(tie_mix, cars), "tie setup")
+	var ambience: Dictionary = tied.get_multi_snapshot()["ambience"]
+	check_eq(ambience["listener_id"], 3, "ambience tie chooses smallest ID")
+	tie_mix.listeners.reverse()
+	check(tied.update_multi(tie_mix, cars), "tie swap accepted")
+	check(tied.advance_multi(0.25), "tie swap settles")
+	check_eq(tied.get_multi_snapshot()["ambience"]["listener_id"], 3, "ambience tie ignores slots")
+	# Distinct IDs permit exact-position tie coverage; smallest ID still wins.
+	check_eq(tied.get_multi_snapshot()["ambience"]["position"], Vector3.ZERO, "ambience exposes position")
+	check_eq(tied.get_multi_snapshot()["ambience"]["forward"], Vector3.FORWARD, "ambience exposes forward")
+	# Equal multi gains admit by car ID then kind regardless of caller order.
+	var ranked := Director.new()
+	var equal_cars: Array = _cars()
+	for car in equal_cars:
+		car.priority = 0
+		car.position_m = Vector3.ZERO
+		car.speed_m_s = 0.0
+		car.slip_deg = 0.0
+		car.throttle = 0.0
+		car.engine_input_gain = 0.0
+	check(ranked.setup_multi(mix, equal_cars, 5), "multi admission tie setup")
+	var tie_snapshot := ranked.get_multi_snapshot()
+	equal_cars.reverse()
+	check(ranked.update_multi(mix, equal_cars), "multi reversed cars accepted")
+	check(ranked.advance_multi(0.25), "multi reversed cars settle")
+	check(_targets_equal(tie_snapshot, ranked.get_multi_snapshot()), "multi admission ignores car caller order")
+	check_eq(ranked.get_voice(0).car_id, 0, "multi tie admits lowest car ID")
+	check_eq(ranked.get_voice(0).kind, Director.VoiceKind.ENGINE, "multi tie admits engine before tire")
+	_measured["multi_atomic_refusals"] = 12
+
+
+func _case_multi_steady() -> void:
+	var director := Director.new()
+	var mix := _multi(_divergent_listeners(), false)
+	var cars: Array = _cars()
+	check(director.setup_multi(mix, cars), "steady multi setup")
+	for i in range(20):
+		check(director.update_multi(mix, cars), "multi warmup %d" % i)
+		check(director.advance_multi(0.25), "multi warmup settle %d" % i)
+	var stable := director.get_multi_snapshot()
+	for i in range(20):
+		check(director.update_multi(mix, cars), "identical multi update %d accepted" % i)
+		check(director.advance_multi(0.25), "identical multi update %d settles" % i)
+		check(_targets_equal(director.get_multi_snapshot(), stable), "identical desired multi state stays stable")
+	Performance.get_monitor(Performance.OBJECT_COUNT)
+	Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
+	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	for i in range(1000):
+		cars[i % 8].speed_m_s = 5.0 + float(i % 50)
+		cars[i % 8].position_m.x += 0.01
+		if not director.update_multi(mix, cars) or not director.advance_multi(0.25):
+			check(false, "long steady multi update accepted")
+			break
+	check_eq(Performance.get_monitor(Performance.OBJECT_COUNT), objects, "1000 multi updates retain no objects")
+	check_eq(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), orphans, "1000 multi updates leak no orphans")
+	check_eq(director.get_active_voice_count(), 16, "long steady multi budget holds")
+	check(director.get_last_error() == "", "long steady multi error clear")
+	_measured["multi_steady_updates"] = 1000
+	_measured["multi_steady_stable_snapshot"] = stable["ambience"]
+
+
+func _case_limited_transition_capture() -> void:
+	var cars: Array = _cars()
+	for car in cars:
+		car.engine_requested = car.car_id == 0
+		car.tire_requested = false
+		car.position_m = Vector3.ZERO
+		car.speed_m_s = 0.0
+		car.slip_deg = 0.0
+		car.throttle = 0.0
+		car.engine_input_gain = 20.0
+	var director := Director.new()
+	var mix := _multi([_listener(Vector3.ZERO, Vector3.FORWARD, 1)], false)
+	check(director.setup_multi(mix, cars), "limited transition setup accepted")
+	var unlimited_first: float = 0.18 * cars[0].engine_input_gain
+	var first_limited: float = Director.PEAK_CEILING
+	check_close(director.get_voice(0).gain, first_limited, 1.0e-12, "setup commits actual limited gain")
+	check(director.get_limiter_gain() < 1.0, "high setup gain forces limiter")
+	cars[0].engine_input_gain = 2.0
+	check(director.update_multi(mix, cars), "different desired mix accepted")
+	check_close(director.get_voice(0).gain, first_limited, 1.0e-12, "new transition starts at limited committed gain")
+	check(director.advance_multi(0.125), "limited transition half step accepted")
+	var unlimited_second: float = 0.18 * cars[0].engine_input_gain
+	var actual_midpoint := director.get_voice(0).gain
+	check_close(actual_midpoint, (first_limited + unlimited_second) * 0.5, 1.0e-12, "midpoint interpolates actual limited gain to desired gain")
+	check(actual_midpoint < first_limited, "midpoint audibly falls instead of being pinned by stale start")
+	# The next update must capture the audible midpoint, not 3.6 or the old 0.89.
+	cars[0].engine_input_gain = 0.0
+	check(director.update_multi(mix, cars), "third transition accepted from audible midpoint")
+	check_close(director.get_voice(0).gain, actual_midpoint, 1.0e-12, "third transition starts at first transition actual limited midpoint")
+	check(director.advance_multi(0.125), "third transition half step accepted")
+	check_close(director.get_voice(0).gain, actual_midpoint * 0.5, 1.0e-12, "third transition independently fades from actual limited midpoint")
+	_measured["limited_first_unlimited"] = unlimited_first
+	_measured["limited_first_actual"] = first_limited
+	_measured["limited_second_unlimited"] = unlimited_second
+	_measured["limited_second_actual"] = actual_midpoint
+	_measured["limited_third_actual"] = director.get_voice(0).gain
+	# Pause/mute output zeroing must not become the next transition's start.
+	cars[0].engine_input_gain = 2.0
+	check(director.update_multi(mix, cars), "pre-pause desired mix accepted")
+	check(director.advance_multi(0.25), "pre-pause transition settles")
+	var unpaused := director.get_voice(0).gain
+	director.set_paused(true)
+	cars[0].engine_input_gain = 4.0
+	check(director.update_multi(mix, cars), "update while paused accepted")
+	check_eq(director.get_voice(0).gain, 0.0, "paused update output remains silent")
+	check(director.advance_multi(0.125), "paused interpolation advances underlying state")
+	check_eq(director.get_voice(0).gain, 0.0, "paused advance output remains silent")
+	director.set_paused(false)
+	check_close(director.get_voice(0).gain, (unpaused + 0.72) * 0.5, 1.0e-12, "unpause restores underlying interpolation gain")
+	var unmuted := director.get_voice(0).gain
+	director.set_muted(true)
+	cars[0].engine_input_gain = 0.0
+	check(director.update_multi(mix, cars), "update while muted accepted")
+	check(director.advance_multi(0.125), "muted interpolation advances underlying state")
+	check_eq(director.get_voice(0).gain, 0.0, "muted advance output remains silent")
+	director.set_muted(false)
+	check_close(director.get_voice(0).gain, unmuted * 0.5, 1.0e-12, "unmute restores underlying interpolation gain")
+	_measured["limited_paused_restored"] = director.get_voice(0).gain
+	# A token that became inactive must not retain a stale committed start.
+	var token_director := Director.new()
+	var token_cars: Array = _cars()
+	for car in token_cars:
+		car.engine_requested = car.car_id < 2
+		car.tire_requested = false
+		car.position_m = Vector3.ZERO
+		car.speed_m_s = 0.0
+		car.slip_deg = 0.0
+		car.throttle = 0.0
+		car.engine_input_gain = 1.0
+	check(token_director.setup_multi(mix, token_cars, 2), "token reactivation setup accepted")
+	for car in token_cars:
+		car.engine_requested = car.car_id == 2
+	check(token_director.update_multi(mix, token_cars), "token zero becomes inactive")
+	check(token_director.advance_multi(0.25), "inactive token transition settles")
+	check_eq(token_director.get_active_voice_count(), 1, "only replacement token active")
+	check_eq(token_director.get_voice(0).stream_token, 4, "replacement token identifies car two")
+	for car in token_cars:
+		car.engine_requested = car.car_id < 2
+		car.engine_input_gain = 1.0
+	check(token_director.update_multi(mix, token_cars), "previously inactive tokens readmitted")
+	for voice in token_director.get_multi_snapshot()["targets"]:
+		if voice["active"]:
+			check_eq(voice["gain"], 0.0, "readmitted token starts silent rather than from stale committed gain")
+	check(token_director.advance_multi(0.125), "readmitted tokens half fade")
+	for voice in token_director.get_multi_snapshot()["targets"]:
+		if voice["active"]:
+			check_close(voice["gain"], 0.09, 1.0e-12, "readmitted token fades from zero")
+
+
+func _divergent_listeners() -> Array:
+	return [
+		_listener(Vector3(-20, 2, -8), Vector3(0.2, 0, 1), 30),
+		_listener(Vector3(25, -1, 12), Vector3(-1, 0, -0.3), 4),
+		_listener(Vector3(8, 4, 35), Vector3(0.4, 0, -1), 19),
+		_listener(Vector3(-5, -3, 50), Vector3(-0.2, 0, -1), 7),
+	]
+
+
+func _multi(listeners: Array, mono: bool) -> Director.MultiListenerMix:
+	var mix := Director.MultiListenerMix.new()
+	for listener in listeners:
+		mix.listeners.append(listener)
+	mix.mono = mono
+	return mix
+
+
 func _make_director(voice_budget: int = Director.AUDIO_VOICE_BUDGET):
 	var director: Director = Director.new()
 	director.setup(_listener(), _cars(), voice_budget)
 	return director
 
 
-func _listener(position_m := Vector3.ZERO, forward := Vector3.BACK):
+func _listener(position_m := Vector3.ZERO, forward := Vector3.BACK, listener_id := -1):
 	var listener := Director.ListenerRecord.new()
+	listener.listener_id = listener_id
 	listener.position_m = position_m
 	listener.forward = forward
 	return listener
