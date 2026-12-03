@@ -1,0 +1,14 @@
+config_version=5
+
+[application]
+
+config/name="Roadstorm Ghost Store Lab"
+config/description="Private headless Time Attack ghost persistence validation"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/use_custom_user_dir=true
+config/custom_user_dir_name="roadstorm-ghost-store-lab"
+boot_splash/show_image=false
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"

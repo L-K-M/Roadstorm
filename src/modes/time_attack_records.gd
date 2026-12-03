@@ -67,6 +67,7 @@ static func record_attempt(p_profile: Variant, p_snapshot: Variant, p_event_id: 
 		return _result(false, "transaction_capacity", "Applied transaction limit reached; no event was consumed.", "refused")
 	var next := profile.duplicate(true)
 	next["records"][record_key] = _record_for(binding, time_ms, int(profile["next_event_sequence"]))
+	next["ghost_index"].erase(record_key)
 	next["applied_transaction_ids"].append(str(p_event_id))
 	next["next_event_sequence"] = int(profile["next_event_sequence"]) + 1
 	next["checksum"] = ""
@@ -82,6 +83,10 @@ static func record_attempt(p_profile: Variant, p_snapshot: Variant, p_event_id: 
 @warning_ignore("integer_division")
 static func milliseconds_for(lap_time_us: int) -> int:
 	return maxi(1, (lap_time_us + 500) / 1000)
+
+
+static func key_for_validated_identity(identity: Dictionary) -> String:
+	return _key_for(_binding_for(identity))
 
 
 static func _validate_event(p_profile: Dictionary, p_event_id: Variant) -> Dictionary:

@@ -179,6 +179,10 @@ func reconfigure(p_config: Variant, p_reference: Variant = null) -> Dictionary:
 	return snapshot()
 
 
+func flying_elapsed_us() -> int:
+	return _clock_us - _lap_start_us if _lap_start_us >= 0 else 0
+
+
 func snapshot(p_rejected: Array[Dictionary] = []) -> Dictionary:
 	var medal_status := "ineligible" if not _is_standard(_config) else ("pending" if _reference.is_empty() else "ready")
 	return {

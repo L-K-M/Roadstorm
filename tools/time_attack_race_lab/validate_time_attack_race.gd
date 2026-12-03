@@ -78,21 +78,65 @@ func _run() -> void:
 		var record: Dictionary = persisted.profile["records"].values()[0]
 		_check(record["time_ms"] == result["elapsed_ms"] and record["car_id"] == "car.balanced_starter",
 			"persisted personal best matches the accepted flying lap and car")
+		var ghosts: Dictionary = persisted.profile["ghost_index"]
+		_check(ghosts.size() == 1, "persisted record publishes one ghost index")
+		if ghosts.size() == 1:
+			var loaded := TimeAttackGhostStore.new().load(ghosts.values()[0], timed_result["identity"])
+			_check(loaded.ok and loaded.record["tick_rate_hz"] == 20, "published ghost verifies at 20 Hz")
+			if loaded.ok:
+				var gap_ms := int(record["time_ms"]) - loaded.duration_ms
+				_check(gap_ms >= 0 and gap_ms <= 50, "ghost follows the timed lap within one sample of its finish")
 		var generation := persisted.generation
 		world._save_time_attack_record(timed_result)
 		_check(ProfileSession.new().load().generation == generation, "equal lap keeps the saved record generation")
 	print("TIME_ATTACK_RACE_DATA ", JSON.stringify({"phase": timed_result["state"], "lap_time_us": timed_result["lap_time_us"],
 		"lap_start_us": timed_result["lap_start_us"], "gates": timed_result["accepted_gate_indices"].size(),
-		"invalid_reason": timed_result["last_invalidation"], "step_error": world.last_step_error}))
+		"invalid_reason": timed_result["last_invalidation"], "step_error": world.last_step_error,
+		"results_text": world._results.text, "profile_load_code": persisted.code}))
+	await _check_playback(world)
 	_check_off_edge_crossing(world)
 	_check(world.return_to_menu() and (await _scene(MENU)) != null, "Time Attack returns through the real menu")
 	_finish()
 
 
-func _check_off_edge_crossing(world: RaceWorld) -> void:
+func _check_playback(world: RaceWorld) -> void:
 	if not world.rematch():
 		_check(false, "retry after a completed Time Attack")
 		return
+	_check(world._ghost_playback.is_visible() and not world._ghost_node.visible,
+		"retry loads its ghost and hides it during the run-up")
+	_check(world._ghost_node.find_children("*", "CollisionShape3D").is_empty(), "ghost cannot collide with the racer")
+	for _tick in 920:
+		if world._time_attack.session.state != TimeAttackSession.State.RUN_UP:
+			break
+		world.advance_fixed_tick(world._lab_command())
+	_check(world._ghost_node.visible, "matching ghost appears only when the flying lap begins")
+	world._on_button("toggle_ghost")
+	_check(not world._ghost_node.visible and not world._ghost_enabled, "driver can hide the ghost")
+	world._on_button("toggle_ghost")
+	_check(world._ghost_node.visible and world._ghost_enabled, "driver can show the same ghost again")
+	await _capture_ghost(world)
+	world._restart_time_attack()
+
+
+func _capture_ghost(world: RaceWorld) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for argument: String in OS.get_cmdline_user_args():
+		if not argument.begins_with("--capture-dir="):
+			continue
+		var output := argument.trim_prefix("--capture-dir=")
+		for _tick in 84:
+			world.advance_fixed_tick(DriverCommand.create(0.0, 0.0, 1.0, 0.0))
+		world.snap_presentation()
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		_check(image != null and image.save_png(output.path_join("time-attack-ghost.png")) == OK,
+			"renderer captures the running ghost")
+
+
+func _check_off_edge_crossing(world: RaceWorld) -> void:
 	for _tick in 181:
 		world.advance_fixed_tick(DriverCommand.create())
 	var runtime: RaceSimulation.CarRuntime = world.simulation.cars[world.HUMAN_ID]

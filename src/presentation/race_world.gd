@@ -91,6 +91,10 @@ var _participant_for_slot: Dictionary = {}
 var _slot_for_participant: Dictionary = {}
 var _local_notice := ""
 var _time_attack: TimeAttackRace = null
+var _ghost_node: MeshInstance3D = null
+var _ghost_playback: TimeAttackGhostPlayback = null
+var _ghost_samples: Array[Transform3D] = []
+var _ghost_enabled := true
 var _solo_profile_session: ProfileSession = null
 var _solo_profile: Dictionary = {}
 
@@ -164,7 +168,7 @@ func _ensure_input_actions() -> void:
 		"race_left": [KEY_LEFT, KEY_A], "race_right": [KEY_RIGHT, KEY_D],
 		"race_throttle": [KEY_UP, KEY_W], "race_brake": [KEY_DOWN, KEY_S],
 		"race_handbrake": [KEY_SPACE], "race_pause": [KEY_P],
-		"race_menu": [KEY_ESCAPE], "race_rematch": [KEY_R],
+		"race_menu": [KEY_ESCAPE], "race_rematch": [KEY_R], "race_toggle_ghost": [KEY_G],
 	}
 	for action: String in bindings:
 		if not InputMap.has_action(action):
@@ -851,6 +855,7 @@ func _begin_attempt() -> void:
 			last_step_error = str(timed.get("error", "Time Attack start refused"))
 			return
 		_time_attack = timed["drive"]
+		_prepare_trial_ghost()
 	if _local_controls != null:
 		var lifecycle := _local_controls.lifecycle()
 		lifecycle.bind_race_state(simulation.state)
@@ -937,6 +942,7 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 		if timed.get("ok", true) == false:
 			last_step_error = str(timed.get("error", "Time Attack tick refused"))
 			return
+		_capture_ghost_tick(timed)
 		if timed["state"] in ["completed", "invalid"] or simulation.state.is_finished:
 			_submit_time_attack_result(timed)
 	elif simulation.state.is_finished:
@@ -1029,6 +1035,7 @@ func _update_presentation(delta: float) -> void:
 			_local_view.update_seat(slot, runtime.car, _drift_cue(runtime.car), _speed_unit())
 	_update_status()
 	_update_local_status()
+	_update_ghost()
 
 
 func _update_local_status() -> void:
@@ -1199,6 +1206,73 @@ func _time_attack_identity() -> Dictionary:
 	}
 
 
+func _prepare_trial_ghost() -> void:
+	_ghost_samples.clear()
+	if _ghost_node == null:
+		_ghost_node = MeshInstance3D.new()
+		_ghost_node.name = "TimeAttackGhost"
+		_ghost_node.mesh = (_car_nodes[HUMAN_ID] as MeshInstance3D).mesh
+		_ghost_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tint := StandardMaterial3D.new()
+		tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tint.albedo_color = Color(0.47, 0.87, 1.0, 0.35)
+		_ghost_node.material_override = tint
+		add_child(_ghost_node)
+	_ghost_node.hide()
+	_ghost_playback = TimeAttackGhostPlayback.new()
+	var identity := _time_attack_identity()
+	var key := TimeAttackRecords.key_for_validated_identity(identity)
+	var entries: Dictionary = _solo_profile.get("ghost_index", {})
+	var records: Dictionary = _solo_profile.get("records", {})
+	if not entries.has(key) or not records.has(key):
+		return
+	var loaded := TimeAttackGhostStore.new().load(entries[key], identity)
+	if loaded.ok and loaded.record["start_frame"] == 0:
+		# The last whole sample precedes the finish by at most one interval.
+		var gap_ms := int(records[key]["time_ms"]) - loaded.duration_ms
+		if gap_ms >= 0 and gap_ms <= TimeAttackGhost.frame_time_us(1) * 0.001:
+			_ghost_playback.select_ghost(loaded.bytes, identity)
+
+
+func _capture_ghost_tick(timed: Dictionary) -> void:
+	if timed["state"] not in ["running", "completed"] or _ghost_samples.size() >= TimeAttackGhost.MAX_FRAMES:
+		return
+	var tick := simulation.state.race_ticks
+	var tick_rate := float(simulation.state.tick_rate_hz)
+	var tick_us := roundi(float(tick) * 1000000.0 / tick_rate)
+	var prior_us := roundi(float(tick - 1) * 1000000.0 / tick_rate)
+	# The 20 Hz grid starts at the sub-tick seam crossing. Interpolate
+	# between committed poses when a sample falls within this 60 Hz tick.
+	var sample_us := int(timed["lap_start_us"]) + TimeAttackGhost.frame_time_us(_ghost_samples.size())
+	if sample_us > int(timed["clock_us"]):
+		return
+	var previous: Transform3D = _previous_poses[HUMAN_ID]
+	var current: Transform3D = _current_poses[HUMAN_ID]
+	var fraction := clampf(float(sample_us - prior_us) / float(tick_us - prior_us), 0.0, 1.0)
+	_ghost_samples.append(previous.orthonormalized().interpolate_with(current.orthonormalized(), fraction))
+
+
+func _update_ghost() -> void:
+	if _ghost_node == null:
+		return
+	if not _ghost_enabled or _time_attack.session.state != TimeAttackSession.State.RUNNING:
+		_ghost_node.hide()
+		return
+	var elapsed_us := _time_attack.session.flying_elapsed_us()
+	var sampled := _ghost_playback.sample_at_frame(float(elapsed_us) * float(TimeAttackGhost.TICK_RATE_HZ) / 1000000.0)
+	_ghost_node.visible = bool(sampled.get("visible", false))
+	if _ghost_node.visible:
+		_ghost_node.global_transform = sampled["transform"]
+
+
+func _toggle_ghost() -> void:
+	if _ghost_playback != null and _ghost_playback.is_visible():
+		_ghost_enabled = not _ghost_enabled
+		_rebuild_buttons(ButtonSet.RACING)
+		_update_ghost()
+
+
 func bind_solo_profile(session: ProfileSession, profile: Dictionary) -> void:
 	var sealed := ProfileStore.serialize_profile(profile)
 	if sealed.ok:
@@ -1240,10 +1314,26 @@ func _save_time_attack_record(timed: Dictionary) -> String:
 	var candidate := TimeAttackRecords.record_attempt(_solo_profile, timed, _solo_event_id())
 	if not bool(candidate["ok"]) or not candidate.has("profile"):
 		return str(candidate["message"])
+	var ghost_saved := false
+	# Only publish complete captures. A target landing exactly on the next
+	# sample is outside the capture if its bounded storage was exhausted.
+	var next_sample_us := TimeAttackGhost.frame_time_us(_ghost_samples.size())
+	if _ghost_samples.size() >= TimeAttackGhost.MIN_FRAMES and int(timed["lap_time_us"]) < next_sample_us:
+		var identity: Dictionary = timed["identity"]
+		var capture := TimeAttackGhost.capture(identity, 0, _ghost_samples)
+		if bool(capture.get("ok", false)):
+			var stored := TimeAttackGhostStore.new().save(capture["bytes"], identity)
+			if stored.ok:
+				var with_ghost: Dictionary = candidate["profile"].duplicate(true)
+				with_ghost["ghost_index"][candidate["record_key"]] = stored.ghost_index
+				var sealed := ProfileStore.serialize_profile(with_ghost)
+				if sealed.ok:
+					candidate["profile"] = sealed.profile
+					ghost_saved = true
 	var saved := _publish_solo_profile(candidate["profile"])
 	if not saved.ok:
 		return "Record save refused. " + saved.message
-	return str(candidate["message"])
+	return "Personal best and ghost saved." if ghost_saved else str(candidate["message"])
 
 
 func _submit_time_attack_result(timed: Dictionary, reason: String = "") -> bool:
@@ -1325,6 +1415,8 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 		_add_button("Pause / Resume (P)", "pause")
 		if _time_attack != null:
 			_add_button("Restart Run (R)", "restart_time_attack")
+			if _ghost_playback.is_visible():
+				_add_button("Hide Ghost (G)" if _ghost_enabled else "Show Ghost (G)", "toggle_ghost")
 	elif button_set == ButtonSet.RESULTS:
 		_add_button("Retry (R)" if _time_attack != null else "Rematch (R)", "rematch")
 	_add_button("Return to Menu (Esc)", "menu")
@@ -1413,6 +1505,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _time_attack != null:
 			_restart_time_attack()
 			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("race_toggle_ghost") and flow.snapshot()["state"] == Flow.State.RACING:
+		_toggle_ghost()
 
 
 func _notification(what: int) -> void:
@@ -1693,6 +1787,7 @@ func _on_button(action: String) -> void:
 		"menu": request_menu()
 		"rematch": rematch()
 		"restart_time_attack": _restart_time_attack()
+		"toggle_ghost": _toggle_ghost()
 		"confirm_keep": _cancel_abandon_confirm()
 		"confirm_abandon": _confirm_abandon()
 

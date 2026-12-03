@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_distinct_bindings_and_order_independence()
 	_events_idempotence_and_capacity()
 	_detachment_and_preservation()
+	_replacing_best_detaches_previous_ghost()
 	print("TIME_ATTACK_RECORDS_LAB_SUMMARY ", JSON.stringify({
 		"schema": "roadstorm.time_attack_records_lab.summary.v1",
 		"pass": _failures.is_empty(), "checks": _checks,
@@ -207,3 +208,20 @@ func _detachment_and_preservation() -> void:
 		"timer and engine revisions are jointly bound")
 	_check(record["style_rule_revision"] == Records.STYLE_RULE_REVISION, "style revision explicit and fixed")
 	_check(record.has("course_id") == false and record.has("configuration") == false, "v2 record shape preserved without new fields")
+
+func _replacing_best_detaches_previous_ghost() -> void:
+	var first := Records.record_attempt(Fixture.profile(), Fixture.complete(60_000), Fixture.event(1))
+	var previous: Dictionary = first["profile"]
+	var key: String = first["record_key"]
+	previous["ghost_index"][key] = {
+		"path": "user://ghosts/fixture.bin", "course_id": "course.fixture",
+		"car_id": "car.balanced_starter", "configuration_hash": "fixture-stock-000",
+		"assists": "standard", "duration_ms": 60,
+	}
+	previous["checksum"] = Schema.checksum_for(previous)
+	var equal := Records.record_attempt(previous, Fixture.complete(60_000), Fixture.event(2))
+	_check(equal["disposition"] == "no_op" and previous["ghost_index"].has(key),
+		"an equal best preserves the ghost already saved for that time")
+	var faster := Records.record_attempt(previous, Fixture.complete(50_000), Fixture.event(2))
+	_check(faster.ok and not faster["profile"]["ghost_index"].has(key) and previous["ghost_index"].has(key),
+		"a faster record detaches the older ghost if a replacement cannot be published")
