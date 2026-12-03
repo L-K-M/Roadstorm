@@ -22,10 +22,11 @@ ci_run_godot() {
   CI_LAST_LOG="$test_dir/$calls.log"
   if [ "$1" = import ]; then
     printf '%s\n' "$first_detail" > "$CI_LAST_LOG"
-    printf '%s\n' incomplete > "$CI_PROJECT_COPY/.godot/old-cache"
+    mkdir -p "$CI_PROJECT_COPY/.godot"
+    printf '%s\n' imported > "$CI_PROJECT_COPY/.godot/completed-cache"
     CI_LAST_EXIT=$first_exit
   else
-    if [ "$1" != import-retry ] || [ -e "$CI_PROJECT_COPY/.godot/old-cache" ]; then
+    if [ "$1" != import-retry ] || [ ! -s "$CI_PROJECT_COPY/.godot/completed-cache" ]; then
       CI_LAST_EXIT=77
       return "$CI_LAST_EXIT"
     fi

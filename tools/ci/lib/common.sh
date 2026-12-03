@@ -688,7 +688,8 @@ ci_tools_fingerprint() {
 }
 
 # The pinned editor has occasionally aborted during shutdown after a clean
-# headless import. Retry that specific exit once using a new scratch cache.
+# headless import. Retry that specific exit once against the completed cache
+# from the same private copy, avoiding a second cold import of identical assets.
 # Errors, early aborts, warnings barred by the current gate, and failed retries
 # still fail the preparation. Both logs retain their own invocation numbers.
 ci_import_scratch() {
@@ -697,9 +698,8 @@ ci_import_scratch() {
 	grep -Eq '\[ DONE \].*loading_editor_layout' "$CI_LAST_LOG" || return "$CI_FAIL"
 	[ "$(ci_log_error_count "$CI_LAST_LOG")" -eq 0 ] || return "$CI_FAIL"
 	ci_log_warning_gate "$CI_LAST_LOG" "aborted headless import" || return "$CI_FAIL"
-	ci_warn "editor aborted after import completed; retrying once with a fresh scratch cache (original log: $CI_LAST_LOG)"
 	[ "$CI_PROJECT_COPY" != "$CI_PROJECT" ] || return "$CI_FAIL"
-	rm -rf -- "$CI_PROJECT_COPY/.godot" || return "$CI_FAIL"
+	ci_warn "editor aborted after import completed; retrying once on the same private copy (original log: $CI_LAST_LOG)"
 	ci_run_godot import-retry --headless --path "$CI_PROJECT_COPY" --import
 }
 
