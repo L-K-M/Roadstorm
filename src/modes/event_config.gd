@@ -5,11 +5,13 @@ extends RefCounted
 
 const RaceState := preload("res://src/race/race_state.gd")
 const SCHEMA := "roadstorm.event_config.v1"
-const MODES := ["quick_race", "local_exhibition", "time_attack", "practice", "arcade_rush"]
+const MODES := ["quick_race", "local_exhibition", "time_attack", "practice", "arcade_rush", "career"]
+const CAREER_LAPS := 3
 const DIFFICULTIES := ["rookie", "racer", "expert"]
 const CONFIGURATIONS := ["stock", "garage"]
 const FINISH_POLICIES := ["standard", "wait_for_humans", "free_run"]
 const LAP_OPTIONS := [1, 3, 5]
+const FIELD_SIZE := 8
 
 class Config extends RefCounted:
 	var mode := "quick_race"
@@ -81,7 +83,7 @@ static func validate(p_config: Config) -> Dictionary:
 	if p_config == null:
 		return _refuse("bad_type", "event config is null")
 	if p_config.mode not in MODES:
-		return _refuse("bad_mode", "mode must be quick_race, local_exhibition, time_attack, practice or arcade_rush")
+		return _refuse("bad_mode", "unsupported race mode " + p_config.mode)
 	if not _valid_catalog_id(p_config.course_id) or not p_config.course_id.begins_with("course."):
 		return _refuse("bad_course", "course_id must be a course.* catalog id")
 	if not _valid_catalog_id(p_config.car_id) or not p_config.car_id.begins_with("car."):
@@ -109,6 +111,13 @@ static func validate(p_config: Config) -> Dictionary:
 	elif p_config.mode == "practice":
 		if p_config.participant_count != 1 or p_config.configuration != "stock" or p_config.finish_policy != "free_run":
 			return _refuse("bad_practice", "Practice starts one stock car with unlimited free laps")
+	elif p_config.mode == "career":
+		# The fixed roster, grid and AI presets travel in RaceWorld's bound cup
+		# context; Career AI never use the human's stock/garage configuration.
+		if p_config.laps != CAREER_LAPS or p_config.participant_count != FIELD_SIZE:
+			return _refuse("bad_career", "Career events run %d laps with %d participants" % [CAREER_LAPS, FIELD_SIZE])
+		if p_config.finish_policy == "free_run" or p_config.seed < 0:
+			return _refuse("bad_career", "Career uses a classified finish policy and a nonnegative cup seed")
 	elif p_config.participant_count != 8:
 		return _refuse("bad_participants", "Circuit races must fill all eight grid slots")
 	return {"ok": true}

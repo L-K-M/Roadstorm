@@ -37,6 +37,12 @@ const MixPlayer := preload("res://src/audio/audio_mix_player.gd")
 const RACE_THEME_PATH := "res://assets/audio/race_theme_candidate.wav"
 const DEFAULT_EFFECTS_VOLUME := 0.5
 const DEFAULT_MUSIC_VOLUME := 0.75
+## Solo Career wiring: the menu binds one immutable cup context before the
+## node enters the tree; results go through the real CareerCup service.
+const CareerLaunch := preload("res://src/progression/career_launch.gd")
+const CareerCup := preload("res://src/progression/career_cup.gd")
+const CupCatalog := preload("res://src/progression/cup_catalog.gd")
+const PERSONALITY_BY_NAME := {"cautious": Planner.Personality.CAUTIOUS, "balanced": Planner.Personality.BALANCED, "assertive": Planner.Personality.ASSERTIVE}
 ## ProfileStore validates `settings.units` as "metric" or "imperial"; an absent
 ## preference (no loaded profile) keeps the metric default.
 const UNITS_IMPERIAL := "imperial"
@@ -80,6 +86,9 @@ var last_step_error := ""
 ## menu's course/car selection and historical one-lap defaults.
 var event_config: EventConfig.Config = null
 var local_config: LocalRaceConfig = null
+## Solo Career: immutable CareerLaunch.bind() context (cup, pending token,
+## round, fixed roster, grid, saved generation). Required for mode "career".
+var career_context: Dictionary = {}
 ## Explicit opt-in for the real Jolt race backend. Existing scene and seeded
 ## callers retain the historical kinematic backend.
 enum BackendMode { KINEMATIC, JOLT }
@@ -100,6 +109,10 @@ var _ghost_enabled := true
 var _solo_profile_session: ProfileSession = null
 var _solo_profile: Dictionary = {}
 var _solo_event_id := ""
+var _career_catalog: Dictionary = {}
+## Set once the pending Career round has been committed to the saved profile,
+## or left pending after a DNF/refusal; both are reported for the results view.
+var _career_last := {}
 
 var _car_nodes: Dictionary = {}
 var _previous_poses: Dictionary = {}
@@ -199,6 +212,10 @@ func _initialize() -> bool:
 	if _active_event.mode == "time_attack" and backend_mode != BackendMode.KINEMATIC:
 		setup_error = "Time Attack requires the kinematic timing path"
 		return false
+	if _active_event.mode == "career":
+		var bound := _bind_career_context()
+		if not bound:
+			return false
 	var checked := EventConfig.validate(_active_event)
 	if not bool(checked.get("ok", false)):
 		setup_error = "EventConfig: " + str(checked.get("error", "invalid"))
@@ -313,14 +330,26 @@ func _initialize() -> bool:
 	if entrants.is_empty():
 		return false
 	var starter_keys := {"car.sparrow": "sparrow", "car.balanced_starter": "comet", "car.slidewinder": "slidewinder"}
-	for grid_slot in range(_active_event.participant_count):
-		var is_human := grid_slot < entrants.size()
-		var selected_car: Dictionary = entrants[grid_slot]["car"] if is_human else {}
-		var recipe_name := str(starter_keys.get(selected_car["car_id"], selected_car["car_id"])) if is_human else str(RECIPES[grid_slot % RECIPES.size()])
-		var id := str(entrants[grid_slot]["id"]) if is_human else "%s.ai%d" % [recipe_name, (grid_slot - 1) / RECIPES.size() + 1]
-		var label := str(entrants[grid_slot]["name"]) if is_human else "%s %d" % [recipe_name.capitalize(), grid_slot]
-		var personality: int = Planner.Personality.BALANCED if is_human else [Planner.Personality.CAUTIOUS, Planner.Personality.BALANCED, Planner.Personality.ASSERTIVE][(grid_slot - 1) % 3]
-		participants.append({"participant_id": id, "display_name": label, "is_human": is_human, "grid_slot": grid_slot, "personality": personality})
+	var field: Array = []
+	if _active_event.mode == "career":
+		field = _career_field(human_car, starter_keys)
+		if field.is_empty():
+			return false
+	else:
+		for grid_slot in range(_active_event.participant_count):
+			var is_human := grid_slot < entrants.size()
+			var selected_car: Dictionary = entrants[grid_slot]["car"] if is_human else {}
+			var recipe_name := str(starter_keys.get(selected_car["car_id"], selected_car["car_id"])) if is_human else str(RECIPES[grid_slot % RECIPES.size()])
+			var id := str(entrants[grid_slot]["id"]) if is_human else "%s.ai%d" % [recipe_name, (grid_slot - 1) / RECIPES.size() + 1]
+			var label := str(entrants[grid_slot]["name"]) if is_human else "%s %d" % [recipe_name.capitalize(), grid_slot]
+			var personality: int = Planner.Personality.BALANCED if is_human else [Planner.Personality.CAUTIOUS, Planner.Personality.BALANCED, Planner.Personality.ASSERTIVE][(grid_slot - 1) % 3]
+			field.append({"id": id, "label": label, "is_human": is_human, "slot": grid_slot, "personality": personality, "recipe": recipe_name, "car": selected_car})
+	for row: Dictionary in field:
+		var id := str(row["id"])
+		var recipe_name := str(row["recipe"])
+		var is_human := bool(row["is_human"])
+		var selected_car: Dictionary = row["car"]
+		participants.append({"participant_id": id, "display_name": str(row["label"]), "is_human": is_human, "grid_slot": int(row["slot"]), "personality": int(row["personality"])})
 		tuning_by_id[id] = selected_car["tuning"] if is_human else recipes["tuning"][recipe_name]
 		_recipe_for_id[id] = recipe_name
 		_audio_ids.append(id)
@@ -338,7 +367,7 @@ func _initialize() -> bool:
 		"difficulty": _active_event.difficulty, "finish_policy": _active_event.finish_policy,
 		"standard_finish_deadline_seconds": 45.0, "wait_for_humans_deadline_seconds": 300.0,
 		"reference_event_seconds": _active_event.reference_event_seconds,
-		"safety_cap_seconds": safety_seconds, "seeded_grid": _active_event.seeded_grid,
+		"safety_cap_seconds": safety_seconds, "seeded_grid": _active_event.seeded_grid and _active_event.mode != "career",
 		"max_ticks": 1 if free_run else int(ceil((float(safety_seconds) + 45.0) * 60.0)),
 	})
 	if not bool(built_sim.get("ok", false)):
@@ -405,6 +434,69 @@ func _human_entrants(host_car: Dictionary) -> Array[Dictionary]:
 		entrants.append({"id": id, "name": "P%d" % (slot + 1), "car": car})
 	return entrants
 
+
+## Validates the menu-bound cup context and loads the cup catalog used at
+## result time. Career also requires the saved profile the menu bound.
+func _bind_career_context() -> bool:
+	if career_context.is_empty():
+		setup_error = "Career requires a bound cup context from the menu"
+		return false
+	if _solo_profile_session == null:
+		setup_error = "Career requires a saved profile session"
+		return false
+	var checked := CareerLaunch.validate_context(career_context)
+	if not bool(checked["ok"]):
+		setup_error = "Career context: " + str(checked["error"])
+		return false
+	if str(career_context["profile_id"]) != str(_solo_profile.get("profile_id", "")) or int(career_context["profile_generation"]) != int(_solo_profile.get("generation", -1)):
+		setup_error = "Career context was bound to another saved profile generation; reload the cup from the menu"
+		return false
+	if str(career_context["course_id"]) != _active_event.course_id or int(career_context["laps"]) != _active_event.laps:
+		setup_error = "Career context does not match the scheduled course and laps"
+		return false
+	if str(career_context["difficulty"]) != _active_event.difficulty or int(career_context["seed"]) != _active_event.seed:
+		setup_error = "Career context does not match the cup difficulty and seed"
+		return false
+	if _active_event.car_id != str(career_context["human_car_id"]):
+		setup_error = "Career context does not match the chosen unlocked car"
+		return false
+	if event_config != null and event_config.seeded_grid:
+		setup_error = "Career uses the saved cup grid, not a seeded permutation"
+		return false
+	var loaded := CupCatalog.load_default()
+	if not bool(loaded["ok"]):
+		setup_error = "CupCatalog %s: %s" % [str(loaded.get("code", "failed")), str(loaded.get("error", ""))]
+		return false
+	_career_catalog = loaded["catalog"]
+	return true
+
+## Race field for a Career round: the profile human on the rotating grid slot
+## under the simulation's HUMAN_ID, and the seven saved Classic Racers on
+## their seeded slots with their assigned recipe and personality.
+func _career_field(human_car: Dictionary, starter_keys: Dictionary) -> Array:
+	var slots: Dictionary = career_context["grid"]["slots"]
+	var human_id := str(career_context["human_id"])
+	if not slots.has(human_id):
+		setup_error = "Career grid lacks the human slot"
+		return []
+	var plan: Array = [{"id": HUMAN_ID, "label": "You", "is_human": true, "slot": int(slots[human_id]),
+		"personality": Planner.Personality.BALANCED, "recipe": str(starter_keys.get(human_car["car_id"], "")), "car": human_car}]
+	var index := 0
+	for participant: Dictionary in career_context["roster"]:
+		var id := str(participant["participant_id"])
+		if id == human_id:
+			continue
+		var recipe := str(participant["ai_recipe"])
+		if not slots.has(id) or not PERSONALITY_BY_NAME.has(participant["personality"]) or not recipe in RECIPES:
+			setup_error = "Career roster entry %s lacks a grid slot, Classic personality or known recipe" % id
+			return []
+		index += 1
+		plan.append({"id": id, "label": "%s %d" % [recipe.capitalize(), index], "is_human": false, "slot": int(slots[id]),
+			"personality": int(PERSONALITY_BY_NAME[participant["personality"]]), "recipe": recipe, "car": {}})
+	if plan.size() != EventConfig.FIELD_SIZE:
+		setup_error = "Career field must hold exactly eight participants"
+		return []
+	return plan
 
 func _initialize_local_view() -> bool:
 	_local_view = LocalRacePresentation.new()
@@ -831,7 +923,10 @@ func _profile_id() -> String:
 
 
 func _initialize_flow() -> void:
-	var mode := Flow.Mode.PRACTICE if _active_event.mode == "practice" else Flow.Mode.QUICK_RACE
+	var mode := Flow.Mode.QUICK_RACE
+	match _active_event.mode:
+		"practice": mode = Flow.Mode.PRACTICE
+		"career": mode = Flow.Mode.CAREER
 	flow = Flow.new(mode)
 	flow.apply_event(Flow.Event.JOIN)
 	flow.apply_event(Flow.Event.SELECT_PROFILE, {"profile_id": _profile_id(), "car_id": str(_human_car.get("car_id", ""))})
@@ -871,6 +966,14 @@ func _begin_attempt() -> void:
 	simulation = next_simulation
 	if _solo_profile_session != null:
 		_solo_event_id = "event-%012d" % int(_solo_profile["next_event_sequence"])
+	if _active_event.mode == "career":
+		# The bound pending token must still name this saved sequence: a result for
+		# any other event would be refused by CareerCup, so never start it.
+		var token_event := str(career_context["pending_token"]).get_slice(":", 1)
+		if token_event != _solo_event_id:
+			last_step_error = "career pending token is stale; reload the cup from the menu"
+			return
+	_career_last = {}
 	if _active_event.mode == "time_attack":
 		var timed := TimeAttackRace.start(simulation, HUMAN_ID, _time_attack_identity())
 		if not bool(timed.get("ok", false)):
@@ -1272,6 +1375,9 @@ func _submit_results() -> void:
 	if not bool(submitted.get("ok", false)):
 		last_step_error = "result submission refused: " + str(submitted.get("error", ""))
 		return
+	if _active_event.mode == "career":
+		_show_career_results(entries, human)
+		return
 	var payout := ""
 	if bool(flow.accepted_result().get("reward_eligible", false)):
 		payout = _award_solo_finish(flow.accepted_result())
@@ -1509,6 +1615,112 @@ func _show_finish_results(entries: Array, human: Dictionary = {}, payout: String
 	_rebuild_buttons(ButtonSet.RESULTS)
 
 
+## Authoritative Career outcome. The classification comes from RaceState's
+## ordered results (AI DNFs included); the real CareerCup service validates the
+## bound token, course, laps and human place, then returns one sealed profile
+## candidate that is published through the bound ProfileSession exactly once.
+func _show_career_results(entries: Array, human: Dictionary) -> void:
+	var classification := {"finish_order": [], "dnf": []}
+	for entry in entries:
+		match str(entry["status"]):
+			STATUS_FINISHED:
+				classification["finish_order"].append(str(entry["participant_id"]))
+			STATUS_DNF:
+				classification["dnf"].append(str(entry["participant_id"]))
+	var classified: int = classification["finish_order"].size() + classification["dnf"].size()
+	if classified != entries.size() or classified != EventConfig.FIELD_SIZE:
+			# Withdrawn or unclassified rows have no cup result contract.
+			_show_career_pending("The race ended without a full classification. The round stays pending.")
+			return
+	for group: String in ["finish_order", "dnf"]:
+		for index in classification[group].size():
+			if str(classification[group][index]) == HUMAN_ID:
+				classification[group][index] = str(career_context["human_id"])
+	var lap_times: Array = simulation.state.participant(HUMAN_ID).lap_times_us
+	var best_lap_us := int(lap_times.min()) if not lap_times.is_empty() else 0
+	var attempt = CareerCup.complete(_solo_profile, _career_catalog, str(career_context["cup_id"]), str(career_context["pending_token"]),
+		_active_event.course_id, classification, flow.accepted_result(), _active_event.laps, best_lap_us, 0.0)
+	_career_last = {"code": attempt.code, "message": attempt.message, "changed": attempt.changed if attempt.ok else false,
+		"already_applied": bool(attempt.already_applied), "credits": int(attempt.credits) if attempt.ok else 0,
+		"awarded_cars": (attempt.awarded_cars as Array).duplicate() if attempt.ok else [],
+		"cup_place": int(attempt.cup_place) if attempt.ok else 0, "human_status": str(human.get("status", ""))}
+	if attempt.code == "human-dnf-event-pending":
+		_show_career_pending("You did not finish (%s). No cup points, credits or awards changed; the round stays pending." % str(human.get("dnf_reason", "DNF")))
+		return
+	if not attempt.ok:
+		_show_career_pending("Career result refused (%s): %s. The round stays pending." % [attempt.code, attempt.message])
+		return
+	if attempt.changed:
+		var saved := _publish_solo_profile(attempt.profile)
+		if not saved.ok:
+			_show_career_pending("Credit save refused. %s The round stays pending; reload the profile." % saved.message)
+			return
+	var cup := CupCatalog.cup_by_id(_career_catalog, str(career_context["cup_id"]))
+	var round_number := int(career_context["round_index"]) + 1
+	var lines: Array[String] = ["%s - ROUND %d/%d - RESULTS" % [str(career_context["cup_display_name"]).to_upper(), round_number, int(career_context["rounds_total"])]]
+	for entry in entries:
+		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), _result_time_text(entry)])
+	if attempt.changed:
+		lines.append("Round complete: %d credits earned%s" % [int(attempt.credits), "" if lap_times.is_empty() else "; best lap %s" % _format_race_time(float(best_lap_us) / 1000000.0)])
+	else:
+		lines.append("This finish was already saved; nothing was awarded again.")
+	var standings: Array = attempt.standings
+	if standings.is_empty():
+		# An already-applied event carries no fresh rows; derive them from the saved track.
+		var track: Dictionary = _solo_profile["cups"][str(career_context["cup_id"])]
+		var ids: Array = []
+		for participant: Dictionary in track["roster"]:
+			ids.append(str(participant["participant_id"]))
+		var results: Array = []
+		for entry: Dictionary in track["event_results"]:
+			results.append(entry["classification"])
+		standings = CareerCup.Standings.compute(ids, results)["rows"]
+	lines.append("Cup standings:")
+	for row in standings:
+		lines.append("  %d. %s  %d pts" % [int(row["cup_place"]), "You" if row["participant_id"] == career_context["human_id"] else _career_display_name(str(row["participant_id"])), int(row["points"])])
+	if attempt.cup_place > 0:
+		var tiers := "victory" if attempt.cup_place == CupCatalog.VICTORY_PLACE else ("podium" if attempt.cup_place <= CupCatalog.PODIUM_MAX_PLACE else "completion")
+		var award_names := PackedStringArray()
+		for car_id: String in attempt.awarded_cars:
+			award_names.append(_car_display_name(car_id))
+		lines.append("Cup complete: place %d (%s).%s" % [int(attempt.cup_place), tiers,
+			" Awarded: %s." % ", ".join(award_names) if not award_names.is_empty() else " No new cars awarded."])
+	else:
+		lines.append("Next: round %d/%d on %s. Return to the cup menu to choose your unlocked car." % [round_number + 1, int(career_context["rounds_total"]), _course_display_name_for(str(cup["course_ids"][round_number]))])
+	_results.text = "\n".join(lines)
+	_results.visible = true
+	_rebuild_buttons(ButtonSet.RESULTS)
+
+## A pending round keeps every earlier result and offers an explicit retry or
+## return; nothing here touches the profile.
+func _show_career_pending(message: String) -> void:
+	_results.text = "%s - ROUND %d/%d\n%s" % [str(career_context["cup_display_name"]).to_upper(), int(career_context["round_index"]) + 1, int(career_context["rounds_total"]), message]
+	_results.visible = true
+	_rebuild_buttons(ButtonSet.RESULTS)
+
+func _career_round_done() -> bool:
+	return _active_event != null and _active_event.mode == "career" and not _career_last.is_empty() \
+		and bool(_career_last.get("changed", false))
+
+func _career_display_name(participant_id: String) -> String:
+	for row: Dictionary in career_context.get("roster", []):
+		if str(row["participant_id"]) == participant_id:
+			return "%s (%s)" % [str(row["ai_recipe"]).capitalize(), str(row["personality"])]
+	return participant_id
+
+func _course_display_name_for(course_id: String) -> String:
+	var catalog := CourseCatalog.load_catalog(FileAccess.get_file_as_string(CATALOG_PATH), "res://")
+	if not bool(catalog.get("ok", false)):
+		return course_id
+	var entry := CourseCatalog.entry_by_id(catalog["entries"], course_id)
+	return str(entry.get("display_name", course_id))
+
+func _car_display_name(car_id: String) -> String:
+	var catalog := CarCatalog.load_catalog(FileAccess.get_file_as_string(car_catalog_path), car_source_root)
+	if not bool(catalog.get("ok", false)):
+		return car_id
+	return str(CarCatalog.entry_by_id(catalog["entries"], car_id).get("display_name", car_id))
+
 ## Finished rows show the official display time as mm:ss.mmm; every other row
 ## shows its status and reason, e.g. "DNF (deadline)". Never prints <null>.
 func _result_time_text(entry: Dictionary) -> String:
@@ -1551,8 +1763,13 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 		elif _active_event.mode == "practice":
 			_add_button("Reset / Restart (R)", "restart_practice")
 	elif button_set == ButtonSet.RESULTS:
-		var retry_label := "Retry (R)" if _time_attack != null or _arcade_rush != null else "Rematch (R)"
-		_add_button("Rematch (Y)" if gamepad_host else retry_label, "rematch")
+		if not _career_round_done():
+			var retry_label := "Rematch (R)"
+			if _active_event.mode == "career":
+				retry_label = "Retry Round (R)"
+			elif _time_attack != null or _arcade_rush != null:
+				retry_label = "Retry (R)"
+			_add_button("Rematch (Y)" if gamepad_host else retry_label, "rematch")
 	_add_button("Return to Menu (Back)" if gamepad_host else "Return to Menu (Esc)", "menu")
 
 
@@ -1586,7 +1803,7 @@ func _update_status() -> void:
 	var rank := simulation.state.ranking().find(HUMAN_ID) + 1
 	var countdown := maxi(0, int(snap["countdown_ticks_remaining"]))
 	if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
-		_status.text = "GET READY  %d" % ceili(float(countdown) / 60.0)
+		_status.text = "%sGET READY  %d" % [_career_prefix(), ceili(float(countdown) / 60.0)]
 	elif simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 		if _active_event.mode == "practice":
 			_status.text = "PRACTICE    FREE LAP %d    ATTEMPT %d" % [int(participant.lap_index) + 1, attempt_id]
@@ -1594,14 +1811,20 @@ func _update_status() -> void:
 		# lap_index counts completed laps, so a finished car would read N+1.
 		var laps := maxi(1, int(simulation.state.laps))
 		var lap := clampi(int(participant.lap_index) + 1, 1, laps)
-		_status.text = "POS %d / %d    LAP %d / %d    ATTEMPT %d" % [rank, _active_event.participant_count, lap, laps, attempt_id]
+		_status.text = _career_prefix() + "POS %d / %d    LAP %d / %d    ATTEMPT %d" % [rank, _active_event.participant_count, lap, laps, attempt_id]
 		var deadline := simulation.deadline_status()
 		if float(deadline["seconds_remaining"]) >= 0.0:
 			_status.text += "    DEADLINE %s" % _format_race_time(float(deadline["seconds_remaining"]))
 		elif bool(deadline["safety_warning"]):
 			_status.text += "    SAFETY CAP %s" % _format_race_time(float(deadline["safety_cap_seconds_remaining"]))
 	else:
-		_status.text = "GRID"
+		_status.text = _career_prefix() + "GRID"
+
+
+func _career_prefix() -> String:
+	if _active_event == null or _active_event.mode != "career":
+		return ""
+	return "CAREER R%d/%d    " % [int(career_context["round_index"]) + 1, int(career_context["rounds_total"])]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1823,6 +2046,9 @@ func set_lab_driver(enabled: bool) -> void:
 func rematch() -> bool:
 	if flow.snapshot()["state"] != Flow.State.RESULTS:
 		return false
+	if _career_round_done():
+		# A committed round is never re-driven; the next round is chosen in the cup menu.
+		return false
 	_begin_attempt()
 	return last_step_error.is_empty()
 
@@ -2010,6 +2236,8 @@ func ownership_report() -> Dictionary:
 		"human_tuning_source": str(_human_car.get("source_path", "")),
 		"participants": participants, "hud_present": speed_hud != null,
 		"event_config": _active_event.to_dictionary() if _active_event != null else {},
+		"career_context": career_context.duplicate(true), "career_result": _career_last.duplicate(true),
+		"results_text": _results.text if _results != null else "",
 		"course_look_palette_id": str(course_root.get_meta(&"course_look_palette_id", "")) if course_root != null else "",
 		"deadline": simulation.deadline_status() if simulation != null else {},
 		"setup_error": setup_error,

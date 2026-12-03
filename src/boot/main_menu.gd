@@ -19,6 +19,9 @@ const CATALOG_PATH := "res://content/courses/catalog.json"
 const DEFAULT_COURSE_ID := "course.riviera_run"
 const CAR_CATALOG_PATH := "res://content/cars/catalog.json"
 const DEFAULT_CAR_ID := "car.sparrow"
+const CareerLaunch := preload("res://src/progression/career_launch.gd")
+const CareerCup := preload("res://src/progression/career_cup.gd")
+const CupCatalog := preload("res://src/progression/cup_catalog.gd")
 
 @onready var _practice_button: Button = %PracticeButton
 @onready var _race_graybox_button: Button = %RaceGrayboxButton
@@ -61,6 +64,15 @@ var _course_catalog: Array = []
 var _course_catalog_error := ""
 var _car_catalog: Array = []
 var _car_catalog_error := ""
+# Solo Career panel, built in code so the committed menu scene stays intact.
+var _career_box: VBoxContainer
+var _career_cup: OptionButton
+var _career_status: Label
+var _career_button: Button
+var _career_note: Label
+var _cup_catalog: Dictionary = {}
+var _cup_catalog_error := ""
+var _career_refusal := ""
 
 
 func _ready() -> void:
@@ -80,6 +92,7 @@ func _ready() -> void:
 	_apply_profile(_default_profile())
 	_publish_profile_snapshot(false)
 	_build_recovery_controls()
+	_build_career_controls()
 	_load_profile()
 	_race_graybox_button.pressed.connect(_on_race_graybox_pressed)
 	_time_attack_button.pressed.connect(_on_time_attack_pressed)
@@ -225,6 +238,240 @@ func _load_profile() -> void:
 		_has_valid_profile = false
 		_publish_profile_snapshot(false)
 		_profile_status.text = "Profile refused: %s. Last usable values kept; the corrupt profile is never deleted." % result.message
+	_refresh_career()
+
+## Career entry: cup selection, visible standings/round statuses and the one
+## course-independent start/resume button. Built here so main_menu.tscn is
+## untouched; Quick Race, Time Attack, Practice and the local lobby keep their
+## own controls.
+func _build_career_controls() -> void:
+	_career_box = VBoxContainer.new()
+	_career_box.name = "Career"
+	_career_box.add_theme_constant_override("separation", 4)
+	var heading := Label.new()
+	heading.text = "Solo Career"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_career_box.add_child(heading)
+	_career_cup = OptionButton.new()
+	_career_cup.name = "Cup"
+	_career_cup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_career_cup.item_selected.connect(func(_index: int) -> void: _refresh_career())
+	_career_box.add_child(_career_cup)
+	_career_status = Label.new()
+	_career_status.name = "CareerStatus"
+	_career_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_career_status.custom_minimum_size.x = 640
+	_career_status.add_theme_font_size_override("font_size", 12)
+	_career_box.add_child(_career_status)
+	_career_note = Label.new()
+	_career_note.name = "CareerNote"
+	_career_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_career_note.custom_minimum_size.x = 640
+	_career_note.add_theme_font_size_override("font_size", 12)
+	_career_note.text = "Classic Only. Select an unlocked car above. The cup sets the course."
+	_career_box.add_child(_career_note)
+	_career_button = Button.new()
+	_career_button.name = "CareerButton"
+	_career_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_career_button.pressed.connect(_on_career_pressed)
+	_career_box.add_child(_career_button)
+	var panel := get_node("Center/Panel")
+	panel.add_child(_career_box)
+	panel.move_child(_career_box, _save_button.get_index())
+	var loaded := CupCatalog.load_default()
+	if bool(loaded["ok"]):
+		_cup_catalog = loaded["catalog"]
+		_cup_catalog_error = ""
+		for cup: Dictionary in _cup_catalog["cups"]:
+			_career_cup.add_item(str(cup["display_name"]))
+			_career_cup.set_item_metadata(_career_cup.item_count - 1, str(cup["cup_id"]))
+	else:
+		_cup_catalog = {}
+		_cup_catalog_error = "Cup catalog unavailable (%s): %s" % [str(loaded.get("code", "failed")), str(loaded.get("error", ""))]
+		_career_cup.add_item("No cups")
+
+func _selected_cup_id() -> String:
+	if _cup_catalog.is_empty() or _career_cup == null or _career_cup.selected < 0:
+		return ""
+	return str(_career_cup.get_item_metadata(_career_cup.selected))
+
+func _refresh_career() -> void:
+	if _career_button == null:
+		return
+	if not _cup_catalog_error.is_empty():
+		_career_status.text = _cup_catalog_error
+		_career_button.text = "Career unavailable"
+		_career_button.disabled = true
+		return
+	var cup_id := _selected_cup_id()
+	var cup := CupCatalog.cup_by_id(_cup_catalog, cup_id)
+	var track: Dictionary = _profile.get("cups", {}).get(cup_id, {})
+	var active: bool = track.get("status", "") == "active"
+	var completed: bool = track.get("status", "") in ["completed", "legacy_completed"] or (not track.has("status") and not track.is_empty() and not track["completed_event_ids"].is_empty())
+	var available := CupCatalog.career_available_cup_ids(_cup_catalog, CareerCup._completed_cups(_profile)).has(cup_id)
+	var physics := CareerLaunch.preset_physics_status(cup)
+	var upgrades: Dictionary = cup["career_ai_upgrades"]
+	var preset_text := "%d/%d/%d" % [int(upgrades["engine"]), int(upgrades["tires"]), int(upgrades["chassis"])]
+	var rounds: Array[String] = []
+	for index in cup["course_ids"].size():
+		var course := _course_display_name_for(str(cup["course_ids"][index]))
+		if index < track.get("event_results", []).size():
+			var places: Dictionary = track["event_results"][index]["classification"]
+			var place := (places["finish_order"] as Array).find(str(track.get("human_id", "human"))) + 1
+			rounds.append("R%d %s: done %d/8" % [index + 1, course, place])
+		else:
+			var pending_text := "" if bool(physics["ok"]) else " (AI preset %s: physics pending)" % preset_text
+			rounds.append("R%d %s: pending%s" % [index + 1, course, pending_text])
+	var lines := PackedStringArray()
+	if active:
+		var resumed = CareerCup.resume(_profile, _cup_catalog, cup_id)
+		var can_rebind: bool = resumed.code == "stale-pending-token"
+		lines.append("%s  |  %s" % [" / ".join(rounds), str(track["difficulty"]).capitalize()])
+		if resumed.ok:
+			for row in resumed.standings:
+				lines.append("  %d. %s %d pts" % [int(row["cup_place"]), "You" if row["participant_id"] == track["human_id"] else _roster_display_name(track, str(row["participant_id"])), int(row["points"])])
+			var pending := int(track["event_results"].size())
+			_career_button.text = "Race Round %d/%d: %s" % [pending + 1, cup["course_ids"].size(), _course_display_name_for(str(cup["course_ids"][pending]))]
+		elif can_rebind:
+			_career_button.text = "Resume pending round"
+		else:
+			lines.append(resumed.message)
+			_career_button.text = "Career unavailable"
+		if not bool(physics["ok"]):
+			lines.append(physics["message"])
+			_career_button.text = "Pending: AI preset physics unavailable"
+		_career_button.disabled = (not resumed.ok and not can_rebind) or not bool(physics["ok"])
+	elif completed:
+		lines.append("Final place %d. Awards saved.%s" % [int(track.get("award_place", 8)), " Rounds: " + "; ".join(rounds)])
+		_career_button.text = "Completed: place %d" % int(track.get("award_place", 8))
+		_career_button.disabled = true
+	elif not available:
+		lines.append("Locked: complete %s first." % ", ".join(cup["career_requires"].map(func(id: String) -> String: return _cup_display_name(id))))
+		_career_button.text = "Locked"
+		_career_button.disabled = true
+	else:
+		lines.append("Not started: %s, %d laps each, AI preset %d/%d/%d (%s)." % ["; ".join(rounds), int(cup["laps"]), int(cup["career_ai_upgrades"]["engine"]), int(cup["career_ai_upgrades"]["tires"]), int(cup["career_ai_upgrades"]["chassis"]), physics["message"]])
+		_career_button.text = "Start %s" % str(cup["display_name"]) if bool(physics["ok"]) else "Pending: AI preset physics unavailable"
+		_career_button.disabled = not bool(physics["ok"])
+	if not _has_valid_profile:
+		lines.append("Save a profile to start Career.")
+		_career_button.disabled = true
+	if _profile_write_refused or _profile_load_refused:
+		lines.append("Resolve or restore the profile to continue Career.")
+		_career_button.disabled = true
+	if not _career_refusal.is_empty():
+		lines.append(_career_refusal)
+	_career_status.text = "\n".join(lines)
+
+func _course_display_name_for(course_id: String) -> String:
+	for entry in _course_catalog:
+		if str(entry["course_id"]) == course_id:
+			return str(entry["display_name"])
+	return course_id
+
+func _cup_display_name(cup_id: String) -> String:
+	return str(CupCatalog.cup_by_id(_cup_catalog, cup_id).get("display_name", cup_id))
+
+func _roster_display_name(track: Dictionary, participant_id: String) -> String:
+	for participant: Dictionary in track.get("roster", []):
+		if str(participant["participant_id"]) == participant_id:
+			return "%s (%s)" % [str(participant.get("ai_recipe", participant_id)).capitalize(), str(participant.get("personality", ""))]
+	return participant_id
+
+func _on_career_pressed() -> void:
+	_career_refusal = ""
+	if _profile_write_refused or _profile_load_refused or not _has_valid_profile:
+		_career_refusal = "Career refused: load and save a writable profile first."
+		_refresh_career()
+		return
+	var cup_id := _selected_cup_id()
+	var car_id := _selected_car_id()
+	if car_id.is_empty() or not _profile.get("unlocked_car_ids", []).has(car_id):
+		_career_refusal = "Career refused: choose an unlocked car from your garage for this round."
+		_refresh_career()
+		return
+	var track: Dictionary = _profile.get("cups", {}).get(cup_id, {})
+	if track.get("status", "") != "active":
+		if not _start_career_cup(cup_id, car_id):
+			return
+	var bound = CareerLaunch.bind(_profile, _cup_catalog, cup_id, car_id)
+	if bound.code == "pending-rebind-required":
+		# Another solo event advanced the sequence while the cup was saved; the
+		# rebound candidate must be durable before the race can start.
+		var published := _session.save(bound.candidate)
+		if not published.ok:
+			_career_refusal = "Career refused: pending round could not be rebound (%s). %s" % [published.code, published.message]
+			if published.code in [ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, ProfileSession.CONTESTED, ProfileSession.READ_ONLY, "identity_mismatch"]:
+				_refuse_writes(published)
+			_refresh_career()
+			return
+		_apply_profile(published.profile)
+		_publish_profile_snapshot(true)
+		bound = CareerLaunch.bind(_profile, _cup_catalog, cup_id, car_id)
+	if not bound.ok:
+		_career_refusal = "Career refused (%s): %s" % [bound.code, bound.message]
+		_refresh_career()
+		return
+	var context: Dictionary = bound.context
+	var configuration := EventConfig.default_config()
+	configuration.mode = "career"
+	configuration.course_id = str(context["course_id"])
+	configuration.car_id = car_id
+	configuration.laps = int(context["laps"])
+	configuration.difficulty = str(context["difficulty"])
+	configuration.seed = int(context["seed"])
+	# Rookie solo Career waits for every car; faster difficulties use the standard deadline.
+	configuration.finish_policy = "wait_for_humans" if configuration.difficulty == "rookie" else "standard"
+	configuration.participant_count = EventConfig.FIELD_SIZE
+	configuration.seeded_grid = false
+	var packed := load(RACE_SCENE_PATH) as PackedScene
+	var world := packed.instantiate() as RaceWorld
+	world.event_config = configuration
+	world.career_context = context
+	world.bind_solo_profile(_session, _profile)
+	FlowSceneScript.tutorial_enabled = false
+	var changed := get_tree().change_scene_to_node(world)
+	if changed != OK:
+		world.free()
+		_career_refusal = "Could not start the Career round. " + error_string(changed)
+		_refresh_career()
+
+## Start a fresh cup: fixed seeded Classic Only roster, saved before launch.
+func _start_career_cup(cup_id: String, car_id: String) -> bool:
+	var cup := CupCatalog.cup_by_id(_cup_catalog, cup_id)
+	var physics := CareerLaunch.preset_physics_status(cup)
+	if not bool(physics["ok"]):
+		_career_refusal = "Career pending (%s): %s" % [physics["code"], physics["message"]]
+		_refresh_career()
+		return false
+	if not CupCatalog.career_available_cup_ids(_cup_catalog, CareerCup._completed_cups(_profile)).has(cup_id):
+		_career_refusal = "Career refused: complete the required cups first."
+		_refresh_career()
+		return false
+	var difficulty: String = EventConfig.DIFFICULTIES[mini(_quick_race_difficulty.selected, EventConfig.DIFFICULTIES.size() - 1)]
+	var seed := CareerLaunch.cup_seed(str(_profile["profile_id"]), cup_id, int(_profile["generation"]))
+	var roster := CareerLaunch.build_roster(cup, CareerLaunch.HUMAN_PARTICIPANT_ID, car_id, seed)
+	if not bool(roster["ok"]):
+		_career_refusal = "Career refused: %s" % str(roster["error"])
+		_refresh_career()
+		return false
+	var started = CareerCup.start(_profile, _cup_catalog, cup_id, CareerLaunch.HUMAN_PARTICIPANT_ID, roster["roster"], difficulty, seed)
+	if not started.ok:
+		_career_refusal = "Career refused (%s): %s" % [started.code, started.message]
+		_refresh_career()
+		return false
+	_session.filesystem = _filesystem if _filesystem != null else Recovery.FileSystem.new()
+	var saved := _session.save(started.profile)
+	if not saved.ok:
+		_career_refusal = "Career refused: the new cup could not be saved (%s). %s" % [saved.code, saved.message]
+		if saved.code in [ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, ProfileSession.CONTESTED, ProfileSession.READ_ONLY, "identity_mismatch"]:
+			_refuse_writes(saved)
+		_refresh_career()
+		return false
+	_has_valid_profile = true
+	_apply_profile(saved.profile)
+	_publish_profile_snapshot(true)
+	return true
 
 func _new_session() -> void:
 	_session = ProfileSessionScript.new(_primary_path, _backup_path, str(_profile.get("profile_id", "player_one")), "menu", _filesystem)
@@ -243,6 +490,7 @@ func _build_recovery_controls() -> void:
 	_reload_button = Button.new()
 	_reload_button.text = "Reload latest"
 	_reload_button.pressed.connect(_load_profile)
+	_reload_button.pressed.connect(_refresh_career)
 	row.add_child(_reload_button)
 	get_node("Center/Panel").add_child(row)
 	row.visible = false
@@ -275,7 +523,9 @@ func _on_resolve_conflict() -> void:
 		return
 	var choice: Array = _conflict_choices.get_item_metadata(_conflict_choices.selected)
 	var result := _session.resolve_conflict(int(choice[0]), str(choice[1]))
+	_career_refusal = ""
 	_load_profile()
+	_refresh_career()
 	if not result.ok:
 		_profile_status.text = "Profile choice needs attention (%s). %s" % [result.code, result.message]
 
@@ -336,6 +586,7 @@ func _on_save_pressed() -> void:
 	_apply_profile(result.profile)
 	_publish_profile_snapshot(true)
 	_profile_status.text = "Profile saved. Generation %d." % int(result.profile["generation"])
+	_refresh_career()
 
 
 func _create_new_profile_after_quarantine() -> void:
