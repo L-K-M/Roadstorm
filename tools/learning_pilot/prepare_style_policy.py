@@ -17,7 +17,8 @@ INSERT = '''\tstyle_overlay_features = PackedFloat64Array()
 \tif actor_path == STYLE_ACTOR_PATH:
 \t\tvar style_error := _validate_style_overlay()
 \t\tif not style_error.is_empty():
-\t\t\treturn _refuse("invalid_style_overlay", style_error)
+\t\t\tlast_error = "invalid_style_overlay: " + style_error
+\t\t\treturn PackedFloat64Array()
 \t\tvar styled: Dictionary = observation.duplicate(true)
 \t\tstyled["style"] = STYLE_OVERLAY_EXPECTED_STYLE
 \t\tvar styled_features: Array = styled["feature_vector"]
@@ -25,7 +26,8 @@ INSERT = '''\tstyle_overlay_features = PackedFloat64Array()
 \t\tstyled_features[61] = float(_style_card["style_inputs"][1])
 \t\tobservation = styled
 \telif actor_path != BC_ACTOR_PATH or _style_actor_sha256() != BC_CONTROL_SHA256:
-\t\treturn _refuse("invalid_style_overlay", "unexpected evaluation actor path or BC control hash")
+\t\tlast_error = "invalid_style_overlay: unexpected evaluation actor path or BC control hash"
+\t\treturn PackedFloat64Array()
 '''
 HELPERS = '''
 ## Generated evaluation overlay markers. Never copy into product policy.
@@ -119,11 +121,11 @@ def main() -> None:
     if source.count(ANCHOR) != 1:
         raise SystemExit("policy anchor is not unique")
     generated = source.replace(ANCHOR, INSERT + ANCHOR)
-    product_action = source[source.index("\tvar action := inference.predict(features)"):
-                            source.index("\n\nfunc _validate_observation")]
-    generated = generated.replace(product_action,
-                                  "\tstyle_overlay_features = features\n"
-                                  "\treturn _style_command(inference.predict(features))")
+    inference_anchor = "\tvar action := inference.predict(features)\n"
+    if generated.count(inference_anchor) != 1:
+        raise SystemExit("policy inference anchor is not unique")
+    generated = generated.replace(inference_anchor,
+                                  "\tstyle_overlay_features = features\n" + inference_anchor)
     generated = generated.replace("\n\n## Loads an actor document.", HELPERS + "\n\n## Loads an actor document.")
     generated = generated.replace("__STYLE__", args.style)
     output.parent.mkdir(parents=True, exist_ok=True)

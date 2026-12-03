@@ -70,6 +70,11 @@ run_godot "$stage/validator.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "
 if grep -nE "$error_re" "$stage/validator.log"; then status=1; fi
 grep '^LEARNING_BRIDGE_SUMMARY ' "$stage/validator.log" | grep -q '"pass":true' || status=1
 tail -n 80 "$stage/validator.log"
+run_godot "$stage/v2-validator.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage" \
+	--script res://tools/learning_bridge_lab/validate_m4b_v2.gd >>"$stage/v2-validator.log" 2>&1 || status=1
+if grep -nE "$error_re" "$stage/v2-validator.log"; then status=1; fi
+grep '^M4B_V2_SUMMARY ' "$stage/v2-validator.log" | grep -q '"pass":true' || status=1
+tail -n 100 "$stage/v2-validator.log"
 run_godot "$stage/client-run.log" node "$stage/tools/learning_bridge_lab/protocol_client.js" \
 	"$GODOT_BIN" "$stage" "$STEPS" >>"$stage/client-run.log" 2>&1
 client_rc=$?
@@ -87,7 +92,7 @@ fi
 if grep -nE "$error_re" "$stage/probe.log"; then status=1; fi
 cat "$stage/probe.log"
 if [ -n "${LOG_FILE:-}" ]; then
-	cat "$stage/validator.log" "$stage/client-run.log" "$stage/probe.log" >"$LOG_FILE" || status=1
+	cat "$stage/validator.log" "$stage/v2-validator.log" "$stage/client-run.log" "$stage/probe.log" >"$LOG_FILE" || status=1
 fi
 if [ "$status" -eq 0 ]; then echo '[learning-bridge] PASS'; else echo '[learning-bridge] FAIL' >&2; fi
 [ "${KEEP_SCRATCH:-0}" = 1 ] && echo "scratch: $stage"

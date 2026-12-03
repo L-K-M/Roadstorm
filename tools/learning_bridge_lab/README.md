@@ -1,4 +1,4 @@
-# M4B.2 learning bridge laboratory
+# M4B.2 learning bridge laboratory and M4B v2 bridge controls
 
 Local-only feasibility spike for `RaceTrainingBridge`. This lab does not install
 or import PyTorch, Stable Baselines3, Gymnasium, or any training model. It does
@@ -130,9 +130,42 @@ against the selected host's resolved distribution artifacts, record hashes,
 and add them to the development dependency inventory. No training-library
 source or notice is relicensed as project CC0 material.
 
+## Explicit M4B v2 contract
+
+`Fixture.make_bridge` accepts `observation_layout_revision: "ai_shared_v2"`.
+This selects normalization `ai_shared_v2_norm` and reward
+`roadstorm.reward.m4b3_conditioned.v1`; unknown layouts/revisions refuse. The
+selectors are removed before simulation recipe validation. Omitting them keeps
+the complete v1 raw-control layout, reward, reset and history behavior.
+
+V2 index 4 divides lateral offset by `(road_width - 1.8) / 2 - 0.5`.
+Nonpositive legal widths are reported invalid and produce a safe zero feature;
+intent decode refuses through the existing planner corridor check. Index 54
+uses the bridge-owned timestamp of a realized executed pass attempt and
+defaults to one before the first attempt. Index 55 sums valid forward deltas
+from the 180-tick ring, normalized by 195. Recovery clears the attempt and the
+distance window once.
+
+The v2 reward logs progress, clean pass, recovery, off-road decision,
+no-progress, valid finish, contact, heavy contact, lane reversal, Surge bonus
+and Switch bonus. Contact, heavy contact and lane reversal are explicitly
+unavailable zero channels. Clean passes require finite, recovery-free,
+forward-continuous ego and opponent steps. Paid dictionaries use episode,
+ego, opponent and crossing-tick ego lap keys and clear on reset. Surge and
+Switch bonuses require their respective preceding 180-tick windows and a
+realized clean pass. No-progress charges cumulatively up to ten decisions and
+resets on 0.5 m valid forward progress.
+
+`validate_m4b_v2.gd` adds synthetic positive and negative controls for the
+observation formulas, realized attempts, recovery/reset clearing, every pass
+exclusion, payment keys, no-progress grace/cap/reset, style thresholds,
+waiting-without-pass and unknown-component refusal. Its negative controls
+explicitly reproduce the old any-gap-crossing reward and reject the old
+planner-age/delayed-distance formulas.
+
 ## Checks and interpretation
 
-The direct Godot suite runs eight cases and 589 checks: full and early-ending
+The direct Godot suite runs twelve cases and 684 checks: full and early-ending
 tick budgets, valid-finish termination, reset completeness, idle freeze,
 same-seed replay, action rejection/atomicity, bipolar decoding, observation
 shape/normalization, reward revision/component accounting, and delayed traffic
@@ -141,7 +174,7 @@ tick zero at reset, records each post-commit runtime, and compares delayed
 distance, lateral position and velocity magnitude with telemetry at the
 declared tick through sampled tick 204 / target tick 192. It also checks the
 neighbor features against delayed traffic and confirms the history freezes
-between steps. The Python-free Node client adds 26 protocol checks, including
+between steps. The v2 detector suite adds 81 checks. The Python-free Node client adds 26 protocol checks, including
 reset/step replay and a bounded throughput run. The deliberate failure probe asserts an incorrect twelve-tick
 expectation against the real twelve-tick result, prints `pass:false`, and must
 exit with the distinctive code 73. The runner rejects any other exit code.

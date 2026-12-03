@@ -8,7 +8,9 @@ from pathlib import Path
 import gymnasium as gym
 import numpy as np
 
-from bridge_env import BridgeError, RaceBridgeEnv
+from bridge_env import ActionMode, BridgeError, RaceBridgeEnv
+from curriculum import (Curriculum, CurriculumError, TRAINING_DECISIONS, assert_realized,
+                        exact_stage_histograms, histogram)
 
 STYLE_PATH = Path(__file__).with_name("styles.json")
 
@@ -82,6 +84,86 @@ class StyleTrainingEnv(gym.Wrapper):
         if realized != expected:
             raise BridgeError(f"scenario manifest step mismatch: {expected} != {realized}")
         return observation, float(weighted), terminated, truncated, info
+
+
+class CurriculumTrainingEnv(gym.Wrapper):
+    """Full-episode v2 intent training with exact per-reset recipe verification."""
+
+    def __init__(self, env: RaceBridgeEnv, seed: int, max_episode_steps: int | None = None) -> None:
+        super().__init__(env)
+        if env.action_mode is not ActionMode.INTENT:
+            raise BridgeError("curriculum requires explicit intent action mode")
+        if max_episode_steps is not None:
+            raise BridgeError("curriculum requires full episodes; 300 decisions is diagnostic only")
+        if env.max_episode_steps is not None:
+            raise BridgeError("curriculum cannot retain a decision truncation guard")
+        self.curriculum = Curriculum(seed)
+        self.current_recipe = None
+        self.episode_decisions = 0
+        self.episode_records: list[dict] = []
+        self.decision_events: list[dict] = []
+
+    @property
+    def realized_recipes(self) -> list[dict]:
+        return self.curriculum.realized
+
+    def reset(self, *, seed=None, options=None):
+        if self.curriculum.cumulative_decisions >= TRAINING_DECISIONS:
+            raise CurriculumError("training decision cap reached; no further reset")
+        recipe = self.curriculum.reset()
+        realized_count = len(self.curriculum.realized)
+        data = recipe.as_dict()
+        self.unwrapped.episode_seed = recipe.seed
+        self.unwrapped.style = recipe.style
+        self.unwrapped.style_inputs = list(recipe.style_inputs)
+        self.unwrapped.scenario_family = recipe.family
+        self.unwrapped.scenario_difficulty = recipe.difficulty
+        self.unwrapped.recipe = data
+        self.unwrapped.opponent_personality = recipe.personality
+        try:
+            observation, info = self.env.reset(seed=recipe.seed, options=options)
+            realized = info.get("realized_recipe") or {}
+            assert_realized(recipe, realized)
+        except Exception:
+            del self.curriculum.realized[realized_count - 1:]
+            self.curriculum.episode_index -= 1
+            raise
+        self.current_recipe = recipe
+        self.episode_decisions = 0
+        info.update(realized_recipe=realized, curriculum=data,
+                    cumulative_decisions=self.curriculum.cumulative_decisions)
+        self.episode_records.append({"recipe": data, "realized": realized, "decisions": 0})
+        self._publish_histograms(info)
+        return observation, info
+
+    def step(self, action):
+        if self.current_recipe is None:
+            raise BridgeError("reset required before step")
+        observation, reward, terminated, truncated, info = self.env.step(action)
+        details = info.get("reward_details") or {}
+        if details.get("revision") not in (None, "roadstorm.reward.m4b2_spike.v1", "roadstorm.reward.m4b3_conditioned.v1"):
+            raise BridgeError("unexpected reward revision")
+        self.episode_decisions += 1
+        self.curriculum.advance_decisions()
+        event = {"episode_index": self.current_recipe.episode_index, "decision": self.episode_decisions,
+                 "cumulative_decisions": self.curriculum.cumulative_decisions,
+                 "terminated": terminated, "truncated": truncated}
+        self.decision_events.append(event)
+        self.episode_records[-1]["decisions"] = self.episode_decisions
+        info.update(realized_recipe=info.get("realized_recipe"), curriculum=self.current_recipe.as_dict(),
+                    episode_decisions=self.episode_decisions,
+                    cumulative_decisions=self.curriculum.cumulative_decisions,
+                    decision_diagnostic_threshold=300)
+        self._publish_histograms(info)
+        if terminated or truncated:
+            self.current_recipe = None
+        return observation, reward, terminated, truncated, info
+
+    def _publish_histograms(self, info: dict) -> None:
+        rows = self.curriculum.realized
+        info["realized_histograms"] = {field: histogram(rows, field) for field in
+                                      ("stage", "family", "difficulty", "personality", "style", "station_m")}
+        info["stage_reset_counts"] = exact_stage_histograms(rows)
 
 
 def training_scenarios(root: Path) -> list[tuple[int, str, str]]:

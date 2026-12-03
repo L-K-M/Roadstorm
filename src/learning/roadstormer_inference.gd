@@ -11,10 +11,15 @@ extends RefCounted
 const MODEL_SCHEMAS := [
 	"roadstorm.learning_pilot.actor.v1",
 	"roadstorm.learning_pilot.actor.ppo.v1",
+	"roadstorm.learning_pilot.actor.intent.v2",
 ]
 const EXPECTED_LAYERS := [64, 32, 32, 4]
 const EXPECTED_ACTIVATIONS := ["tanh", "tanh", "linear"]
 const ACTION_NAMES := ["steer", "throttle", "brake", "handbrake"]
+const INTENT_SCHEMA := "roadstorm.learning_pilot.actor.intent.v2"
+const INTENT_DECODE_REVISION := "roadstorm.intent_action.v2"
+const INTENT_ACTION_ORDER := ["lateral_target", "desired_speed_fraction", "commitment", "drift_preference"]
+const INTENT_PACE_PARAMETERIZATION := "roadstorm.classic_planner.top_speed_envelope.v1"
 const NORMALIZATION_REVISION := "ai_shared_v1_norm"
 const NORMALIZATION_FORMULA := "clip((feature - mean) / scale, -1, 1)"
 const CHECKSUM_ALGORITHM := "sha256(canonical_tensors_json)"
@@ -30,6 +35,7 @@ const TENSOR_NAMES := [
 var last_error := ""
 var is_loaded := false
 var checksum := ""
+var observation_layout_revision := "ai_shared_v1"
 
 var _mean := PackedFloat32Array()
 var _scale := PackedFloat32Array()
@@ -55,8 +61,9 @@ func load_from_file(path: String) -> String:
 	return _load_document(parsed, raw)
 
 
-## Returns four finite actions in steer/throttle/brake/handbrake order. An
-## invalid or unloaded actor returns an empty array and sets last_error.
+## Returns four finite actions in the actor's declared order. Historical actors
+## use steer/throttle/brake/handbrake; intent actors use the v2 intent order.
+## An invalid or unloaded actor returns an empty array and sets last_error.
 func predict(observation: PackedFloat64Array) -> PackedFloat64Array:
 	last_error = ""
 	if not is_loaded:
@@ -113,6 +120,7 @@ func clear() -> void:
 	last_error = ""
 	is_loaded = false
 	checksum = ""
+	observation_layout_revision = "ai_shared_v1"
 	_mean = PackedFloat32Array()
 	_scale = PackedFloat32Array()
 	_weights.clear()
@@ -125,6 +133,17 @@ func clear() -> void:
 func _load_document(document: Dictionary, raw: String) -> String:
 	if not MODEL_SCHEMAS.has(str(document.get("schema", ""))):
 		return _fail("unsupported actor schema")
+	var intent_v2 := str(document["schema"]) == INTENT_SCHEMA
+	var expected_layout := "ai_shared_v2" if intent_v2 else "ai_shared_v1"
+	var expected_normalization := "ai_shared_v2_norm" if intent_v2 else NORMALIZATION_REVISION
+	var expected_order: Array = INTENT_ACTION_ORDER if intent_v2 else ACTION_NAMES
+	if str(document.get("observation_layout_revision", expected_layout)) != expected_layout:
+		return _fail("observation_layout_revision mismatch")
+	if intent_v2:
+		if str(document.get("decode_revision", "")) != INTENT_DECODE_REVISION:
+			return _fail("decode_revision mismatch")
+		if str(document.get("pace_parameterization", "")) != INTENT_PACE_PARAMETERIZATION:
+			return _fail("pace_parameterization mismatch")
 	var architecture: Variant = document.get("architecture")
 	if not (architecture is Dictionary):
 		return _fail("architecture must be an object")
@@ -140,7 +159,7 @@ func _load_document(document: Dictionary, raw: String) -> String:
 	var normalization: Variant = document.get("normalization")
 	if not (normalization is Dictionary):
 		return _fail("normalization must be an object")
-	if str(normalization.get("revision", "")) != NORMALIZATION_REVISION:
+	if str(normalization.get("revision", "")) != expected_normalization:
 		return _fail("normalization.revision mismatch")
 	if str(normalization.get("formula", "")) != NORMALIZATION_FORMULA:
 		return _fail("normalization.formula mismatch")
@@ -164,8 +183,10 @@ func _load_document(document: Dictionary, raw: String) -> String:
 		return _fail("action must be an object")
 	if not _int_exact(action.get("count"), 4, "action.count"):
 		return _fail("action.count must be 4")
-	if not _string_array_equals(action.get("order"), ACTION_NAMES, "action.order"):
+	if not _string_array_equals(action.get("order"), expected_order, "action.order"):
 		return _fail("action.order mismatch")
+	if intent_v2 and str(action.get("decode_revision", "")) != INTENT_DECODE_REVISION:
+		return _fail("action.decode_revision mismatch")
 	if not _number_equals(action.get("clip_min"), -1.0):
 		return _fail("action.clip_min must be -1")
 	if not _number_equals(action.get("clip_max"), 1.0):
@@ -173,6 +194,8 @@ func _load_document(document: Dictionary, raw: String) -> String:
 	var postprocessing := str(action.get("postprocessing", ""))
 	if postprocessing != "clip(linear_output)" and postprocessing != "tanh(linear_output)":
 		return _fail("action.postprocessing is unsupported")
+	if intent_v2 and postprocessing != "tanh(linear_output)":
+		return _fail("intent v2 requires tanh postprocessing")
 
 	var tensors: Variant = document.get("tensors")
 	if not (tensors is Array):
@@ -181,6 +204,8 @@ func _load_document(document: Dictionary, raw: String) -> String:
 	if parsed_tensors[0] != "":
 		return _fail(str(parsed_tensors[0]))
 	var parameter_count := int(parsed_tensors[2])
+	if intent_v2 and parameter_count != 3268:
+		return _fail("intent v2 requires exactly 3268 parameters")
 	if not _int_exact(architecture.get("parameter_count"), parameter_count, "architecture.parameter_count"):
 		return _fail("architecture.parameter_count does not match tensor values")
 
@@ -208,6 +233,7 @@ func _load_document(document: Dictionary, raw: String) -> String:
 	_clip_min = float(action["clip_min"])
 	_clip_max = float(action["clip_max"])
 	_output_tanh = postprocessing == "tanh(linear_output)"
+	observation_layout_revision = expected_layout
 	checksum = expected_checksum
 	is_loaded = true
 	return ""

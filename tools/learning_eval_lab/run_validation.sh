@@ -10,7 +10,9 @@ LOCK_FILE=${ROADSTORM_GODOT_LOCK:-$PROJECT/work/agents/coordinator/godot-test.lo
 LOG_FILE=""
 SEEDS=""
 REGRESSIONS_ONLY=0
-usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--seeds 2202,3303,6606] [--regressions-only]'; }
+INTENT_ACTOR=""
+DECODE_REFERENCE=""
+usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--seeds 2202,3303,6606] [--regressions-only] [--intent-actor FILE] [--decode-reference FILE]'; }
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--project) PROJECT=$2; shift 2 ;;
@@ -20,13 +22,18 @@ while [ $# -gt 0 ]; do
 	--log) LOG_FILE=$2; shift 2 ;;
 	--seeds) SEEDS=$2; shift 2 ;;
 	--regressions-only) REGRESSIONS_ONLY=1; shift ;;
+	--intent-actor) INTENT_ACTOR=$2; shift 2 ;;
+	--decode-reference) DECODE_REFERENCE=$2; shift 2 ;;
 	-h|--help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
 	esac
 done
 [ -f "$PROJECT/project.godot" ] || { echo 'not a project root' >&2; exit 2; }
 [ -f "$PROJECT/src/learning/roadstormer_policy.gd" ] || { echo 'missing owned policy overlay' >&2; exit 2; }
+[ -f "$PROJECT/src/learning/roadstormer_inference.gd" ] || { echo 'missing owned inference overlay' >&2; exit 2; }
 [ -d "$SCRIPT_DIR" ] || { echo 'missing owned lab overlay' >&2; exit 2; }
+[ -z "$INTENT_ACTOR" ] || [ -f "$INTENT_ACTOR" ] || { echo 'missing intent actor' >&2; exit 2; }
+[ -z "$DECODE_REFERENCE" ] || [ -f "$DECODE_REFERENCE" ] || { echo 'missing decode reference' >&2; exit 2; }
 if [ ! -x "$GODOT_BIN" ] && ! command -v "$GODOT_BIN" >/dev/null 2>&1; then
 	echo "Godot not found: $GODOT_BIN" >&2; exit 2
 fi
@@ -43,6 +50,7 @@ git -C "$PROJECT" archive --format=tar "$source_sha" >"$stage/source.tar" || exi
 tar -xf "$stage/source.tar" -C "$stage/src" || exit 2
 rm -rf "$stage/src/tools/learning_eval_lab" || exit 2
 cp "$PROJECT/src/learning/roadstormer_policy.gd" "$stage/src/src/learning/roadstormer_policy.gd" || exit 2
+cp "$PROJECT/src/learning/roadstormer_inference.gd" "$stage/src/src/learning/roadstormer_inference.gd" || exit 2
 cp "$PROJECT/src/learning/roadstormer_intent.gd" "$stage/src/src/learning/roadstormer_intent.gd" || exit 2
 cp "$PROJECT/src/race/classic_planner.gd" "$stage/src/src/race/classic_planner.gd" || exit 2
 cp "$PROJECT/src/race/race_simulation.gd" "$stage/src/src/race/race_simulation.gd" || exit 2
@@ -78,9 +86,13 @@ summary="$stage/learning_eval_summary.json"
 seed_arg=""
 [ -z "$SEEDS" ] || seed_arg="--seeds=$SEEDS"
 [ "$REGRESSIONS_ONLY" -eq 0 ] || seed_arg="$seed_arg --regressions-only"
+v2_args=""
+[ -z "$INTENT_ACTOR" ] || v2_args="$v2_args --intent-actor=$INTENT_ACTOR"
+probe_args=$v2_args
+[ -z "$DECODE_REFERENCE" ] || probe_args="$probe_args --decode-reference=$DECODE_REFERENCE"
 started_at=$(date +%s)
 run_godot "$stage/validate.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
-	--script res://tools/learning_eval_lab/validate_learning_eval_lab.gd -- --summary-out="$summary" $seed_arg >>"$stage/validate.log" 2>&1 || status=1
+	--script res://tools/learning_eval_lab/validate_learning_eval_lab.gd -- --summary-out="$summary" $seed_arg $v2_args >>"$stage/validate.log" 2>&1 || status=1
 elapsed_seconds=$(($(date +%s) - started_at))
 echo "[learning-eval] evaluation_wall_seconds=$elapsed_seconds requested_seeds=${SEEDS:-all}"
 if grep -nE "$error_re" "$stage/validate.log"; then status=1; fi
@@ -93,11 +105,20 @@ case_lines=$(grep -c '^LEARNING_EVAL_LAB_CASE ' "$stage/validate.log" || true)
 passing_case_lines=$(grep '^LEARNING_EVAL_LAB_CASE ' "$stage/validate.log" | grep -c '"pass":true' || true)
 [ "$case_lines" -gt 0 ] && [ "$case_lines" = "$passing_case_lines" ] || status=1
 cat "$stage/validate.log"
+echo "[learning-eval] v2_probe_args=$probe_args"
 run_godot "$stage/probe.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
-	--script res://tools/learning_eval_lab/failure_probe.gd >>"$stage/probe.log" 2>&1
+	--script res://tools/learning_eval_lab/failure_probe.gd -- $probe_args >>"$stage/probe.log" 2>&1
 probe_rc=$?
 if [ "$probe_rc" -ne 74 ] || ! grep '^LEARNING_EVAL_FAILURE_PROBE ' "$stage/probe.log" | grep -q '"pass":true'; then
 	echo "failure probe did not refuse as expected (rc=$probe_rc, expected 74)" >&2; status=1
+fi
+if [ -n "$INTENT_ACTOR" ]; then
+	for field in v2_checksum_refused v2_normalization_refused v2_observation_refused v2_prediction_accepted; do
+		if ! grep '^LEARNING_EVAL_FAILURE_PROBE ' "$stage/probe.log" | grep -q "\"$field\":true"; then
+			echo "v2 failure probe missing successful control: $field" >&2
+			status=1
+		fi
+	done
 fi
 if grep -nE "$error_re" "$stage/probe.log"; then status=1; fi
 cat "$stage/probe.log"

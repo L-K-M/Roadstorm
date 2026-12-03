@@ -179,6 +179,131 @@ class StyledPolicy:
 		return (p_value is int or p_value is float) and is_finite(float(p_value))
 
 
+## Recovery rows are event-level evidence. Counters alone cannot be audited or
+## recomputed into route bins after a batch is summarized.
+class RecoveryEventLedger:
+	extends RefCounted
+	const FIELDS := ["episode_id", "participant_id", "recovery_count", "tick",
+		"lap_index", "station_m", "route_bin"]
+	var rows: Array[Dictionary] = []
+
+	static func _finite_number(p_value: Variant) -> bool:
+		return (p_value is int or p_value is float) and is_finite(float(p_value))
+
+	func observe_ticks(p_episode_id: String, p_participant_id: String, p_ticks: Array) -> Array[String]:
+		var errors: Array[String] = []
+		var previous := -1
+		for raw_tick in p_ticks:
+			if not (raw_tick is Dictionary):
+				errors.append("recovery_tick_invalid")
+				continue
+			var tick: Dictionary = raw_tick
+			var cars: Variant = tick.get("cars", {})
+			if not (cars is Dictionary) or not (cars as Dictionary).has(p_participant_id):
+				errors.append("recovery_participant_missing")
+				previous = -1
+				continue
+			var car: Variant = (cars as Dictionary)[p_participant_id]
+			if not (car is Dictionary):
+				errors.append("recovery_participant_invalid")
+				previous = -1
+				continue
+			var count_value: Variant = car.get("recovery_count", NAN)
+			if not _finite_number(count_value) or float(count_value) < 0.0 or count_value != floor(float(count_value)):
+				errors.append("recovery_count_invalid")
+				previous = -1
+				continue
+			var count := int(count_value)
+			if previous < 0 and count > 0:
+				errors.append("recovery_baseline_missing")
+			if previous >= 0 and count < previous:
+				errors.append("recovery_count_regression")
+			if previous >= 0 and count > previous:
+				for recovery_index in range(previous + 1, count + 1):
+					var station: Variant = car.get("station_m", NAN)
+					if not _finite_number(station) or float(station) < 0.0:
+						errors.append("recovery_station_invalid")
+						continue
+					var lap_value: Variant = car.get("lap_index", -1)
+					var tick_value: Variant = tick.get("tick", -1)
+					if not _finite_number(lap_value) or int(lap_value) < 0:
+						errors.append("recovery_lap_invalid")
+						continue
+					if not _finite_number(tick_value) or int(tick_value) < 0:
+						errors.append("recovery_tick_index_invalid")
+						continue
+					var row := {"episode_id": p_episode_id, "participant_id": p_participant_id,
+						"recovery_count": recovery_index, "tick": int(tick_value),
+						"lap_index": int(lap_value), "station_m": float(station),
+						"route_bin": int(floor(float(station) / 100.0))}
+					errors.append_array(validate_row(row))
+					if errors.is_empty():
+						rows.append(row)
+			previous = count
+		return errors
+
+	static func validate_row(p_row: Dictionary) -> Array[String]:
+		var errors: Array[String] = []
+		if p_row.size() != FIELDS.size():
+				errors.append("recovery_row_fields_invalid")
+		for field in FIELDS:
+			if not p_row.has(field):
+				errors.append("recovery_row_missing:" + field)
+		for field in ["episode_id", "participant_id"]:
+			if p_row.has(field) and str(p_row[field]).is_empty():
+				errors.append("recovery_row_empty:" + field)
+		for field in ["recovery_count", "tick", "lap_index", "route_bin"]:
+			if p_row.has(field) and (not _finite_number(p_row[field]) or int(p_row[field]) < 0):
+				errors.append("recovery_row_integer_invalid:" + field)
+		if p_row.has("station_m") and (not _finite_number(p_row["station_m"]) or float(p_row["station_m"]) < 0.0):
+			errors.append("recovery_row_station_invalid")
+		if p_row.has("station_m") and p_row.has("route_bin") and _finite_number(p_row["station_m"]):
+			if int(p_row["route_bin"]) != int(floor(float(p_row["station_m"]) / 100.0)):
+				errors.append("recovery_route_bin_mismatch")
+		return errors
+
+	static func cluster_rows(p_rows: Array, p_course_revision: String, p_difficulty: String) -> Dictionary:
+		var clusters := {}
+		for raw_row in p_rows:
+			if not (raw_row is Dictionary):
+				continue
+			var row: Dictionary = raw_row
+			var key := "%s|%s|%d" % [p_course_revision, p_difficulty, int(row.get("route_bin", -1))]
+			if not clusters.has(key):
+				clusters[key] = {"course_revision": p_course_revision, "difficulty": p_difficulty,
+					"route_bin": int(row.get("route_bin", -1)), "recovery_count": 0, "event_rows": []}
+			clusters[key]["recovery_count"] += 1
+			clusters[key]["event_rows"].append(row.duplicate(true))
+		return clusters
+
+	static func cluster_refusals(p_rows: Array, p_course_revision: String, p_difficulty: String, p_learned_batch: bool) -> Array[String]:
+		if not p_learned_batch:
+			return []
+		var errors: Array[String] = []
+		var clusters := cluster_rows(p_rows, p_course_revision, p_difficulty)
+		for key in clusters:
+			var cluster: Dictionary = clusters[key]
+			if int(cluster["recovery_count"]) >= 3:
+				errors.append("recovery_cluster_hard_refusal:%s" % key)
+		return errors
+
+
+## Wilson score interval for a binomial proportion. A zero denominator is
+## represented explicitly rather than as a misleading 0% estimate.
+static func wilson_95(p_numerator: int, p_denominator: int) -> Dictionary:
+	if p_denominator <= 0 or p_numerator < 0 or p_numerator > p_denominator:
+		return {"numerator": p_numerator, "denominator": p_denominator,
+			"estimate": null, "lower": null, "upper": null}
+	var z := 1.959963984540054
+	var n := float(p_denominator)
+	var p := float(p_numerator) / n
+	var z2 := z * z
+	var center := (p + z2 / (2.0 * n)) / (1.0 + z2 / n)
+	var half := z * sqrt(p * (1.0 - p) / n + z2 / (4.0 * n * n)) / (1.0 + z2 / n)
+	return {"numerator": p_numerator, "denominator": p_denominator, "estimate": p,
+		"lower": maxf(0.0, center - half), "upper": minf(1.0, center + half)}
+
+
 var failures: Array[String] = []
 
 

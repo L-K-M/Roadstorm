@@ -5,7 +5,7 @@ extends RefCounted
 ## Load one versioned actor with load_from_file(), then pass each fresh
 ## RaceTrainingBridge.observation() dictionary to predict(). The actor is fully
 ## schema/checksum validated by RoadstormerInference before it can be used. The
-## observation is independently checked against the committed bridge v1 shape.
+## observation is independently checked against the explicit v1 or v2 shape.
 ##
 ## Refusal contract: predict() returns null and sets last_error for an unloaded
 ## actor, malformed/inconsistent observation, active observation fallback,
@@ -22,6 +22,8 @@ const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const OBSERVATION_SCHEMA := "1.0.0"
 const OBSERVATION_LAYOUT := "ai_shared_v1"
 const NORMALIZATION_REVISION := "ai_shared_v1_norm"
+const OBSERVATION_LAYOUT_V2 := "ai_shared_v2"
+const NORMALIZATION_REVISION_V2 := "ai_shared_v2_norm"
 const FEATURE_COUNT := 64
 const DIFFICULTIES := ["rookie", "racer", "expert"]
 const STYLES := ["none", "surge", "switch"]
@@ -51,7 +53,10 @@ func load_from_file(path: String) -> String:
 	if not (parsed is Dictionary):
 		last_error = "invalid_actor: actor root must be a JSON object"
 		return last_error
-	var contract_error := Intent.validate_actor_document(parsed)
+	# The v2 export declares action.order as an array. Inference validates that
+	# complete contract; the historical helper accepts the older string form.
+	var contract_error := "" if str(parsed.get("schema", "")) == Inference.INTENT_SCHEMA \
+		else Intent.validate_actor_document(parsed)
 	if not contract_error.is_empty():
 		last_error = "invalid_action_contract: %s" % contract_error
 		return last_error
@@ -74,6 +79,32 @@ func actor_checksum() -> String:
 	return inference.checksum
 
 
+## Returns the validated four-value actor action without intent/raw decoding.
+## Invalid or unloaded input returns an empty array and sets last_error.
+func predict_action(observation: Variant) -> PackedFloat64Array:
+	last_error = ""
+	last_plan = null
+	if not inference.is_loaded:
+		last_error = "actor_not_loaded: load and validate an actor before prediction"
+		return PackedFloat64Array()
+	var validation_error := validate_observation(observation)
+	if not validation_error.is_empty():
+		last_error = "invalid_observation: %s" % validation_error
+		return PackedFloat64Array()
+	if str(observation["observation_layout_revision"]) != inference.observation_layout_revision:
+		last_error = "invalid_observation: observation layout does not match actor %s" % inference.observation_layout_revision
+		return PackedFloat64Array()
+	var features := PackedFloat64Array()
+	features.resize(FEATURE_COUNT)
+	for index in FEATURE_COUNT:
+		features[index] = float(observation["feature_vector"][index])
+	var action := inference.predict(features)
+	if action.size() != 4:
+		last_error = "inference_refused: %s" % inference.last_error
+		return PackedFloat64Array()
+	return action
+
+
 ## Produces one normalized command or refuses with null and last_error.
 func predict(observation: Variant, context: Dictionary = {}) -> DriverCommand:
 	last_error = ""
@@ -83,13 +114,12 @@ func predict(observation: Variant, context: Dictionary = {}) -> DriverCommand:
 	var validation_error := validate_observation(observation)
 	if not validation_error.is_empty():
 		return _refuse("invalid_observation", validation_error)
-	var features := PackedFloat64Array()
-	features.resize(FEATURE_COUNT)
-	for index in FEATURE_COUNT:
-		features[index] = float(observation["feature_vector"][index])
-	var action := inference.predict(features)
+	if str(observation.get("observation_layout_revision", "")) != inference.observation_layout_revision:
+		return _refuse("invalid_observation", "observation layout does not match actor %s" % inference.observation_layout_revision)
+	var action := predict_action(observation)
 	if action.size() != 4:
-		return _refuse("inference_refused", inference.last_error)
+		# predict_action already classified actor/observation/inference refusal.
+		return null
 	if decode_revision == Intent.ACTION_REVISION:
 		var decoded := _intent.decode(observation, Array(action), context)
 		if not bool(decoded.get("ok", false)):
@@ -116,8 +146,9 @@ static func validate_observation(observation: Variant) -> String:
 		return "observation must be a non-empty bridge record"
 	if str(observation.get("schema_version", "")) != OBSERVATION_SCHEMA:
 		return "schema_version must be 1.0.0"
-	if str(observation.get("observation_layout_revision", "")) != OBSERVATION_LAYOUT:
-		return "observation_layout_revision must be ai_shared_v1"
+	var layout := str(observation.get("observation_layout_revision", ""))
+	if layout not in [OBSERVATION_LAYOUT, OBSERVATION_LAYOUT_V2]:
+		return "observation_layout_revision must be ai_shared_v1 or ai_shared_v2"
 	if not _integer(observation.get("feature_count"), FEATURE_COUNT):
 		return "feature_count must be 64"
 	if str(observation.get("observation_id", "")).is_empty():
@@ -168,6 +199,14 @@ static func validate_observation(observation: Variant) -> String:
 	for index in features.size():
 		if not _unit_number(features[index]):
 			return "feature_vector[%d] must be a finite number in [-1,1]" % index
+	if layout == OBSERVATION_LAYOUT_V2:
+		if str(observation.get("action_decode_revision", "")) != Intent.ACTION_REVISION:
+			return "v2 observation requires roadstorm.intent_action.v2 decode revision"
+		if str(observation["style"]) not in ["surge", "switch"]:
+			return "v2 observation requires Surge or Switch style"
+		var expected_style := [1.0, 0.0] if str(observation["style"]) == "surge" else [0.0, 1.0]
+		if float(features[60]) != expected_style[0] or float(features[61]) != expected_style[1]:
+			return "v2 observation style one-hot mismatch"
 
 	var raw_inputs: Variant = observation.get("raw_inputs")
 	if not (raw_inputs is Dictionary) or raw_inputs.is_empty():
@@ -227,14 +266,36 @@ static func validate_observation(observation: Variant) -> String:
 			return "reset.defaults_applied entries must be strings"
 
 	var normalization: Variant = observation.get("normalization")
+	if observation.has("style_inputs"):
+		var style_inputs: Variant = observation["style_inputs"]
+		if not (style_inputs is Array) or style_inputs.size() != 2:
+			return "style_inputs must contain two values"
+		for value in style_inputs:
+			if not _binary_number(value):
+				return "style_inputs values must be 0 or 1"
+		if float(style_inputs[0]) + float(style_inputs[1]) != 1.0:
+			return "style_inputs must be an exact one-hot"
+		var expected_inputs := [1.0, 0.0] if str(observation["style"]) == "surge" else [0.0, 1.0]
+		if layout == OBSERVATION_LAYOUT_V2 and (float(style_inputs[0]) != expected_inputs[0] or float(style_inputs[1]) != expected_inputs[1]):
+			return "style_inputs does not match observation style"
 	if not (normalization is Dictionary):
 		return "normalization must be an object"
-	if str(normalization.get("coefficients_revision", "")) != NORMALIZATION_REVISION:
+	var expected_normalization := NORMALIZATION_REVISION_V2 if layout == OBSERVATION_LAYOUT_V2 else NORMALIZATION_REVISION
+	if str(normalization.get("coefficients_revision", "")) != expected_normalization:
 		return "normalization.coefficients_revision mismatch"
 	if not _number(normalization.get("clip_min"), -1.0):
 		return "normalization.clip_min must be -1"
 	if not _number(normalization.get("clip_max"), 1.0):
 		return "normalization.clip_max must be 1"
+	if layout == OBSERVATION_LAYOUT_V2:
+		if not _number(normalization.get("clip_min"), -1.0) or not _number(normalization.get("clip_max"), 1.0):
+			return "v2 normalization clipping must be [-1,1]"
+		if absf(float(features[4]) - clampf(float(raw_inputs["4"]) / float(normalization["legal_corridor_half_width_m"]), -1.0, 1.0)) > 1.0e-6:
+			return "v2 lateral feature does not match legal-corridor normalization"
+		if not _finite_number(normalization.get("legal_corridor_half_width_m")) \
+				or typeof(normalization.get("legal_corridor_valid")) != TYPE_BOOL \
+				or not bool(normalization["legal_corridor_valid"]):
+			return "v2 observation legal corridor is invalid"
 	var fallback: Variant = observation.get("fallback")
 	if not (fallback is Dictionary) or typeof(fallback.get("active")) != TYPE_BOOL:
 		return "fallback.active must be boolean"

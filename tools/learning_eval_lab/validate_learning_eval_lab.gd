@@ -26,11 +26,6 @@ class SlowValidPolicy extends PolicyScript:
 			return DriverCommand.create(plan.command.steer, 0.0, clampf((speed - 3.0) * 0.1, 0.05, 0.2), 0.0)
 		return DriverCommand.create(plan.command.steer, 0.1, 0.0, 0.0)
 
-class IntentV2Policy extends PolicyScript:
-	# Evaluation fixture only: no weights are trained or modified.
-	func _init() -> void:
-		decode_revision = Intent.ACTION_REVISION
-
 const SUMMARY_SCHEMA := "roadstorm.learning_eval_lab.summary.v2"
 const POLICY_NAMES := ["classic", "ppo", "bc"]
 
@@ -66,6 +61,7 @@ var summary_path := ""
 var selected_seeds: Array[int] = []
 var evaluation_ids: Array[String] = []
 var regressions_only := false
+var intent_actor_path := ""
 
 
 func _init() -> void:
@@ -75,6 +71,8 @@ func _init() -> void:
 			summary_path = args[index].trim_prefix("--summary-out=")
 		elif args[index] == "--summary-out" and index + 1 < args.size():
 			summary_path = args[index + 1]
+		elif args[index].begins_with("--intent-actor="):
+			intent_actor_path = args[index].trim_prefix("--intent-actor=")
 		elif args[index] == "--regressions-only":
 			regressions_only = true
 		elif args[index].begins_with("--seeds="):
@@ -123,7 +121,8 @@ func _init() -> void:
 	_run_arrangement_case(scenarios)
 	_run_recovery_case(scenarios)
 	_run_safety_case(scenarios)
-	_run_intent_v2_case(scenarios)
+	if not intent_actor_path.is_empty():
+		_run_intent_v2_case(scenarios)
 	_run_deadline_case(scenarios)
 	if not regressions_only:
 		_run_runtime_cases(scenarios)
@@ -377,7 +376,13 @@ func _run_intent_v2_case(scenarios: Dictionary) -> void:
 	var test := Case.new()
 	test.name = "learned_v2_intent_safety_instrumentation"
 	var scenario: Lab.Scenario = scenarios["2202/slower_lead/racer/balanced"]
-	var episode := Lab.run_episode(scenario, "intent_v2_fixture", IntentV2Policy.new(), 2)
+	var actor_policy := PolicyScript.new()
+	var load_error := actor_policy.load_from_file(intent_actor_path)
+	test.check(load_error.is_empty(), "real v2 actor loads: %s" % load_error)
+	if not load_error.is_empty():
+		_add_case(test)
+		return
+	var episode := Lab.run_episode(scenario, "loaded_intent_actor", actor_policy, 2)
 	var instrumentation: Dictionary = episode.get("command_instrumentation", {})
 	test.check(bool(instrumentation.get("safety_layer_available", false)), "v2 shared safety is available")
 	test.check(int(episode.get("safety_interventions", 0)) > 0, "unsafe learned proposal is counted as an intervention")
@@ -520,7 +525,7 @@ func _run_policy_cases(scenarios: Dictionary) -> void:
 			test.check(float(aggregate.get("mean_safety_interventions", 0.0)) > 0,
 				"classic safety interventions are measured rather than hidden")
 		else:
-			test.equal(int(aggregate.get("uninstrumented_safety_absence_decisions", -1)), int(aggregate["decisions"]),
+			test.equal(int(aggregate.get("uninstrumented_safety_absence_decisions", -1)), int(round(float(aggregate["mean_decisions"]) * evaluation_ids.size())),
 				"%s aggregate identifies every uninstrumented learned decision" % policy_name)
 			test.check(float(aggregate.get("mean_safety_interventions", -1.0)) == 0.0,
 				"%s does not fabricate learned corrections" % policy_name)

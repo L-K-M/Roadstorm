@@ -12,6 +12,7 @@ const Planner := preload("res://src/race/classic_planner.gd")
 const Policy := preload("res://src/learning/roadstormer_policy.gd")
 const Intent := preload("res://src/learning/roadstormer_intent.gd")
 
+const PACE_PARAMETERIZATION := "roadstorm.classic_planner.top_speed_envelope.v1"
 const EVALUATION_PATH := "res://tools/demonstration_lab/classic_demonstrations.jsonl.evaluation.jsonl"
 const METADATA_PATH := "res://tools/demonstration_lab/classic_demonstrations.jsonl.meta.json"
 const PPO_ACTOR_PATH := "res://tools/learning_pilot/artifacts/ppo/actor.json"
@@ -131,14 +132,16 @@ static func command_to_action(command: DriverCommand) -> Array:
 		command.brake * 2.0 - 1.0, command.handbrake * 2.0 - 1.0]
 
 
-static func make_scenario_bridge(scenario: Scenario) -> Dictionary:
+static func make_scenario_bridge(scenario: Scenario, p_style: String = "none", p_layout: String = "ai_shared_v1") -> Dictionary:
 	var options := {"difficulty": scenario.difficulty, "max_ticks": EPISODE_MAX_TICKS,
+		"observation_layout_revision": p_layout,
 		"countdown_seconds": 0.0, "standard_deadline_seconds": STANDARD_DEADLINE_SECONDS,
 		"safety_cap_seconds": SAFETY_CAP_SECONDS}
 	var made := Fixture.make_bridge(1000.0, options)
 	if not bool(made.get("ok", false)):
 		return made
 	var bridge: RaceTrainingBridge = made["bridge"]
+	bridge.style = p_style
 	var reset := bridge.reset(scenario.seed)
 	if not bool(reset.get("ok", false)):
 		return reset
@@ -228,16 +231,22 @@ static func observation_matches(actual: Dictionary, expected: Dictionary) -> boo
 	return true
 
 
-static func run_episode(scenario: Scenario, policy_name: String, policy: RoadstormerPolicy, decision_limit: int = 0) -> Dictionary:
-	var made := make_scenario_bridge(scenario)
+static func run_episode(scenario: Scenario, policy_name: String, policy: RoadstormerPolicy, decision_limit: int = 0, requested_style: String = "surge") -> Dictionary:
+	var intent_v2 := policy != null and policy.decode_revision == Intent.ACTION_REVISION
+	if intent_v2 and requested_style not in ["surge", "switch"]:
+		return {"ok": false, "scenario": scenario.id, "policy": policy_name,
+			"error": "invalid_style", "detail": "v2 requires requested Surge or Switch one-hot"}
+	if not intent_v2 and requested_style != "surge":
+		return {"ok": false, "scenario": scenario.id, "policy": policy_name,
+			"error": "invalid_style", "detail": "historical paths use the default style"}
+	var made := make_scenario_bridge(scenario, requested_style if intent_v2 else "none",
+		"ai_shared_v2" if intent_v2 else "ai_shared_v1")
 	if not bool(made.get("ok", false)):
 		return {"ok": false, "scenario": scenario.id, "policy": policy_name,
 			"error": str(made.get("error", "scenario build failed"))}
 	var bridge: RaceTrainingBridge = made["bridge"]
-	var intent_v2 := policy != null and policy.decode_revision == Intent.ACTION_REVISION
 	if intent_v2:
 		bridge.action_decode_revision = Intent.ACTION_REVISION
-		bridge.style = "surge"
 	var initial_distance := float(bridge.simulation.cars[bridge.training_id].distance_m)
 	var planner := Planner.new()
 	var personality := Planner.Personality.BALANCED
@@ -279,11 +288,13 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 		var intent_action: Array = []
 		var v2_result: Dictionary = {}
 		if intent_v2:
-			# Bounded deterministic actor fixture: inference is not retrained or
-			# changed. Center-lane and full-speed proposals meet the arranged
-			# slower lead and deliberately exercise shared safety. Execute first;
-			# instrumentation must reuse this decision's returned decode.
-			intent_action = [0.0, 1.0, 0.5, 0.5]
+			# Inference is separate from the bridge's single decode. Execute and
+			# instrument only the command returned by this step_intent call.
+			intent_action = Array(policy.predict_action(observation))
+			if intent_action.size() != 4:
+				refusal_count += 1
+				last_refusal = policy.last_error
+				break
 			v2_result = bridge.step_intent(intent_action)
 			if not bool(v2_result.get("ok", false)):
 				refusal_count += 1
@@ -375,7 +386,10 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 	return {
 		"ok": refusal_count == 0 and not guard_exhausted and not test_limit_reached, "scenario": scenario.id, "policy": policy_name,
 		"seed": scenario.seed, "family": scenario.family, "difficulty": scenario.difficulty,
-		"personality": scenario.personality, "decisions": decisions,
+		"personality": scenario.personality, "style": requested_style if intent_v2 else "none",
+		"observation_layout_revision": "ai_shared_v2" if intent_v2 else "ai_shared_v1",
+		"pace_parameterization": PACE_PARAMETERIZATION if intent_v2 else null,
+		"decisions": decisions,
 		"consumed_ticks": consumed_ticks, "consumed_seconds": consumed_ticks / 60.0,
 		"logical_ticks": bridge.simulation._logical_ticks(),
 		"episode_max_ticks": EPISODE_MAX_TICKS, "decision_guard": FULL_EPISODE_DECISION_GUARD,

@@ -24,7 +24,9 @@ from torch import nn
 import pilot
 from bridge_env import PreparedProject, RaceBridgeEnv
 from pilot import Actor
-from style_env import STYLE_PATH, StyleTrainingEnv, training_scenarios
+from style_env import STYLE_PATH, CurriculumTrainingEnv, StyleTrainingEnv, training_scenarios
+from curriculum import TRAINING_DECISIONS
+from training_callbacks import CheckpointValidationCallback
 
 PPO_MODEL_SCHEMA = "roadstorm.learning_pilot.actor.ppo.v1"
 DEFAULT_STEPS = 512
@@ -138,8 +140,44 @@ class CurveCallback(BaseCallback):
         return True
 
 
-def export_ppo_actor(policy: PilotPolicy, path: Path) -> dict:
-    document = pilot.export_actor(policy.actor, path, model_schema=PPO_MODEL_SCHEMA, output_activation="tanh")
+def run_initialization_probe(model: PPO, env: CurriculumTrainingEnv, *, decisions: int = 64) -> dict:
+    """Eight no-optimization diagnostic episodes, four one-hots of each style.
+
+    No backward pass, optimizer step, gradient reset or PPO learn call occurs.
+    """
+    if decisions != 64:
+        raise ValueError("initialization probe is exactly eight episodes of 64 decisions")
+    optimizer_before = len(model.policy.optimizer.state)
+    rows = []
+    for index in range(8):
+        observation, info = env.reset()
+        recoveries = 0
+        completed = 0
+        while completed < decisions:
+            with torch.no_grad():
+                action, _ = model.policy.forward(torch.as_tensor(observation).unsqueeze(0), deterministic=True)
+            observation, _, terminated, truncated, step_info = env.step(action[0].numpy())
+            completed += 1
+            recoveries += int(step_info["ego_recovery_events"])
+            if terminated or truncated:
+                break
+        rows.append({"episode": index, "style": info["style"], "decisions": completed,
+                     "recoveries": recoveries, "terminated": terminated, "truncated": truncated})
+    if len(model.policy.optimizer.state) != optimizer_before:
+        raise RuntimeError("initialization probe changed optimizer state")
+    return {"schema": "roadstorm.learning_pilot.initialization_probe.v1", "rows": rows,
+            "decisions": sum(row["decisions"] for row in rows),
+            "mean_recoveries": float(np.mean([row["recoveries"] for row in rows])),
+            "max_recoveries": max(row["recoveries"] for row in rows),
+            "episodes_reaching_64": sum(row["decisions"] == 64 for row in rows),
+            "optimizer_state_entries_before_after": optimizer_before}
+
+
+def export_ppo_actor(policy: PilotPolicy, path: Path, *,
+                       model_schema: str = PPO_MODEL_SCHEMA) -> dict:
+    if model_schema not in (PPO_MODEL_SCHEMA, pilot.INTENT_MODEL_SCHEMA):
+        raise ValueError("unsupported PPO actor schema")
+    document = pilot.export_actor(policy.actor, path, model_schema=model_schema, output_activation="tanh")
     document["distribution"] = {"training": "tanh_squashed_diagonal_gaussian",
                                 "inference": "deterministic_mean", "exported_log_std": False}
     pilot.write_json(path, document)
@@ -161,6 +199,10 @@ def main() -> int:
     parser.add_argument("--style", choices=("none", "surge", "switch"), default="none")
     parser.add_argument("--check-only", action="store_true", help="run bridge reset/replay/checker without PPO")
     parser.add_argument("--validate-transfer-only", action="store_true", help="shape-check BC transfer without launching Godot")
+    parser.add_argument("--actor-schema", choices=("legacy", "intent-v2"), default=None,
+                        help="export schema; conditioned modes default to intent-v2")
+    parser.add_argument("--mode", choices=("legacy", "curriculum", "probe"), default="legacy",
+                        help="legacy preserves fixed raw style runs; curriculum/probe use intent v2")
     args = parser.parse_args()
     if args.steps < 128 or args.steps % 128:
         parser.error("--steps must be a positive multiple of 128")
@@ -170,6 +212,15 @@ def main() -> int:
     if not args.bc_actor.is_file():
         parser.error(f"BC actor is absent: {args.bc_actor}; run pilot.py first")
 
+    if args.actor_schema == "legacy" and args.mode != "legacy":
+        parser.error("conditioned modes require intent-v2 actor export")
+    if args.mode != "legacy":
+        if args.seed not in (1811, 1812):
+            parser.error("curriculum/probe requires preregistered seed 1811 or 1812")
+        if args.style != "none":
+            parser.error("conditioned modes refuse fixed --style; episodes select their own one-hot")
+        if args.max_episode_steps is not None:
+            parser.error("conditioned modes require full episodes")
     if args.validate_transfer_only:
         from gymnasium import spaces
         policy = PilotPolicy(spaces.Box(-1, 1, shape=(64,), dtype=np.float32),
@@ -188,13 +239,33 @@ def main() -> int:
     env = None
     try:
         env = RaceBridgeEnv(prepared.project, args.godot, seed=args.seed,
-                            max_episode_steps=args.max_episode_steps)
+                            max_episode_steps=args.max_episode_steps,
+                            action_mode="intent" if args.mode != "legacy" else "raw",
+                            style="surge" if args.mode != "legacy" else "none",
+                            style_inputs=[1, 0] if args.mode != "legacy" else None)
         style_config = None
         if args.style != "none":
             style_config = json.loads(STYLE_PATH.read_text())
             env = StyleTrainingEnv(env.unwrapped, args.style,
                                    training_scenarios(Path(__file__).resolve().parents[2]),
                                    style_config, args.max_episode_steps)
+        if args.mode != "legacy":
+            env = CurriculumTrainingEnv(env.unwrapped, args.seed, args.max_episode_steps)
+        if args.mode == "probe":
+            if args.steps != 512 or args.wall_cap_seconds != 600:
+                parser.error("probe requires --steps 512 --wall-cap-seconds 600")
+            model = PPO(PilotPolicy, env, n_steps=128, batch_size=64, n_epochs=4, gamma=0.99,
+                        gae_lambda=0.95, clip_range=0.2, ent_coef=0.0, vf_coef=0.5, max_grad_norm=0.5,
+                        learning_rate=args.learning_rate, seed=args.seed, device="cpu", verbose=0)
+            transfer = transfer_bc_actor(model.policy, args.bc_actor)
+            probe = run_initialization_probe(model, env)
+            args.output.mkdir(parents=True, exist_ok=True)
+            pilot.write_json(args.output / "initialization_probe.json", {"probe": probe, "initialization": transfer,
+                             "realized_recipes": env.realized_recipes, "no_optimization": True})
+            print(json.dumps({"pass": True, "mode": "probe", **probe}, sort_keys=True))
+            return 0
+        if args.mode == "curriculum" and (args.steps != TRAINING_DECISIONS or args.wall_cap_seconds != 1200):
+            parser.error("curriculum requires --steps 8192 --wall-cap-seconds 1200")
         if args.check_only:
             from gymnasium.utils.env_checker import check_env
             # Manifest resets intentionally ignore caller seeds; the generic
@@ -234,9 +305,14 @@ def main() -> int:
         training_started = time.perf_counter()
         callback = CurveCallback(training_started + args.wall_cap_seconds)
         callback.training_started = training_started
+        checkpoint_callback = None
+        callbacks = [callback]
+        if args.mode == "curriculum":
+            checkpoint_callback = CheckpointValidationCallback(args.output)
+            callbacks.append(checkpoint_callback)
         stop_reason = "decision_step_cap"
         try:
-            model.learn(total_timesteps=args.steps, callback=callback, reset_num_timesteps=True)
+            model.learn(total_timesteps=args.steps, callback=callbacks, reset_num_timesteps=True)
         except WallCapReached:
             stop_reason = "wall_cap"
         training_wall = time.perf_counter() - training_started
@@ -246,7 +322,8 @@ def main() -> int:
         final_reward = callback.total_reward
         args.output.mkdir(parents=True, exist_ok=True)
         model_path = args.output / "actor.json"
-        exported = export_ppo_actor(model.policy, model_path)
+        exported = export_ppo_actor(model.policy, model_path,
+                                   model_schema=pilot.INTENT_MODEL_SCHEMA if args.mode != "legacy" else PPO_MODEL_SCHEMA)
         rng = np.random.default_rng(args.seed)
         observations = rng.uniform(-1, 1, (10000, 64)).astype(np.float32)
         with torch.no_grad():
@@ -257,7 +334,8 @@ def main() -> int:
             raise RuntimeError(f"export parity failed: {parity_error}")
         total_wall = time.perf_counter() - started
         source_paths = [Path(__file__), Path(__file__).with_name("bridge_env.py"),
-                        Path(__file__).with_name("style_env.py"),
+                        Path(__file__).with_name("style_env.py"), Path(__file__).with_name("curriculum.py"),
+                        Path(__file__).with_name("training_callbacks.py"),
                         Path(__file__).with_name("bridge_transport.gd"), Path(__file__).with_name("pilot.py"),
                         STYLE_PATH,
                         Path(__file__).resolve().parents[2] / "src/learning/race_training_bridge.gd",
@@ -271,6 +349,10 @@ def main() -> int:
             "style": args.style, "style_inputs": style_config["styles"][args.style]["style_inputs"] if style_config else [0.0, 0.0],
             "style_definition_sha256": pilot.sha256(STYLE_PATH) if style_config else None,
             "training_scenarios": training_scenarios(Path(__file__).resolve().parents[2]) if style_config else [],
+            "mode": args.mode, "realized_recipes": getattr(env, "realized_recipes", []),
+            "decision_events": getattr(env, "decision_events", []),
+            "checkpoints": checkpoint_callback.checkpoints if checkpoint_callback else [],
+            "validation_callbacks": checkpoint_callback.validations if checkpoint_callback else [],
             "decision_step_cap": args.steps, "decision_steps_completed": completed_steps,
             "optimized_decision_steps": callback.curve[-1]["decision_steps"] if callback.curve else 0,
             "final_reward": final_reward, "stop_reason": stop_reason,
@@ -294,7 +376,10 @@ def main() -> int:
                          "distribution": "tanh_squashed_diagonal_gaussian", "learning_curve": callback.curve,
                          "episode_returns": callback.episodes},
             "initialization": transfer,
-            "export": {"model_schema": PPO_MODEL_SCHEMA, "model_sha256": pilot.sha256(model_path),
+            "export": {"model_schema": exported["schema"], "model_sha256": pilot.sha256(model_path),
+                       "decode_revision": exported["decode_revision"],
+                       "observation_layout_revision": exported["observation_layout_revision"],
+                       "pace_parameterization": exported["pace_parameterization"],
                        "parameter_count": exported["architecture"]["parameter_count"],
                        "tensor_checksum": exported["checksum"],
                        "numpy_max_abs_error_10000_observations": parity_error,
@@ -327,6 +412,9 @@ def main() -> int:
             "hardware": summary["hardware"], "revision": summary["revision"],
             "architecture": exported["architecture"], "normalization": exported["normalization"],
             "action": exported["action"], "distribution": exported["distribution"],
+            "decode_revision": exported["decode_revision"],
+            "observation_layout_revision": exported["observation_layout_revision"],
+            "pace_parameterization": exported["pace_parameterization"],
             "optimizer": summary["training"], "bridge": summary["bridge"],
             "source_sha256": source_hashes, "limitations": summary["limitations"],
             "license": "Original project model/data artifacts CC0 to the extent the project holds rights; dependencies retain their own licenses.",

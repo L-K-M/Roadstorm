@@ -9,6 +9,7 @@ import queue
 import shutil
 import subprocess
 import threading
+from enum import Enum
 from pathlib import Path
 
 import gymnasium as gym
@@ -19,6 +20,15 @@ import pilot
 
 REWARD_REVISION = "roadstorm.reward.m4b2_spike.v1"
 ROOT = Path(__file__).resolve().parents[2]
+INTENT_DECODE_REVISION = "roadstorm.intent_action.v2"
+INTENT_OBSERVATION_LAYOUT = "ai_shared_v2"
+INTENT_NORMALIZATION_REVISION = "ai_shared_v2_norm"
+INTENT_REWARD_REVISION = "roadstorm.reward.m4b3_conditioned.v1"
+
+
+class ActionMode(str, Enum):
+    RAW = "raw"
+    INTENT = "intent"
 
 
 class BridgeError(RuntimeError):
@@ -71,7 +81,12 @@ class BridgeProcess:
             if (not self.hello.get("ok") or self.hello.get("transport") != "stdin_stdout_jsonl"
                     or self.hello.get("network_listener") is not False
                     or self.hello.get("reward_revision") != REWARD_REVISION
-                    or self.hello.get("decision_ticks") != 12 or self.hello.get("tick_rate_hz") != 60):
+                    or self.hello.get("decision_ticks") != 12 or self.hello.get("tick_rate_hz") != 60
+                    or self.hello.get("action_modes") != ["raw", "intent"]
+                    or self.hello.get("intent_decode_revision") != INTENT_DECODE_REVISION
+                    or self.hello.get("intent_observation_layout") != INTENT_OBSERVATION_LAYOUT
+                    or self.hello.get("intent_normalization_revision") != INTENT_NORMALIZATION_REVISION
+                    or self.hello.get("intent_reward_revision") != INTENT_REWARD_REVISION):
                 raise BridgeError(f"unexpected bridge hello: {self.hello}")
         except BaseException:
             self.close()
@@ -145,11 +160,22 @@ class RaceBridgeEnv(gym.Env):
     def __init__(self, project: Path, godot: str, seed: int = 1729,
                  max_episode_steps: int | None = None, timeout: float = 20.0,
                  style: str = "none", style_inputs: list[float] | None = None,
-                 scenario_family: str = "", scenario_difficulty: str = "") -> None:
+                 scenario_family: str = "", scenario_difficulty: str = "",
+                 action_mode: ActionMode | str = ActionMode.RAW,
+                 recipe: dict | None = None, opponent_personality: str | None = None) -> None:
         super().__init__()
         self.observation_space = spaces.Box(-1.0, 1.0, shape=(64,), dtype=np.float32)
         self.action_space = spaces.Box(-1.0, 1.0, shape=(4,), dtype=np.float32)
-        self.bridge = BridgeProcess(project, godot, timeout)
+        try:
+            self.action_mode = ActionMode(action_mode)
+        except ValueError as error:
+            raise BridgeError(f"unknown action mode: {action_mode}") from error
+        if opponent_personality not in (None, "cautious", "balanced", "assertive"):
+            raise BridgeError("unknown opponent personality")
+        self.opponent_personality = opponent_personality
+        self.recipe = dict(recipe) if recipe is not None else None
+        if self.recipe is not None and opponent_personality is None:
+            raise BridgeError("recipe requires opponent personality")
         self.episode_seed = seed
         if max_episode_steps is not None and max_episode_steps < 1:
             raise BridgeError("episode guard must be positive or None for full episodes")
@@ -163,8 +189,13 @@ class RaceBridgeEnv(gym.Env):
             raise BridgeError(f"unknown style: {style}")
         if style == "none" and style_inputs is not None:
             raise BridgeError("none style cannot override style inputs")
+        if self.action_mode is ActionMode.INTENT and style not in ("surge", "switch"):
+            raise BridgeError("intent mode requires surge or switch style")
+        if self.action_mode is ActionMode.INTENT and list(style_inputs or []) != ([1, 0] if style == "surge" else [0, 1]):
+            raise BridgeError("intent mode requires exact one-hot style inputs")
         if style_inputs is not None and (len(style_inputs) != 2
-                or any(not np.isfinite(style_inputs)) or any(abs(value) > 1 for value in style_inputs)):
+                or not np.isfinite(np.asarray(style_inputs, dtype=float)).all()
+                or any(abs(value) > 1 for value in style_inputs)):
             raise BridgeError("style inputs must be two finite values in [-1,1]")
         self.style = style
         self.style_inputs = style_inputs
@@ -173,6 +204,9 @@ class RaceBridgeEnv(gym.Env):
         self.step_count = 0
         self.elapsed_seconds = 0.0
         self.last_observation: dict = {}
+        self._episode_active = False
+        self._terminal = False
+        self.bridge = BridgeProcess(project, godot, timeout)
 
     def _observation(self, response: dict) -> np.ndarray:
         obs = response.get("observation")
@@ -180,12 +214,25 @@ class RaceBridgeEnv(gym.Env):
             pilot.validate_observation(obs, "bridge observation")
         except pilot.CorpusError as error:
             raise BridgeError(str(error)) from error
-        if obs["normalization"]["coefficients_revision"] != "ai_shared_v1_norm":
+        intent = getattr(self, "action_mode", ActionMode.RAW) is ActionMode.INTENT
+        expected_layout = INTENT_OBSERVATION_LAYOUT if intent else "ai_shared_v1"
+        expected_normalization = INTENT_NORMALIZATION_REVISION if intent else "ai_shared_v1_norm"
+        if obs["observation_layout_revision"] != expected_layout:
+            raise BridgeError("unexpected bridge observation layout")
+        if obs["normalization"]["coefficients_revision"] != expected_normalization:
             raise BridgeError("unexpected bridge normalization")
+        if intent and obs["normalization"].get("legal_corridor_valid") is not True:
+            raise BridgeError("invalid legal corridor in v2 observation")
         vector = np.asarray(obs["feature_vector"], dtype=np.float32)
         if not np.isfinite(vector).all():
             raise BridgeError("nonfinite bridge observation")
-        if self.style_inputs is not None:
+        if intent:
+            expected_style = [1, 0] if self.style == "surge" else [0, 1]
+            if list(self.style_inputs or []) != expected_style or obs.get("style") != self.style:
+                raise BridgeError("bridge style does not match requested one-hot")
+            if obs["feature_vector"][60:62] != expected_style:
+                raise BridgeError("bridge observation does not contain requested one-hot")
+        elif self.style_inputs is not None:
             vector[60:62] = self.style_inputs
             obs["style"] = self.style
             obs["feature_vector"][60:62] = self.style_inputs
@@ -198,41 +245,79 @@ class RaceBridgeEnv(gym.Env):
         self.episode_seed = self.episode_seed if seed is None else seed
         self.step_count = 0
         self.episode_count += 1
-        response = self.bridge.request("reset", seed=self.episode_seed,
-                                       scenario_family=self.scenario_family,
-                                       scenario_difficulty=self.scenario_difficulty)
+        fields = {"seed": self.episode_seed, "scenario_family": self.scenario_family,
+                  "scenario_difficulty": self.scenario_difficulty,
+                  "action_mode": getattr(self, "action_mode", ActionMode.RAW).value,
+                  "style": self.style, "style_inputs": self.style_inputs}
+        if getattr(self, "recipe", None) is not None:
+            fields["recipe"] = {**self.recipe, "personality_id": ("cautious", "balanced", "assertive").index(self.opponent_personality)}
+        response = self.bridge.request("reset", **fields)
+        if response.get("action_mode") is not None and response.get("action_mode") != self.action_mode.value:
+            raise BridgeError("reset action mode mismatch")
+        if response.get("style") is not None and response.get("style") != self.style:
+            raise BridgeError("reset style mode mismatch")
+        mode = getattr(self, "action_mode", ActionMode.RAW)
+        expected_reward = INTENT_REWARD_REVISION if mode is ActionMode.INTENT else REWARD_REVISION
+        if response.get("reward_revision") is not None and response.get("reward_revision") != expected_reward:
+            raise BridgeError("reset reward revision mismatch")
+        if getattr(self, "recipe", None) is not None:
+            from curriculum import assert_realized, EpisodeRecipe
+            from dataclasses import fields
+            values = {field.name: self.recipe[field.name] for field in fields(EpisodeRecipe)}
+            values["style_inputs"] = tuple(self.style_inputs)
+            assert_realized(EpisodeRecipe(**values), response.get("realized_recipe") or {})
+        self._episode_active = True
+        self._terminal = False
         if response.get("elapsed_ticks") != 0 or response.get("terminated") or response.get("truncated"):
             raise BridgeError(f"invalid reset response: {response}")
         observation = self._observation(response)
-        info = {"episode_seed": self.episode_seed, "state_digest": response.get("state_digest"),
+        self._realized_recipe = response.get("realized_recipe")
+        info = {"episode_seed": self.episode_seed, "realized_recipe": self._realized_recipe, "state_digest": response.get("state_digest"),
                 "scenario_family": response.get("scenario_family", ""),
                 "scenario_difficulty": response.get("scenario_difficulty", "")}
         self._assert_scenario(info, response)
         return observation, info
 
     def step(self, action):
+        if self._terminal:
+            raise BridgeError("terminal episode requires reset")
         if self.max_episode_steps is not None and self.step_count >= self.max_episode_steps:
             raise BridgeError("step after time limit; reset required")
         array = np.asarray(action, dtype=np.float32)
         if array.shape != (4,) or not np.isfinite(array).all() or np.any(np.abs(array) > 1):
             raise BridgeError("invalid action shape/range")
-        response = self.bridge.request("step", action=array.tolist())
+        kind = "step_intent" if getattr(self, "action_mode", ActionMode.RAW) is ActionMode.INTENT else "step"
+        response = self.bridge.request(kind, action=array.tolist())
         reward = response.get("reward")
         if type(reward) not in (float, int) or not np.isfinite(reward):
             raise BridgeError(f"invalid bridge reward: {response}")
+        mode = getattr(self, "action_mode", ActionMode.RAW)
+        expected_reward = INTENT_REWARD_REVISION if mode is ActionMode.INTENT else REWARD_REVISION
+        if response.get("reward_revision") is not None and response.get("reward_revision") != expected_reward:
+            raise BridgeError("step reward revision mismatch")
         consumed = response.get("consumed_ticks")
         if type(consumed) is not int or not 1 <= consumed <= 12:
             raise BridgeError(f"invalid consumed tick budget: {response}")
-        if response.get("reward_revision") != REWARD_REVISION:
-            raise BridgeError("reward revision changed")
+        if response.get("reward_revision") != expected_reward:
+            raise BridgeError("step reward revision changed")
         terminated = response.get("terminated")
         truncated = response.get("truncated")
         if type(terminated) is not bool or type(truncated) is not bool:
             raise BridgeError("invalid terminal flags")
+        if kind == "step_intent":
+            self._validate_intent(response)
         self.step_count += 1
+        self._terminal = terminated or truncated
+        self._episode_active = False
         if not terminated and not truncated and self.max_episode_steps is not None and self.step_count >= self.max_episode_steps:
             truncated = True
-        info = {"episode_seed": self.episode_seed, "consumed_ticks": consumed, "elapsed_ticks": response.get("elapsed_ticks"),
+        details = response.get("reward_details") or {}
+        recovery_component = float((details.get("components") or {}).get("recovery", 0.0))
+        recovery_coefficient = 5.0 if details.get("revision") == "roadstorm.reward.m4b3_conditioned.v1" else 3.0
+        recovery_events = int(round(-recovery_component / recovery_coefficient))
+        if recovery_component > 0 or recovery_events < 0:
+            raise BridgeError("invalid recovery reward component")
+        info = {"episode_seed": self.episode_seed, "consumed_ticks": consumed, "ego_recovery_events": recovery_events, "elapsed_ticks": response.get("elapsed_ticks"),
                 "termination_reason": response.get("termination_reason"),
                 "time_limit_truncated": truncated and not response.get("truncated"),
                 "reward_details": response.get("reward_details"),
@@ -240,9 +325,41 @@ class RaceBridgeEnv(gym.Env):
                 "participant_terminal_semantics": "participant_finish_terminates; benchmark_or_optional_guard_truncates",
                 "participant_finished": response.get("participant_finished", False),
                 "scenario_family": self.scenario_family, "scenario_difficulty": self.scenario_difficulty,
-                "style": self.style, "style_inputs": self.style_inputs}
+                "style": self.style, "style_inputs": self.style_inputs,
+                "action_mode": getattr(self, "action_mode", ActionMode.RAW).value,
+                "realized_recipe": getattr(self, "_realized_recipe", None)}
+        if kind == "step_intent":
+            info["intent"] = {"proposal": response["intent_telemetry"]["proposed"],
+                               "corrected": response["intent_telemetry"]["safety_corrected"],
+                               "final": response["intent_telemetry"]["final_command"],
+                               "executed_command": response["executed_command"],
+                               "telemetry": response["intent_telemetry"],
+                               "decode_revision": response["action_decode_revision"]}
         self._assert_scenario(info, response)
         return self._observation(response), float(reward), terminated, truncated, info
+
+    def _validate_intent(self, response: dict) -> None:
+        if response.get("action_decode_revision") != INTENT_DECODE_REVISION:
+            raise BridgeError("intent decode revision mismatch")
+        telemetry = response.get("intent_telemetry")
+        command = response.get("executed_command")
+        if not isinstance(telemetry, dict) or telemetry.get("decode_revision") != INTENT_DECODE_REVISION:
+            raise BridgeError("invalid intent telemetry revision")
+        for key in ("proposed", "ordinary_decode", "safety_corrected", "final_command", "executed",
+                    "categories", "category", "magnitude", "material", "intervened"):
+            if key not in telemetry:
+                raise BridgeError(f"missing intent telemetry field: {key}")
+        if not isinstance(command, dict) or set(command) != {"steer", "throttle", "brake", "handbrake"}:
+            raise BridgeError("invalid executed command")
+        values = list(command.values())
+        if any(type(value) not in (int, float) or not np.isfinite(value) for value in values):
+            raise BridgeError("nonfinite executed command")
+        if not -1 <= command["steer"] <= 1 or any(not 0 <= command[key] <= 1 for key in ("throttle", "brake", "handbrake")):
+            raise BridgeError("executed command out of range")
+        if any(command[key] != telemetry["final_command"].get(key) for key in command) or not isinstance(telemetry["executed"], dict):
+            raise BridgeError("executed command differs from decode final command")
+        if not np.isfinite(telemetry["magnitude"]) or telemetry["category"] == "":
+            raise BridgeError("invalid intent intervention telemetry")
 
     def _assert_scenario(self, info: dict, response: dict) -> None:
         if self.scenario_family and info.get("scenario_family") != self.scenario_family:

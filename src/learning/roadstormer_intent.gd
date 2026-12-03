@@ -42,8 +42,9 @@ static func validate_actor_document(document: Variant) -> String:
 	return ""
 
 
-## The bridge v1 observation layout is retained. Only action decoding is v2;
-## usable-half-width observation ratification is explicitly out of scope.
+## Accepts the explicit v1 or v2 bridge observation contract. V2 training uses
+## the legal-corridor normalization and exact Surge/Switch one-hot; action
+## decoding remains roadstorm.intent_action.v2 in both cases.
 func decode(observation: Dictionary, action: Array, context_value: Variant = {}) -> Dictionary:
 	last_error = ""
 	last_plan = null

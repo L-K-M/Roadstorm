@@ -145,11 +145,7 @@ class StyleTests(unittest.TestCase):
             self.skipTest("set ROADSTORM_GODOT to run the pinned-engine overlay controls")
         with tempfile.TemporaryDirectory(dir=ROOT / "work") as directory:
             project = Path(directory)
-            for relative in ("src/learning/roadstormer_inference.gd", "src/learning/roadstormer_policy.gd",
-                             "src/simulation/driver_command.gd"):
-                target = project / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(ROOT / relative, target)
+            shutil.copytree(ROOT / "src", project / "src")
             (project / "project.godot").write_text('config_version=5\n[application]\nconfig/name="Style overlay controls"\n')
             artifacts = project / "tools/learning_pilot/artifacts/ppo"
             artifacts.mkdir(parents=True)

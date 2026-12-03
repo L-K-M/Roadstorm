@@ -26,6 +26,7 @@ class IntentDecodeTests(unittest.TestCase):
         archive = subprocess.run(["git", "archive", "HEAD", "project.godot", "src", "scenes", "tools/learning_inference_lab"], cwd=ROOT, check=True, stdout=subprocess.PIPE).stdout
         subprocess.run(["tar", "-xf", "-", "-C", str(stage)], input=archive, check=True)
         for relative in ("src/learning/roadstormer_intent.gd", "src/learning/roadstormer_policy.gd",
+                         "src/learning/roadstormer_inference.gd",
                          "src/learning/race_training_bridge.gd", "src/race/classic_planner.gd",
                          "tools/learning_inference_lab/validate_intent_decode.gd"):
             destination = stage / relative
