@@ -233,3 +233,47 @@ SHA-256 matches the smoke's J10 simulation. The captured runner predates
 the final separation of smoke metrics from acceptance booleans. Per-seed
 measurements use the same code, so the coordinator will combine the raw
 records and apply the recorded full-sample gates once across 100 seeds.
+
+## Coordinator result for all 100 seeds
+
+The coordinator ran seeds 1000–1099 in three disjoint shards against frozen
+`b90d546` using the route-local kinematic simulator. Each seed ran all three
+difficulties with standard deadlines disabled and with the 45-second standard
+deadline enabled. Each race had eight Classic entries. The 600 races took
+about 22.5 minutes of elapsed engine time across the three parallel shards.
+
+| Pass | Difficulty | Races | Finishers / entries | Recoveries / entry | Hotspot gate | Hotspot / entry | DNF deadline / cap | Deadlocks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| mechanical | rookie | 100 | 800/800 | 1.336 | 10 | 16.1% | 0/0 | 0 |
+| mechanical | racer | 100 | 800/800 | 1.802 | 10 | 24.6% | 0/0 | 0 |
+| mechanical | expert | 100 | 800/800 | 2.041 | 10 | 23.6% | 0/0 | 0 |
+| deadline | rookie | 100 | 800/800 | 1.336 | 10 | 16.1% | 0/0 | 0 |
+| deadline | racer | 100 | 800/800 | 1.802 | 10 | 24.6% | 0/0 | 0 |
+| deadline | expert | 100 | 800/800 | 2.041 | 10 | 23.6% | 0/0 | 0 |
+
+All 4,800 entries finished. The aggregate passes the finish and deadline
+criteria. It fails the mechanical recovery criteria at every difficulty.
+The mean must be below 0.1 recoveries per entry and the hotspot rate must be
+at most 2%. Gate 10 had the highest recovery count in all three fields.
+
+A reporting-only rerun of seed 1000 reproduced all six race digests and
+the exact seed record. RaceRules classified all 49 mechanical recoveries in
+that seed as `off_corridor_reentry`. Seven of those events fell on the
+approach to gate 10, between 751.01 and 792.82 m. The log captures the reentry
+condition. Steering, speed and the initial departure need investigation
+in the production backend.
+
+All three shard summaries reported `run_ok=true`. Their individual
+acceptance flags include the minimum sample size, so the table above
+recomputes the gates from the 100 distinct seed records. The measured
+simulation SHA-256 is
+`4193703cb9a6de3f33bba09426e0c405d92d7ae38e12a1cdf127b51211e6e7a1`.
+The shard lab SHA-256 is
+`242e2e6f7db8bd455c8d79356d7616bdde30998b08d389c71d3e0ea3395712d1`.
+The final harness recorded the same per-seed data in the seed-1000 repeat
+and exposed sample-independent deadline metrics.
+
+The three raw matrices, receipts, engine logs and independent aggregation
+script are in `work/agents/continuation-20261203/j18-full/`. The Jolt candidate
+must rerun the same matrix. The remaining five courses and human reference
+paces are separate release checks.

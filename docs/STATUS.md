@@ -1063,3 +1063,8 @@ loaners, readiness and host controls. The player-facing entry works without a
 saved profile. The synthetic device and rendered lobby lab passed 109 checks,
 the established UI flow passed 115 and the menu-save lab passed 42.
 The lobby produces a validated lineup for the future shared race.
+
+The J18 Riviera baseline finished all 4,800 entries in 600 races with zero
+deadlocks and deadline retirements. All three difficulties failed the
+recovery limits, with gate 10 the largest hotspot. The frozen kinematic
+baseline and the seed-1000 rule diagnostic are in the J18 evidence.
