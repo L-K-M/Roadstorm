@@ -1187,3 +1187,52 @@ Jolt validation.
   `3b52d54e4a9cf2d70d0cb06f9f27d430c7da40ec507e67a5f8a768a2e4705356`.
   It is retained under
   `work/agents/continuation-20261203/b5b2e9e-mac/output/package-macOS/`.
+
+## 2026-12-04 playable modes and packaged development build
+
+- `369825e` brings original meshes, three LODs per car and four paint
+  options per car to all twelve race entries. The asset labs passed
+  1,674 geometry checks and 1,302 livery checks. Twelve cars reached
+  real four-seat grids across three races. The new asset route remains
+  release excluded. [Fleet evidence](evidence/j42-fleet-visuals-20261204.md).
+- `652c6a4` and `703e6e4` bring Arcade Rush to the menu with three
+  difficulty choices, measured budgets for 72 stock car/course pairs,
+  visible gate arches, pause, expiry, retry and a saved personal best.
+  A scripted Riviera attempt passed 23 windowed checks. Style records
+  and experience calibration remain open.
+- `1d067d5` opens, saves and resumes the Coastal Cup. A scripted main-menu
+  run completed both three-lap rounds and verified the durable credits and
+  cup award. A DNF and a withdrawal kept the current round pending.
+  [Coastal Cup evidence](evidence/j49-coastal-cup-play-20261204.md).
+- `7a97be6` expands record capacity to cover 216 stock Rush, 72 stock Time
+  Attack and 32 other entries. The receipt window retains the last 128
+  awards. The integrated save lab passed 157 checks and verified a
+  279,676-byte round trip and 160 successive awards.
+- `9415859` enables handbrake drift in the normal race scene. The
+  72 Rush timings were recalibrated, a drift recording replayed exactly,
+  Practice completed all six circuits, and Stormpeak Time Attack passed
+  34 checks on a 66-gate lap, saved best and ghost. Time Attack separates
+  the new handling revision from earlier records.
+  [Drift evidence](evidence/j54-playable-race-drift-20261204.md).
+- The `9415859` windowed four-view Riviera test passed 43 checks using
+  independent scripted inputs. The Apple M4 Max GL run sampled 630
+  frame intervals after startup, all at or below 16.7 ms. Frame p99
+  measured 9.682 ms and race tick p99 measured 4.114 ms. The four
+  rendered views were 1117 by 540 within a 1920 by 928 window.
+  This short segment had no active handbrake drifts, with no physical
+  controllers or full-lap performance measurement. The 4 ms simulation
+  budget and the full local performance matrix remain open. The image
+  and log live in `work/agents/continuation-20261203/9415859-moving/`.
+- `fb28b4f` adds stock Local Cup rules and binds classification to
+  the room and scheduled course. It passed 879 checks across all four
+  schedules with two, three and four slots. The lobby and RaceWorld do
+  not yet launch these sessions.
+  [Local Cup evidence](evidence/j50-local-cup-core-20261204.md).
+- The exact `9415859` export smoke built macOS, Windows and Linux
+  packages. The macOS app reached the menu headlessly and ran windowed
+  for eight seconds. This ad hoc, unnotarized development ZIP is stamped
+  NOT_FOR_DISTRIBUTION. SHA-256
+  `8c8e1af16bba70630f0e76c2d41af9e7b6edcd5924be8121833ccbbff608df68`.
+  The ZIP and report live in
+  `work/agents/continuation-20261203/9415859-native/output/`.
+  Windows and Linux were cross-exports in this run.
