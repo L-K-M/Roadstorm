@@ -97,6 +97,7 @@ var _ghost_samples: Array[Transform3D] = []
 var _ghost_enabled := true
 var _solo_profile_session: ProfileSession = null
 var _solo_profile: Dictionary = {}
+var _solo_event_id := ""
 
 var _car_nodes: Dictionary = {}
 var _previous_poses: Dictionary = {}
@@ -849,6 +850,8 @@ func _begin_attempt() -> void:
 			old_backend.shutdown()
 		next_simulation.jolt_backend.install_bodies(_course)
 	simulation = next_simulation
+	if _solo_profile_session != null:
+		_solo_event_id = "event-%012d" % int(_solo_profile["next_event_sequence"])
 	if _active_event.mode == "time_attack":
 		var timed := TimeAttackRace.start(simulation, HUMAN_ID, _time_attack_identity())
 		if not bool(timed.get("ok", false)):
@@ -1280,12 +1283,10 @@ func bind_solo_profile(session: ProfileSession, profile: Dictionary) -> void:
 		_solo_profile = sealed.profile
 
 
-func _solo_event_id() -> String:
-	return "event-%012d" % int(_solo_profile["next_event_sequence"])
-
-
 func _publish_solo_profile(candidate: Dictionary) -> ProfileSession.Result:
-	var saved := _solo_profile_session.save(candidate)
+	var next := candidate.duplicate(true)
+	next["generation"] = maxi(int(next["generation"]), _solo_profile_session.baseline_generation + 1)
+	var saved := _solo_profile_session.save(next)
 	if saved.ok:
 		_solo_profile = saved.profile
 		Presentation.profile_snapshot = saved.profile.duplicate(true)
@@ -1297,7 +1298,7 @@ func _award_solo_finish(result: Dictionary) -> String:
 		return "Credits could not be saved for this profile."
 	var lap_times := simulation.state.participant(HUMAN_ID).lap_times_us
 	var best_lap_us := int(lap_times.min()) if not lap_times.is_empty() else 0
-	var payout := RaceProgress.complete(_solo_profile, result, _solo_event_id(), _active_event.laps, best_lap_us, 0.0)
+	var payout := RaceProgress.complete(_solo_profile, result, _solo_event_id, _active_event.laps, best_lap_us, 0.0)
 	if not bool(payout["ok"]):
 		return str(payout["message"])
 	if not payout.has("profile"):
@@ -1311,7 +1312,7 @@ func _award_solo_finish(result: Dictionary) -> String:
 func _save_time_attack_record(timed: Dictionary) -> String:
 	if _solo_profile_session == null:
 		return "Profile unavailable. Personal best not saved."
-	var candidate := TimeAttackRecords.record_attempt(_solo_profile, timed, _solo_event_id())
+	var candidate := TimeAttackRecords.record_attempt(_solo_profile, timed, _solo_event_id)
 	if not bool(candidate["ok"]) or not candidate.has("profile"):
 		return str(candidate["message"])
 	var ghost_saved := false

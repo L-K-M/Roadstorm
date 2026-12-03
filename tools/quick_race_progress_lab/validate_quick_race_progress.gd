@@ -35,7 +35,10 @@ func _run() -> void:
 	if menu == null:
 		_finish()
 		return
+	menu._save_button.pressed.emit()
 	var before := menu._profile.duplicate(true)
+	var existing := ProfileSession.new().load()
+	_check(existing.ok and existing.generation == before["generation"], "race begins with an existing profile on disk")
 	menu._quick_race_laps.select(0)
 	menu._quick_race_difficulty.select(0)
 	menu._race_graybox_button.pressed.emit()
@@ -44,19 +47,16 @@ func _run() -> void:
 		_check(false, "normal one-lap Quick Race starts")
 		_finish()
 		return
-	race.set_lab_driver(true)
-	for _frame in 39000:
-		await process_frame
-		if race.simulation.state.is_finished or not race.last_step_error.is_empty():
-			break
-	var result := race.flow.accepted_result()
+	var result := await _drive_to_result(race)
 	_check(result.get("outcome") == GameFlow.Outcome.COMPLETED and result.get("reward_eligible") == true,
 		"the shared simulation produces an eligible Quick Race finish")
 	var expected := RewardRules.race_credits(RewardRules.Mode.QUICK_RACE_SOLO, RewardRules.Outcome.FINISHED,
 		int(result.get("finish_position", 0)), 1, 0.0)
 	var saved := ProfileSession.new().load()
 	_check(saved.ok and saved.profile["credits"] == before["credits"] + expected["credits"],
-		"one-lap credit payout is scaled once and reaches the profile")
+		"one-lap credit payout is scaled once and reaches the existing profile")
+	_check(saved.ok and saved.generation == before["generation"] + 1,
+		"race payout advances the saved profile generation")
 	if saved.ok:
 		_check(saved.profile["progress"]["races_completed"] == before["progress"]["races_completed"] + 1
 			and saved.profile["progress"]["best_lap_ms"] > 0, "counts and best standing lap are applied once")
@@ -64,10 +64,36 @@ func _run() -> void:
 		var duplicate := RaceProgress.complete(saved.profile, result, event_id, 1, 1_000_000, 0.0)
 		_check(duplicate.get("already_applied", false) and not duplicate.has("profile"), "same finish event cannot pay again")
 		_check(race._results.text.contains("%d credits earned" % expected["credits"]), "result shows the actual saved payout")
+		_check(race._award_solo_finish(result) == "Race credits already saved."
+			and ProfileSession.new().load().generation == saved.generation, "the real attempt ID survives duplicate publication")
+	var total := int(before["credits"]) + int(expected["credits"])
+	if saved.ok:
+		var rematched := race.rematch()
+		_check(rematched, "first result starts a real rematch")
+		if rematched:
+			var second := await _drive_to_result(race)
+			var payout := RewardRules.race_credits(RewardRules.Mode.QUICK_RACE_SOLO, RewardRules.Outcome.FINISHED,
+				int(second.get("finish_position", 0)), 1, 0.0)
+			if payout["ok"]:
+				total += int(payout["credits"])
+			var later := ProfileSession.new().load()
+			_check(payout["ok"] and second.get("outcome") == GameFlow.Outcome.COMPLETED,
+				"rematch reaches an eligible finish")
+			_check(later.ok and later.generation == saved.generation + 1 and later.profile["credits"] == total,
+				"a second earned finish advances the existing wallet once")
 	_check(race.return_to_menu(), "results return to the real menu")
 	menu = (await _await_scene(MENU)) as MainMenuPlaceholder
-	_check(menu != null and menu._credits.text == "%d credits" % (before["credits"] + expected["credits"]), "menu shows the stored wallet")
+	_check(menu != null and menu._credits.text == "%d credits" % total, "menu shows the stored wallet")
 	_finish()
+
+
+func _drive_to_result(race: RaceWorld) -> Dictionary:
+	race.set_lab_driver(true)
+	for _frame in 39000:
+		await process_frame
+		if race.simulation.state.is_finished or not race.last_step_error.is_empty():
+			break
+	return race.flow.accepted_result()
 
 
 func _await_scene(path: String) -> Node:

@@ -19,6 +19,9 @@ func _run() -> void:
 	if menu == null:
 		_finish()
 		return
+	menu._save_button.pressed.emit()
+	var before := ProfileSession.new().load()
+	_check(before.ok, "Time Attack begins with a saved profile")
 	var courses := menu.get_node("Center/Panel/Content/RaceCourses/Course") as OptionButton
 	var cars := menu.get_node("Center/Panel/Content/RaceCourses/Car") as OptionButton
 	_select(courses, COURSE)
@@ -72,6 +75,8 @@ func _run() -> void:
 		"calibration remains pending without a measured reference")
 	_check(world._results.visible and world._flow_button_texts().has("Retry (R)"), "Time Attack results offer a fresh run")
 	var persisted := ProfileSession.new().load()
+	_check(persisted.ok and persisted.generation == before.generation + 1,
+		"faster lap advances the existing profile generation")
 	_check(persisted.ok and persisted.profile["records"].size() == 1 and persisted.profile["credits"] == 0,
 		"a new time writes a real profile record with no credits")
 	if persisted.ok and not persisted.profile["records"].is_empty():
