@@ -9,7 +9,7 @@
 # ci.sh is the Linux/CI-owner path, while this file exists only to execute the
 # small runner under tools/asset_manifest/tests, which enforces that no native
 # guarded-open test was skipped or omitted before reporting acceptance. The
-# runner runs the complete asset manifest unittest suite and the shipped empty
+# runner runs the complete asset manifest unittest suite and the shipped
 # registry with --check-hashes.
 
 name: manifest-windows
@@ -62,11 +62,11 @@ jobs:
           python --version
           python -c "import sys, platform; print(sys.executable); print(platform.platform())"
 
-      - name: Asset manifest suite and empty-registry hash check
+      - name: Asset manifest suite and shipped registry hash check
         shell: bash
         run: |
           set -euo pipefail
           # Fails unless every WindowsNativeGuardTestCase test ran and passed,
           # including the regular output/hash control and the junction-parent
-          # refusal, and unless the shipped manifest --check-hashes passes.
+          # refusal, and unless the shipped registry --check-hashes passes.
           python tools/asset_manifest/tests/run_windows_manifest_ci.py

@@ -214,6 +214,23 @@ def validate(root: Path, manifest: Path, **kwargs) -> Findings:
     return validate_manifest(manifest, root=root, **kwargs)
 
 
+def stage_shipped_entries(root: Path) -> None:
+    """Materialize the shipped registry's entries into a fixture root.
+
+    The shipped registry is populated, so validating a copy of it against a
+    bare fixture root must first create the files its entries reference;
+    otherwise every referenced asset and rights record reads as missing.
+    """
+    for entry in json.loads(SHIPPED_MANIFEST.read_text(encoding="utf-8")).get("assets") or []:
+        materialize(root, entry)
+        lineage = entry.get("lineage") or {}
+        for upstream in lineage.get("upstream_inputs") or []:
+            path = upstream.get("path") if isinstance(upstream, dict) else None
+            if not isinstance(path, str) or not path or path.startswith("/") or ".." in path.split("/"):
+                continue
+            touch(root, path)
+
+
 def error_codes(findings: Findings) -> list[str]:
     return [f.code for f in findings.errors]
 
@@ -387,29 +404,33 @@ class ManifestValidatorTestCase(unittest.TestCase):
 
     # -- the shipped manifest ------------------------------------------------
 
-    def test_shipped_empty_manifest_passes(self):
-        """The committed empty registry must validate with zero errors."""
+    def test_shipped_populated_manifest_passes(self):
+        """The committed populated registry must validate with zero errors."""
         self.assertTrue(SHIPPED_MANIFEST.is_file(), "assets/manifest.json is missing")
+        document = json.loads(SHIPPED_MANIFEST.read_text(encoding="utf-8"))
+        self.assertEqual(document["registry_status"], "populated")
+        self.assertTrue(len(document.get("assets") or []) > 0)
         findings = validate(_REPO_ROOT, SHIPPED_MANIFEST)
         self.assertEqual(
             findings.errors,
             [],
-            "the shipped empty manifest must validate cleanly:\n" + messages(findings),
+            "the shipped populated manifest must validate cleanly:\n" + messages(findings),
         )
         self.assertEqual(findings.warnings, [], messages(findings))
+        findings = validate(_REPO_ROOT, SHIPPED_MANIFEST, check_hashes=True)
+        self.assertEqual(findings.errors, [], messages(findings))
 
-    def test_shipped_empty_manifest_declares_no_assets(self):
-        """An empty manifest must not imply that milestone content exists."""
+    def test_shipped_populated_manifest_declares_candidate_entries(self):
+        """A populated registry declares candidates, not a complete inventory."""
         document = json.loads(SHIPPED_MANIFEST.read_text(encoding="utf-8"))
-        self.assertEqual(document["registry_status"], "empty")
-        self.assertEqual(document["assets"], [])
-        joined = " ".join(document.get("notes", [])).lower()
-        self.assertIn("empty", joined)
-        # The note must not read as a claim that any inventory is complete.
+        self.assertEqual(document["registry_status"], "populated")
+        assets = document.get("assets") or []
+        self.assertTrue(len(assets) > 0)
+        joined = " ".join(str(note) for note in document.get("notes") or []).lower()
         self.assertNotIn("complete", joined)
 
-    def test_shipped_manifest_hashes_optionally_verifiable(self):
-        """--check-hashes on the empty manifest is a trivial pass."""
+    def test_shipped_populated_manifest_hashes_verify(self):
+        """--check-hashes on the populated registry verifies every recorded hash."""
         findings = validate(_REPO_ROOT, SHIPPED_MANIFEST, check_hashes=True)
         self.assertEqual(findings.errors, [], messages(findings))
 
@@ -914,6 +935,16 @@ class ManifestValidatorTestCase(unittest.TestCase):
         self.assertIn("invalid-hash", error_codes(findings))
 
     # -- registry status -----------------------------------------------------
+
+    def test_empty_registry_passes(self):
+        """An explicitly empty registry validates cleanly and claims nothing."""
+        manifest = write_manifest(self.root, [], status="empty")
+        findings = validate(self.root, manifest)
+        self.assertEqual(findings.errors, [], messages(findings))
+        self.assertEqual(findings.warnings, [], messages(findings))
+        self.assertEqual(
+            validate(self.root, manifest, check_hashes=True).errors, [], messages(findings)
+        )
 
     def test_empty_status_with_entries_is_an_error(self):
         entry = materialize(self.root, complete_entry())
@@ -1888,7 +1919,7 @@ class ManifestValidatorTestCase(unittest.TestCase):
 
         script = _TOOL_DIR / "run_tests.sh"
         completed = subprocess.run(
-            ["sh", str(script), "test_shipped_empty_manifest_passes", "-v"],
+            ["sh", str(script), "test_shipped_populated_manifest_passes", "-v"],
             capture_output=True,
             text=True,
             timeout=300,
@@ -1901,7 +1932,7 @@ class ManifestValidatorTestCase(unittest.TestCase):
             + completed.stderr,
         )
         self.assertIn("Ran 1 test", completed.stdout + completed.stderr)
-        self.assertIn("test_shipped_empty_manifest_passes", completed.stderr)
+        self.assertIn("test_shipped_populated_manifest_passes", completed.stderr)
         self.assertIn("OK", completed.stderr)
 
     # -- output ownership ----------------------------------------------------
@@ -2603,14 +2634,16 @@ class ManifestInputGuardTestCase(unittest.TestCase):
 
     def test_external_regular_manifest_is_accepted(self):
         """An operator-supplied real manifest outside the root still validates."""
+        stage_shipped_entries(self.root)
         findings = validate(self.root, self.outside)
         self.assertEqual(findings.errors, [], messages(findings))
 
     def test_symlinked_manifest_is_refused_not_read_through(self):
         """A valid outside document must not PASS through a linked manifest path."""
         self.make_symlink(self.manifest, self.outside)
-        # The target itself is a perfectly valid empty registry: if the reader
+        # The target itself is a perfectly valid registry: if the reader
         # followed the link this control would show zero findings.
+        stage_shipped_entries(self.root)
         control = validate(self.root, self.outside)
         self.assertEqual(control.errors, [], messages(control))
         findings = validate(self.root, self.manifest)
@@ -2660,6 +2693,7 @@ class ManifestInputGuardTestCase(unittest.TestCase):
         the moment the component check is asked, exactly the window before the
         open. Reading through it would produce zero findings.
         """
+        stage_shipped_entries(self.root)
         control = validate(self.root, self.outside)
         self.assertEqual(control.errors, [], messages(control))
         original = manifest_validator._manifest_input_problem
@@ -3153,12 +3187,14 @@ class WindowsNativeGuardTestCase(unittest.TestCase):
 
     def test_native_external_regular_manifest_is_accepted(self):
         _manifest, outside = self.native_input_paths()
+        stage_shipped_entries(self.root)
         findings = validate(self.root, outside)
         self.assertEqual(findings.errors, [], messages(findings))
 
     def test_native_manifest_symlink_is_refused_not_read_through(self):
         """The manifest document itself must not be read through a link."""
         manifest, outside = self.native_input_paths()
+        stage_shipped_entries(self.root)
         control = validate(self.root, outside)
         self.assertEqual(control.errors, [], messages(control))
         target = manifest
@@ -3184,6 +3220,7 @@ class WindowsNativeGuardTestCase(unittest.TestCase):
             self.skipTest("mklink /J unavailable on this host")
         self.addCleanup(self.remove_link, link)
         # The same document validates directly; only the junction path fails.
+        stage_shipped_entries(self.root)
         control = validate(self.root, outside)
         self.assertEqual(control.errors, [], messages(control))
         findings = validate(self.root, link / "manifest.json")
@@ -3193,6 +3230,7 @@ class WindowsNativeGuardTestCase(unittest.TestCase):
     def test_native_manifest_leaf_swapped_at_the_guarded_open_boundary(self):
         """Open-boundary leaf swap on a real Windows path is refused by the fd guard."""
         manifest, outside = self.native_input_paths()
+        stage_shipped_entries(self.root)
         control = validate(self.root, outside)
         self.assertEqual(control.errors, [], messages(control))
         original = manifest_validator._manifest_input_problem

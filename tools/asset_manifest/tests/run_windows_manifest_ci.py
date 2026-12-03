@@ -10,7 +10,7 @@ guarded-open tests silently skip or are misattributed. It runs, in order:
    result;
 2. every FAIL/ERROR detail (traceback and assertion diff) from that suite,
    printed before the verdict;
-3. the shipped empty registry through ``validate_manifest.py --check-hashes``.
+3. the shipped registry through ``validate_manifest.py --check-hashes``.
 
 Policy:
 
@@ -27,7 +27,7 @@ Policy:
   no Windows equivalent, 5 Unix mode-000 controls with native ACL
   counterparts, and 2 POSIX-flag-only controls. Any other non-native skip is
   unreviewed coverage loss and fails the job;
-* the shipped empty manifest must pass ``--check-hashes``.
+* the shipped registry must pass ``--check-hashes``.
 
 On a non-Windows host every native test is skipped, so the runner fails closed
 rather than claiming anything about Windows. Standard library only; no network,
@@ -333,7 +333,7 @@ def assess(
 
 
 def run_cli_check() -> tuple[int, str]:
-    """Run the shipped empty registry with --check-hashes; return (rc, output)."""
+    """Run the shipped registry with --check-hashes; return (rc, output)."""
     completed = subprocess.run(
         [
             sys.executable,
@@ -398,7 +398,7 @@ def main(argv=None) -> int:
     rc, output = run_cli_check()
     print("shipped manifest --check-hashes: exit {}, {}".format(rc, output.replace("\n", " | ")))
     if rc != 0 or "PASS" not in output:
-        problems.append("shipped empty manifest --check-hashes did not pass (exit {})".format(rc))
+        problems.append("shipped manifest --check-hashes did not pass (exit {})".format(rc))
 
     if problems:
         print("")

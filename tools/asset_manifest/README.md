@@ -19,21 +19,23 @@ about any asset that does not exist.
 | --- | --- |
 | `manifest_validator.py` | Validator library: loads a manifest and returns findings (errors/warnings). |
 | `validate_manifest.py` | Command-line entry point (thin wrapper). |
-| `tests/test_manifest_validator.py` | Standard-library `unittest` suite, including the shipped empty manifest. |
+| `tests/test_manifest_validator.py` | Standard-library `unittest` suite, including the shipped populated registry and explicit empty-registry fixtures. |
 | `run_tests.sh` | Runs the suite with no arguments needed. |
-| `../../assets/manifest.json` | The manifest itself. Currently an honest empty registry. |
+| `../../assets/manifest.json` | The manifest itself. Currently a populated registry of committed candidate assets. |
 
-## The empty manifest
+## The registry
 
-`assets/manifest.json` currently registers **no** assets. That is a statement
-about the tree, not a promise about it:
+`assets/manifest.json` currently registers committed candidate assets produced
+by the font, starter-car visual, music and learned-style pilot tasks (populated
+2026-12-03). That is a statement about the tree, not a promise about it:
 
-- No first-party creative asset or learned model artifact has been produced or
-  registered yet. The asset pipeline (M2/M7 and the other production
-  milestones) has not started.
-- An empty manifest is **not** evidence that the launch inventory in
-  `docs/ASSET_PRODUCTION.md` exists, is complete, or is on track. It only means
-  nothing is registered here.
+- The entries are production candidates only: no release-rights clearance, final
+  visual or audio approval, M4B acceptance, M5 acceptance or release inclusion is
+  claimed.
+- An `empty` registry status is **not** evidence that the launch inventory in
+  `docs/ASSET_PRODUCTION.md` exists, is complete, or is on track; a `populated`
+  status is not completeness either. It only means the recorded entries are the
+  current candidates.
 - Entries are added by the producing tasks as outputs are hashed and reviewed.
   This file records assets; it does not create them and grants no rights.
 - Rights authority and provider terms for the authoring routes remain open
@@ -121,9 +123,10 @@ Document level:
 
 `tests/test_manifest_validator.py` covers, among others:
 
-- the shipped empty manifest validates with zero errors and warnings, with and
-  without `--check-hashes`, and declares `registry_status: "empty"` with no
-  entries;
+- the shipped populated manifest validates with zero errors and warnings, with
+  and without `--check-hashes`, and declares `registry_status: "populated"` with
+  candidate entries; an explicit empty-registry fixture keeps the `empty` status
+  behaviour covered;
 - **missing required entries** (manifest-level and entry-level fields, missing
   hashes, missing recipe/regeneration for first-party assets);
 - **duplicate stable IDs** (rejected) and distinct IDs (accepted);
@@ -361,7 +364,7 @@ temporary directory.
 - **Windows status: guarded output/register reads have hosted evidence; the
   newest slices do not.** Hosted Actions run `46005883236` at candidate
   `04015ca` (Windows Server 2025, Python 3.12.10) executed the nine native
-  output/register/manifest-ACL controls 9/9 and the shipped empty registry
+  output/register/manifest-ACL controls 9/9 and the shipped registry
   `--check-hashes` passed; that is the acceptance evidence for the
   `CreateFileW`/`open_osfhandle` read path as it existed there.
   `_windows_open_regular_descriptor` uses `CreateFileW` with
@@ -389,12 +392,13 @@ temporary directory.
   `tools/asset_manifest/tests/run_windows_manifest_ci.py`: the complete unittest
   suite, a native-test identity/skip-drift policy that fails on skipped or
   misattributed `WindowsNativeGuardTestCase` controls, full FAIL/ERROR detail,
-  and the shipped empty registry with `--check-hashes`. The general
+  and the shipped registry with `--check-hashes`. The general
   `.github/workflows/ci.yml` is owned elsewhere. Full content validation and
   package inventory remain open.
-- **No asset entries exist.** The positive-control entry in the tests is a
-  fixture. The first real entries will exercise parts of this contract that
-  fixtures cannot, and may legitimately require a `schema_version` bump.
+- **Candidate entries.** The positive-control entry in the tests is a fixture;
+  the committed candidate entries in the shipped registry exercise the populated
+  path, and their pending review status and open rights items stay recorded
+  rather than cleared.
 
 ## Disposition of review findings
 
@@ -549,7 +553,7 @@ unguarded Windows `open` fallback.
 
 Status: hosted Windows run `46005883236` at `04015ca` (Windows Server 2025,
 Python 3.12.10) executed the nine native output/register/manifest-ACL
-controls 9/9, and the shipped empty registry passed `--check-hashes`; that
+controls 9/9, and the shipped registry passed `--check-hashes`; that
 run is the evidence for this implementation as it existed there.
 Fake-WinAPI unit controls pass on macOS, including mutation checks that the
 refusal branches, call order, dispatch and single-close accounting actually

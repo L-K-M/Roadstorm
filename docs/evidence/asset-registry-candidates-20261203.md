@@ -83,6 +83,15 @@ All recorded output hashes matched. Source and nested-manifest hashes are
 recorded in each entry's `technical` group so they remain discoverable without
 being misrepresented as shipped outputs.
 
+## Populated-registry test repair
+
+The first populated registry broke Windows manifest tests that still required an
+empty shipped manifest and staged only that manifest into bare fixture roots.
+The tests now validate the populated registry against the real checkout, stage
+all referenced files for guard controls, and retain an explicit empty-registry
+fixture. Local verification passes 212 tests with 14 expected Windows-only
+skips plus `--check-hashes`; hosted Windows execution remains to be rerun.
+
 ## Unresolved provenance and review limits
 
 - **Rights are not cleared.** `OI-01` remains open. The known authoring route is
