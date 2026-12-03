@@ -211,6 +211,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	var rules_input: Dictionary = {}
 	var crossings_by_id: Dictionary = {}
 	var motor_states: Dictionary = {}
+	var drift_states: Dictionary = {}
 	var recovered: Dictionary = {}
 	var tick_duration_s: float = 1.0 / owner_simulation().state.tick_rate_hz
 	for id in owner_simulation().state.ranking():
@@ -276,6 +277,14 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		runtime.command = command
 		runtime.executed_command = command
 		var motor := Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id], tick_duration_s)
+		var drift: Dictionary = {}
+		if owner_simulation().drift_phase_revision != 0:
+			drift = owner_simulation()._propose_drift(runtime, command)
+			if not bool(drift.get("ok", false)):
+				return _refuse(str(drift.get("error", "drift phase refused")))
+			drift_states[id] = drift
+			motor = Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id],
+				tick_duration_s, drift["blend"], drift["stability"])
 		if motor == null:
 			return _refuse("motor refused " + str(id))
 		motor_states[id] = motor.state
@@ -391,6 +400,8 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		runtime.car.position_m = Vector2(next_lateral, next_station)
 		if result != null:
 			runtime.car = motor_states[id]
+			if owner_simulation().drift_phase_revision != 0:
+				owner_simulation()._commit_drift(runtime, drift_states[id])
 			runtime.car.position_m = Vector2(next_lateral, next_station)
 			var body_forward := -result.final_transform.basis.z
 			runtime.car.heading_rad = wrapf(atan2(body_forward.x, -body_forward.z) - _route_heading(next_station), -PI, PI)
@@ -402,6 +413,8 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			runtime.car.velocity_m_s = Vector2.ZERO
 			runtime.car.grounded = _grounded(item)
 			runtime.last_rules["physics"] = {"safe_anchor_recovery": true}
+			if owner_simulation().drift_phase_revision != 0:
+				owner_simulation()._reset_drift(runtime)
 		runtime.car.valid_progress_m = next_distance
 		rules_input[id] = _world_record(participant, runtime)
 	var rule_result = owner_simulation().rules.advance_tick(owner_simulation().state, rules_input)

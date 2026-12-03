@@ -42,6 +42,7 @@ const ArcadeMotor := preload("res://src/simulation/arcade_motor.gd")
 const CarState := preload("res://src/simulation/car_state.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const JoltBackend := preload("res://src/race/race_jolt_backend.gd")
+const DriftPhase := preload("res://src/race/race_drift_phase.gd")
 
 const SCHEMA := "roadstorm.race_simulation.v1"
 const DEFAULT_MAX_TICKS := 36000
@@ -73,6 +74,11 @@ class CarRuntime extends RefCounted:
 	var last_planner_telemetry: Dictionary = {}
 	var last_rules: Dictionary = {}
 	var proximity_ticks := 0
+	var drift_phase_state: DriftPhase.DriftPhaseModel.State
+	var drift_phase: int = DriftPhase.DriftPhaseModel.Phase.GRIP
+	var drift_blend := 0.0
+	var previous_forward_speed_m_s := 0.0
+	var drift_contact := false
 
 var progress: CourseProgress.Progress
 var state: RaceState
@@ -93,6 +99,8 @@ var _reference_event_seconds := 0.0
 ## Null preserves the historical kinematic regression backend. The playable
 ## scene opts into one explicit Jolt backend after creating its real World3D.
 var jolt_backend: JoltBackend = null
+var drift_phase_revision := 0
+var _drift_tuning: DriftPhase.DriftPhaseModel.Tuning
 
 func attach_jolt_backend(p_world: World3D) -> Dictionary:
 	if jolt_backend != null:
@@ -118,7 +126,7 @@ static func build(
 	if typeof(p_participants) != TYPE_ARRAY or p_participants.is_empty():
 		return _refuse(Refusal.BAD_PARTICIPANTS, "participants must be a non-empty array")
 	for key in p_options:
-		if not ["seed", "laps", "max_ticks", "tick_rate_hz", "countdown_seconds", "difficulty", "personality", "finish_policy", "standard_finish_deadline_seconds", "wait_for_humans_deadline_seconds", "reference_event_seconds", "standard_deadline_seconds", "safety_cap_seconds", "seeded_grid"].has(key):
+		if not ["seed", "laps", "max_ticks", "tick_rate_hz", "countdown_seconds", "difficulty", "personality", "finish_policy", "standard_finish_deadline_seconds", "wait_for_humans_deadline_seconds", "reference_event_seconds", "standard_deadline_seconds", "safety_cap_seconds", "seeded_grid", "drift_phase_revision"].has(key):
 			return _refuse(Refusal.BAD_OPTIONS, "unknown option '%s'" % key)
 	var difficulty_label := str(p_options.get("difficulty", "rookie"))
 	if difficulty_label not in ["rookie", "racer", "expert"]:
@@ -134,6 +142,13 @@ static func build(
 	var seeded_grid := bool(p_options.get("seeded_grid", false))
 	sim._seeded_grid = seeded_grid
 	sim._reference_event_seconds = float(p_options.get("reference_event_seconds", 0.0))
+	var drift_revision: Variant = p_options.get("drift_phase_revision", 0)
+	if typeof(drift_revision) not in [TYPE_INT, TYPE_FLOAT] or drift_revision not in [0, DriftPhase.RULE_REVISION]:
+		return _refuse(Refusal.BAD_OPTIONS, "unsupported drift_phase_revision")
+	sim.drift_phase_revision = int(drift_revision)
+	if sim.drift_phase_revision != 0 and not is_equal_approx(float(p_options.get("tick_rate_hz", 60.0)), DriftPhase.DriftPhaseModel.DT ** -1.0):
+		return _refuse(Refusal.BAD_OPTIONS, "drift phase revision requires 60 Hz")
+	sim._drift_tuning = DriftPhase.tuning()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sim.seed_value
 	var grid_permutation: Array[int] = []
@@ -174,6 +189,8 @@ static func build(
 			return _refuse(Refusal.BAD_TUNING, "recipe '%s' has no positive top speed" % id)
 		var runtime := CarRuntime.new()
 		runtime.car.surface_id = record.get("surface_id", &"asphalt")
+		runtime.drift_phase_state = DriftPhase.reset()
+		runtime.previous_forward_speed_m_s = runtime.car.forward_speed_m_s()
 		var requested_slot := int(requested_slots[id])
 		if requested_slot < 0 or requested_slot >= p_progress.start_grid.slot_count:
 			return _refuse(Refusal.BAD_PARTICIPANTS, "grid_slot outside committed grid")
@@ -273,6 +290,19 @@ func initial_state() -> Dictionary:
 	for id in tuning_by_id:
 		var recipe_id := str(id)
 		tuning_identity[id] = {"recipe_id": recipe_id, "curve_points": tuning_by_id[id].acceleration_curve.size()}
+	var options := {
+		"seed": seed_value, "laps": state.laps, "max_ticks": max_ticks,
+		"tick_rate_hz": state.tick_rate_hz, "difficulty": difficulty,
+		"personality": personality, "countdown_seconds": float(state.countdown_ticks) / state.tick_rate_hz,
+		"finish_policy": state.finish_policy_name,
+		"standard_finish_deadline_seconds": float(state.snapshot()["standard_deadline_ticks"]) / state.tick_rate_hz,
+		"wait_for_humans_deadline_seconds": float(state.snapshot()["wait_for_humans_deadline_ticks"]) / state.tick_rate_hz,
+		"reference_event_seconds": _reference_event_seconds,
+		"seeded_grid": _seeded_grid,
+		"safety_cap_seconds": null if state.safety_cap_tick < 0 else float(state.safety_cap_tick) / state.tick_rate_hz,
+	}
+	if drift_phase_revision != 0:
+		options["drift_phase_revision"] = drift_phase_revision
 	return {
 		"schema": SCHEMA,
 		"seed": seed_value,
@@ -281,17 +311,7 @@ func initial_state() -> Dictionary:
 		"finish_policy": state.finish_policy_name,
 		"seeded_grid": _seeded_grid,
 		"participants": _participant_records(),
-		"options": {
-			"seed": seed_value, "laps": state.laps, "max_ticks": max_ticks,
-			"tick_rate_hz": state.tick_rate_hz, "difficulty": difficulty,
-			"personality": personality, "countdown_seconds": float(state.countdown_ticks) / state.tick_rate_hz,
-			"finish_policy": state.finish_policy_name,
-			"standard_finish_deadline_seconds": float(state.snapshot()["standard_deadline_ticks"]) / state.tick_rate_hz,
-			"wait_for_humans_deadline_seconds": float(state.snapshot()["wait_for_humans_deadline_ticks"]) / state.tick_rate_hz,
-			"reference_event_seconds": _reference_event_seconds,
-			"seeded_grid": _seeded_grid,
-			"safety_cap_seconds": null if state.safety_cap_tick < 0 else float(state.safety_cap_tick) / state.tick_rate_hz,
-		},
+		"options": options,
 		"tuning_identity": tuning_identity,
 		"course": progress.summary(),
 		"grid": _grid_state(),
@@ -412,13 +432,20 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 			var proposal := ArcadeMotor.propose(runtime.car, command, tuning_by_id[id])
 			if proposal == null:
 				return _refuse(Refusal.TICK_REFUSED, "motor refused '%s'" % id)
+			var drift_proposal: Dictionary = {}
+			if drift_phase_revision != 0:
+				drift_proposal = _propose_drift(runtime, command)
+				if not bool(drift_proposal.get("ok", false)):
+					return _refuse(Refusal.TICK_REFUSED, drift_proposal["error"])
+				proposal = ArcadeMotor.propose(runtime.car, command, tuning_by_id[id],
+					ArcadeMotor.DT, drift_proposal["blend"], drift_proposal["stability"])
 			var next_distance := runtime.distance_m + proposal.displacement_m.y
 			var next_station := _station_for(progress, next_distance)
 			var next_lateral := runtime.lateral_m + proposal.displacement_m.x
 			var candidate := proposal.state.copy()
 			candidate.position_m = Vector2(next_lateral, next_station)
 			proposed[id] = {"state": candidate, "station": next_station, "lateral": next_lateral, "distance": next_distance,
-				"advance": proposal.displacement_m.y, "command": command}
+				"advance": proposal.displacement_m.y, "command": command, "drift": drift_proposal}
 			rules_input[id] = _car_record(participant, candidate, next_station, next_lateral)
 		else:
 			rules_input[id] = _car_record(participant, runtime.car, runtime.station_m, runtime.lateral_m)
@@ -432,6 +459,8 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		var runtime: CarRuntime = cars[id]
 		var decision: RaceRules.Decision = rule_result["decisions"][id]
 		runtime.executed_command = proposed[id]["command"]
+		if drift_phase_revision != 0:
+			_commit_drift(runtime, proposed[id]["drift"])
 		runtime.last_rules = decision.to_dictionary()
 		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck:
 			_recover(participant, runtime, decision)
@@ -598,6 +627,8 @@ func _recover(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntime, p
 	p_runtime.planner.reset()
 	p_runtime.last_planner_telemetry = {}
 	rules.note_respawn(p_participant.participant_id)
+	if drift_phase_revision != 0:
+		_reset_drift(p_runtime)
 
 
 func _road_lateral(p_station: float, p_lateral: float) -> float:
@@ -696,16 +727,49 @@ func _tick_car_telemetry() -> Dictionary:
 	for id in cars:
 		var runtime: CarRuntime = cars[id]
 		var participant: RaceState.RaceParticipant = state.participant(id)
-		out[id] = {
+		var command_record := {"steer": runtime.command.steer, "throttle": runtime.command.throttle, "brake": runtime.command.brake}
+		if drift_phase_revision != 0:
+			command_record["handbrake"] = runtime.command.handbrake
+		var telemetry := {
 			"station_m": runtime.station_m, "lateral_m": runtime.lateral_m,
 			"distance_m": runtime.distance_m, "progress_m": participant.progress_m,
 			"speed_m_s": runtime.car.speed_m_s(), "recovery_count": runtime.recovery_count,
 			"personality": runtime.personality_name,
 			"planner": runtime.last_planner_telemetry.duplicate(true),
 			"rules": runtime.last_rules.duplicate(true),
-			"command": {"steer": runtime.command.steer, "throttle": runtime.command.throttle, "brake": runtime.command.brake},
+			"command": command_record,
 		}
+		if drift_phase_revision != 0:
+			telemetry["drift_phase_revision"] = drift_phase_revision
+			telemetry["drift_phase"] = runtime.drift_phase
+			telemetry["drift_blend"] = runtime.drift_blend
+		out[id] = telemetry
 	return out
+
+
+func _propose_drift(p_runtime: CarRuntime, p_command: DriverCommand) -> Dictionary:
+	var result := DriftPhase.propose(p_runtime.car, p_command, p_runtime.drift_phase_state,
+		p_runtime.previous_forward_speed_m_s, p_runtime.drift_contact, _drift_tuning)
+	if not bool(result.get("ok", false)):
+		return result
+	return {"ok": true, "state": result["state"], "blend": result["proposal"].drift_blend,
+		"stability": result["proposal"].stability_factor, "phase": result["proposal"].phase}
+
+
+func _commit_drift(p_runtime: CarRuntime, p_proposal: Dictionary) -> void:
+	p_runtime.drift_phase_state = p_proposal["state"]
+	p_runtime.drift_phase = p_proposal["phase"]
+	p_runtime.drift_blend = p_proposal["blend"]
+	p_runtime.previous_forward_speed_m_s = p_runtime.car.forward_speed_m_s()
+	p_runtime.drift_contact = false
+
+
+func _reset_drift(p_runtime: CarRuntime) -> void:
+	p_runtime.drift_phase_state = DriftPhase.reset(p_runtime.executed_command.handbrake,
+		p_runtime.executed_command.brake)
+	p_runtime.drift_phase = DriftPhase.DriftPhaseModel.Phase.GRIP
+	p_runtime.drift_blend = 0.0
+	p_runtime.previous_forward_speed_m_s = p_runtime.car.forward_speed_m_s()
 
 
 func _proximity_pairs() -> Array:
@@ -718,6 +782,9 @@ func _proximity_pairs() -> Array:
 			if absf(a.distance_m - b.distance_m) <= CONTACT_DISTANCE_M and absf(a.lateral_m - b.lateral_m) <= CONTACT_DISTANCE_M:
 				a.proximity_ticks += 1
 				b.proximity_ticks += 1
+				if drift_phase_revision != 0:
+					a.drift_contact = true
+					b.drift_contact = true
 				pairs.append([ids[first], ids[second]])
 	return pairs
 

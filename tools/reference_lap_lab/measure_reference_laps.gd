@@ -54,7 +54,7 @@ func _run() -> void:
 		"schema": "roadstorm.reference_lap_lab.development.v1", "status": "development_only",
 		"source_sha": source_sha, "engine": Engine.get_version_info()["string"],
 		"backend": "kinematic ArcadeMotor; not Jolt", "renderer": "headless, no rendering",
-		"physics_hz": 60, "platform": OS.get_name(), "processor_count": engine,
+		"physics_hz": 60, "drift_phase_revision": RaceDriftPhase.RULE_REVISION, "platform": OS.get_name(), "processor_count": engine,
 		"course_id": course_id, "cars_requested": cars, "policy": POLICY, "assists": ASSISTS,
 		"configuration": "stock 0/0/0", "countdown_seconds": 3.0,
 		"attempts_requested_per_mode_car": ATTEMPTS, "settings": {
@@ -179,7 +179,7 @@ func _base_result(source_sha: String, cars: Array) -> Dictionary:
 		"source_sha": source_sha, "source_revision": FileAccess.get_file_as_string("res://../source-revision.txt").strip_edges(),
 		"engine": Engine.get_version_info()["string"],
 		"backend": "kinematic ArcadeMotor; not Jolt", "renderer": "headless, no rendering",
-		"physics_hz": 60, "platform": OS.get_name(), "processor_count": OS.get_processor_count(),
+		"physics_hz": 60, "drift_phase_revision": RaceDriftPhase.RULE_REVISION, "platform": OS.get_name(), "processor_count": OS.get_processor_count(),
 		"course_id": course_id, "cars_requested": cars, "policy": POLICY, "assists": ASSISTS,
 		"configuration": "stock 0/0/0", "countdown_seconds": 3.0,
 		"attempts": [], "warmups": [], "series": [], "failure_probes": [],
@@ -296,6 +296,7 @@ func _load_tuning(recipe_path: String):
 func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String, source_sha: String, attempt: int, failure_probe := false, mistake_sector := -1) -> Dictionary:
 	var built: Dictionary = Sim.build(progress, [{"participant_id": ID, "is_human": true, "grid_slot": 0}], {ID: tuning}, {
 		"seed": 20261203, "laps": 1, "tick_rate_hz": 60.0, "countdown_seconds": 3.0,
+		"drift_phase_revision": RaceDriftPhase.RULE_REVISION,
 		"max_ticks": MAX_TICKS, "finish_policy": "wait_for_humans", "seeded_grid": false,
 		"standard_finish_deadline_seconds": 45.0, "wait_for_humans_deadline_seconds": 900.0,
 		"safety_cap_seconds": 900.0,

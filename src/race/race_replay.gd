@@ -347,9 +347,16 @@ static func _validate_initial(p_initial: Variant) -> Dictionary:
 		ids[id] = true
 		slots[slot] = true
 		requested_slots[requested] = true
-	if typeof(initial["options"]) != TYPE_DICTIONARY or not _exact_keys(initial["options"], OPTION_KEYS):
-		return _refuse(Refusal.BAD_SHAPE, "initial options have an invalid shape")
+	if typeof(initial["options"]) != TYPE_DICTIONARY:
+		return _refuse(Refusal.BAD_SHAPE, "initial options must be a dictionary")
 	var options: Dictionary = initial["options"]
+	var option_keys := OPTION_KEYS.duplicate()
+	if options.has("drift_phase_revision"):
+		option_keys.append("drift_phase_revision")
+		if _as_int(options["drift_phase_revision"], -1) != RaceDriftPhase.RULE_REVISION:
+			return _refuse(Refusal.BAD_SCHEMA, "replay drift phase revision is unsupported")
+	if not _exact_keys(options, option_keys):
+		return _refuse(Refusal.BAD_SHAPE, "initial options have an invalid shape")
 	var seed_value := _as_int(initial["seed"], MAX_EXACT_JSON_INTEGER + 1)
 	if seed_value < -MAX_EXACT_JSON_INTEGER or seed_value > MAX_EXACT_JSON_INTEGER:
 		return _refuse(Refusal.BAD_RANGE, "initial seed is outside the exact JSON integer range")
