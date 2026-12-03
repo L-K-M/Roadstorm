@@ -199,6 +199,12 @@ size_flags_horizontal = 4
 text = "Race Graybox (kinematic)"
 tooltip_text = "Enter the kinematic RaceWorld graybox. Not a finished race mode."
 
+[node name="TimeAttackButton" type="Button" parent="Center/Panel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Time Attack"
+
 [node name="PracticeButton" type="Button" parent="Center/Panel"]
 unique_name_in_owner = true
 layout_mode = 2

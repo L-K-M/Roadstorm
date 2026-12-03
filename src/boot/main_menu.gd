@@ -22,6 +22,7 @@ const DEFAULT_CAR_ID := "car.sparrow"
 
 @onready var _practice_button: Button = %PracticeButton
 @onready var _race_graybox_button: Button = %RaceGrayboxButton
+@onready var _time_attack_button: Button = %TimeAttackButton
 @onready var _join_button: Button = %JoinButton
 @onready var _tutorial_button: Button = %TutorialButton
 @onready var _licenses_button: Button = %LicensesButton
@@ -73,6 +74,7 @@ func _ready() -> void:
 	_build_recovery_controls()
 	_load_profile()
 	_race_graybox_button.pressed.connect(_on_race_graybox_pressed)
+	_time_attack_button.pressed.connect(_on_time_attack_pressed)
 	_join_button.text = "Practice"
 	_join_button.pressed.connect(_on_practice_pressed)
 	_practice_button.text = "Local Multiplayer Lobby"
@@ -384,6 +386,35 @@ func _on_race_graybox_pressed() -> void:
 	FlowSceneScript.selected_course_id = course_id
 	FlowSceneScript.selected_car_id = car_id
 	get_tree().change_scene_to_file(RACE_SCENE_PATH)
+
+
+func _on_time_attack_pressed() -> void:
+	var course_id := _selected_course_id()
+	var car_id := _selected_car_id()
+	if course_id.is_empty() or car_id.is_empty():
+		_course_status.visible = true
+		_course_status.text = "Select a course and an unlocked car for Time Attack."
+		return
+	if not _profile.get("unlocked_car_ids", []).has(car_id):
+		_car_status.visible = true
+		_car_status.text = "Time Attack uses the cars in your garage."
+		return
+	var configuration := EventConfig.default_config()
+	configuration.mode = "time_attack"
+	configuration.course_id = course_id
+	configuration.car_id = car_id
+	configuration.participant_count = 1
+	configuration.seeded_grid = false
+	var packed := load(RACE_SCENE_PATH) as PackedScene
+	var world := packed.instantiate() as RaceWorld
+	world.event_config = configuration
+	if not _profile_write_refused and not _profile_load_refused:
+		world.bind_time_attack_profile(_session, _profile)
+	var changed := get_tree().change_scene_to_node(world)
+	if changed != OK:
+		world.free()
+		_course_status.visible = true
+		_course_status.text = "Could not start Time Attack. " + error_string(changed)
 
 
 func _practice_car_id() -> String:

@@ -90,6 +90,9 @@ var _local_view: LocalRacePresentation = null
 var _participant_for_slot: Dictionary = {}
 var _slot_for_participant: Dictionary = {}
 var _local_notice := ""
+var _time_attack: TimeAttackRace = null
+var _time_attack_profile_session: ProfileSession = null
+var _time_attack_profile: Dictionary = {}
 
 var _car_nodes: Dictionary = {}
 var _previous_poses: Dictionary = {}
@@ -185,6 +188,9 @@ func _initialize() -> bool:
 		_active_event.car_id = Presentation.selected_car_id
 	if local_config == null and _active_event.mode == "local_exhibition":
 		setup_error = "Local exhibition requires a lobby lineup"
+		return false
+	if _active_event.mode == "time_attack" and backend_mode != BackendMode.KINEMATIC:
+		setup_error = "Time Attack requires the kinematic timing path"
 		return false
 	var checked := EventConfig.validate(_active_event)
 	if not bool(checked.get("ok", false)):
@@ -491,6 +497,13 @@ func _committed_audio_mix(effects_volume: float) -> Dictionary:
 		record.engine_input_gain = effects_volume
 		record.tire_input_gain = effects_volume
 		cars.append(record)
+	# The playback pool has fixed slots. A solo trial leaves the rest silent.
+	for car_id in range(cars.size(), Director.MAX_CARS):
+		var unused := Director.CarMixRecord.new()
+		unused.car_id = car_id
+		unused.engine_requested = false
+		unused.tire_requested = false
+		cars.append(unused)
 	return {"listener": listener, "cars": cars}
 
 
@@ -832,6 +845,12 @@ func _begin_attempt() -> void:
 			old_backend.shutdown()
 		next_simulation.jolt_backend.install_bodies(_course)
 	simulation = next_simulation
+	if _active_event.mode == "time_attack":
+		var timed := TimeAttackRace.start(simulation, HUMAN_ID, _time_attack_identity())
+		if not bool(timed.get("ok", false)):
+			last_step_error = str(timed.get("error", "Time Attack start refused"))
+			return
+		_time_attack = timed["drive"]
 	if _local_controls != null:
 		var lifecycle := _local_controls.lifecycle()
 		lifecycle.bind_race_state(simulation.state)
@@ -913,7 +932,14 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 	_ticks_advanced += 1
 	_previous_poses = _current_poses.duplicate(true)
 	_current_poses = _snapshot_poses()
-	if simulation.state.is_finished:
+	if _time_attack != null:
+		var timed := _time_attack.consume_committed_tick()
+		if timed.get("ok", true) == false:
+			last_step_error = str(timed.get("error", "Time Attack tick refused"))
+			return
+		if timed["state"] in ["completed", "invalid"] or simulation.state.is_finished:
+			_submit_time_attack_result(timed)
+	elif simulation.state.is_finished:
 		_submit_results()
 	if _ticks_advanced % MINIMAP_TICK_INTERVAL == 0 or simulation.state.is_finished:
 		_update_minimap()
@@ -1161,6 +1187,72 @@ func _submit_results() -> void:
 	_show_finish_results(entries, human)
 
 
+func _time_attack_identity() -> Dictionary:
+	return {
+		"mode": "time_attack", "car_id": _active_event.car_id, "configuration": "stock",
+		"configuration_hash": JSON.stringify({"engine": 0, "tires": 0, "chassis": 0}).sha256_text(),
+		"assists": "standard", "course_id": _active_event.course_id, "course_revision": _course_entry["revision"],
+		"handling_revision": _human_car["revision"], "engine_revision": str(Engine.get_version_info()["string"]),
+	}
+
+
+func bind_time_attack_profile(session: ProfileSession, profile: Dictionary) -> void:
+	var sealed := ProfileStore.serialize_profile(profile)
+	if sealed.ok:
+		_time_attack_profile_session = session
+		_time_attack_profile = sealed.profile
+
+
+func _save_time_attack_record(timed: Dictionary) -> String:
+	if _time_attack_profile_session == null:
+		return "Profile unavailable. Personal best not saved."
+	var event_id := "event-%012d" % int(_time_attack_profile["next_event_sequence"])
+	var candidate := TimeAttackRecords.record_attempt(_time_attack_profile, timed, event_id)
+	if not bool(candidate["ok"]) or not candidate.has("profile"):
+		return str(candidate["message"])
+	var saved := _time_attack_profile_session.save(candidate["profile"])
+	if not saved.ok:
+		return "Record save refused. " + saved.message
+	_time_attack_profile = saved.profile
+	Presentation.profile_snapshot = saved.profile.duplicate(true)
+	return str(candidate["message"])
+
+
+func _submit_time_attack_result(timed: Dictionary, reason: String = "") -> bool:
+	var finished: bool = timed["state"] == "completed"
+	var elapsed_us: int = timed["lap_time_us"] if finished else timed["clock_us"]
+	var payload := {"attempt_id": attempt_id, "mode": Flow.Mode.TIME_ATTACK, "finish_position": 1,
+		"elapsed_ms": TimeAttackRecords.milliseconds_for(elapsed_us), "reward_eligible": false,
+		"outcome": Flow.Outcome.COMPLETED if finished else Flow.Outcome.DNF}
+	if not finished:
+		payload["dnf_reason"] = reason if not reason.is_empty() else str(timed["last_invalidation"])
+		if payload["dnf_reason"].is_empty():
+			payload["dnf_reason"] = "time_limit"
+	var submitted := flow.apply_event(Flow.Event.SUBMIT_RESULT, payload)
+	if not bool(submitted.get("ok", false)):
+		last_step_error = "Time Attack result refused: " + str(submitted.get("error", ""))
+		return false
+	var lines: Array[String] = [_course_display_name.to_upper(), "TIME ATTACK"]
+	if finished:
+		lines.append("Flying lap  " + _format_race_time(float(elapsed_us) / 1000000.0))
+		lines.append(_save_time_attack_record(timed))
+		if timed["medal_status"] == "pending":
+			lines.append("Medal times pending calibration")
+	else:
+		lines.append("Lap invalid  " + str(payload["dnf_reason"]).replace("_", " "))
+	_results.text = "\n".join(lines)
+	_results.visible = true
+	_update_minimap()
+	_rebuild_buttons(ButtonSet.RESULTS)
+	return true
+
+
+func _restart_time_attack() -> void:
+	if _time_attack != null and not _confirm_open and flow.snapshot()["state"] == Flow.State.RACING:
+		if _submit_time_attack_result(_time_attack.session.snapshot(), "reset"):
+			rematch()
+
+
 func _show_finish_results(entries: Array, human: Dictionary = {}) -> void:
 	var lines: Array[String] = ["%s - RESULTS" % _course_display_name.to_upper()]
 	if local_config == null and not human.is_empty() and str(human.get("status", "")) != STATUS_FINISHED:
@@ -1201,8 +1293,10 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 		child.queue_free()
 	if button_set == ButtonSet.RACING:
 		_add_button("Pause / Resume (P)", "pause")
+		if _time_attack != null:
+			_add_button("Restart Run (R)", "restart_time_attack")
 	elif button_set == ButtonSet.RESULTS:
-		_add_button("Rematch (R)", "rematch")
+		_add_button("Retry (R)" if _time_attack != null else "Rematch (R)", "rematch")
 	_add_button("Return to Menu (Esc)", "menu")
 
 
@@ -1217,6 +1311,14 @@ func _update_status() -> void:
 		_status.text = "PAUSED"
 		if not _local_notice.is_empty():
 			_status.text += "\n" + _local_notice
+		return
+	if _time_attack != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+		var timed := _time_attack.session.snapshot()
+		if timed["state"] == "running":
+			var flying_us := int(timed["clock_us"]) - int(timed["lap_start_us"])
+			_status.text = "FLYING LAP   " + _format_race_time(float(flying_us) / 1000000.0)
+		else:
+			_status.text = "RUN-UP   Cross the start line"
 		return
 	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
 	var participant := simulation.state.participant(HUMAN_ID)
@@ -1261,8 +1363,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_pause()
 		elif event.pressed and action == ControllerMap.ACTION_MENU:
 			request_menu()
-		elif event.pressed and action == ControllerMap.ACTION_REMATCH and flow.snapshot()["state"] == Flow.State.RESULTS:
-			rematch()
+		elif event.pressed and action == ControllerMap.ACTION_REMATCH:
+			if flow.snapshot()["state"] == Flow.State.RESULTS:
+				rematch()
+			else:
+				_restart_time_attack()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("race_pause"):
@@ -1271,9 +1376,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("race_menu"):
 		request_menu()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("race_rematch") and flow.snapshot()["state"] == Flow.State.RESULTS:
-		rematch()
-		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("race_rematch"):
+		if flow.snapshot()["state"] == Flow.State.RESULTS:
+			rematch()
+			get_viewport().set_input_as_handled()
+		elif _time_attack != null:
+			_restart_time_attack()
+			get_viewport().set_input_as_handled()
 
 
 func _notification(what: int) -> void:
@@ -1553,6 +1662,7 @@ func _on_button(action: String) -> void:
 		"pause": toggle_pause()
 		"menu": request_menu()
 		"rematch": rematch()
+		"restart_time_attack": _restart_time_attack()
 		"confirm_keep": _cancel_abandon_confirm()
 		"confirm_abandon": _confirm_abandon()
 

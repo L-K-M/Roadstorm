@@ -118,6 +118,7 @@ func consume_tick(p_crossings: Array, p_tick_end_us: int) -> Dictionary:
 				_invalidate("missed_start")
 				break
 			state = State.RUNNING
+			_last_invalidation = ""
 			_lap_start_us = crossing_time_us
 			_accepted_gate_indices.append(gate_index)
 			_next_route_ordinal = 1
@@ -149,6 +150,11 @@ func reset() -> Dictionary:
 	_accepted_gate_indices.clear()
 	_medal = "none"
 	return snapshot()
+
+
+func invalidate_missed_gate() -> void:
+	if state == State.RUNNING or state == State.RUN_UP:
+		_invalidate("missed_gate")
 
 
 ## Configuration changes cannot silently keep an active lap. The new identity
