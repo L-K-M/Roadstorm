@@ -1,0 +1,226 @@
+{
+  "schema": "roadstorm.course_scenery.v1",
+  "course_id": "course.metro_sunset",
+  "recipe_revision": "0.1.0",
+  "status": "stub",
+  "authored_against": {
+    "road_revision": "0.1.0"
+  },
+  "notes": "Stub recipe. Declares the three GAME_DESIGN set pieces with placeholder placements keyed by section. Spectacle paths and the sign art are later jobs.",
+  "environment": {
+    "palette_id": "metro_sunset",
+    "palette_keywords": [
+      "violet",
+      "orange",
+      "cyan"
+    ],
+    "time_of_day": "sunset",
+    "weather": "clear",
+    "sky": {
+      "zenith_color": "#3b2a6e",
+      "horizon_color": "#ff9a52"
+    },
+    "fog": {
+      "color": "#b77a8e",
+      "start_m": 500.0,
+      "end_m": 2600.0
+    },
+    "sun": {
+      "elevation_deg": 8.0,
+      "azimuth_deg": 285.0,
+      "color": "#ffb070",
+      "energy": 0.9
+    }
+  },
+  "generator_overrides": [],
+  "sign_policy": {
+    "chevron_spacing_m": 10.0,
+    "decision_points": [
+      {
+        "decision_id": "metro_sunset.dp.docks_right",
+        "at": {
+          "section_id": "metro_sunset.07_docks_right",
+          "fraction": 0.0
+        },
+        "direction": "right",
+        "severity": "tight",
+        "braking_warning_m": 120.0,
+        "chevron_count": 4
+      }
+    ]
+  },
+  "landmarks": [
+    {
+      "landmark_id": "metro_sunset.lm.container_cranes",
+      "kind": "container_cranes",
+      "range": {
+        "from": {
+          "section_id": "metro_sunset.07_docks_right",
+          "fraction": 0.3
+        },
+        "to": {
+          "section_id": "metro_sunset.07_docks_right",
+          "fraction": 0.7
+        }
+      },
+      "side": "left",
+      "lateral_offset_m": 25.0,
+      "footprint_m": {
+        "along_m": 120.0,
+        "across_m": 40.0
+      },
+      "height_m": 45.0,
+      "lod_distances_m": [
+        300.0,
+        900.0,
+        3500.0
+      ]
+    },
+    {
+      "landmark_id": "metro_sunset.lm.suspension_towers",
+      "kind": "suspension_bridge",
+      "range": {
+        "from": {
+          "section_id": "metro_sunset.13_suspension_bridge",
+          "fraction": 0.45
+        },
+        "to": {
+          "section_id": "metro_sunset.13_suspension_bridge",
+          "fraction": 0.55
+        }
+      },
+      "side": "overhead",
+      "lateral_offset_m": 0.0,
+      "clearance_m": 12.0,
+      "footprint_m": {
+        "along_m": 20.0,
+        "across_m": 40.0
+      },
+      "height_m": 80.0,
+      "lod_distances_m": [
+        500.0,
+        1500.0,
+        5000.0
+      ]
+    },
+    {
+      "landmark_id": "metro_sunset.lm.skyline",
+      "kind": "skyline",
+      "range": {
+        "from": {
+          "section_id": "metro_sunset.03_skyline_sweep",
+          "fraction": 0.2
+        },
+        "to": {
+          "section_id": "metro_sunset.03_skyline_sweep",
+          "fraction": 0.8
+        }
+      },
+      "side": "left",
+      "lateral_offset_m": 600.0,
+      "footprint_m": {
+        "along_m": 1200.0,
+        "across_m": 400.0
+      },
+      "height_m": 250.0,
+      "lod_distances_m": [
+        1500.0,
+        4000.0,
+        12000.0
+      ]
+    },
+    {
+      "landmark_id": "metro_sunset.lm.sign_gantry",
+      "kind": "sign_gantry",
+      "range": {
+        "from": {
+          "section_id": "metro_sunset.17_skyline_return",
+          "fraction": 0.45
+        },
+        "to": {
+          "section_id": "metro_sunset.17_skyline_return",
+          "fraction": 0.55
+        }
+      },
+      "side": "overhead",
+      "lateral_offset_m": 0.0,
+      "clearance_m": 7.5,
+      "footprint_m": {
+        "along_m": 3.0,
+        "across_m": 30.0
+      },
+      "height_m": 4.0,
+      "lod_distances_m": [
+        150.0,
+        500.0,
+        1500.0
+      ]
+    }
+  ],
+  "spectacles": [
+    {
+      "spectacle_id": "metro_sunset.sp.cargo_ship",
+      "kind": "ship",
+      "mode": "continuous",
+      "range": {
+        "from": {
+          "section_id": "metro_sunset.05_ship_approach",
+          "fraction": 0.0
+        },
+        "to": {
+          "section_id": "metro_sunset.05_ship_approach",
+          "fraction": 1.0
+        }
+      },
+      "placement": {
+        "side": "left",
+        "lateral_offset_m": 200.0
+      },
+      "period_s": 120.0
+    }
+  ],
+  "set_pieces": [
+    {
+      "set_piece_id": "metro_sunset.set.cranes_ship",
+      "design_text": "Container cranes and moving ship",
+      "landmark_ids": [
+        "metro_sunset.lm.container_cranes"
+      ],
+      "spectacle_ids": [
+        "metro_sunset.sp.cargo_ship"
+      ]
+    },
+    {
+      "set_piece_id": "metro_sunset.set.suspension_bridge",
+      "design_text": "suspension bridge",
+      "landmark_ids": [
+        "metro_sunset.lm.suspension_towers"
+      ],
+      "spectacle_ids": []
+    },
+    {
+      "set_piece_id": "metro_sunset.set.skyline_signs",
+      "design_text": "skyline reveal beneath original signs",
+      "landmark_ids": [
+        "metro_sunset.lm.skyline",
+        "metro_sunset.lm.sign_gantry"
+      ],
+      "spectacle_ids": []
+    }
+  ],
+  "audio_zones": [],
+  "camera_hints": [],
+  "race_layout": {
+    "grid": {
+      "section_id": "metro_sunset.19_finish_return",
+      "columns": 2,
+      "rows": 4,
+      "column_spacing_m": 3.2,
+      "row_spacing_m": 7.0
+    },
+    "gates": {
+      "max_spacing_m": 100.0,
+      "anchors": []
+    }
+  }
+}

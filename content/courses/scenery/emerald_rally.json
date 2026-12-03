@@ -1,0 +1,248 @@
+{
+  "schema": "roadstorm.course_scenery.v1",
+  "course_id": "course.emerald_rally",
+  "recipe_revision": "0.1.0",
+  "status": "stub",
+  "authored_against": {
+    "road_revision": "0.1.0"
+  },
+  "notes": "Stub recipe. Declares the three GAME_DESIGN set pieces with placeholder placements keyed by section. The start grid is due to move onto a straight (J33); re-run the loader afterwards.",
+  "environment": {
+    "palette_id": "emerald_rally",
+    "palette_keywords": [
+      "emerald",
+      "amber",
+      "lake blue"
+    ],
+    "time_of_day": "afternoon",
+    "weather": "haze",
+    "sky": {
+      "zenith_color": "#4b8fc2",
+      "horizon_color": "#d9e8d2"
+    },
+    "fog": {
+      "color": "#cfdccb",
+      "start_m": 300.0,
+      "end_m": 1800.0
+    },
+    "sun": {
+      "elevation_deg": 40.0,
+      "azimuth_deg": 240.0,
+      "color": "#ffe7c4",
+      "energy": 1.0
+    }
+  },
+  "generator_overrides": [
+    {
+      "override_id": "emerald_rally.go.forest_density",
+      "generator": "tree",
+      "range": {
+        "from": {
+          "section_id": "emerald_rally.02_forest_entry",
+          "fraction": 0.0
+        },
+        "to": {
+          "section_id": "emerald_rally.03_forest_right",
+          "fraction": 1.0
+        }
+      },
+      "options": {
+        "tree_spacing_m": 8.0
+      }
+    }
+  ],
+  "sign_policy": {
+    "chevron_spacing_m": 10.0,
+    "decision_points": [
+      {
+        "decision_id": "emerald_rally.dp.forest_right",
+        "at": {
+          "section_id": "emerald_rally.03_forest_right",
+          "fraction": 0.0
+        },
+        "direction": "right",
+        "severity": "medium",
+        "braking_warning_m": 120.0,
+        "chevron_count": 3
+      }
+    ]
+  },
+  "landmarks": [
+    {
+      "landmark_id": "emerald_rally.lm.timber_bridge",
+      "kind": "timber_bridge",
+      "range": {
+        "from": {
+          "section_id": "emerald_rally.11_timber_bridge",
+          "fraction": 0.45
+        },
+        "to": {
+          "section_id": "emerald_rally.11_timber_bridge",
+          "fraction": 0.55
+        }
+      },
+      "side": "overhead",
+      "lateral_offset_m": 0.0,
+      "clearance_m": 7.0,
+      "footprint_m": {
+        "along_m": 60.0,
+        "across_m": 24.0
+      },
+      "height_m": 9.0,
+      "lod_distances_m": [
+        150.0,
+        500.0,
+        2000.0
+      ]
+    },
+    {
+      "landmark_id": "emerald_rally.lm.forest_opening",
+      "kind": "forest_opening",
+      "range": {
+        "from": {
+          "section_id": "emerald_rally.09_cascade_approach",
+          "fraction": 0.3
+        },
+        "to": {
+          "section_id": "emerald_rally.09_cascade_approach",
+          "fraction": 0.7
+        }
+      },
+      "side": "left",
+      "lateral_offset_m": 15.0,
+      "footprint_m": {
+        "along_m": 120.0,
+        "across_m": 40.0
+      },
+      "height_m": 1.0,
+      "lod_distances_m": [
+        200.0,
+        600.0,
+        2000.0
+      ]
+    },
+    {
+      "landmark_id": "emerald_rally.lm.cascade",
+      "kind": "cascade",
+      "range": {
+        "from": {
+          "section_id": "emerald_rally.09_cascade_approach",
+          "fraction": 0.2
+        },
+        "to": {
+          "section_id": "emerald_rally.09_cascade_approach",
+          "fraction": 0.8
+        }
+      },
+      "side": "left",
+      "lateral_offset_m": 250.0,
+      "footprint_m": {
+        "along_m": 80.0,
+        "across_m": 60.0
+      },
+      "height_m": 70.0,
+      "lod_distances_m": [
+        600.0,
+        2000.0,
+        6000.0
+      ]
+    }
+  ],
+  "spectacles": [
+    {
+      "spectacle_id": "emerald_rally.sp.helicopter",
+      "kind": "helicopter",
+      "mode": "tracking",
+      "range": {
+        "from": {
+          "section_id": "emerald_rally.02_forest_entry",
+          "fraction": 0.0
+        },
+        "to": {
+          "section_id": "emerald_rally.02_forest_entry",
+          "fraction": 1.0
+        }
+      },
+      "placement": {
+        "side": "overhead",
+        "lateral_offset_m": 0.0,
+        "clearance_m": 30.0
+      },
+      "trigger_zone": {
+        "from": {
+          "section_id": "emerald_rally.02_forest_entry",
+          "fraction": 0.0
+        },
+        "to": {
+          "section_id": "emerald_rally.02_forest_entry",
+          "fraction": 0.6
+        }
+      },
+      "cooldown_s": 20.0
+    },
+    {
+      "spectacle_id": "emerald_rally.sp.cascade_flow",
+      "kind": "waterfall",
+      "mode": "continuous",
+      "range": {
+        "from": {
+          "section_id": "emerald_rally.09_cascade_approach",
+          "fraction": 0.2
+        },
+        "to": {
+          "section_id": "emerald_rally.09_cascade_approach",
+          "fraction": 0.8
+        }
+      },
+      "placement": {
+        "side": "left",
+        "lateral_offset_m": 250.0
+      },
+      "period_s": 8.0
+    }
+  ],
+  "set_pieces": [
+    {
+      "set_piece_id": "emerald_rally.set.helicopter_bend",
+      "design_text": "Helicopter tracking a broad bend",
+      "landmark_ids": [],
+      "spectacle_ids": [
+        "emerald_rally.sp.helicopter"
+      ]
+    },
+    {
+      "set_piece_id": "emerald_rally.set.timber_bridge",
+      "design_text": "lakeside timber bridge",
+      "landmark_ids": [
+        "emerald_rally.lm.timber_bridge"
+      ],
+      "spectacle_ids": []
+    },
+    {
+      "set_piece_id": "emerald_rally.set.forest_cascade",
+      "design_text": "forest opening with a distant cascade",
+      "landmark_ids": [
+        "emerald_rally.lm.forest_opening",
+        "emerald_rally.lm.cascade"
+      ],
+      "spectacle_ids": [
+        "emerald_rally.sp.cascade_flow"
+      ]
+    }
+  ],
+  "audio_zones": [],
+  "camera_hints": [],
+  "race_layout": {
+    "grid": {
+      "section_id": "emerald_rally.15_start_return",
+      "columns": 2,
+      "rows": 4,
+      "column_spacing_m": 3.2,
+      "row_spacing_m": 7.0
+    },
+    "gates": {
+      "max_spacing_m": 100.0,
+      "anchors": []
+    }
+  }
+}
