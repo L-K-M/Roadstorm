@@ -118,6 +118,10 @@ if [ "$status" -eq 0 ]; then
 else
 	echo "[menu-save-lab] skipped failure control after validator failure" >&2
 fi
+# Exit checks and retained evidence must agree, including errors from children.
+for scan_log in "$STAGE/runtime.log" "$STAGE/validator.log" "$STAGE/runtime-proof.log" "$STAGE/proof.log"; do
+	if [ -f "$scan_log" ] && grep -nE "$error_re" "$scan_log"; then status=1; fi
+done
 if [ -n "$LOG" ]; then
 	cp "$STAGE/runtime.log" "$LOG" || status=1
 	cat "$STAGE/validator.log" >>"$LOG" || status=1

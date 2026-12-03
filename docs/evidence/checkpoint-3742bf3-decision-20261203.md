@@ -21,3 +21,24 @@ and [GLM 5.4](../../review/implementation/checkpoint-3742bf3-glm-5-4.md).
 The amended candidate still requires a scoped independent recheck.
 Power-loss durability and safe automatic stale-owner verification outside
 the observed test process remain open.
+
+## Scoped rechecks and process witness correction
+
+The StepFun 5 Preview and GLM 5.4 rechecks of `edd3c91` independently
+reproduced the repaired menu outcomes. They also found that the runtime lab
+omitted an await on its two-instance test. Some process assertions therefore
+never ran, and a child could emit a late error after the parent ended.
+The earlier aggregate counts did not establish the two-process result.
+
+The corrected harness awaits the actual child processes with wall-clock
+bounds and atomic handoff records. It observes a test child exit while
+leaving its lock record, then checks that a separate contender can reclaim
+that exact recorded owner under the test verifier. The runner checks all log
+streams once the process witnesses and failure controls finish. Four isolated
+runs pass 92 runtime and 44 menu checks, both deliberate controls and the
+engine error checks. Production profile code is byte-identical to the
+rechecked `edd3c91` source. Production automatic death verification and
+power-loss durability remain open.
+
+Read the [StepFun recheck](../../review/implementation/checkpoint-edd3c91-step-5-preview.md)
+and [GLM recheck](../../review/implementation/checkpoint-edd3c91-glm-5-4.md).

@@ -8,11 +8,15 @@ const Session = preload("res://src/save/profile_session.gd")
 const MENU := preload("res://scenes/main_menu.tscn")
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const ID := "player_one"
+const CHILD_WAIT_MS := 10_000
+const HOLDER_TIMEOUT_MS := 30_000
+const POLL_MS := 5
 
 var scratch := ""
 var checks := 0
 var failures: Array[String] = []
 var serial := 0
+var child_pids: Array[int] = []
 
 class InjectedFileSystem extends Recovery.FileSystem:
 	var injection := ""
@@ -64,10 +68,10 @@ func _run() -> void:
 		quit(1)
 		return
 	if "--hold-lock" in OS.get_cmdline_user_args():
-		_hold_child()
+		await _hold_child()
 		return
 	if "--contend" in OS.get_cmdline_user_args():
-		_contend_child()
+		await _contend_child()
 		return
 	scratch = ProjectSettings.globalize_path("res://../j40-private-data")
 	_remove_tree(scratch)
@@ -75,12 +79,13 @@ func _run() -> void:
 	_fresh_and_v1()
 	_newer_temp_and_bytes()
 	_interleaved_and_same_generation()
-	_contested_and_processes()
+	await _contested_and_processes()
 	await _conflict_and_menu_selection()
 	await _interrupted_choice_in_menu()
 	await _deleted_profile_reload()
 	_corruption_and_failure()
 	_interrupted_invalid_temp()
+	await _settle_children()
 	var passed := failures.is_empty()
 	print("J40_RUNTIME_SUMMARY ", JSON.stringify({"pass": passed, "checks": checks, "failed": failures.size(), "failures": failures}))
 	_remove_tree(scratch)
@@ -179,40 +184,58 @@ func _contested_and_processes() -> void:
 	_check(held.lease.is_valid(), "contested startup does not release another owner's lease")
 	var release := held.lease.release()
 	_check(release.ok, "holder releases lock")
-	var executable := OS.get_executable_path()
 	var ready := folder.path_join("ready.json")
 	var go := folder.path_join("go")
 	var release_file := folder.path_join("release")
 	var result_path := folder.path_join("result.json")
-	var pid := OS.create_process(executable, ["--headless", "--fixed-fps", "60", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tools/menu_save_lab/profile_runtime_checks.gd", "--", "--hold-lock", primary, ready, release_file], false)
-	_check(pid > 0 and await _wait_file(ready, 600), "lock-holder process observed ready")
-	var record: Dictionary = JSON.parse_string(_read(ready))
-	_check(int(record.get("pid", 0)) == pid and OS.is_process_running(pid), "holder PID observed in owner record")
-	var contender := OS.create_process(executable, ["--headless", "--fixed-fps", "60", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tools/menu_save_lab/profile_runtime_checks.gd", "--", "--contend", primary, go, result_path], false)
+	var pid := _spawn_child(["--hold-lock", primary, ready, release_file])
+	var holder_ready := pid > 0 and await _wait_file(ready)
+	_check(holder_ready, "lock-holder process observed ready")
+	if not holder_ready:
+		return
+	var record := _read_object(ready)
+	_check(record.get("code") == Lock.OK and int(record.get("pid", 0)) == pid and OS.is_process_running(pid), "holder PID observed in owner record")
+	var contender := _spawn_child(["--contend", primary, go, result_path])
 	_check(contender > 0, "contender process started")
 	_write(go, "go")
-	_check(await _wait_process(contender, 600), "contender process exits")
-	var result: Dictionary = JSON.parse_string(_read(result_path))
+	var contender_exited := contender > 0 and await _wait_process(contender)
+	_check(contender_exited, "contender process exits")
+	var result := _read_object(result_path)
 	_check(result.get("code") == Session.CONTESTED and result.get("writable") == false, "two-instance process contention observed")
 	_check(_bytes(primary) == before and DirAccess.dir_exists_absolute(primary + ".lock"), "process contention preserves bytes and live lease")
 	_write(release_file, "release")
-	_check(await _wait_process(pid, 600) and not DirAccess.dir_exists_absolute(primary + ".lock"), "holder normal completion releases process lease")
-	# Death reclamation is permitted only after this test observes the exact
-	# owner PID/token, terminates that PID, and observes process exit.
+	var holder_exited := await _wait_process(pid)
+	_check(holder_exited and not DirAccess.dir_exists_absolute(primary + ".lock"), "holder normal completion releases process lease")
+	if not contender_exited or not holder_exited:
+		return
+
+	# The holder exits while keeping the lock record. The test parent is
+	# responsible for observing its exact child PID exit before reclamation.
 	var dead_ready := folder.path_join("dead-ready.json")
 	var dead_release := folder.path_join("dead-release")
 	var dead_result := folder.path_join("dead-result.json")
-	pid = OS.create_process(executable, ["--headless", "--fixed-fps", "60", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tools/menu_save_lab/profile_runtime_checks.gd", "--", "--hold-lock", primary, dead_ready, dead_release], false)
-	_check(pid > 0 and await _wait_file(dead_ready, 600), "second holder observed ready")
-	record = JSON.parse_string(_read(dead_ready))
-	var owner: Dictionary = JSON.parse_string(_read(primary + ".lock/owner.json"))
-	_check(int(record["pid"]) == pid and owner["pid"] == pid and owner["token"] == record["token"], "exact dead-candidate owner token observed")
-	_check(OS.kill(pid) and await _wait_process(pid, 600), "observed holder terminated")
-	contender = OS.create_process(executable, ["--headless", "--fixed-fps", "60", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://tools/menu_save_lab/profile_runtime_checks.gd", "--", "--contend", primary, go, dead_result, str(pid), str(owner["token"])], false)
-	_check(contender > 0 and await _wait_process(contender, 600), "verified-dead contender exits")
-	result = JSON.parse_string(_read(dead_result))
+	pid = _spawn_child(["--hold-lock", primary, dead_ready, dead_release, "--retain-lock-on-exit"])
+	holder_ready = pid > 0 and await _wait_file(dead_ready)
+	_check(holder_ready, "second holder observed ready")
+	if not holder_ready:
+		return
+	record = _read_object(dead_ready)
+	var owner := _read_object(primary + ".lock/owner.json")
+	var authenticated: bool = int(record.get("pid", 0)) == pid and int(owner.get("pid", 0)) == pid and owner.get("token") == record.get("token") and record.get("code") == Lock.OK
+	_check(authenticated, "exact dead-candidate owner token observed")
+	if not authenticated:
+		return
+	_write(dead_release, "exit")
+	var stopped := await _wait_process(pid)
+	_check(stopped and DirAccess.dir_exists_absolute(primary + ".lock"), "observed holder exited with its owner record retained")
+	if not stopped:
+		return
+	contender = _spawn_child(["--contend", primary, go, dead_result, str(pid), str(owner["token"])])
+	_check(contender > 0 and await _wait_process(contender), "verified-dead contender exits")
+	result = _read_object(dead_result)
 	_check(result.get("ok") == true and result.get("reclaimed") == true, "only observed dead owner reclaimed")
 	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "reclaim operation releases new lease")
+
 
 func _conflict_and_menu_selection() -> void:
 	var folder := _folder("conflict")
@@ -388,14 +411,14 @@ func _hold_child() -> void:
 	var ready: String = args[index + 2]
 	var release_path: String = args[index + 3]
 	var acquired := Lock.acquire(primary, ID, "observed-child")
-	_write(ready, JSON.stringify({"pid": OS.get_process_id(), "code": acquired.code, "token": acquired.lease.token}))
-	for _frame in range(3000):
-		if FileAccess.file_exists(release_path):
-			break
-		await process_frame
-	if acquired.code == Lock.OK:
-		acquired.lease.release()
-	quit(0)
+	var reported := _publish_object(ready, {"pid": OS.get_process_id(), "code": acquired.code, "token": acquired.lease.token})
+	var requested_release := false
+	if reported and acquired.code == Lock.OK:
+		requested_release = await _wait_file(release_path, HOLDER_TIMEOUT_MS)
+		if not requested_release or "--retain-lock-on-exit" not in args:
+			var released := acquired.lease.release()
+			requested_release = requested_release and released.ok
+	quit(0 if requested_release else 1)
 
 func _contend_child() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -403,36 +426,77 @@ func _contend_child() -> void:
 	var primary: String = args[index + 1]
 	var go: String = args[index + 2]
 	var output: String = args[index + 3]
-	while not FileAccess.file_exists(go):
-		await process_frame
+	if not await _wait_file(go):
+		quit(1)
+		return
 	var service := Session.new(primary, primary + ".bak", ID, "observed-contender")
 	var state := {"reclaimed": false}
-	if args.size() > index + 4:
+	if args.size() > index + 5:
 		var dead_pid := int(args[index + 4])
 		var dead_token: String = args[index + 5]
 		service.verifier = func(owner: Dictionary) -> String:
-			var path := Lock.lock_path_for(primary)
-			var text := _read(path.path_join(Lock.OWNER_FILE))
-			var current: Dictionary = JSON.parse_string(text)
-			state["reclaimed"] = int(owner.get("pid", 0)) == dead_pid and str(owner.get("token", "")) == dead_token and current.get("token") == dead_token and not OS.is_process_running(dead_pid)
+			var current := _read_object(Lock.lock_path_for(primary).path_join(Lock.OWNER_FILE))
+			state["reclaimed"] = int(owner.get("pid", 0)) == dead_pid and str(owner.get("token", "")) == dead_token and current.get("token") == dead_token
 			return "dead" if state["reclaimed"] else "unknown"
 	var result := service.load()
-	_write(output, JSON.stringify({"ok": result.ok, "code": result.code, "writable": result.writable, "reclaimed": state["reclaimed"]}))
-	quit(0)
+	var published := _publish_object(output, {"ok": result.ok, "code": result.code, "writable": result.writable, "reclaimed": state["reclaimed"]})
+	quit(0 if published else 1)
 
-func _wait_file(path: String, frames: int) -> bool:
-	for _frame in range(frames):
+func _spawn_child(user_args: Array[String]) -> int:
+	var args: PackedStringArray = ["--headless", "--fixed-fps", "60", "--path",
+		ProjectSettings.globalize_path("res://"), "--script",
+		"res://tools/menu_save_lab/profile_runtime_checks.gd", "--"]
+	args.append_array(user_args)
+	var pid := OS.create_process(OS.get_executable_path(), args, false)
+	if pid > 0:
+		child_pids.append(pid)
+	return pid
+
+func _publish_object(path: String, value: Dictionary) -> bool:
+	var temporary := path + ".tmp"
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(value))
+	var wrote := file.get_error() == OK
+	file.close()
+	return wrote and DirAccess.rename_absolute(temporary, path) == OK
+
+func _read_object(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(_read(path))
+	return parsed if parsed is Dictionary else {}
+
+func _wait_file(path: String, limit_ms := CHILD_WAIT_MS) -> bool:
+	var deadline := Time.get_ticks_msec() + limit_ms
+	while Time.get_ticks_msec() < deadline:
 		if FileAccess.file_exists(path):
 			return true
+		OS.delay_msec(POLL_MS)
+		await process_frame
+	return FileAccess.file_exists(path)
+
+func _wait_process(pid: int) -> bool:
+	var deadline := Time.get_ticks_msec() + CHILD_WAIT_MS
+	while Time.get_ticks_msec() < deadline:
+		if not OS.is_process_running(pid):
+			child_pids.erase(pid)
+			return true
+		OS.delay_msec(POLL_MS)
 		await process_frame
 	return false
 
-func _wait_process(pid: int, frames: int) -> bool:
-	for _frame in range(frames):
-		if not OS.is_process_running(pid):
-			return true
-		await process_frame
-	return not OS.is_process_running(pid)
+func _settle_children() -> void:
+	for pid in child_pids.duplicate():
+		if OS.is_process_running(pid):
+			var stopped := OS.kill(pid)
+			_check(false, "child %d missed its handshake and needed cleanup (status %d)" % [pid, stopped])
+			if stopped != OK:
+				continue
+		child_pids.erase(pid)
+	_check(child_pids.is_empty(), "all process witnesses settled before summary")
+
 
 func _remove_tree(path: String) -> void:
 	if not DirAccess.dir_exists_absolute(path):
