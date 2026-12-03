@@ -53,6 +53,8 @@ failure marker fails the run.
   all controls and labels; `allow_system_fallback` is set false.
 - Default geometry and every leaf control fit the 960x540 headless window; the
   centered panel also fits a 640x360 logical viewport (960x540 at 150% scale).
+  This was re-verified after the 2026-12-03 layout repair; see
+  `docs/evidence/menu-visual-proof-20261203.md`.
 - A real save writes generation 1 with `Racer Two`, 0.25 music, 0.9 effects and
   imperial through the versioned store. Scene removal/free followed by a new
   scene instance restores those exact values.
@@ -73,7 +75,7 @@ failure marker fails the run.
 
 ```text
 c387d45143942dfa3ccb330176e3b1012b8431f4ff8c76217a9db671fb0ad4ac  src/boot/main_menu.gd
-d65a97e7f3694327c3e95c4ef974f6223f2319a9c500741c2a73cd00b0d98cb0  scenes/main_menu.tscn
+9c6df8214e79dd44a4561c63c5b2501762fe56cef70d9f9b16724cd57007a8c9  scenes/main_menu.tscn
 6d4b7807a78d84be304ab6696f686ab2964189efe2ea202ee774b78f9d8df445  tools/menu_save_lab/README.md
 d9b2958aa316d33ec4442f48f624c50df20c444ea942f75cf4ce03c9919ef71d  tools/menu_save_lab/menu_profile_checks.gd
 040906869ef3b35b420263a6ebdf8555893c7aa70e74da1c20ff65ec5d4e86c8  tools/menu_save_lab/run_validation.sh
