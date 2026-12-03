@@ -56,7 +56,7 @@
     ],
     "braking_acceleration_m_s2": 9.0,
     "drag": {
-      "aerodynamic": 0.35,
+      "aerodynamic": 0.00035,
       "rolling": 0.012
     },
     "yaw_gain": {
@@ -195,5 +195,5 @@
     "date_utc": "2026-11-28",
     "note": "Authored placeholder example values; not measured."
   },
-  "content_hash": "sha256:f6108c8397075d9fd9be703b610cf4a59b4b3aca127e86c4432694b87ef2907c"
+  "content_hash": "sha256:95f2c9ba90f6efbb63c18030b621e9726dc00241bb0ad9e8a2b9c01d82b62664"
 }

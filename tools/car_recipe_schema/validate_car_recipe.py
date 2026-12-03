@@ -135,6 +135,7 @@ MAX_NESTING_DEPTH = 200
 
 RECIPE_SCHEMA_V1_0_0 = "handling_config.schema.json"
 RECIPE_SCHEMA_V1_1_0 = "handling_config_v1_1.schema.json"
+MAX_AERODYNAMIC_DRAG_PER_M = 0.002
 
 # Reused verbatim from schemas/common.schema.json.
 STABLE_ID_RE = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z0-9_-]+)*$")
@@ -1123,6 +1124,8 @@ def _validate_two_member_numbers(
     members: Sequence[str],
     allowed: frozenset,
     findings: list[Finding],
+    *,
+    maximums: Mapping[str, float] | None = None,
 ) -> None:
     if not isinstance(obj, dict):
         findings.append(Finding(path, "bad-object", f"{path} must be an object"))
@@ -1132,10 +1135,16 @@ def _validate_two_member_numbers(
         if key not in obj:
             findings.append(Finding(_child(path, key), "missing-field", "required member is absent"))
         else:
-            _check_number(obj[key], _child(path, key), findings, minimum=0.0, nullable=True)
+            maximum = maximums.get(key) if maximums is not None else None
+            _check_number(
+                obj[key], _child(path, key), findings,
+                minimum=0.0, maximum=maximum, nullable=True,
+            )
 
 
-def _validate_handling_common(handling: Mapping[str, Any], findings: list[Finding]) -> None:
+def _validate_handling_common(
+    handling: Mapping[str, Any], version: str, findings: list[Finding]
+) -> None:
     """Validate the handling members shared by 1.0.0 and 1.1.0."""
     for key in ("acceleration_curve", "braking_acceleration_m_s2"):
         if key not in handling:
@@ -1152,7 +1161,8 @@ def _validate_handling_common(handling: Mapping[str, Any], findings: list[Findin
         )
 
     _validate_two_member_numbers(
-        handling.get("drag"), "handling.drag", ("aerodynamic", "rolling"), DRAG_MEMBERS, findings
+        handling.get("drag"), "handling.drag", ("aerodynamic", "rolling"), DRAG_MEMBERS, findings,
+        maximums={"aerodynamic": MAX_AERODYNAMIC_DRAG_PER_M} if version == "1.1.0" else None,
     )
     _validate_two_member_numbers(
         handling.get("yaw_gain"), "handling.yaw_gain", ("grip", "drift"), YAW_GAIN_MEMBERS, findings
@@ -1389,7 +1399,7 @@ def _validate_handling(
         if key not in handling:
             findings.append(Finding(_child("handling", key), "missing-field", "required member is absent"))
 
-    _validate_handling_common(handling, findings)
+    _validate_handling_common(handling, version, findings)
 
     if version != "1.1.0":
         return

@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import math
 import re
 import subprocess
 import sys
@@ -51,6 +52,8 @@ EXPECTED_DIFF_PATHS = {
     "/properties/schema_version/const",
     "/properties/handling/required",
     "/properties/handling/allOf",
+    "/properties/handling/properties/drag/properties/aerodynamic/description",
+    "/properties/handling/properties/drag/properties/aerodynamic/maximum",
 } | {f"/properties/handling/properties/{field}" for field in FIVE}
 
 
@@ -401,6 +404,23 @@ class SchemaDriftTests(unittest.TestCase):
         differences = DeepDiff.run(old, new)
         self.assertEqual(differences, EXPECTED_DIFF_PATHS)
         self.assertIn("/schema_version", differences)
+
+    def test_v1_1_aerodynamic_drag_respects_schema_maximum(self) -> None:
+        schema = load_json(SCHEMAS / "handling_config_v1_1.schema.json")
+        drag = schema["properties"]["handling"]["properties"]["drag"]["properties"]["aerodynamic"]
+        maximum = drag["maximum"]
+        at_maximum = replace_number(BASE_FIXTURE_TEXT, "aerodynamic", repr(maximum))
+        above_maximum = replace_number(
+            BASE_FIXTURE_TEXT, "aerodynamic", repr(math.nextafter(maximum, math.inf))
+        )
+        self.assertEqual(validate_text(rehash(at_maximum)), [])
+        self.assertIn("handling.drag.aerodynamic", paths(validate_text(rehash(above_maximum))))
+
+    def test_legacy_schema_keeps_existing_aerodynamic_drag_range(self) -> None:
+        def set_drag(document: dict[str, Any]) -> None:
+            document["handling"]["drag"]["aerodynamic"] = 0.42
+
+        self.assertEqual(findings_for(mutate(set_drag, "1.0.0")), [])
 
     def test_root_metadata_matches_version_constant(self) -> None:
         new = load_json(SCHEMAS / "handling_config_v1_1.schema.json")
@@ -1071,7 +1091,7 @@ class CanonicalHashGoldenTests(unittest.TestCase):
     # positive example with a non-ASCII display name and a presentation object
     # holding float notation, integer notation, a dotted key and nesting, with
     # the content_hash member removed.
-    GOLDEN_DIGEST = "sha256:6d28c6e67fdac14d57399f066c277cd864f28e3679a169a941e45794cf05158a"
+    GOLDEN_DIGEST = "sha256:ae6e3c1bddd30ea738d60b1f8b395c5317505de4bddb455967d2162f426d6e5a"
 
     def golden_document(self) -> dict[str, Any]:
         document = base_document()
