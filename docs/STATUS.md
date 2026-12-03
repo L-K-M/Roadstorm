@@ -905,6 +905,10 @@ The one-car full-Riviera Jolt laboratory is committed as `9b0379a`. It completes
 
 Hosted CI passed `bdb26a4`, `42433b2` and `b13f88d`. The newer `9b0379a` run is pending.
 
+RaceWorld now owns the committed eight-car `AudioDirector`/`AudioMixPlayer` mix and a looped race-theme player, committed as `ca0cfa9`. Profile music/effects volumes, pause, focus loss, non-racing states and menu teardown are wired without simulation writes. Coordinator validation passes 114 audio checks plus the intentional-failure proof; stock RaceWorld passes 117 checks, nine negative controls and four renders with no shutdown resource leak; menu entry passes 29 checks and three renders. A cached imported-WAV exit leak was fixed by playing a fresh `AudioStreamWAV` copy. Dummy-driver evidence proves structure and numerics only, not audible quality, comfort, controllers or M3/M5 acceptance.
+
+Hosted CI passed `9b0379a` and `705e82b`; the audio commit `ca0cfa9` is running.
+
 Hosted CI run `47053879629` passed all jobs on `6708060`, including import, validation, tests and export preparation. The earlier `f236aa9` export self-test was cancelled while a newer run was queued; its other three jobs had already passed, and the cancellation is not treated as a pass.
 
 The four-course source cohort is committed as `47651c5`. Alpine Switchback, Canyon Voltage and Stormpeak Finale add three provisional closed-loop recipes alongside Riviera, with original section/theme metadata. Coordinator reproduction passes the source gate and 7,814 Godot checks across sampling, baking, progress, gates, eight-slot grids, clearance, deterministic hashes and four negative controls. The recipes share a twelve-knot topological family, so distinct driving layout and final design review remain open. The six-course target still lacks two source recipes. No car was driven and no visual, handling, M2.7, M7 or release acceptance is claimed.
