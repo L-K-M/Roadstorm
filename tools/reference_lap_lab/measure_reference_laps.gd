@@ -11,6 +11,7 @@ const Handling := preload("res://src/data/handling_recipe_mapper.gd")
 const Recipe := preload("res://src/race/race_recipe_tuning.gd")
 const Timed := preload("res://src/modes/time_attack_race.gd")
 const Arcade := preload("res://src/modes/arcade_rush_timer.gd")
+const ArcadeDrive := preload("res://src/modes/arcade_rush_race.gd")
 const ID := "reference.human"
 const DEFAULT_CARS := ["car.balanced_starter", "car.sparrow"]
 const DEFAULT_COURSE := "course.riviera_run"
@@ -191,7 +192,7 @@ func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String
 		"failure_probe": failure_probe,
 		"finish_distance_m": 0.0, "elapsed_us": 0, "sector_us": [],
 		"speed_samples_m_s": [], "max_abs_lateral_m": 0.0}
-	var timer = null
+	var rush: ArcadeRushRace
 	var timed = null
 	var crossing_indices: Array[int] = []
 	var total: float = progress.lap_length_m
@@ -223,18 +224,12 @@ func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String
 		# 1200 s per sector; explicit development-only timeout.
 		for i in range(4):
 			reference["sector_us"][i] = 1000000000
-		var opened: Dictionary = Arcade.from_dictionary(reference["binding"], reference)
+		var opened := ArcadeDrive.start(sim, ID, reference["binding"], reference)
 		if not opened.get("ok", false):
 			record["abort_reason"] = "arcade_timer_start"
 			return record
-		timer = opened["timer"]
-		crossing_indices = [0, 1, 2, 3]
+		rush = opened["drive"]
 	var runtime: Sim.CarRuntime = sim.cars[ID]
-	if mode == "arcade_rush":
-		runtime.distance_m = 0.0
-		runtime.station_m = 0.0
-		runtime.lateral_m = 0.0
-		runtime.car.position_m = Vector2.ZERO
 	record["start_distance_m"] = runtime.distance_m
 	record["start_lateral_m"] = runtime.lateral_m
 	record["start_speed_m_s"] = runtime.car.forward_speed_m_s()
@@ -262,35 +257,37 @@ func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String
 		var tick_start_us := roundi(float(sim.state.race_ticks - 1) * 1000000.0 / sim.state.tick_rate_hz)
 		var tick_end_us := roundi(float(sim.state.race_ticks) * 1000000.0 / sim.state.tick_rate_hz)
 		var crossings: Array[Dictionary] = []
-		if runtime.recovery_count != previous_recovery:
+		if rush != null:
+			terminal = rush.consume_committed_tick()
+			crossings = rush.last_crossings
+		elif runtime.recovery_count != previous_recovery:
 			crossings.append({"gate_index": 0, "crossing_time_us": tick_end_us, "motion_kind": 1})
 		elif runtime.distance_m > previous_distance:
-			# Standing start includes the first start-line crossing; flying start begins after it.
 			var targets: Array = crossing_indices.duplicate()
 			for ordinal in targets.size():
 				var gate_index: int = targets[ordinal]
 				var gate_index_physical := 0 if gate_index == 0 else gate_index
 				var gate: Course.Gate = progress.gate(gate_index_physical)
 				var target: float = gate.station_s
-				if mode == "time_attack" and ordinal == crossing_indices.size() - 1:
+				if ordinal == crossing_indices.size() - 1:
 					target = total
-				elif mode == "arcade_rush":
-					target = total * float(gate_index + 1) / 4.0
 				if previous_distance < target and runtime.distance_m >= target:
 					var fraction := (target - previous_distance) / (runtime.distance_m - previous_distance)
 					var lateral := lerpf(previous_lateral, runtime.lateral_m, fraction)
 					var sample := {"gate_index": 0 if mode == "time_attack" and gate_index == 0 else ordinal,
 						"crossing_time_us": tick_start_us + roundi(float(tick_end_us - tick_start_us) * fraction),
 						"motion_kind": 0}
-					var width: float = sim._frame_at(target)["width_m"] if mode == "arcade_rush" else gate.width_m
+					var width: float = gate.width_m
 					if absf(lateral) > width * 0.5:
 						record["abort_reason"] = "missed_gate_width"
 					else:
 						crossings.append(sample)
-		if mode == "time_attack":
+		if timed != null:
 			terminal = timed.consume_committed_tick()
-		else:
-			terminal = timer.consume_tick(crossings, tick_end_us)
+		if terminal.get("ok", true) == false:
+			record["abort_reason"] = "timing_tick_refused"
+			record["step_error"] = terminal.get("error", "")
+			break
 		for sample in crossings:
 			if sample.get("motion_kind", 0) == 0:
 				record["crossings"].append(sample)
