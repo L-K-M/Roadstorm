@@ -12,7 +12,8 @@ extends RefCounted
 ## REMATCH preserves the selected profile/car and starts a new deterministic
 ## attempt identity. Accepted results are copied on write and read and cannot be
 ## replaced. Cancellation and abandonment are terminal menu exits, never
-## completions or rewards.
+## completions or rewards. A DNF result is a classified race result that reaches
+## RESULTS (so rematch is available) but is never a completion or reward.
 
 const DECISION_SCHEMA := "roadstorm.game_flow.decision.v1"
 const SNAPSHOT_SCHEMA := "roadstorm.game_flow.snapshot.v1"
@@ -49,6 +50,9 @@ enum Outcome {
 	COMPLETED,
 	CANCELLED,
 	ABANDONED,
+	## Classified but not finished (deadline or safety cap). Appended last so
+	## earlier serialized enum values keep their meaning.
+	DNF,
 }
 
 enum Refusal {
@@ -68,6 +72,7 @@ enum Refusal {
 	INVALID_ELAPSED_MS,
 	INVALID_FINISH_POSITION,
 	RESULT_ALREADY_ACCEPTED,
+	INVALID_DNF_REASON,
 }
 
 const STATE_NAMES := {
@@ -98,6 +103,7 @@ const OUTCOME_NAMES := {
 	Outcome.COMPLETED: "completed",
 	Outcome.CANCELLED: "cancelled",
 	Outcome.ABANDONED: "abandoned",
+	Outcome.DNF: "dnf",
 }
 const REFUSAL_NAMES := {
 	Refusal.NONE: "none",
@@ -116,6 +122,7 @@ const REFUSAL_NAMES := {
 	Refusal.INVALID_ELAPSED_MS: "invalid_elapsed_ms",
 	Refusal.INVALID_FINISH_POSITION: "invalid_finish_position",
 	Refusal.RESULT_ALREADY_ACCEPTED: "result_already_accepted",
+	Refusal.INVALID_DNF_REASON: "invalid_dnf_reason",
 }
 
 var _state: State = State.MENU
@@ -149,8 +156,11 @@ static func refusal_name(value: int) -> String:
 
 
 ## Apply one event and payload. All validation happens before mutation.
-## SUBMIT_RESULT requires `attempt_id`, `outcome: Outcome.COMPLETED`, a
-## nonnegative integer `elapsed_ms` and a positive integer `finish_position`.
+## SUBMIT_RESULT requires `attempt_id`, `outcome` (`Outcome.COMPLETED` or
+## `Outcome.DNF`), a nonnegative integer `elapsed_ms` and a positive integer
+## `finish_position` (the classified place). DNF also requires a nonempty
+## string `dnf_reason`; COMPLETED accepts only an absent or empty reason. For a
+## DNF, `elapsed_ms` is the race clock at classification, not a finish time.
 func apply_event(event: int, payload: Dictionary = {}) -> Dictionary:
 	if not EVENT_NAMES.has(event):
 		return _refuse(Refusal.INVALID_EVENT, "Unknown flow event %s." % event, event)
@@ -254,24 +264,34 @@ func _submit_result(event: Event, payload: Dictionary) -> Dictionary:
 	if attempt_id != _attempt_id:
 		return _refuse(Refusal.ATTEMPT_MISMATCH, "Result attempt_id is not the live attempt.", event)
 	var result_outcome: Variant = payload.get("outcome", Outcome.NONE)
-	if typeof(result_outcome) != TYPE_INT or result_outcome != Outcome.COMPLETED:
-		return _refuse(Refusal.INVALID_RESULT_OUTCOME, "Only COMPLETED results can be submitted.", event)
+	if typeof(result_outcome) != TYPE_INT or result_outcome not in [Outcome.COMPLETED, Outcome.DNF]:
+		return _refuse(Refusal.INVALID_RESULT_OUTCOME, "Only COMPLETED or DNF results can be submitted.", event)
 	var elapsed_ms: Variant = payload.get("elapsed_ms", -1)
 	if typeof(elapsed_ms) != TYPE_INT or elapsed_ms < 0:
 		return _refuse(Refusal.INVALID_ELAPSED_MS, "elapsed_ms must be a nonnegative integer.", event)
 	var finish_position: Variant = payload.get("finish_position", 0)
 	if typeof(finish_position) != TYPE_INT or finish_position <= 0:
 		return _refuse(Refusal.INVALID_FINISH_POSITION, "finish_position must be a positive integer.", event)
+	var dnf_reason: Variant = payload.get("dnf_reason", "")
+	if typeof(dnf_reason) != TYPE_STRING:
+		return _refuse(Refusal.INVALID_DNF_REASON, "dnf_reason must be a string.", event)
+	var has_reason := not str(dnf_reason).strip_edges().is_empty()
+	if result_outcome == Outcome.DNF and not has_reason:
+		return _refuse(Refusal.INVALID_DNF_REASON, "A DNF result requires a nonempty dnf_reason.", event)
+	if result_outcome == Outcome.COMPLETED and has_reason:
+		return _refuse(Refusal.INVALID_DNF_REASON, "A COMPLETED result cannot carry a dnf_reason.", event)
+	var completed: bool = result_outcome == Outcome.COMPLETED
 	_accepted_result = {
 		"attempt_id": _attempt_id,
 		"profile_id": _profile_id,
 		"car_id": _car_id,
-		"outcome": Outcome.COMPLETED,
+		"outcome": result_outcome,
 		"elapsed_ms": elapsed_ms,
 		"finish_position": finish_position,
-		"completion_awarded": true,
+		"completion_awarded": completed,
+		"dnf_reason": "" if completed else str(dnf_reason),
 	}
-	_outcome = Outcome.COMPLETED
+	_outcome = result_outcome
 	_state = State.RESULTS
 	return _accept(event, "submit_result")
 

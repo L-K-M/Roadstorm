@@ -4,6 +4,12 @@ extends SceneTree
 
 const RaceScene := preload("res://scenes/race.tscn")
 const Simulation := preload("res://src/race/race_simulation.gd")
+const Presentation := preload("res://src/presentation/flow_scene.gd")
+const MENU_SCENE := "res://scenes/main_menu.tscn"
+## A catalog car with no starter mesh, so RaceWorld builds a dimension graybox.
+const GRAYBOX_CAR_ID := "car.thunderbrick"
+const RACING_BUTTONS := ["Pause / Resume (P)", "Return to Menu (Esc)"]
+const RESULTS_BUTTONS := ["Rematch (R)", "Return to Menu (Esc)"]
 
 class Case extends RefCounted:
 	var name := ""
@@ -19,9 +25,11 @@ class Case extends RefCounted:
 		return {"case": name, "pass": failures.is_empty(), "checks": checks, "checks_failed": failures.size(), "failures": failures.duplicate()}
 
 var world: RaceWorld
+var fresh: RaceWorld
 var results: Array[Dictionary] = []
 var final_ownership: Dictionary = {}
 var menu_transition_expected := false
+var initial_buttons: Array[String] = []
 
 
 func _initialize() -> void:
@@ -51,9 +59,12 @@ func _run() -> void:
 		results.append(_ownership())
 		results.append(_countdown_and_parity())
 		results.append(_pause_and_focus())
+		results.append(_keyboard_steer_ramp())
+		results.append(_hud_units_and_slip())
 		results.append(_finish_rematch())
 		if menu_transition_expected:
 			results.append(await _menu_scene_transition())
+		await _fresh_world_cases()
 	else:
 		var c := Case.new()
 		c.name = "scene_setup"
@@ -132,7 +143,48 @@ func _ownership() -> Dictionary:
 	for action in action_counts:
 		c.equal(InputMap.action_get_events(action).size(), int(action_counts[action]), "InputMap binding is idempotent: " + str(action))
 	c.check(world.last_step_error.is_empty(), "no setup/step error")
+	initial_buttons = _button_texts(world)
+	c.equal(initial_buttons, RACING_BUTTONS, "initial flow buttons are the racing set")
 	return c.result()
+
+
+## Visible flow buttons, read from the node tree so the same probe works on
+## any RaceWorld revision. Buttons already queued for deletion are excluded.
+func _button_texts(target: RaceWorld) -> Array[String]:
+	var texts: Array[String] = []
+	for child in target._buttons.get_children():
+		if child is Button and not child.is_queued_for_deletion():
+			texts.append((child as Button).text)
+	return texts
+
+
+## Normalizes a paused live race before a case so one regression cannot
+## cascade into unrelated cases. A no-op when the race is already running.
+func _ensure_running(target: RaceWorld) -> void:
+	if target.paused and target.flow.snapshot()["state_name"] == "racing":
+		target.toggle_pause()
+
+
+func _key(keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = keycode
+	event.keycode = keycode
+	event.pressed = true
+	Input.parse_input_event(event)
+	await process_frame
+	var release := InputEventKey.new()
+	release.physical_keycode = keycode
+	release.keycode = keycode
+	release.pressed = false
+	Input.parse_input_event(release)
+	await process_frame
+
+
+static func _race_time(seconds: float) -> String:
+	var total_ms := maxi(0, roundi(seconds * 1000.0))
+	var minutes := floori(total_ms / 60000.0)
+	var secs := floori((total_ms - minutes * 60000) / 1000.0)
+	return "%02d:%02d.%03d" % [minutes, secs, total_ms - minutes * 60000 - secs * 1000]
 
 
 func _countdown_and_parity() -> Dictionary:
@@ -191,21 +243,110 @@ func _pause_and_focus() -> Dictionary:
 	world._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	c.equal(world._held.throttle, 0.0, "focus loss clears held throttle")
 	c.equal(world._held.steer, 0.0, "focus loss clears steering")
+	# J03 regression: focus loss pauses the simulation and it stays paused,
+	# even after focus returns, until the player resumes explicitly.
 	var before: int = world._ticks_advanced
+	c.check(world.paused, "focus loss pauses the race")
+	world.advance_fixed_tick()
+	c.equal(world._ticks_advanced, before, "focus loss refuses simulation ticks")
+	world._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	c.check(world.paused, "focus regain does not auto-resume")
+	world.advance_fixed_tick()
+	c.equal(world._ticks_advanced, before, "still paused after focus regain")
+	world.toggle_pause()
+	c.check(not world.paused, "explicit resume after focus loss")
 	world.advance_fixed_tick()
 	c.equal(world._ticks_advanced, before + 1, "resume advances exactly once")
+	return c.result()
+
+
+## J03 regression: digital keyboard steering ramps through OneSlotControls.
+func _keyboard_steer_ramp() -> Dictionary:
+	var c := Case.new()
+	c.name = "keyboard_steer_ramp"
+	_ensure_running(world)
+	world.set_lab_driver(false)
+	c.equal(world.simulation.state.phase, Simulation.RaceState.Phase.RUNNING, "race is running")
+	Input.action_press("race_right")
+	world.advance_fixed_tick()
+	var first: float = world._held.steer
+	c.check(first > 0.0 and first < 1.0, "keyboard steer is below full lock on the first tick (got %.4f)" % first)
+	var ticks := 1
+	while world._held.steer < 1.0 and ticks < 60:
+		world.advance_fixed_tick()
+		ticks += 1
+	c.equal(world._held.steer, 1.0, "held keyboard steer reaches full lock")
+	c.check(ticks > 1 and ticks <= 16, "ramp reaches full lock in about 0.25 s (%d ticks)" % ticks)
+	Input.action_release("race_right")
+	world.advance_fixed_tick()
+	c.check(world._held.steer > 0.0 and world._held.steer < 1.0, "release ramps back toward center (got %.4f)" % world._held.steer)
+	world.toggle_pause()
+	world.toggle_pause()
+	world.advance_fixed_tick()
+	c.equal(world._held.steer, 0.0, "pause discards the keyboard ramp")
+	c.check(world.last_step_error.is_empty(), "ramped steering has no step error")
+	return c.result()
+
+
+## J03 regression: Units preference and degree-valued drift slip.
+func _hud_units_and_slip() -> Dictionary:
+	var c := Case.new()
+	c.name = "hud_units_and_drift_slip"
+	_ensure_running(world)
+	var saved_profile: Dictionary = Presentation.profile_snapshot.duplicate(true)
+	var unit_label := world.speed_hud.get_node("Contents/UnitLabel") as Label
+	var speed_label := world.speed_hud.get_node("Contents/SpeedLabel") as Label
+	var drift_label := world.speed_hud.get_node("Contents/DriftLabel") as Label
+	var car: CarState = world.simulation.cars[world.HUMAN_ID].car
+	Presentation.profile_snapshot = {"settings": {"effects_volume": 0.5, "music_volume": 0.75, "units": "imperial"}}
+	world._update_presentation(0.0)
+	c.equal(unit_label.text, "mph", "imperial preference shows mph")
+	c.equal(speed_label.text, str(int(round(car.speed_m_s() * SpeedHud.MPH_PER_M_S))), "imperial speed uses the mph conversion")
+	Presentation.profile_snapshot["settings"]["units"] = "metric"
+	world._update_presentation(0.0)
+	c.equal(unit_label.text, "km/h", "metric preference shows km/h")
+	Presentation.profile_snapshot = saved_profile
+	car.drift_slip_deg = 10.0
+	world._update_presentation(0.0)
+	c.check(drift_label.text.ends_with(" 10°"), "drift_slip_deg=10 shows 10 degrees (got %s)" % drift_label.text)
+	var mix: Dictionary = world._committed_audio_mix(0.5)
+	c.equal(mix.cars[0].slip_deg, 10.0, "audio record carries 10 degrees for the human")
+	c.check(world.update_audio_mix(mix.listener, mix.cars), "audio mix accepts drift_slip_deg=10 (%s)" % world._audio_error)
+	car.drift_slip_deg = 20.0
+	world._update_presentation(0.0)
+	c.equal(drift_label.text, "SUSTAINED DRIFT 20°", "useful-band slip reads as sustained drift")
+	car.drift_slip_deg = 0.0
+	world._update_presentation(0.0)
+	c.equal(drift_label.text, "GRIP", "zero slip reads as grip")
 	return c.result()
 
 
 func _finish_rematch() -> Dictionary:
 	var c := Case.new()
 	c.name = "finish_results_rematch_menu"
+	_ensure_running(world)
 	world.set_lab_driver(true)
 	var guard := 0
+	var lap_pattern := RegEx.create_from_string("LAP (\\d+) / (\\d+)")
+	var lap_violations := 0
+	var post_finish_running := 0
+	var last_running_status := ""
 	while not world.simulation.state.is_finished and guard < 18000:
 		world.advance_fixed_tick()
 		guard += 1
+		if world.simulation.state.phase != Simulation.RaceState.Phase.RUNNING:
+			continue
+		last_running_status = world._status.text
+		var lap_match := lap_pattern.search(last_running_status)
+		if lap_match != null and int(lap_match.get_string(1)) > int(lap_match.get_string(2)):
+			lap_violations += 1
+		if int(world.simulation.state.participant(world.HUMAN_ID).status) == Simulation.RaceState.ParticipantStatus.FINISHED:
+			post_finish_running += 1
 	c.check(guard < 18000, "bounded automated race finishes")
+	# J03 regression: the lap counter is clamped to LAP n/N.
+	c.check(post_finish_running > 0, "human finished while the race kept running (%d ticks)" % post_finish_running)
+	c.equal(lap_violations, 0, "lap counter never exceeds LAP N/N (last: %s)" % last_running_status)
+	c.check(last_running_status.contains("LAP 1 / 1"), "finished human reads LAP 1 / 1 (got %s)" % last_running_status)
 	c.check(world.simulation.state.is_finished, "RaceState reaches finished")
 	c.check(world.last_step_error.is_empty(), "finish has no step error")
 	c.equal(world.flow.snapshot()["state_name"], "results", "GameFlow reaches results")
@@ -230,6 +371,22 @@ func _finish_rematch() -> Dictionary:
 	c.check(int(accepted.get("elapsed_ms", -1)) > 0, "committed finish time submitted")
 	c.check(world._results.visible, "results panel visible")
 	c.check(world._results.text.contains("RIVIERA RUN - RESULTS"), "results text rendered")
+	# J03 regression: rows show mm:ss.mmm or STATUS (reason), never <null>.
+	c.check(not world._results.text.contains("<null>"), "results rows never print <null>")
+	var lines := world._results.text.split("\n")
+	c.equal(lines.size(), result_entries.size() + 1, "one results row per entry")
+	var row_mismatches: Array[String] = []
+	for index in range(mini(result_entries.size(), lines.size() - 1)):
+		var entry: Dictionary = result_entries[index]
+		var expected := ""
+		if str(entry["status"]) == "finished":
+			expected = _race_time(float(entry["display_time_s"]))
+		else:
+			expected = "%s (%s)" % [str(entry["status"]).to_upper(), str(entry["dnf_reason"])]
+		if not lines[index + 1].ends_with("  " + expected):
+			row_mismatches.append("%s != ...%s" % [lines[index + 1], expected])
+	c.check(row_mismatches.is_empty(), "rows show mm:ss.mmm or STATUS (reason): " + str(row_mismatches))
+	c.equal(_button_texts(world), RESULTS_BUTTONS, "results offer rematch and menu")
 	var old_id: int = world.attempt_id
 	var old_sim: RefCounted = world.simulation
 	c.check(world.rematch(), "rematch accepted")
@@ -240,6 +397,8 @@ func _finish_rematch() -> Dictionary:
 	c.check(not world.paused, "rematch unpaused")
 	c.check(not bool(world.flow.accepted_result().get("completion_awarded", false)), "old result cleared")
 	c.check(not world._results.visible, "results panel hidden on rematch")
+	# J03 regression: a rematch restores the initial button set.
+	c.equal(_button_texts(world), initial_buttons, "post-rematch buttons equal the initial set")
 	c.check(world.return_to_menu(), "return to menu accepted")
 	c.equal(world.flow.snapshot()["state_name"], "menu", "GameFlow returns to menu before scene change")
 	c.check(bool(world.ownership_report()["paused"]), "menu stops simulation")
@@ -257,4 +416,150 @@ func _menu_scene_transition() -> Dictionary:
 	c.check(is_instance_valid(current_scene), "menu scene is current after deferred transition")
 	if is_instance_valid(current_scene):
 		c.equal(current_scene.scene_file_path, "res://scenes/main_menu.tscn", "real main menu scene loaded")
+	return c.result()
+
+
+## Fresh RaceWorld with a dimension-graybox human car: graybox orientation,
+## a forced human DNF through results and rematch, and the Esc abandon confirm.
+func _fresh_world_cases() -> void:
+	if is_instance_valid(current_scene):
+		current_scene.free()
+	var saved_car := Presentation.selected_car_id
+	Presentation.selected_car_id = GRAYBOX_CAR_ID
+	fresh = RaceScene.instantiate() as RaceWorld
+	fresh.set_physics_process(false)
+	root.add_child(fresh)
+	current_scene = fresh
+	await process_frame
+	await process_frame
+	Presentation.selected_car_id = saved_car
+	fresh.set_physics_process(false)
+	if not fresh.setup_error.is_empty():
+		var setup := Case.new()
+		setup.name = "fresh_graybox_world_setup"
+		setup.check(false, fresh.setup_error)
+		results.append(setup.result())
+		return
+	results.append(_graybox_orientation())
+	results.append(_forced_dnf_results())
+	results.append(await _esc_abandon_confirm())
+
+
+## J03 regression: the dimension graybox long axis lies along car forward.
+func _graybox_orientation() -> Dictionary:
+	var c := Case.new()
+	c.name = "dimension_graybox_long_axis_forward"
+	var report := fresh.ownership_report()
+	c.equal(report["human_visual_kind"], "dimension_graybox", "selected car uses the dimension graybox")
+	var human := fresh._car_nodes[fresh.HUMAN_ID] as MeshInstance3D
+	var box := human.mesh as BoxMesh
+	c.check(box != null, "graybox mesh is a BoxMesh")
+	if box == null:
+		return c.result()
+	fresh.snap_presentation()
+	var dims: Dictionary = report["human_visual_dimensions"]
+	var length := float(dims["length_m"])
+	var width := float(dims["width_m"])
+	c.check(length > width, "recipe length exceeds width")
+	var size := box.size
+	c.check(is_equal_approx(size.y, float(dims["height_m"])), "BoxMesh height matches recipe")
+	var local_long := Vector3.FORWARD if size.z >= size.x else Vector3.RIGHT
+	var long_world := (human.global_basis * local_long).normalized()
+	# Road forward comes from committed course progress, independent of the mesh.
+	var station: float = fresh.simulation.cars[fresh.HUMAN_ID].station_m
+	var road_forward := Vector3.ZERO
+	for sample in fresh.progress.progress_samples:
+		if sample.station_s > station:
+			break
+		road_forward = sample.forward
+	c.check(road_forward.length() > 0.5, "road forward found at the human station")
+	var alignment := absf(long_world.dot(road_forward.normalized()))
+	c.check(alignment > 0.99, "graybox long axis lies along forward (|dot|=%.4f)" % alignment)
+	c.check(is_equal_approx(size.z, length) and is_equal_approx(size.x, width), "BoxMesh Z is length and X is width (got %s)" % str(size))
+	return c.result()
+
+
+## J03 regression: a forced human DNF reaches RESULTS with rematch.
+func _forced_dnf_results() -> Dictionary:
+	var c := Case.new()
+	c.name = "forced_human_dnf_results_rematch"
+	var fresh_initial_buttons := _button_texts(fresh)
+	c.equal(fresh_initial_buttons, RACING_BUTTONS, "fresh world starts with the racing buttons")
+	# A bounded safety cap forces DNF classification without a full race. The
+	# standard capture is kept by RaceWorld and restored on rematch.
+	var capture: Dictionary = fresh.simulation.initial_state()
+	capture["options"]["safety_cap_seconds"] = 4.0
+	var restored: Dictionary = Simulation.restore_initial(capture, fresh.progress, fresh.simulation.tuning_by_id)
+	c.check(bool(restored.get("ok", false)), "short-cap scenario restores")
+	if not bool(restored.get("ok", false)):
+		return c.result()
+	fresh.simulation = restored["simulation"]
+	fresh.set_lab_driver(false)
+	var guard := 0
+	while not fresh.simulation.state.is_finished and guard < 2000:
+		fresh.advance_fixed_tick()
+		guard += 1
+	c.check(fresh.simulation.state.is_finished, "short-cap race finishes")
+	var human: Dictionary = {}
+	for entry in fresh.simulation.state.results()["entries"]:
+		if bool(entry["is_human"]):
+			human = entry
+	c.equal(str(human.get("status", "")), "dnf", "idle human is classified DNF")
+	c.check(fresh.last_step_error.is_empty(), "DNF submission has no error (%s)" % fresh.last_step_error)
+	c.equal(fresh.flow.snapshot()["state_name"], "results", "forced human DNF reaches results")
+	c.equal(fresh.flow.snapshot()["outcome_name"], "dnf", "flow outcome is DNF")
+	var accepted: Dictionary = fresh.flow.accepted_result()
+	c.equal(accepted.get("completion_awarded", null), false, "DNF is never a completion")
+	c.equal(accepted.get("dnf_reason", ""), str(human.get("dnf_reason", "")), "DNF reason recorded")
+	c.equal(accepted.get("finish_position", 0), int(human.get("place", -1)), "DNF classified place recorded")
+	var text := fresh._results.text
+	c.check(fresh._results.visible, "DNF results panel visible")
+	c.check(not text.contains("<null>"), "DNF results never print <null>")
+	c.check(text.contains("DNF (%s)" % str(human.get("dnf_reason", ""))), "DNF rows show DNF (reason)")
+	c.equal(_button_texts(fresh), RESULTS_BUTTONS, "DNF results offer rematch")
+	c.check(fresh.rematch(), "rematch accepted after DNF")
+	c.equal(fresh.attempt_id, 2, "DNF rematch is a fresh attempt")
+	c.equal(float(fresh.simulation.initial_state()["options"]["safety_cap_seconds"]), 300.0, "rematch restores the standard scenario")
+	c.equal(_button_texts(fresh), fresh_initial_buttons, "post-rematch buttons equal the initial set")
+	return c.result()
+
+
+## J03 regression: Esc during RACING opens a confirm instead of abandoning.
+func _esc_abandon_confirm() -> Dictionary:
+	var c := Case.new()
+	c.name = "esc_opens_abandon_confirm"
+	_ensure_running(fresh)
+	var ticks: int = fresh._ticks_advanced
+	await _key(KEY_ESCAPE)
+	var racing: bool = is_instance_valid(fresh) and fresh.flow.snapshot()["state_name"] == "racing"
+	c.check(racing, "Esc during RACING does not abandon")
+	var open: bool = racing and bool(fresh.ownership_report().get("abandon_confirm_open", false))
+	c.check(open, "Esc during RACING opens a confirm")
+	if open:
+		c.check(fresh.paused, "confirm pauses the race")
+		fresh.advance_fixed_tick()
+		c.equal(fresh._ticks_advanced, ticks, "confirm refuses simulation ticks")
+		fresh.toggle_pause()
+		c.check(fresh.paused, "pause toggle cannot resume behind the confirm")
+		await _key(KEY_ESCAPE)
+		c.check(not bool(fresh.ownership_report()["abandon_confirm_open"]), "second Esc keeps racing")
+		c.check(not fresh.paused, "keep racing resumes a running race")
+		fresh._on_button("menu")
+		c.check(bool(fresh.ownership_report()["abandon_confirm_open"]), "menu button also asks first")
+		fresh._on_button("confirm_keep")
+		c.check(not bool(fresh.ownership_report()["abandon_confirm_open"]) and not fresh.paused, "Keep Racing closes the confirm")
+		await _key(KEY_ESCAPE)
+		fresh._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+		fresh._on_button("confirm_keep")
+		c.check(fresh.paused, "focus loss while confirming keeps the race paused")
+		fresh._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+		await _key(KEY_ESCAPE)
+		c.check(bool(fresh.ownership_report()["abandon_confirm_open"]), "Esc on a paused race asks first")
+		fresh._on_button("confirm_abandon")
+		c.equal(fresh.flow.snapshot()["state_name"], "menu", "confirmed abandon returns to menu")
+		c.equal(fresh.flow.snapshot()["outcome_name"], "abandoned", "confirmed abandon is an abandonment")
+		c.check(bool(fresh.ownership_report()["menu_transition_pending"]), "confirmed abandon requests the menu scene")
+	await process_frame
+	await process_frame
+	c.check(is_instance_valid(current_scene) and current_scene.scene_file_path == MENU_SCENE, "real main menu loaded after abandon")
 	return c.result()

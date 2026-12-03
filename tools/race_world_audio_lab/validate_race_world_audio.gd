@@ -8,6 +8,8 @@ const Presentation = preload("res://src/presentation/flow_scene.gd")
 const Director = preload("res://src/audio/audio_director.gd")
 const Flow = preload("res://src/presentation/game_flow.gd")
 const CASE_IDS := ["integration", "intentional_failure"]
+const THEME_PATH := "res://assets/audio/race_theme_candidate.wav"
+const THEME_MANIFEST_PATH := "res://assets/audio/race_theme_manifest.json"
 var _requested := "integration"
 var _checks := 0
 var _failures: Array[String] = []
@@ -60,7 +62,7 @@ func _run() -> void:
 		check(player.stream is AudioStreamWAV and player.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "voice %d loops" % token)
 	var music: AudioStreamWAV = _world._music_player.stream
 	check(music != null and music.loop_mode == AudioStreamWAV.LOOP_FORWARD, "race theme loops")
-	check(music.loop_begin == 0 and music.loop_end == music.data.size() / 4, "theme loop spans committed stereo s16 WAV")
+	_check_theme_loop(music)
 	check(is_equal_approx(_world._music_player.volume_db, linear_to_db(0.25)), "profile music 0.25 maps to dB")
 	Presentation.profile_snapshot["settings"]["music_volume"] = 0.0
 	_world._sync_audio_state()
@@ -133,6 +135,28 @@ func _run() -> void:
 	check(_world.ownership_report()["ticks_advanced"] == paused_ticks + 1, "focus loss alone does not pause simulation")
 	_world.set_audio_focused(true)
 	check(not _world._audio_director.is_muted() and not _world._music_player.stream_paused, "focus regain restores racing audio")
+	# J03: a real window/application focus-out also pauses the race, and only an
+	# explicit resume restarts simulation and playback.
+	var focus_ticks: int = _world.ownership_report()["ticks_advanced"]
+	_world._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_world.advance_fixed_tick()
+	check(_world.paused and _world.ownership_report()["ticks_advanced"] == focus_ticks, "focus-out notification pauses the simulation")
+	check(_world._audio_director.is_paused() and _world._music_player.stream_paused, "focus-out notification pauses audio")
+	_world._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(_world.paused and _world._music_player.stream_paused, "focus-in alone keeps the race and music paused")
+	_world.toggle_pause()
+	_world.advance_fixed_tick()
+	check(not _world.paused and _world.ownership_report()["ticks_advanced"] == focus_ticks + 1, "explicit resume after focus-out advances")
+	check(not _world._audio_director.is_paused() and not _world._music_player.stream_paused, "explicit resume restores racing audio")
+
+	# J03: CarState.drift_slip_deg is already degrees; 10 degrees must reach the
+	# director unchanged and be accepted (rad_to_deg made it 573 > 360).
+	var human_car: CarState = _world.simulation.cars[_world.HUMAN_ID].car
+	human_car.drift_slip_deg = 10.0
+	var slip_mix: Dictionary = _world._committed_audio_mix(0.8)
+	check(is_equal_approx(slip_mix.cars[0].slip_deg, 10.0), "drift_slip_deg=10 reaches the mix as 10 degrees")
+	check(_world.update_audio_mix(slip_mix.listener, slip_mix.cars), "audio mix accepts drift_slip_deg=10")
+	human_car.drift_slip_deg = 0.0
 
 	# Results are also non-racing: music and mix must not continue there.
 	_world.flow.apply_event(Flow.Event.ABANDON)
@@ -164,6 +188,25 @@ func _run() -> void:
 	check(_count_players(refused) == 0, "failed setup leaks no AudioStreamPlayer nodes")
 	refused.free()
 	_finish()
+
+## J03: the loop must span the full theme under the default (QOA) import. The
+## old byte-count formula assumed 16-bit stereo PCM; it is kept here only as a
+## negative control that must disagree with the manifest under QOA.
+func _check_theme_loop(music: AudioStreamWAV) -> void:
+	var imported := load(THEME_PATH) as AudioStreamWAV
+	check(imported != null and imported.format == AudioStreamWAV.FORMAT_QOA, "default WAV import is QOA (format %d)" % (imported.format if imported != null else -1))
+	var manifest: Variant = JSON.parse_string(FileAccess.get_file_as_string(THEME_MANIFEST_PATH))
+	var expected_s := -1.0
+	if manifest is Dictionary and manifest.get("technical") is Dictionary:
+		expected_s = float(manifest["technical"].get("loop_end_seconds", -1.0))
+	check(is_equal_approx(expected_s, 60.0), "manifest pins a 60 s loop end")
+	var one_frame_s := 1.0 / float(music.mix_rate)
+	var loop_s := float(music.loop_end) / float(music.mix_rate)
+	check(music.loop_begin == 0, "theme loop begins at frame 0")
+	check(absf(loop_s - expected_s) <= one_frame_s, "loop_end/mix_rate equals %.3f s within one frame (got %.6f s)" % [expected_s, loop_s])
+	var old_formula_s := float(music.data.size() / 4) / float(music.mix_rate)
+	check(absf(old_formula_s - expected_s) > one_frame_s, "negative control: data.size()/4 misplaces the QOA loop end (%.6f s)" % old_formula_s)
+
 
 func _failure_proof() -> void:
 	# No players are created in this process: the negative control tests the

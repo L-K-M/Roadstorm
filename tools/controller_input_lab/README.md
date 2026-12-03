@@ -15,8 +15,12 @@ output directory.
 
 Checks cover the pure mapping contract, radial deadzone/normalization, trigger
 ranges, existing RaceWorld actions, synthetic motion/button delivery, running
-ticks, keyboard preservation, focus/pause clearing, real results rematch and
-real menu return. Negative controls refuse nonfinite/out-of-range raw values,
+ticks, keyboard preservation, focus/pause clearing, synthetic
+`Input.joy_connection_changed` disconnect/reconnect (held A cleared, race
+paused, stale axes ignored, no auto-resume), Back opening the abandon confirm
+during a live race (Start cannot resume behind it, A on the focused "Keep
+Racing" resumes, D-pad down then A abandons), real results rematch and real
+menu return. Negative controls refuse nonfinite/out-of-range raw values,
 unknown devices and unknown buttons. Affected `race_world_lab` and
 `race_entry_lab` headless regressions run against the same isolated stage.
 

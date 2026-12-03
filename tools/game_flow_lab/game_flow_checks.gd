@@ -85,6 +85,7 @@ func run_all() -> Dictionary:
 		Callable(self, "_case_cancellation"),
 		Callable(self, "_case_abandonment"),
 		Callable(self, "_case_rematch"),
+		Callable(self, "_case_dnf_result"),
 		Callable(self, "_case_return_to_menu"),
 		Callable(self, "_case_out_of_order_events"),
 		Callable(self, "_case_deterministic_replay"),
@@ -282,6 +283,48 @@ func _case_rematch() -> Dictionary:
 	c.accepts(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": 2, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 60000, "finish_position": 2}), "second result")
 	c.accepts(flow.apply_event(GameFlow.Event.REMATCH), "second rematch")
 	c.equal(flow.snapshot()["attempt_id"], 3, "monotonic fresh attempt")
+	return c.report()
+
+
+## A classified DNF reaches RESULTS with rematch, but is never a completion.
+func _case_dnf_result() -> Dictionary:
+	var c := Case.new()
+	c.name = "dnf_result_reaches_results_with_rematch"
+	var dnf := {"attempt_id": 1, "outcome": GameFlow.Outcome.DNF, "elapsed_ms": 241000,
+		"finish_position": 8, "dnf_reason": "deadline"}
+	var bad_results := [
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.DNF, "elapsed_ms": 1, "finish_position": 8}, GameFlow.Refusal.INVALID_DNF_REASON],
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.DNF, "elapsed_ms": 1, "finish_position": 8, "dnf_reason": "  "}, GameFlow.Refusal.INVALID_DNF_REASON],
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.DNF, "elapsed_ms": 1, "finish_position": 8, "dnf_reason": 7}, GameFlow.Refusal.INVALID_DNF_REASON],
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1, "finish_position": 1, "dnf_reason": "deadline"}, GameFlow.Refusal.INVALID_DNF_REASON],
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.DNF, "elapsed_ms": -1, "finish_position": 8, "dnf_reason": "deadline"}, GameFlow.Refusal.INVALID_ELAPSED_MS],
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.DNF, "elapsed_ms": 1, "finish_position": 0, "dnf_reason": "deadline"}, GameFlow.Refusal.INVALID_FINISH_POSITION],
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.CANCELLED, "elapsed_ms": 1, "finish_position": 8, "dnf_reason": "deadline"}, GameFlow.Refusal.INVALID_RESULT_OUTCOME],
+	]
+	var flow := _ready_flow()
+	flow.apply_event(GameFlow.Event.START_RACE)
+	for index in range(bad_results.size()):
+		c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, bad_results[index][1], "bad dnf result %d" % index, bad_results[index][0])
+	c.accepts(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, dnf), "dnf result")
+	var snap := flow.snapshot()
+	c.equal(snap["state"], GameFlow.State.RESULTS, "dnf reaches results")
+	c.equal(snap["outcome"], GameFlow.Outcome.DNF, "explicit dnf outcome")
+	c.equal(snap["outcome_name"], "dnf", "dnf outcome name")
+	var accepted := flow.accepted_result()
+	c.equal(accepted.get("outcome"), GameFlow.Outcome.DNF, "accepted dnf outcome")
+	c.equal(accepted.get("completion_awarded"), false, "dnf is never a completion")
+	c.equal(accepted.get("dnf_reason"), "deadline", "dnf reason retained")
+	c.equal(accepted.get("finish_position"), 8, "dnf classified place retained")
+	c.equal(accepted.get("elapsed_ms"), 241000, "dnf classification clock retained")
+	c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.WRONG_STATE, "dnf cannot be replaced", RESULT)
+	c.accepts(flow.apply_event(GameFlow.Event.REMATCH), "rematch after dnf")
+	c.equal(flow.snapshot()["attempt_id"], 2, "dnf rematch is a fresh attempt")
+	c.equal(flow.accepted_result(), {}, "dnf result not attached to rematch")
+	c.accepts(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": 2, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 60000, "finish_position": 1, "dnf_reason": ""}), "completed result with empty reason")
+	c.equal(flow.accepted_result().get("completion_awarded"), true, "completion after dnf rematch")
+	c.equal(flow.accepted_result().get("dnf_reason"), "", "completed result has no dnf reason")
+	c.equal(GameFlow.outcome_name(GameFlow.Outcome.ABANDONED), "abandoned", "existing outcome values keep their names")
+	c.equal(GameFlow.refusal_name(GameFlow.Refusal.RESULT_ALREADY_ACCEPTED), "result_already_accepted", "existing refusal values keep their names")
 	return c.report()
 
 

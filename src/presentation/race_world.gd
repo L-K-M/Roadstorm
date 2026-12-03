@@ -14,6 +14,7 @@ const Simulation := preload("res://src/race/race_simulation.gd")
 const Motor := preload("res://src/simulation/arcade_motor.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const ControllerMap := preload("res://src/input/controller_map.gd")
+const SlotControls := preload("res://src/input/one_slot_controls.gd")
 ## Bounded local slot: device 0 only, standard-layout buttons.
 const CONTROLLER_DEVICE := 0
 const Planner := preload("res://src/race/classic_planner.gd")
@@ -30,6 +31,16 @@ const MixPlayer := preload("res://src/audio/audio_mix_player.gd")
 const RACE_THEME_PATH := "res://assets/audio/race_theme_candidate.wav"
 const DEFAULT_EFFECTS_VOLUME := 0.5
 const DEFAULT_MUSIC_VOLUME := 0.75
+## ProfileStore validates `settings.units` as "metric" or "imperial"; an absent
+## preference (no loaded profile) keeps the metric default.
+const UNITS_IMPERIAL := "imperial"
+## Lower bound of the design's useful sustained-drift slip band (GAME_DESIGN).
+const HUD_SUSTAINED_SLIP_DEG := 12.0
+## Provisional HUD mapping until the drift phase model drives RaceWorld: the
+## text slip cue starts at the same angle as the audible tire-slip cue.
+const HUD_SLIP_CUE_DEG := Director.TIRE_SLIP_THRESHOLD_DEG
+const STATUS_FINISHED := "finished"
+const STATUS_DNF := "dnf"
 
 const COURSE_INSTANCE_META := &"race_world_course_instance"
 const COURSE_DESCRIPTION_META := &"course_description_name"
@@ -43,6 +54,9 @@ const FIXED_DT := 1.0 / 60.0
 const VISUAL_NAMES := ["Sparrow", "Comet", "Slidewinder"]
 const COLORS := [Color("67d7ff"), Color("ff725e"), Color("c5f56a"), Color("ffc857"),
 	Color("c79bff"), Color("ff8ecb"), Color("7cf0c5"), Color("f4f1e8")]
+
+## Flow button sets. Every new attempt (first start or rematch) shows RACING.
+enum ButtonSet { RACING, RESULTS, MENU_ONLY }
 
 var simulation: Simulation = null
 var progress: CourseProgress.Progress = null
@@ -67,8 +81,20 @@ var _status: Label = null
 var _buttons: VBoxContainer = null
 var _results: Label = null
 var _held := DriverCommand.create()
+## Keyboard steering is digital; OneSlotControls rate-limits it toward full lock.
+var _keyboard_slot: OneSlotControls = SlotControls.new()
 var _controller_buttons: Dictionary = {}
 var _controller_last_error := ""
+## Set by a device-0 disconnect until it reconnects: stale axis values are
+## never sampled from a pad that is gone.
+var _controller_disconnected := false
+var _confirm: PanelContainer = null
+var _confirm_keep: Button = null
+var _confirm_abandon_button: Button = null
+var _confirm_open := false
+## Whether cancelling the abandon confirm resumes the race. False when the race
+## was already paused, or when focus loss/disconnect paused it meanwhile.
+var _resume_on_confirm_cancel := false
 var _initialized := false
 var _ticks_advanced := 0
 var _frame_updates := 0
@@ -99,6 +125,7 @@ func _ready() -> void:
 		return
 	_initialize_flow()
 	_begin_attempt()
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_update_presentation(0.0)
 
 
@@ -309,8 +336,12 @@ func _initialize_audio() -> bool:
 	stream.data = imported.data
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	stream.loop_begin = 0
-	# Manifest pins stereo signed 16-bit PCM: four bytes per frame.
-	stream.loop_end = stream.data.size() / 4
+	# The default WAV import compresses to QOA, so `data` is not PCM and its byte
+	# size says nothing about frames. Derive the frame count from the decoded
+	# stream length, which is valid for PCM, IMA ADPCM and QOA alike.
+	stream.loop_end = int(round(stream.get_length() * float(stream.mix_rate)))
+	if stream.loop_end <= 0:
+		return _audio_reject("race theme has no decodable length")
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "RaceTheme"
 	_music_player.stream = stream
@@ -340,7 +371,8 @@ func _committed_audio_mix(effects_volume: float) -> Dictionary:
 		record.car_id = car_id
 		record.position_m = visual_pose_for(id).origin
 		record.speed_m_s = runtime.car.speed_m_s()
-		record.slip_deg = rad_to_deg(runtime.car.drift_slip_deg)
+		# CarState.drift_slip_deg is already in degrees.
+		record.slip_deg = runtime.car.drift_slip_deg
 		record.throttle = runtime.command.throttle
 		record.grounded = runtime.car.grounded
 		record.engine_input_gain = effects_volume
@@ -484,7 +516,9 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 			setup_error = "starter mesh manifest has no entry for " + car_id
 			visual.free()
 			return null
-		var size := Vector3(float(dimensions["length_m"]), float(dimensions["height_m"]), float(dimensions["width_m"]))
+		# Car local axes are +X right, +Y up and -Z forward (TECHNICAL_DESIGN), so
+		# the length runs along Z and the width along X.
+		var size := Vector3(float(dimensions["width_m"]), float(dimensions["height_m"]), float(dimensions["length_m"]))
 		var box := BoxMesh.new()
 		box.size = size
 		visual.mesh = box
@@ -549,8 +583,8 @@ func _initialize_hud() -> void:
 	_buttons.position = Vector2(20, 220)
 	_buttons.add_theme_constant_override("separation", 6)
 	_hud_layer.add_child(_buttons)
-	_add_button("Pause / Resume (P)", "pause")
-	_add_button("Return to Menu (Esc)", "menu")
+	_rebuild_buttons(ButtonSet.RACING)
+	_initialize_abandon_confirm()
 	_results = Label.new()
 	_results.name = "Results"
 	_results.position = Vector2(420, 90)
@@ -561,12 +595,42 @@ func _initialize_hud() -> void:
 	_hud_layer.add_child(_results)
 
 
-func _add_button(text: String, action: String) -> void:
+func _add_button(text: String, action: String, parent: Container = null) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(230, 34)
 	button.pressed.connect(_on_button.bind(action))
-	_buttons.add_child(button)
+	(parent if parent != null else _buttons).add_child(button)
+	return button
+
+
+## Modal abandon confirmation for a live race. Esc/Back toggles it; the safe
+## "Keep Racing" choice holds focus so Enter/Space/A cannot abandon by accident.
+func _initialize_abandon_confirm() -> void:
+	_confirm = PanelContainer.new()
+	_confirm.name = "AbandonConfirm"
+	_confirm.position = Vector2(420, 200)
+	_confirm.visible = false
+	_hud_layer.add_child(_confirm)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	_confirm.add_child(box)
+	var prompt := Label.new()
+	prompt.name = "Prompt"
+	prompt.text = "Abandon this race?\nNo result is recorded."
+	box.add_child(prompt)
+	_confirm_keep = _add_button("Keep Racing (Esc)", "confirm_keep", box)
+	_confirm_abandon_button = _add_button("Abandon Race", "confirm_abandon", box)
+	# Keep keyboard/D-pad focus inside the modal: up/down toggles the choices.
+	for pair in [[_confirm_keep, _confirm_abandon_button], [_confirm_abandon_button, _confirm_keep]]:
+		var from: Button = pair[0]
+		var other := from.get_path_to(pair[1])
+		from.focus_neighbor_top = other
+		from.focus_neighbor_bottom = other
+		from.focus_next = other
+		from.focus_previous = other
+		from.focus_neighbor_left = NodePath(".")
+		from.focus_neighbor_right = NodePath(".")
 
 
 func _initialize_flow() -> void:
@@ -589,11 +653,13 @@ func _begin_attempt() -> void:
 	simulation = restored["simulation"]
 	paused = false
 	lab_driver_enabled = false
+	_hide_abandon_confirm()
 	_clear_held_input()
 	_previous_poses = _snapshot_poses()
 	_current_poses = _snapshot_poses()
 	_ticks_advanced = 0
 	_results.visible = false
+	_rebuild_buttons(ButtonSet.RACING)
 	_sync_audio_state()
 	_update_presentation(0.0)
 
@@ -637,11 +703,19 @@ func advance_fixed_tick() -> void:
 
 
 func _keyboard_command() -> DriverCommand:
-	var steer := Input.get_axis("race_left", "race_right")
-	var keyboard := DriverCommand.create(steer,
+	# Digital steering ramps through the shared per-slot normalizer; there is no
+	# keyboard analog axis, so the analog input is neutral.
+	var keyboard := _keyboard_slot.sample(0.0,
 		float(Input.is_action_pressed("race_throttle")),
 		float(Input.is_action_pressed("race_brake")),
-		float(Input.is_action_pressed("race_handbrake")))
+		float(Input.is_action_pressed("race_handbrake")),
+		false, FIXED_DT,
+		Input.is_action_pressed("race_left"), Input.is_action_pressed("race_right"))
+	if keyboard == null:
+		# Unreachable with finite constant inputs; never feed a null command.
+		keyboard = DriverCommand.create()
+	if _controller_disconnected:
+		return keyboard
 	var controller := _controller_command()
 	if controller == null:
 		return keyboard
@@ -698,10 +772,22 @@ func _update_presentation(delta: float) -> void:
 	camera_rig.update_target_pose(delta)
 	_frame_updates += 1
 	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
-	var slip := rad_to_deg(runtime.car.drift_slip_deg)
-	var phase := SpeedHud.DriftPhase.SUSTAINED if absf(slip) >= 12.0 else SpeedHud.DriftPhase.GRIP
-	speed_hud.update(runtime.car, SpeedHud.DriftCue.new(phase, false, slip), SpeedHud.SpeedUnit.KM_H)
+	# CarState.drift_slip_deg is already in degrees.
+	var slip := runtime.car.drift_slip_deg
+	var phase := SpeedHud.DriftPhase.GRIP
+	if absf(slip) >= HUD_SUSTAINED_SLIP_DEG:
+		phase = SpeedHud.DriftPhase.SUSTAINED
+	elif absf(slip) >= HUD_SLIP_CUE_DEG:
+		phase = SpeedHud.DriftPhase.ENTRY
+	speed_hud.update(runtime.car, SpeedHud.DriftCue.new(phase, false, slip), _speed_unit())
 	_update_status()
+
+
+func _speed_unit() -> int:
+	var settings: Variant = Presentation.profile_snapshot.get("settings", {})
+	if settings is Dictionary and str(settings.get("units", "")) == UNITS_IMPERIAL:
+		return SpeedHud.SpeedUnit.MPH
+	return SpeedHud.SpeedUnit.KM_H
 
 
 func _update_audio_from_simulation() -> void:
@@ -756,48 +842,77 @@ func visual_pose_for(id: String) -> Transform3D:
 
 
 func _submit_results() -> void:
-	var entries: Array = simulation.state.results()["entries"]
+	var results := simulation.state.results()
+	var entries: Array = results["entries"]
 	var human: Dictionary = {}
 	for entry in entries:
 		if bool(entry["is_human"]):
 			human = entry
 			break
-	# GameFlow intentionally has no DNF result contract. Do not fabricate a
-	# completion when the human did not finish; keep an explicit terminal view.
-	if human.is_empty() or str(human["status"]) != "finished":
+	var status := str(human.get("status", ""))
+	var payload := {"attempt_id": attempt_id, "finish_position": int(human.get("place", 0))}
+	if status == STATUS_FINISHED:
+		payload["outcome"] = Flow.Outcome.COMPLETED
+		payload["elapsed_ms"] = int(round(float(human["finish_time_s"]) * 1000.0))
+	elif status == STATUS_DNF:
+		# A DNF is a classified result, never a completion. Its clock is the race
+		# time at classification, not a fabricated finish time.
+		payload["outcome"] = Flow.Outcome.DNF
+		payload["elapsed_ms"] = int(round(float(results["race_ticks"]) / simulation.state.tick_rate_hz * 1000.0))
+		payload["dnf_reason"] = str(human.get("dnf_reason", ""))
+	else:
+		# Withdrawn/unclassified humans have no result contract; keep an
+		# explicit terminal view instead of fabricating one.
 		_show_unfinished_results(human)
 		return
-	var submitted := flow.apply_event(Flow.Event.SUBMIT_RESULT, {
-		"attempt_id": attempt_id, "outcome": Flow.Outcome.COMPLETED,
-		"elapsed_ms": int(round(float(human["finish_time_s"]) * 1000.0)),
-		"finish_position": int(human["place"]),
-	})
+	var submitted := flow.apply_event(Flow.Event.SUBMIT_RESULT, payload)
 	if not bool(submitted.get("ok", false)):
 		last_step_error = "result submission refused: " + str(submitted.get("error", ""))
 		return
-	_show_finish_results(entries)
+	_show_finish_results(entries, human)
 
 
-func _show_finish_results(entries: Array) -> void:
+func _show_finish_results(entries: Array, human: Dictionary = {}) -> void:
 	var lines: Array[String] = ["%s - RESULTS" % _course_display_name.to_upper()]
+	if not human.is_empty() and str(human.get("status", "")) != STATUS_FINISHED:
+		lines.append("You: %s - no completion awarded" % _result_time_text(human))
 	for entry in entries:
-		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), str(entry["display_time_s"])])
+		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), _result_time_text(entry)])
 	_results.text = "\n".join(lines)
 	_results.visible = true
-	_rebuild_buttons(true)
+	_rebuild_buttons(ButtonSet.RESULTS)
+
+
+## Finished rows show the official display time as mm:ss.mmm; every other row
+## shows its status and reason, e.g. "DNF (deadline)". Never prints <null>.
+func _result_time_text(entry: Dictionary) -> String:
+	var display_time: Variant = entry.get("display_time_s")
+	if str(entry.get("status", "")) == STATUS_FINISHED and (display_time is float or display_time is int):
+		return _format_race_time(float(display_time))
+	var text := str(entry.get("status", "missing")).to_upper()
+	var reason := str(entry.get("dnf_reason", ""))
+	return text if reason.is_empty() else "%s (%s)" % [text, reason]
+
+
+@warning_ignore("integer_division")
+static func _format_race_time(seconds: float) -> String:
+	var total_ms := maxi(0, int(round(seconds * 1000.0)))
+	return "%02d:%02d.%03d" % [total_ms / 60000, (total_ms / 1000) % 60, total_ms % 1000]
 
 
 func _show_unfinished_results(human: Dictionary) -> void:
 	_results.text = "%s - RACE OVER - HUMAN %s\nNo completion result submitted." % [_course_display_name.to_upper(), str(human.get("status", "missing"))]
 	_results.visible = true
-	_rebuild_buttons(false)
+	_rebuild_buttons(ButtonSet.MENU_ONLY)
 
 
-func _rebuild_buttons(can_rematch: bool) -> void:
+func _rebuild_buttons(button_set: ButtonSet) -> void:
 	for child in _buttons.get_children():
 		_buttons.remove_child(child)
 		child.queue_free()
-	if can_rematch:
+	if button_set == ButtonSet.RACING:
+		_add_button("Pause / Resume (P)", "pause")
+	elif button_set == ButtonSet.RESULTS:
 		_add_button("Rematch (R)", "rematch")
 	_add_button("Return to Menu (Esc)", "menu")
 
@@ -817,7 +932,10 @@ func _update_status() -> void:
 	if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
 		_status.text = "GET READY  %d" % ceili(float(countdown) / 60.0)
 	elif simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
-		_status.text = "POS %d / 8    LAP %d / 1    ATTEMPT %d" % [rank, int(participant.lap_index) + 1, attempt_id]
+		# lap_index counts completed laps, so a finished car would read N+1.
+		var laps := maxi(1, int(simulation.state.laps))
+		var lap := clampi(int(participant.lap_index) + 1, 1, laps)
+		_status.text = "POS %d / 8    LAP %d / %d    ATTEMPT %d" % [rank, lap, laps, attempt_id]
 	else:
 		_status.text = "GRID"
 
@@ -827,6 +945,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Motion is sampled once by _controller_command(), never applied here.
 		if event.device == CONTROLLER_DEVICE:
 			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE and _confirm_open:
+		_confirm_pad_input(event)
 		return
 	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE:
 		var action := ControllerMap.action_for_button(event.button_index)
@@ -838,7 +959,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed and action == ControllerMap.ACTION_PAUSE:
 			toggle_pause()
 		elif event.pressed and action == ControllerMap.ACTION_MENU:
-			return_to_menu()
+			request_menu()
 		elif event.pressed and action == ControllerMap.ACTION_REMATCH and flow.snapshot()["state"] == Flow.State.RESULTS:
 			rematch()
 		get_viewport().set_input_as_handled()
@@ -847,7 +968,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_pause()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("race_menu"):
-		return_to_menu()
+		request_menu()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("race_rematch") and flow.snapshot()["state"] == Flow.State.RESULTS:
 		rematch()
@@ -856,12 +977,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_pause_for_interruption()
 		set_audio_focused(false)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
 		set_audio_focused(true)
 
 
 func _exit_tree() -> void:
+	if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
 	_teardown_audio()
 	if is_instance_valid(camera_rig):
 		camera_rig.clear_target()
@@ -874,6 +998,7 @@ func _exit_tree() -> void:
 
 func _clear_held_input() -> void:
 	_held = DriverCommand.create()
+	_keyboard_slot.clear_lifecycle_state()
 	_controller_buttons.clear()
 	_controller_last_error = ""
 	for action in ["race_left", "race_right", "race_throttle", "race_brake", "race_handbrake"]:
@@ -881,12 +1006,38 @@ func _clear_held_input() -> void:
 
 
 func toggle_pause() -> void:
-	if flow.snapshot()["state"] != Flow.State.RACING:
+	# The abandon confirm owns the pause while it is open.
+	if flow.snapshot()["state"] != Flow.State.RACING or _confirm_open:
 		return
 	paused = not paused
 	_clear_held_input()
 	_sync_audio_state()
 	_update_status()
+
+
+## Focus loss and a controller disconnect pause a live race. Resuming is always
+## an explicit player action (P/Start or the Pause button), never automatic.
+func _pause_for_interruption() -> void:
+	if not _initialized or flow == null:
+		return
+	_clear_held_input()
+	_resume_on_confirm_cancel = false
+	if paused or flow.snapshot()["state"] != Flow.State.RACING:
+		return
+	paused = true
+	_sync_audio_state()
+	_update_status()
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if device != CONTROLLER_DEVICE:
+		return
+	_controller_disconnected = not connected
+	if connected:
+		# A reconnect never resumes; it only drops anything held before it.
+		_clear_held_input()
+		return
+	_pause_for_interruption()
 
 
 func set_lab_driver(enabled: bool) -> void:
@@ -901,6 +1052,75 @@ func rematch() -> bool:
 	return last_step_error.is_empty()
 
 
+## Player-facing menu request (Esc, Back or the menu button). A live race asks
+## for confirmation first and a repeated request keeps racing; results return
+## immediately. return_to_menu() stays the confirmed, programmatic transition.
+func request_menu() -> void:
+	var state: int = flow.snapshot()["state"]
+	if state == Flow.State.RESULTS:
+		return_to_menu()
+	elif state == Flow.State.RACING and not _menu_transition_pending:
+		if _confirm_open:
+			_cancel_abandon_confirm()
+		else:
+			_open_abandon_confirm()
+
+
+func _open_abandon_confirm() -> void:
+	_resume_on_confirm_cancel = not paused
+	paused = true
+	_confirm_open = true
+	_clear_held_input()
+	_confirm.visible = true
+	_confirm_keep.grab_focus()
+	_sync_audio_state()
+	_update_status()
+
+
+func _cancel_abandon_confirm() -> void:
+	if not _confirm_open:
+		return
+	var resume := _resume_on_confirm_cancel
+	_hide_abandon_confirm()
+	paused = not resume
+	_clear_held_input()
+	_sync_audio_state()
+	_update_status()
+
+
+## The project's ui_accept has no joypad binding, so the pad's A accepts the
+## focused confirm choice here (D-pad focus moves through ui_up/ui_down). Back
+## keeps racing. No pad button is recorded as held while the modal is open.
+func _confirm_pad_input(event: InputEventJoypadButton) -> void:
+	get_viewport().set_input_as_handled()
+	if not event.pressed:
+		return
+	if event.button_index == ControllerMap.JOY_BUTTON_A:
+		if get_viewport().gui_get_focus_owner() == _confirm_abandon_button:
+			_confirm_abandon()
+		else:
+			_cancel_abandon_confirm()
+	elif ControllerMap.action_for_button(event.button_index) == ControllerMap.ACTION_MENU:
+		request_menu()
+
+
+func _confirm_abandon() -> void:
+	if not _confirm_open:
+		return
+	_hide_abandon_confirm()
+	return_to_menu()
+
+
+func _hide_abandon_confirm() -> void:
+	_confirm_open = false
+	_resume_on_confirm_cancel = false
+	if _confirm == null:
+		return
+	if _confirm_keep.has_focus():
+		_confirm_keep.release_focus()
+	_confirm.visible = false
+
+
 func return_to_menu() -> bool:
 	var decision: Dictionary = {}
 	if flow.snapshot()["state"] == Flow.State.RACING:
@@ -913,6 +1133,7 @@ func return_to_menu() -> bool:
 		last_step_error = "menu transition refused: " + str(decision.get("error", ""))
 		return false
 	paused = true
+	_hide_abandon_confirm()
 	_clear_held_input()
 	_sync_audio_state()
 	_teardown_audio()
@@ -935,8 +1156,20 @@ func _transition_to_menu() -> void:
 func _on_button(action: String) -> void:
 	match action:
 		"pause": toggle_pause()
-		"menu": return_to_menu()
+		"menu": request_menu()
 		"rematch": rematch()
+		"confirm_keep": _cancel_abandon_confirm()
+		"confirm_abandon": _confirm_abandon()
+
+
+func _flow_button_texts() -> Array[String]:
+	var texts: Array[String] = []
+	if _buttons == null:
+		return texts
+	for child in _buttons.get_children():
+		if child is Button and not child.is_queued_for_deletion():
+			texts.append((child as Button).text)
+	return texts
 
 
 ## Machine-checkable ownership and boundary report for the focused lab.
@@ -979,6 +1212,7 @@ func ownership_report() -> Dictionary:
 		"attempt_id": attempt_id, "flow_state": flow.snapshot()["state_name"] if flow != null else "missing",
 		"paused": paused, "ticks_advanced": _ticks_advanced, "frame_updates": _frame_updates,
 		"menu_transition_pending": _menu_transition_pending, "last_step_error": last_step_error,
+		"abandon_confirm_open": _confirm_open, "flow_buttons": _flow_button_texts(),
 		"human_car_id": str(_human_car.get("car_id", "")),
 		"human_display_name": str(_human_car.get("display_name", "")),
 		"human_source_sha256": str(_human_car.get("file_sha256", "")),

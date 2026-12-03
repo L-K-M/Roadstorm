@@ -8,6 +8,9 @@ var viewport: SubViewport
 var world: RaceWorld
 var captures: Array[Dictionary] = []
 var failures: Array[String] = []
+## Window focus is outside this harness's control, and RaceWorld now pauses on
+## focus loss. Count and clear such pauses so captures still show a race.
+var focus_resumes := 0
 
 
 func _initialize() -> void:
@@ -44,9 +47,11 @@ func _run() -> void:
 		_finish()
 		return
 	await _capture("01-grid")
+	_resume_after_focus_pause()
 	for tick in range(240):
 		world.advance_fixed_tick()
 	await _capture("02-race-running")
+	_resume_after_focus_pause()
 	world.set_lab_driver(true)
 	var guard := 0
 	while not world.simulation.state.is_finished and guard < 18000:
@@ -65,6 +70,12 @@ func _run() -> void:
 		failures.append("rematch identity/grid mismatch")
 	await _capture("04-rematch-grid")
 	_finish()
+
+
+func _resume_after_focus_pause() -> void:
+	if world.paused and world.flow.snapshot()["state_name"] == "racing":
+		focus_resumes += 1
+		world.toggle_pause()
 
 
 func _capture(label: String) -> void:
@@ -114,7 +125,7 @@ func _finish() -> void:
 		failures.append("unexpected rendering method: " + rendering_method)
 	var summary := {"schema": "roadstorm.race_world_render_smoke.v1", "pass": passed,
 		"renderer": RenderingServer.get_video_adapter_name(), "rendering_method": rendering_method, "captures": captures,
-		"failures": failures, "source_sha": OS.get_environment("RACEWORLD_SOURCE_SHA")}
+		"failures": failures, "focus_resumes": focus_resumes, "source_sha": OS.get_environment("RACEWORLD_SOURCE_SHA")}
 	print("RACE_WORLD_RENDER_SMOKE ", JSON.stringify(summary))
 	var file := FileAccess.open(output_dir.path_join("summary.json"), FileAccess.WRITE)
 	if file == null:

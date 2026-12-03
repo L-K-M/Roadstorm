@@ -15,9 +15,12 @@ acceptance.
   revoked.
 - `START_RACE` requires a selection and explicit `READY`, then allocates the
   first attempt identity, `1`.
-- `SUBMIT_RESULT` requires the live `attempt_id`, `Outcome.COMPLETED`, a
-  nonnegative integer `elapsed_ms`, and a positive integer `finish_position`.
-  It atomically accepts an immutable result and enters `RESULTS`.
+- `SUBMIT_RESULT` requires the live `attempt_id`, `Outcome.COMPLETED` or
+  `Outcome.DNF`, a nonnegative integer `elapsed_ms`, and a positive integer
+  `finish_position`. DNF also requires a nonempty string `dnf_reason`;
+  COMPLETED refuses a nonempty reason (`INVALID_DNF_REASON`). It atomically
+  accepts an immutable result and enters `RESULTS`. Only COMPLETED sets
+  `completion_awarded`; a DNF is a classified result, never a completion.
 - `REMATCH` requires accepted results, increments the deterministic attempt
   identity, clears the previous active result, and retains profile/car.
 - `CANCEL` is accepted only in `JOIN` or `SELECT`. `ABANDON` is accepted only
@@ -42,9 +45,9 @@ tools/game_flow_lab/run_validation.sh \
 ```
 
 The runner checks the pinned engine `4.7.2.stable.official.ed1daf0bf`, stages a
-minimal private project and cache, and runs 13 cases covering positive flow,
+minimal private project and cache, and runs 14 cases covering positive flow,
 selection/readiness/result validation, result integrity, cancellation,
-abandonment, rematch, return to menu, out-of-order refusals, deterministic
+abandonment, rematch, DNF results with rematch, return to menu, out-of-order refusals, deterministic
 replay, instance independence, and the unsupported event matrix. It then runs a
 deliberate failing-check proof and requires a nonzero exit.
 

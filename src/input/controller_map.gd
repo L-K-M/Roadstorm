@@ -9,7 +9,9 @@ extends RefCounted
 ## circle. Left stick Y and right stick X/Y are intentionally unused.
 ##
 ## Buttons follow Godot's standard Xbox-style layout: A handbrake, Start pause,
-## Back menu and Y rematch. This helper has no Input, device or global state.
+## Back menu and Y rematch. While RaceWorld's abandon confirm is open, A accepts
+## the focused choice and Back keeps racing instead. This helper has no Input,
+## device or global state.
 
 const DEADZONE := 0.15
 const JOY_BUTTON_A := 0

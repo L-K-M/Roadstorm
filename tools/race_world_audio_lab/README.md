@@ -20,8 +20,13 @@ The integration case verifies:
 - One `AudioDirector`, one `AudioMixPlayer` and 16 owned engine/tire voices.
 - Stable car IDs 0..7 independent of rank and complete deterministic mix updates.
 - Profile music/effects volume mapping, limiter and global voice headroom.
-- Pause, focus-loss, focus-regain and non-racing mute/pause behavior.
-- Looped race music and zero leaked `AudioStreamPlayer` nodes after menu return.
+- Pause, focus-loss, focus-regain and non-racing mute/pause behavior, including
+  a focus-out notification pausing the simulation until an explicit resume.
+- Looped race music whose `loop_end / mix_rate` matches the manifest's 60 s
+  under the default QOA import, with the old byte-count formula kept as a
+  negative control, and zero leaked `AudioStreamPlayer` nodes after menu
+  return.
+- Degree-valued drift slip (10 degrees) reaching and being accepted by the mix.
 - Atomic refusal of duplicate, nonfinite and null mix inputs.
 - Visible, atomic refusal of invalid profile volume with partial audio cleanup.
 

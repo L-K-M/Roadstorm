@@ -38,7 +38,11 @@ func _run() -> void:
 		_finish()
 		return
 	await _runtime_checks()
-	await _finish_and_menu_checks()
+	await _disconnect_checks()
+	# On a revision where Back abandons a live race, the world is gone; the
+	# remaining checks would only cascade, so they are skipped as failed.
+	if await _back_confirm_checks():
+		await _finish_and_menu_checks()
 	_finish()
 
 
@@ -145,6 +149,69 @@ func _runtime_checks() -> void:
 	await _button(ControllerMap.JOY_BUTTON_Y, false)
 
 
+func _confirm_open() -> bool:
+	return bool(world.ownership_report().get("abandon_confirm_open", false))
+
+
+## J03 regression: a device-0 disconnect clears held pad state and pauses.
+func _disconnect_checks() -> void:
+	if world.paused:
+		world.toggle_pause()
+	world.set_lab_driver(false)
+	await _motion(JOY_AXIS_LEFT_X, 0.8)
+	await _button(ControllerMap.JOY_BUTTON_A, true)
+	world.advance_fixed_tick()
+	_check(_near(world._held.handbrake, 1.0) and world._held.steer > 0.0, "held A and stick drive the race before disconnect")
+	var ticks: int = world._ticks_advanced
+	Input.joy_connection_changed.emit(0, false)
+	_check(_near(world._held.handbrake, 0.0), "pad disconnect while A is held clears the handbrake")
+	_check(world._controller_buttons.is_empty(), "pad disconnect clears held pad buttons")
+	_check(world.paused, "pad disconnect pauses the race")
+	world.advance_fixed_tick()
+	_check(world._ticks_advanced == ticks, "disconnect pause refuses simulation ticks")
+	Input.joy_connection_changed.emit(0, true)
+	_check(world.paused, "pad reconnect does not auto-resume")
+	Input.joy_connection_changed.emit(0, false)
+	if world.paused:
+		world.toggle_pause()
+	world.advance_fixed_tick()
+	_check(not world.paused and _near(world._held.steer, 0.0) and _near(world._held.handbrake, 0.0), "stale axes of a disconnected pad are not sampled")
+	Input.joy_connection_changed.emit(0, true)
+	world.advance_fixed_tick()
+	_check(world._held.steer > 0.0 and _near(world._held.handbrake, 0.0), "reconnected pad is sampled again without its pre-disconnect A")
+	Input.joy_connection_changed.emit(1, false)
+	_check(not world.paused, "another device's disconnect is ignored")
+	await _button(ControllerMap.JOY_BUTTON_A, false)
+	await _motion(JOY_AXIS_LEFT_X, 0.0)
+	if world.paused:
+		world.toggle_pause()
+
+
+## J03 regression: Back during a live race asks for confirmation.
+func _back_confirm_checks() -> bool:
+	await _button(ControllerMap.JOY_BUTTON_BACK, true)
+	await _button(ControllerMap.JOY_BUTTON_BACK, false)
+	var racing: bool = is_instance_valid(world) and world.flow.snapshot()["state_name"] == "racing"
+	_check(racing, "synthetic Back during racing does not abandon")
+	if not racing:
+		return false
+	_check(_confirm_open(), "synthetic Back during racing opens the abandon confirm")
+	_check(world.paused, "abandon confirm pauses the race")
+	await _button(ControllerMap.JOY_BUTTON_START, true)
+	await _button(ControllerMap.JOY_BUTTON_START, false)
+	_check(world.paused and _confirm_open(), "Start cannot resume behind the confirm")
+	await _button(ControllerMap.JOY_BUTTON_A, true)
+	await _button(ControllerMap.JOY_BUTTON_A, false)
+	_check(not _confirm_open() and not world.paused, "A on the focused Keep Racing resumes")
+	_check(world._controller_buttons.is_empty(), "confirm A press is not a held handbrake")
+	await _button(ControllerMap.JOY_BUTTON_BACK, true)
+	await _button(ControllerMap.JOY_BUTTON_BACK, false)
+	await _button(ControllerMap.JOY_BUTTON_BACK, true)
+	await _button(ControllerMap.JOY_BUTTON_BACK, false)
+	_check(not _confirm_open() and not world.paused, "second Back keeps racing")
+	return world.flow.snapshot()["state_name"] == "racing"
+
+
 func _finish_and_menu_checks() -> void:
 	world.set_lab_driver(true)
 	var guard := 0
@@ -158,10 +225,18 @@ func _finish_and_menu_checks() -> void:
 	_check(world.attempt_id == old_attempt + 1, "synthetic Y rematches from results")
 	_check(world.simulation.state.race_ticks == 0 and not world.paused, "Y rematch resets simulation")
 	await _button(ControllerMap.JOY_BUTTON_Y, false)
+	# The rematch is a live race, so Back now asks first (J03); D-pad down then
+	# A selects "Abandon Race" through real GUI focus navigation.
 	await _button(ControllerMap.JOY_BUTTON_BACK, true)
+	await _button(ControllerMap.JOY_BUTTON_BACK, false)
+	_check(_confirm_open() and world.flow.snapshot()["state_name"] == "racing", "synthetic Back on the rematch race asks to confirm")
+	await _button(JOY_BUTTON_DPAD_DOWN, true)
+	await _button(JOY_BUTTON_DPAD_DOWN, false)
+	await _button(ControllerMap.JOY_BUTTON_A, true)
+	# A acts on press; the deferred scene change frees the world after this frame.
 	_check(world.flow.snapshot()["state_name"] == "menu", "synthetic Back returns to menu")
 	_check(world._menu_transition_pending, "Back requests real menu scene")
-	await _button(ControllerMap.JOY_BUTTON_BACK, false)
+	await _button(ControllerMap.JOY_BUTTON_A, false)
 	await process_frame
 	await process_frame
 	_check(current_scene.scene_file_path == "res://scenes/main_menu.tscn", "real main menu loaded after Back")
