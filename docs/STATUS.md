@@ -1091,3 +1091,8 @@ including eight-car wall-chain and cross-pile fixtures. It resolves pair
 contacts before commit and marks correction independently of race travel.
 The app still needs to attach the motor, ground support, route gates and
 shared motion to its authoritative race tick.
+
+The J40 promotion repair preserves raw displaced bytes before publication
+and keeps the newest valid prior generation active as backup. The isolated
+suite passed 174 checks and detected its deliberate failure. The runtime
+profile-service integration remains in progress.

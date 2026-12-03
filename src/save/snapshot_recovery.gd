@@ -42,7 +42,8 @@ class Result extends RefCounted:
 
 class FileSystem extends Store.FileSystem:
 	## Same-directory publication. The selected temp is copied, never consumed
-	## before success. The previous primary becomes backup before primary moves.
+	## before success. Displaced slots must already have byte-exact evidence
+	## copies. A valid prior backup is left in place when the primary is invalid.
 	## Flush/close and rename are not a cross-platform power-loss guarantee.
 	func publish_recovered(primary_path: String, backup_path: String, temp_path: String, new_text: String, old_text: String, injected_failure_stage := "") -> Error:
 		var primary_tmp := primary_path + ".publish.tmp"
@@ -207,7 +208,14 @@ func recover(primary_path: String, expected_profile_id: String, lease: ProfileLo
 	var selected: Dictionary = _preferred(by_generation[generations[0]])
 	if selected["slot"] == PRIMARY:
 		return _usable(result, selected, false)
-	var old_text := _slot_text(paths[PRIMARY], result.slots)
+	var preservation := _preserve_promotion_evidence(result, paths, injected_failure_stage)
+	if not preservation["ok"]:
+		result.code = QUARANTINE_FAILED
+		result.message = preservation["message"]
+		return result
+	# The active backup must remain the newest valid usable prior generation,
+	# not merely the previous primary. Invalid primary bytes never enter it.
+	var old_text := _newest_prior_text(selected, paths, result.slots)
 	var publication: Error = fs.publish_recovered(primary_path, backup_path, selected["path"], selected["canonical"], old_text, injected_failure_stage)
 	if publication != 0:
 		result.code = PROMOTION_FAILED
@@ -313,11 +321,104 @@ static func _all_absent(slots: Array) -> bool:
 			return false
 	return true
 
-static func _slot_text(path: String, slots: Array) -> String:
+static func _slot_entry(path: String, slots: Array) -> Dictionary:
 	for entry in slots:
 		if entry["path"] == path:
-			return entry["text"] if entry["read_code"] == Store.OK else ""
+			return entry
+	return {}
+
+static func _newest_prior_text(selected: Dictionary, paths: Dictionary, slots: Array) -> String:
+	var newest: Dictionary = {}
+	for slot in [PRIMARY, BACKUP]:
+		var entry: Dictionary = _slot_entry(paths[slot], slots)
+		if not entry.get("valid", false) or slot == selected["slot"] or int(entry["generation"]) >= int(selected["generation"]):
+			continue
+		if newest.is_empty() or int(entry["generation"]) > int(newest["generation"]):
+			newest = entry
+	return "" if newest.is_empty() else newest["canonical"]
+
+## Preserve every displaced active byte before publication can replace it.
+## Absence needs no copy. Unreadable/oversized evidence cannot be inspected
+## within the store bound, so promotion refuses rather than risk losing it.
+static func _preserve_promotion_evidence(result: Result, paths: Dictionary, injected: String) -> Dictionary:
+	for slot in [PRIMARY, BACKUP]:
+		var entry: Dictionary = _slot_entry(paths[slot], result.slots)
+		if entry["read_code"] == Store.NOT_FOUND:
+			continue
+		if entry["read_code"] != Store.OK:
+			return {"ok": false, "message": "cannot preserve %s evidence (%s); promotion refused" % [slot, entry["read_code"]]}
+		var destination := _quarantine_bytes(paths[slot], injected)
+		if destination.is_empty():
+			return {"ok": false, "message": "could not preserve %s bytes; promotion refused and active slots retained" % slot}
+		result.quarantined_paths.append(destination)
+	return {"ok": true}
+
+## Raw bytes, not decoded text or canonical JSON, are the retained evidence.
+## Matching final files are reused on retry. Complete private temps can finish
+## an interrupted rename; partial/mismatched files are never deleted.
+static func _quarantine_bytes(source: String, injected: String) -> String:
+	if not FileAccess.file_exists(source):
+		return ""
+	var file := FileAccess.open(source, FileAccess.READ)
+	if file == null or file.get_length() > Store.MAX_TEXT_LENGTH:
+		if file != null:
+			file.close()
+		return ""
+	var bytes := file.get_buffer(Store.MAX_TEXT_LENGTH + 1)
+	var read_error := file.get_error()
+	file.close()
+	if (read_error != 0 and read_error != ERR_FILE_EOF) or bytes.size() > Store.MAX_TEXT_LENGTH:
+		return ""
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	if not bytes.is_empty():
+		hash.update(bytes)
+	var digest := hash.finish().hex_encode()
+	var candidate := _evidence_path(source, digest, ".recovery-")
+	var index := 1
+	while index <= 1024:
+		var temporary := candidate + ".tmp"
+		if FileAccess.file_exists(candidate):
+			if _file_has_bytes(candidate, bytes):
+				return candidate
+			candidate = source + ".recovery-" + digest.substr(0, 16) + "-" + str(index)
+			index += 1
+			continue
+		if FileAccess.file_exists(temporary):
+			if not _file_has_bytes(temporary, bytes):
+				candidate = source + ".recovery-" + digest.substr(0, 16) + "-" + str(index)
+				index += 1
+				continue
+		else:
+			if injected == "quarantine_temp_write":
+				return ""
+			var target := FileAccess.open(temporary, FileAccess.WRITE)
+			if target == null:
+				return ""
+			target.store_buffer(bytes)
+			target.flush()
+			var failed := target.get_error() != 0
+			target.close()
+			if failed:
+				return ""
+		if injected == "quarantine_rename":
+			return ""
+		if DirAccess.rename_absolute(temporary, candidate) == 0:
+			return candidate
+		candidate = source + ".recovery-" + digest.substr(0, 16) + "-" + str(index)
+		index += 1
 	return ""
+
+static func _file_has_bytes(path: String, bytes: PackedByteArray) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() != bytes.size():
+		if file != null:
+			file.close()
+		return false
+	var observed := file.get_buffer(bytes.size())
+	var read_error := file.get_error()
+	file.close()
+	return (read_error == 0 or read_error == ERR_FILE_EOF) and observed == bytes
 
 static func _distinct_count(candidates: Array) -> int:
 	var seen := {}
@@ -409,8 +510,8 @@ static func _copy_evidence(source: String, digest: String, canonical: String) ->
 	file.close()
 	return "" if failed else candidate
 
-static func _evidence_path(source: String, digest: String) -> String:
-	var base := source + ".conflict-" + digest.substr(0, 16)
+static func _evidence_path(source: String, digest: String, prefix := ".conflict-") -> String:
+	var base := source + prefix + digest.substr(0, 16)
 	var candidate := base
 	var index := 1
 	while FileAccess.file_exists(candidate):

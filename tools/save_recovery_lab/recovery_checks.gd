@@ -33,6 +33,8 @@ func run_all(intentional_failure := false) -> Dictionary:
 	_run("conflict_without_older_and_lower_conflict", _conflict_without_older_and_lower_conflict)
 	_run("identity_and_marker_refusals", _identity_and_marker_refusals)
 	_run("promotion_failure_retry", _promotion_failure_retry)
+	_run("promotion_preserves_displaced_evidence", _promotion_preserves_displaced_evidence)
+	_run("promotion_preservation_failures", _promotion_preservation_failures)
 	_run("lock_contention_release_and_identity", _lock_contention_release_and_identity)
 	_run("stale_verdicts_and_reclaim", _stale_verdicts_and_reclaim)
 	_run("lock_invalid_records_and_process_probe", _lock_invalid_records_and_process_probe)
@@ -96,6 +98,8 @@ func _generation_table() -> void:
 		current.check(result.profile.get("generation") == row[4], row[0] + " exact profile generation")
 		if row[6]:
 			current.check(_read(primary) == Store.serialize_profile(result.profile).message, row[0] + " exact canonical primary publication")
+		if row[0] == "complete_newer_temp":
+			current.check(_read(backup) == row[3], "newer temp keeps newer valid prior backup active")
 		row_results.append({"row": row[0], "generation": result.generation, "slot": result.selected_slot, "promoted": result.promoted, "code": result.code})
 		lease.release()
 	current.rows = row_results
@@ -214,6 +218,168 @@ func _promotion_failure_retry() -> void:
 	current.check(result.ok and result.generation == 3 and result.promoted, "retry promotes complete newer temp")
 	current.check(_read(primary) == newer and _read(backup) == old, "retry backup is exact previous primary")
 	lease.release()
+
+func _promotion_preserves_displaced_evidence() -> void:
+	var recovery := Recovery.new()
+	var raw_primary := _folder("preserve-raw-invalid").path_join("profile.json")
+	var raw_backup := raw_primary + ".bak"
+	var raw_lease := _acquire(raw_primary)
+	var raw_bytes := PackedByteArray([0x50, 0x52, 0x49, 0x4d, 0xff, 0x00, 0x0a])
+	_write_bytes(raw_primary, raw_bytes)
+	_write(raw_primary + ".tmp", _profile(2))
+	_write(raw_backup, _profile(1))
+	var raw_result := recovery.recover(raw_primary, ID, raw_lease, raw_backup)
+	current.check(raw_result.ok and raw_result.promoted, "raw non-UTF8 primary can be quarantined")
+	current.check(_retained_raw_bytes(raw_result.quarantined_paths, raw_bytes), "raw invalid bytes retained without decoding")
+	raw_lease.release()
+
+	var primary := _folder("preserve-invalid-primary").path_join("profile.json")
+	var backup := primary + ".bak"
+	var lease := _acquire(primary)
+	var corrupt: String = "PRIMARY-CORRUPT-EVIDENCE\n" + String.chr(0) + String.chr(255)
+	var older := _profile(1, 10)
+	_write(primary, corrupt)
+	_write(primary + ".tmp", _profile(2, 20))
+	_write(backup, older)
+	var result := recovery.recover(primary, ID, lease, backup)
+	current.check(result.ok and result.promoted and result.generation == 2, "invalid primary promotes newer temp")
+	current.check(_read(primary) == _profile(2, 20), "newer temp replaces invalid primary")
+	current.check(_read(backup) == older, "valid prior backup is not replaced by corrupt primary")
+	current.check(_retained_bytes(result.quarantined_paths, corrupt), "invalid primary retained byte-exactly")
+	current.check(_retained_bytes(result.quarantined_paths, older), "displaced valid backup retained byte-exactly")
+	var retry := recovery.recover(primary, ID, lease, backup)
+	current.check(retry.ok and not retry.promoted and retry.generation == 2, "same live lease accepts completed promotion")
+	current.check(_read(primary) == _profile(2, 20) and _read(backup) == older, "same-lease retry retains published state")
+	lease.release()
+
+	primary = _folder("preserve-valid-primary").path_join("profile.json")
+	backup = primary + ".bak"
+	lease = _acquire(primary)
+	var previous := _profile(2, 20)
+	var superseded := _profile(1, 10)
+	_write(primary, previous)
+	_write(primary + ".tmp", _profile(3, 30))
+	_write(backup, superseded)
+	result = recovery.recover(primary, ID, lease, backup)
+	current.check(result.ok and result.promoted and result.generation == 3, "valid primary promotes newer temp")
+	current.check(_read(primary) == _profile(3, 30), "newest valid temp is primary")
+	current.check(_read(backup) == previous, "newest valid prior generation remains active backup")
+	current.check(_retained_bytes(result.quarantined_paths, previous), "displaced valid primary retained")
+	current.check(_retained_bytes(result.quarantined_paths, superseded), "overwritten older backup retained")
+	lease.release()
+
+	primary = _folder("preserve-newest-prior-backup").path_join("profile.json")
+	backup = primary + ".bak"
+	lease = _acquire(primary)
+	var middle := _profile(3, 30)
+	_write(primary, _profile(2, 20))
+	_write(primary + ".tmp", _profile(4, 40))
+	_write(backup, middle)
+	result = recovery.recover(primary, ID, lease, backup)
+	current.check(result.ok and result.promoted and result.generation == 4, "temp newer than both prior slots promotes")
+	current.check(_read(backup) == middle, "newest valid prior backup is not regressed to older primary")
+	current.check(_retained_bytes(result.quarantined_paths, middle) and _retained_bytes(result.quarantined_paths, _profile(2, 20)), "both displaced prior generations remain retained")
+	lease.release()
+
+	primary = _folder("preserve-publication-retry").path_join("profile.json")
+	backup = primary + ".bak"
+	lease = _acquire(primary)
+	_write(primary, corrupt)
+	_write(primary + ".tmp", _profile(4, 40))
+	_write(backup, older)
+	result = recovery.recover(primary, ID, lease, backup, null, "primary_rename")
+	current.check(not result.ok and result.code == Recovery.PROMOTION_FAILED, "preserved publication failure exact result")
+	current.check(_read(primary) == corrupt and _read(primary + ".tmp") == _profile(4, 40), "publication failure retains originals")
+	current.check(_retained_bytes(result.quarantined_paths, corrupt) and _retained_bytes(result.quarantined_paths, older), "publication failure retains displaced evidence")
+	result = recovery.recover(primary, ID, lease, backup)
+	current.check(result.ok and result.promoted and _read(primary) == _profile(4, 40), "publication retry succeeds")
+	current.check(_read(backup) == older and _retained_bytes(result.quarantined_paths, corrupt), "retry retains valid backup and corrupt evidence")
+	lease.release()
+
+func _promotion_preservation_failures() -> void:
+	for stage in ["quarantine_temp_write", "quarantine_rename"]:
+		var primary := _folder("preserve-fail-" + stage).path_join("profile.json")
+		var backup := primary + ".bak"
+		var lease := _acquire(primary)
+		var corrupt: String = "CORRUPT-" + str(stage)
+		_write(primary, corrupt)
+		_write(primary + ".tmp", _profile(2))
+		_write(backup, _profile(1))
+		var result := Recovery.new().recover(primary, ID, lease, backup, null, stage)
+		current.check(not result.ok and result.code == Recovery.QUARANTINE_FAILED, stage + " exact failure result")
+		current.check(_read(primary) == corrupt and _read(primary + ".tmp") == _profile(2) and _read(backup) == _profile(1), stage + " leaves all active evidence unchanged")
+		if stage == "quarantine_rename":
+			var pending: Array[String] = []
+			for path in DirAccess.get_files_at(primary.get_base_dir()):
+				if path.begins_with("profile.json.recovery-") and path.ends_with(".tmp"):
+					pending.append(primary.get_base_dir().path_join(path))
+			current.check(_retained_raw_bytes(pending, corrupt.to_utf8_buffer()), "interrupted quarantine rename retains complete pending bytes")
+		result = Recovery.new().recover(primary, ID, lease, backup)
+		current.check(result.ok and result.promoted and _retained_bytes(result.quarantined_paths, corrupt), stage + " retry preserves and promotes")
+		lease.release()
+	var primary := _folder("preserve-oversized").path_join("profile.json")
+	var backup := primary + ".bak"
+	var lease := _acquire(primary)
+	var oversized := "x".repeat(Store.MAX_TEXT_LENGTH + 1)
+	_write(primary, oversized)
+	_write(primary + ".tmp", _profile(2))
+	_write(backup, _profile(1))
+	var result := Recovery.new().recover(primary, ID, lease, backup)
+	current.check(not result.ok and result.code == Recovery.QUARANTINE_FAILED, "oversized displaced primary fails closed")
+	current.check(_read(primary) == oversized and _read(backup) == _profile(1), "oversized evidence is not replaced")
+	lease.release()
+
+	primary = _folder("preserve-unreadable").path_join("profile.json")
+	backup = primary + ".bak"
+	lease = _acquire(primary)
+	_write(primary, "{bad")
+	_write(primary + ".tmp", _profile(2))
+	_write(backup, _profile(1))
+	var unreadable := _UnreadableBackup.new()
+	result = Recovery.new().recover(primary, ID, lease, backup, unreadable)
+	current.check(not result.ok and result.code == Recovery.QUARANTINE_FAILED, "unreadable displaced backup fails closed")
+	current.check(_read(primary) == "{bad" and _read(backup) == _profile(1), "unreadable backup evidence is not replaced")
+	lease.release()
+
+	primary = _folder("preserve-unresolved-evidence").path_join("profile.json")
+	backup = primary + ".bak"
+	lease = _acquire(primary)
+	var corrupt := "UNRESOLVED-EVIDENCE"
+	var digest := Schema.sha256_text(corrupt)
+	var evidence_base := primary + ".recovery-" + digest.substr(0, 16)
+	_write(evidence_base, "pre-existing different evidence")
+	_write(evidence_base + ".tmp", "partial pending evidence")
+	_write(primary, corrupt)
+	_write(primary + ".tmp", _profile(2))
+	_write(backup, _profile(1))
+	result = Recovery.new().recover(primary, ID, lease, backup)
+	current.check(result.ok and result.promoted, "promotion succeeds beside unresolved evidence")
+	current.check(_read(evidence_base) == "pre-existing different evidence", "different existing evidence is never overwritten")
+	current.check(_read(evidence_base + ".tmp") == "partial pending evidence", "partial pending evidence is never deleted")
+	current.check(_retained_bytes(result.quarantined_paths, corrupt), "new unique evidence path retains exact primary")
+	current.check(evidence_base not in result.quarantined_paths, "unresolved destination is not reported as preserved source")
+	lease.release()
+
+class _UnreadableBackup extends Recovery.FileSystem:
+	func read_file(path: String) -> Dictionary:
+		if path.ends_with(".bak"):
+			return {"code": Store.READ_FAILED, "text": ""}
+		return super.read_file(path)
+
+func _retained_bytes(paths: Array[String], expected: String) -> bool:
+	return _retained_raw_bytes(paths, expected.to_utf8_buffer())
+
+func _retained_raw_bytes(paths: Array[String], bytes: PackedByteArray) -> bool:
+	for path in paths:
+		if not FileAccess.file_exists(path):
+			continue
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file != null and file.get_length() == bytes.size() and file.get_buffer(bytes.size()) == bytes:
+			file.close()
+			return true
+		if file != null:
+			file.close()
+	return false
 
 func _lock_contention_release_and_identity() -> void:
 	var primary := _folder("lock-contention").path_join("profile.json")
@@ -392,6 +558,14 @@ func _write(path: String, text: String) -> void:
 		push_error("fixture write failed: " + path)
 		return
 	file.store_string(text)
+	file.close()
+
+func _write_bytes(path: String, bytes: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		push_error("fixture byte write failed: " + path)
+		return
+	file.store_buffer(bytes)
 	file.close()
 
 func _read(path: String) -> String:
