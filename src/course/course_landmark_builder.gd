@@ -1,0 +1,224 @@
+class_name CourseLandmarkBuilder
+extends RefCounted
+
+## Bounded visual-only Riviera landmarks. Consumes CourseScenerySource's
+## resolved station anchors and canonical transported road frames. It never
+## adds collision, changes road/checkpoint data, or stages other course kits,
+## spectacle animation, audio or environment settings.
+
+const Scenery := preload("res://src/course/course_scenery_source.gd")
+const Frames := preload("res://src/course/road_transport_frame.gd")
+const Sampler := preload("res://src/course/road_arc_sampler.gd")
+const COURSE_ID := "course.riviera_run"
+const ROOT_NAME := "RivieraAuthoredLandmarks"
+const KINDS := ["marina", "village", "tunnel_portal"]
+
+## Resolve and pose against the same 2 m corridor table.
+static func build_for_course(p_scenery_text: String, p_road: RoadSourceDocument) -> Dictionary:
+	var parsed := Scenery.parse_json(p_scenery_text)
+	if not parsed["ok"]:
+		return _refuse(parsed["error"])
+	var sampled := Sampler.build_uniform_table(p_road, Scenery.DEFAULT_CORRIDOR_SAMPLE_SPACING_M)
+	if not sampled["ok"]:
+		return _refuse("canonical road sampling failed")
+	var resolved := Scenery.resolve(parsed["recipe"], p_road, sampled["table"])
+	if not resolved["ok"]:
+		return _refuse(resolved["error"])
+	var transported := Frames.build_closed_frame_table(sampled["table"])
+	if not transported["ok"]:
+		return _refuse("canonical frame transport failed")
+	return build(resolved["resolution"], transported["frame_table"], parsed["recipe"].to_dictionary()["landmarks"])
+
+static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks: Array) -> Dictionary:
+	if typeof(p_resolution) != TYPE_OBJECT or not p_resolution is Scenery.Resolution:
+		return _refuse("expected CourseScenerySource.Resolution")
+	if typeof(p_frames) != TYPE_OBJECT or not p_frames is Frames.FrameTable:
+		return _refuse("expected RoadTransportFrame.FrameTable")
+	if p_resolution.course_id != COURSE_ID or p_frames.course_id != COURSE_ID:
+		return {"ok": true, "root": null, "summary": {"course_id": str(p_resolution.course_id), "landmarks": []}}
+	var root := Node3D.new()
+	root.name = ROOT_NAME
+	var records: Array = []
+	var triangles := 0
+	for landmark in p_resolution.to_dictionary()["landmarks"]:
+		if not KINDS.has(str(landmark["kind"])):
+			continue
+		var authored := _authored_landmark(p_authored_landmarks, str(landmark["landmark_id"]))
+		if authored.is_empty():
+			root.free()
+			return _refuse("missing authored landmark " + str(landmark["landmark_id"]))
+		var placement := authored.duplicate()
+		placement.merge(landmark, true)
+		if placement["kind"] == "tunnel_portal" and (float(placement["across_m"]) <= 7.0
+			or float(placement["height_m"]) - float(placement["clearance_m"]) <= 0.5):
+			root.free()
+			return _refuse("portal dimensions leave no room for the lintel")
+		var pose := _pose(p_frames, float(landmark["anchor_s"]), placement)
+		if pose.is_empty():
+			root.free()
+			return _refuse("cannot pose " + str(landmark["landmark_id"]))
+		var group := Node3D.new()
+		group.name = str(landmark["landmark_id"]).replace(".", "_")
+		group.transform = pose["transform"]
+		group.set_meta(&"authored_landmark_id", str(landmark["landmark_id"]))
+		group.set_meta(&"authored_anchor_s", float(landmark["anchor_s"]))
+		group.set_meta(&"visual_only", true)
+		root.add_child(group)
+		match str(landmark["kind"]):
+			"marina":
+				_marina(group)
+			"village":
+				_village(group)
+			"tunnel_portal":
+				_portal(group, placement)
+		if placement["side"] != "overhead":
+			_fit_side_footprint(group, float(landmark["across_m"]), float(landmark["along_m"]), float(landmark["height_m"]))
+		var mesh_triangles := _triangle_count(group)
+		var record := {
+			"landmark_id": str(landmark["landmark_id"]), "kind": str(landmark["kind"]),
+			"anchor_s": float(landmark["anchor_s"]), "position": pose["position"],
+			"heading_deg": float(landmark["heading_deg"]), "mesh_instances": group.get_child_count(),
+			"collision_bodies": 0, "triangles": mesh_triangles,
+		}
+		records.append(record)
+		triangles += mesh_triangles
+	root.set_meta(&"course_scenery_resolution_sha256", p_resolution.canonical_sha256)
+	root.set_meta(&"course_landmark_summary", {
+		"recipe_sha256": p_resolution.to_dictionary()["recipe_sha256"],
+		"resolution_sha256": p_resolution.canonical_sha256,
+		"triangles": triangles, "landmarks": records,
+	})
+	return {"ok": true, "root": root, "summary": root.get_meta(&"course_landmark_summary")}
+
+static func _pose(p_frames: Frames.FrameTable, station: float, landmark: Dictionary) -> Dictionary:
+	var frames := p_frames.frames
+	var index := clampi(int(floor(station / p_frames.sample_spacing_m)), 0, frames.size() - 2)
+	var a: Dictionary = frames[index]
+	var b: Dictionary = frames[index + 1]
+	var t := clampf((station - float(a["s"])) / (float(b["s"]) - float(a["s"])), 0.0, 1.0)
+	var road_position: Vector3 = (a["position"] as Vector3).lerp(b["position"], t)
+	var position := road_position if str(landmark["side"]) == "overhead" else Vector3(float(landmark["center_xz"][0]), road_position.y, float(landmark["center_xz"][1]))
+	if str(landmark["side"]) != "overhead":
+		var heading := deg_to_rad(float(landmark["heading_deg"]))
+		return {"transform": Transform3D(Basis(Vector3.UP, heading), position), "position": position}
+	var right: Vector3 = (a["right"] as Vector3).lerp(b["right"], t).normalized()
+	var up: Vector3 = (a["up"] as Vector3).lerp(b["up"], t).normalized()
+	var forward: Vector3 = (a["forward"] as Vector3).lerp(b["forward"], t).normalized()
+	position += up * float(landmark["clearance_m"])
+	return {"transform": Transform3D(Basis(right, up, -forward).orthonormalized(), position), "position": position}
+
+
+static func _authored_landmark(records: Array, id: String) -> Dictionary:
+	for record in records:
+		if str(record["landmark_id"]) == id:
+			return record
+	return {}
+
+static func _material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.9
+	return material
+
+static func _box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = _material(color)
+	instance.position = at
+	parent.add_child(instance)
+	return instance
+
+static func _cylinder(parent: Node3D, radius: float, height: float, at: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.bottom_radius = radius
+	mesh.top_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 6
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = _material(color)
+	instance.position = at
+	parent.add_child(instance)
+	return instance
+
+const CREAM := Color("#f3dfb5")
+const CORAL := Color("#e46f5c")
+const TURQUOISE := Color("#238483")
+const STONE := Color("#b9a98d")
+const DARK := Color("#285b68")
+const WATER := Color("#366b81")
+
+static func _marina(parent: Node3D) -> void:
+	_box(parent, Vector3(64, 0.3, 70), Vector3(0, -0.4, 0), WATER)
+	_box(parent, Vector3(8, 1.1, 68), Vector3(27.2, 0.22, 0), STONE)
+	for z in [-24.0, 0.0, 24.0]:
+		_box(parent, Vector3(58, 0.8, 3), Vector3(0, 0.3, z), CREAM)
+		for x in [-18.0, 18.0]:
+			_cylinder(parent, 0.35, 14, Vector3(x, 7, z), DARK)
+	for x in [-22.0, 0.0, 22.0]:
+		for z in [-14.0, 14.0]:
+			_box(parent, Vector3(4, 1.2, 8), Vector3(x, 0.8, z), CORAL)
+			_cylinder(parent, 0.12, 9, Vector3(x, 5, z), CREAM)
+			var sail := _box(parent, Vector3(0.12, 4.5, 3.2), Vector3(x + 0.3, 6.5, z), CREAM)
+			sail.rotation.z = -0.18
+	_box(parent, Vector3(18, 5, 10), Vector3(0, 2.5, -30), CREAM)
+	_box(parent, Vector3(20, 1, 12), Vector3(0, 5.5, -30), TURQUOISE)
+
+static func _village(parent: Node3D) -> void:
+	for terrace in range(3):
+		var y := float(terrace) * 3.4
+		var z := -float(terrace) * 7.0
+		_box(parent, Vector3(54, 3.2, 8), Vector3(0, y - 1.6, z), STONE)
+		for x in [-19.0, -6.0, 7.0, 20.0]:
+			var house_height := 4.5 + float((int(x) + 19 + terrace) % 3)
+			_box(parent, Vector3(8, house_height, 6), Vector3(x, y + house_height * 0.5, z), CREAM if terrace != 1 else CORAL)
+			var roof_mesh := PrismMesh.new()
+			roof_mesh.size = Vector3(8.8, 2.4, 6.8)
+			var roof := MeshInstance3D.new()
+			roof.mesh = roof_mesh
+			roof.material_override = _material(TURQUOISE)
+			roof.position = Vector3(x, y + house_height + 1.15, z)
+			parent.add_child(roof)
+			_box(parent, Vector3(1.4, 2.2, 0.15), Vector3(x - 1.5, y + 2.0, z + 3.05), DARK)
+
+static func _portal(parent: Node3D, placement: Dictionary) -> void:
+	var across := float(placement["across_m"])
+	var along := float(placement["along_m"])
+	var clearance := float(placement["clearance_m"])
+	var rock_height := float(placement["height_m"])
+	var wall_width := 3.5
+	var pier_x := across * 0.5 - wall_width * 0.5
+	var lintel_height := minf(3.0, rock_height - clearance)
+	var pier_height := clearance + lintel_height
+	for sign in [-1.0, 1.0]:
+		_box(parent, Vector3(wall_width, pier_height, along), Vector3(sign * pier_x, pier_height * 0.5 - clearance, 0), STONE)
+		_box(parent, Vector3(1.4, 2.2, 0.25), Vector3(sign * pier_x, 1.3, along * 0.5 - 0.125), CREAM)
+	_box(parent, Vector3(across, lintel_height, along * 0.6), Vector3(0, lintel_height * 0.5, 0), STONE)
+	_box(parent, Vector3(across, 0.45, along * 0.65), Vector3(0, lintel_height - 0.3, 0), CORAL)
+
+static func _fit_side_footprint(parent: Node3D, across: float, along: float, height: float) -> void:
+	var bounds := AABB()
+	for child: MeshInstance3D in parent.get_children():
+		bounds = bounds.merge(child.transform * child.get_aabb())
+	# Keep generated corners inside the already validated oriented footprint.
+	var extent_x := maxf(absf(bounds.position.x), absf(bounds.end.x))
+	var extent_z := maxf(absf(bounds.position.z), absf(bounds.end.z))
+	parent.scale = Vector3(
+		minf(1.0, across * 0.5 / extent_x),
+		minf(1.0, height / bounds.end.y),
+		minf(1.0, along * 0.5 / extent_z)
+	)
+
+static func _triangle_count(parent: Node3D) -> int:
+	var total := 0
+	for child: MeshInstance3D in parent.get_children():
+		var arrays: Array = child.mesh.surface_get_arrays(0)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var count: int = arrays[Mesh.ARRAY_VERTEX].size() if indices.is_empty() else indices.size()
+		total += count / 3
+	return total
+
+static func _refuse(error: String) -> Dictionary:
+	return {"ok": false, "error": error, "root": null, "summary": {}}

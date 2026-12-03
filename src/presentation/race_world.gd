@@ -11,6 +11,7 @@ const CourseProgress := preload("res://src/course/course_progress.gd")
 const CourseBaker := preload("res://src/course/course_scene_baker.gd")
 const CourseInstance := preload("res://src/course/course_scene_instance.gd")
 const CourseLook := preload("res://src/course/course_look.gd")
+const CourseLandmarks := preload("res://src/course/course_landmark_builder.gd")
 const EventConfig := preload("res://src/modes/event_config.gd")
 const Simulation := preload("res://src/race/race_simulation.gd")
 const Motor := preload("res://src/simulation/arcade_motor.gd")
@@ -285,6 +286,14 @@ func _initialize() -> bool:
 	if not bool(instantiated.get("ok", false)):
 		setup_error = "CourseSceneInstance failed: " + str(instantiated.get("error", ""))
 		return false
+	if course_id == CourseLandmarks.COURSE_ID:
+		var scenery := FileAccess.get_file_as_string("res://content/courses/scenery/riviera_run.json")
+		var landmarks := CourseLandmarks.build_for_course(scenery, document)
+		if not landmarks["ok"]:
+			instantiated["root"].free()
+			setup_error = "Riviera landmarks: " + landmarks["error"]
+			return false
+		instantiated["root"].add_child(landmarks["root"])
 	_course = instantiated["root"]
 	_course.name = _course_display_name
 	_course_scene_digest = str(instantiated["summary"]["digest"])
