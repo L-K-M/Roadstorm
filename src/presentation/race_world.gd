@@ -27,6 +27,8 @@ const HandlingMapper := preload("res://src/data/handling_recipe_mapper.gd")
 const RecipeTuning := preload("res://src/race/race_recipe_tuning.gd")
 const CarMapper := preload("res://src/data/car_recipe_mapper.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
+const Livery := preload("res://src/presentation/car_livery.gd")
+const Minimap := preload("res://src/presentation/race_minimap.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 const Director := preload("res://src/audio/audio_director.gd")
@@ -54,9 +56,8 @@ const STARTER_MANIFEST_PATH := "res://assets/cars/starter/manifest.json"
 const HUMAN_ID := "sparrow.human"
 const RECIPES := ["sparrow", "comet", "slidewinder"]
 const FIXED_DT := 1.0 / 60.0
+const MINIMAP_TICK_INTERVAL := 4
 const VISUAL_NAMES := ["Sparrow", "Comet", "Slidewinder"]
-const COLORS := [Color("67d7ff"), Color("ff725e"), Color("c5f56a"), Color("ffc857"),
-	Color("c79bff"), Color("ff8ecb"), Color("7cf0c5"), Color("f4f1e8")]
 
 ## Flow button sets. Every new attempt (first start or rematch) shows RACING.
 enum ButtonSet { RACING, RESULTS, MENU_ONLY }
@@ -66,6 +67,8 @@ var progress: CourseProgress.Progress = null
 var course_root: Node3D = null
 var camera_rig: Rig = null
 var speed_hud: SpeedHud = null
+var _minimap: Minimap = null
+var _race_ui_theme: Theme = null
 var flow: Flow = null
 var attempt_id := 0
 var paused := false
@@ -260,6 +263,7 @@ func _initialize() -> bool:
 		manifest_by_id[String(record.get("asset_id", ""))] = record
 	var participants: Array = []
 	var tuning_by_id: Dictionary = {}
+	var used_paints: Dictionary = {}
 	var recipes := _load_tuning()
 	if not bool(recipes.get("ok", false)):
 		setup_error = str(recipes.get("error", "recipe load failed"))
@@ -274,13 +278,9 @@ func _initialize() -> bool:
 		tuning_by_id[id] = human_car["tuning"] if is_human else recipes["tuning"][recipe_name]
 		_recipe_for_id[id] = recipe_name
 		_audio_ids.append(id)
-		var visual := _make_visual(id, is_human, human_car, manifest_by_id)
+		var visual := _make_visual(id, is_human, human_car, manifest_by_id, used_paints)
 		if visual == null:
 			return false
-		var car_material := StandardMaterial3D.new()
-		car_material.albedo_color = COLORS[slot]
-		car_material.roughness = 0.55
-		visual.material_override = car_material
 		add_child(visual)
 		_car_nodes[id] = visual
 	var safety_seconds := _active_event.safety_cap_seconds()
@@ -297,7 +297,8 @@ func _initialize() -> bool:
 		return false
 	simulation = built_sim["simulation"]
 	_scenario_initial = simulation.initial_state()
-	_initialize_hud()
+	if not _initialize_hud():
+		return false
 	camera_rig = Rig.new()
 	camera_rig.name = "HumanChaseRig"
 	add_child(camera_rig)
@@ -490,7 +491,7 @@ func _car_failure(code: String, error: String) -> Dictionary:
 	return {"ok": false, "error": "Car selection %s: %s" % [code, error]}
 
 
-func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by_id: Dictionary) -> MeshInstance3D:
+func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by_id: Dictionary, used_paints: Dictionary) -> MeshInstance3D:
 	var visual := MeshInstance3D.new()
 	visual.name = "Car_" + id
 	visual.set_meta("participant_id", id)
@@ -518,6 +519,19 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 			visual.free()
 			return null
 		visual.mesh = mesh
+		var chosen: Array = used_paints.get(car_id, [])
+		var paint_index := _profile_paint(car_id) if is_human else 0
+		if not is_human and chosen.size() < Livery.PAINTS[car_id].size():
+			while chosen.has(paint_index):
+				paint_index += 1
+		var paint := Livery.apply_body_paint(visual, car_id, paint_index)
+		if not bool(paint["ok"]):
+			setup_error = "Car paint for %s: %s" % [car_id, paint["error"]]
+			visual.free()
+			return null
+		chosen.append(paint_index)
+		used_paints[car_id] = chosen
+		visual.set_meta(&"paint_index", paint_index)
 		visual.set_meta(&"visual_kind", "starter_lod")
 		visual.set_meta(&"mesh_path", str(lod[0]["path"]))
 		visual.set_meta(&"visual_dimensions", declared.duplicate())
@@ -532,6 +546,10 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 		var box := BoxMesh.new()
 		box.size = size
 		visual.mesh = box
+		var graybox_paint := StandardMaterial3D.new()
+		graybox_paint.albedo_color = Color("67d7ff")
+		graybox_paint.roughness = 0.55
+		visual.material_override = graybox_paint
 		visual.name = "DimensionGraybox_" + id + "_NOT_FINAL_ART"
 		visual.set_meta(&"visual_kind", "dimension_graybox")
 		visual.set_meta(&"visual_dimensions", dimensions.duplicate())
@@ -540,6 +558,12 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 		visual.set_meta(&"display_name", str(human_car["display_name"]))
 		visual.set_meta(&"source_sha256", str(human_car["file_sha256"]))
 	return visual
+
+
+func _profile_paint(car_id: String) -> int:
+	var upgrades: Dictionary = Presentation.profile_snapshot.get("upgrades", {})
+	var entry: Dictionary = upgrades.get(car_id, {})
+	return int(entry.get("paint_index", 0))
 
 
 func _progress_options(frame_table: RoadFrames.FrameTable) -> Dictionary:
@@ -573,15 +597,33 @@ func _load_tuning() -> Dictionary:
 	return {"ok": true, "tuning": tuning}
 
 
-func _initialize_hud() -> void:
+func _initialize_hud() -> bool:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.name = "RaceHud"
 	add_child(_hud_layer)
+	_race_ui_theme = Theme.new()
+	_race_ui_theme.default_font = Presentation.font()
+	_race_ui_theme.default_font_size = 18
 	speed_hud = HudScene.instantiate() as SpeedHud
 	_hud_layer.add_child(speed_hud)
+	_minimap = Minimap.new()
+	_minimap.name = "RaceMinimap"
+	_minimap.theme = _race_ui_theme
+	if not _minimap.set_course(progress.progress_samples):
+		setup_error = "Minimap: " + _minimap.get_last_error()
+		_minimap.free()
+		_minimap = null
+		return false
+	_hud_layer.add_child(_minimap)
+	_minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_minimap.offset_left = -256.0
+	_minimap.offset_right = -16.0
+	_minimap.offset_top = 16.0
+	_minimap.offset_bottom = 176.0
 	_status = Label.new()
 	_status.name = "RaceStatus"
 	_status.position = Vector2(420, 18)
+	_status.theme = _race_ui_theme
 	_status.add_theme_font_size_override("font_size", 28)
 	_status.add_theme_color_override("font_outline_color", Color.BLACK)
 	_status.add_theme_constant_override("outline_size", 5)
@@ -589,6 +631,7 @@ func _initialize_hud() -> void:
 	_buttons = VBoxContainer.new()
 	_buttons.name = "FlowButtons"
 	_buttons.position = Vector2(20, 220)
+	_buttons.theme = _race_ui_theme
 	_buttons.add_theme_constant_override("separation", 6)
 	_hud_layer.add_child(_buttons)
 	_rebuild_buttons(ButtonSet.RACING)
@@ -596,11 +639,13 @@ func _initialize_hud() -> void:
 	_results = Label.new()
 	_results.name = "Results"
 	_results.position = Vector2(420, 90)
+	_results.theme = _race_ui_theme
 	_results.add_theme_font_size_override("font_size", 22)
 	_results.add_theme_color_override("font_outline_color", Color.BLACK)
 	_results.add_theme_constant_override("outline_size", 4)
 	_results.visible = false
 	_hud_layer.add_child(_results)
+	return true
 
 
 func _add_button(text: String, action: String, parent: Container = null) -> Button:
@@ -618,6 +663,7 @@ func _initialize_abandon_confirm() -> void:
 	_confirm = PanelContainer.new()
 	_confirm.name = "AbandonConfirm"
 	_confirm.position = Vector2(420, 200)
+	_confirm.theme = _race_ui_theme
 	_confirm.visible = false
 	_hud_layer.add_child(_confirm)
 	var box := VBoxContainer.new()
@@ -686,6 +732,7 @@ func _begin_attempt() -> void:
 	_ticks_advanced = 0
 	_results.visible = false
 	_rebuild_buttons(ButtonSet.RACING)
+	_update_minimap()
 	_sync_audio_state()
 	_update_presentation(0.0)
 
@@ -726,6 +773,8 @@ func advance_fixed_tick(p_command_override: DriverCommand = null) -> void:
 	_current_poses = _snapshot_poses()
 	if simulation.state.is_finished:
 		_submit_results()
+	if _ticks_advanced % MINIMAP_TICK_INTERVAL == 0 or simulation.state.is_finished:
+		_update_minimap()
 	_update_audio_from_simulation()
 	_update_presentation(0.0)
 
@@ -809,6 +858,22 @@ func _update_presentation(delta: float) -> void:
 		phase = SpeedHud.DriftPhase.ENTRY
 	speed_hud.update(runtime.car, SpeedHud.DriftCue.new(phase, false, slip), _speed_unit())
 	_update_status()
+
+
+func _update_minimap() -> void:
+	_minimap.visible = not _results.visible
+	if not _minimap.visible:
+		return
+	var ordered := simulation.state.ranking()
+	var markers: Array = []
+	for index in ordered.size():
+		var id: String = ordered[index]
+		var human := id == HUMAN_ID
+		var runtime: Simulation.CarRuntime = simulation.cars[id]
+		markers.append({"participant_id": id, "station_m": runtime.station_m,
+			"is_human": human, "slot": 0 if human else Minimap.NO_SLOT, "position_rank": index + 1})
+	if not _minimap.update(markers):
+		push_error("RaceWorld minimap: " + _minimap.get_last_error())
 
 
 func _speed_unit() -> int:

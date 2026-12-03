@@ -81,6 +81,8 @@ func _play_race(course_id: String, car_id: String) -> bool:
 		return false
 	var identity := world.ownership_report()
 	_check(identity["course_id"] == course_id and identity["human_car_id"] == car_id, label + " selected content reached gameplay")
+	_check_live_presentation(world, label)
+	var initial_map: Dictionary = world._minimap.snapshot()
 
 	var row := {
 		"course_id": course_id, "car_id": car_id, "recoveries_first_300_ticks": -1,
@@ -114,6 +116,9 @@ func _play_race(course_id: String, car_id: String) -> bool:
 			row["recoveries_first_300_ticks"] = runtime.recovery_count
 		if tick == SPEED_TICK:
 			row["speed_at_600_m_s"] = runtime.car.speed_m_s()
+			var running_map: Dictionary = world._minimap.snapshot()
+			_check(running_map["update_count"] > initial_map["update_count"]
+				and running_map["markers"] != initial_map["markers"], label + " minimap follows committed movement")
 			if capture_frames and not captured_running:
 				captured_running = true
 				_queue_capture(image_name + "-running")
@@ -137,6 +142,7 @@ func _play_race(course_id: String, car_id: String) -> bool:
 			row["results_buttons"].append(button.text)
 	_check(row["results_buttons"] == RESULT_BUTTONS, label + " results expose rematch and menu")
 	_check(not world._status.text.begins_with("GRID"), label + " status does not return to GRID after results")
+	_check(not world._minimap.visible, label + " race minimap clears the results view")
 	if capture_frames:
 		await _capture(image_name + "-results")
 	print("PLAY_CHECK_RACE ", JSON.stringify(row))
@@ -146,6 +152,26 @@ func _play_race(course_id: String, car_id: String) -> bool:
 	var returned := (await _await_scene(MENU)) != null
 	_check(returned, label + " returns to the menu")
 	return returned
+
+
+func _check_live_presentation(world: RaceWorld, label: String) -> void:
+	var map := world._minimap.snapshot()
+	var human_markers := 0
+	for marker: Dictionary in map["markers"]:
+		if marker["is_human"] and marker["participant_id"] == world.HUMAN_ID and marker["slot"] == 0:
+			human_markers += 1
+	_check(map["has_course"] and map["closed"] and map["markers"].size() == 8
+		and human_markers == 1 and world._minimap.visible, label + " map presents the course and all eight roster places")
+	var paints := {}
+	var intact := true
+	for node: MeshInstance3D in world._car_nodes.values():
+		if node.get_meta(&"visual_kind") != "starter_lod":
+			continue
+		var paint_key := "%s:%s" % [node.get_meta(&"mesh_path"), node.get_meta(&"paint_index", -1)]
+		intact = intact and node.material_override == null and not paints.has(paint_key)
+		paints[paint_key] = true
+	_check(intact and paints.size() >= 7, label + " starter body paints preserve other surfaces and distinguish identical models")
+	_check(world._status.get_theme_font("font") == FlowScene.font(), label + " race status uses the road sign font")
 
 
 func _await_scene(path: String) -> Node:
