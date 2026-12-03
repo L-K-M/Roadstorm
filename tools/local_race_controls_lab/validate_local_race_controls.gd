@@ -5,6 +5,10 @@ var checks := 0
 var failures := 0
 
 func _initialize() -> void:
+	check(LocalRaceControls._bounded_axis(-1.0, 0.0) == 0.0, "negative OS trigger rests at zero")
+	check(LocalRaceControls._bounded_axis(1.2, 0.0) == 1.0, "overshooting OS trigger clamps")
+	check(LocalRaceControls._bounded_axis(NAN, -1.0) == 0.0, "nonfinite OS steering is neutral")
+	check(LocalRaceControls._bounded_axis(-0.65, -1.0) == -0.65, "negative OS steering is preserved")
 	_run()
 	print("LOCAL_RACE_CONTROLS_RESULT checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)

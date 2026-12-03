@@ -288,10 +288,14 @@ func _os_frame(p_device: PlayerRoster.Device) -> Dictionary:
 				if Input.is_joy_button_pressed(p_device.index, int(button)):
 					buttons |= 1 << int(button)
 		frame["buttons"] = buttons
-		frame["steer"] = Input.get_joy_axis(p_device.index, JOY_AXIS_LEFT_X)
-		frame["throttle"] = Input.get_joy_axis(p_device.index, JOY_AXIS_TRIGGER_RIGHT)
-		frame["brake"] = Input.get_joy_axis(p_device.index, JOY_AXIS_TRIGGER_LEFT)
+		frame["steer"] = _bounded_axis(Input.get_joy_axis(p_device.index, JOY_AXIS_LEFT_X), -1.0)
+		frame["throttle"] = _bounded_axis(Input.get_joy_axis(p_device.index, JOY_AXIS_TRIGGER_RIGHT), 0.0)
+		frame["brake"] = _bounded_axis(Input.get_joy_axis(p_device.index, JOY_AXIS_TRIGGER_LEFT), 0.0)
 	return frame
+
+
+static func _bounded_axis(value: float, minimum: float) -> float:
+	return clampf(value, minimum, 1.0) if is_finite(value) else 0.0
 
 
 static func _device_from(p_data: Dictionary) -> PlayerRoster.Device:

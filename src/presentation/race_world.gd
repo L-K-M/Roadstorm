@@ -1425,8 +1425,12 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 	for child in _buttons.get_children():
 		_buttons.remove_child(child)
 		child.queue_free()
+	var host_device: PlayerRoster.Device
+	if _local_controls != null:
+		host_device = _local_controls.device_for_slot(_local_controls.roster().host_slot())
+	var gamepad_host := host_device != null and host_device.kind == PlayerRoster.Device.DeviceKind.GAMEPAD
 	if button_set == ButtonSet.RACING:
-		_add_button("Pause / Resume (P)", "pause")
+		_add_button("Pause / Resume (Start)" if gamepad_host else "Pause / Resume (P)", "pause")
 		if _time_attack != null:
 			_add_button("Restart Run (R)", "restart_time_attack")
 			if _ghost_playback.is_visible():
@@ -1434,8 +1438,9 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 		elif _active_event.mode == "practice":
 			_add_button("Reset / Restart (R)", "restart_practice")
 	elif button_set == ButtonSet.RESULTS:
-		_add_button("Retry (R)" if _time_attack != null else "Rematch (R)", "rematch")
-	_add_button("Return to Menu (Esc)", "menu")
+		var retry_label := "Retry (R)" if _time_attack != null else "Rematch (R)"
+		_add_button("Rematch (Y)" if gamepad_host else retry_label, "rematch")
+	_add_button("Return to Menu (Back)" if gamepad_host else "Return to Menu (Esc)", "menu")
 
 
 func _update_status() -> void:
@@ -1620,15 +1625,19 @@ func _pause_for_local_input_error(sampled: Dictionary) -> void:
 func _handle_local_joy_connection(device: int, connected: bool) -> void:
 	for slot in _local_controls.configured_slots():
 		var owner := _local_controls.device_for_slot(slot)
-		if owner.kind != PlayerRoster.Device.DeviceKind.GAMEPAD or owner.index != device:
+		if owner == null or owner.kind != PlayerRoster.Device.DeviceKind.GAMEPAD or owner.index != device:
 			continue
-		if connected and Input.get_joy_guid(device) == owner.guid:
-			_local_controls.device_reconnected(slot)
-			_local_notice = "P%d reconnected. Resume to continue." % (slot + 1)
-		elif not connected:
-			_local_controls.device_disconnected(slot)
-			_resume_on_confirm_cancel = false
-			_local_notice = "P%d disconnected. Reconnect the controller to resume." % (slot + 1)
+		if connected:
+			if Input.get_joy_guid(device) != owner.guid:
+				return
+			var reconnected := _local_controls.device_reconnected(slot)
+			if bool(reconnected["ok"]):
+				_local_notice = "P%d reconnected. Resume to continue." % (slot + 1)
+		else:
+			var disconnected := _local_controls.device_disconnected(slot)
+			if bool(disconnected["ok"]):
+				_resume_on_confirm_cancel = false
+				_local_notice = "P%d disconnected. Reconnect the controller to resume." % (slot + 1)
 		_apply_local_pause()
 		return
 
@@ -1643,7 +1652,7 @@ func _handle_local_menu_input(event: InputEvent) -> void:
 	if event is InputEventKey and owner.kind == PlayerRoster.Device.DeviceKind.KEYBOARD:
 		if event.is_action_pressed("race_menu"):
 			request_menu()
-		elif paused and event.is_action_pressed("race_pause"):
+		elif event.is_action_pressed("race_pause"):
 			toggle_pause()
 		elif event.is_action_pressed("race_rematch"):
 			rematch()

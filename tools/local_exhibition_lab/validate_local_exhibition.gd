@@ -100,10 +100,13 @@ func _exercise(count: int) -> bool:
 		var image := root.get_texture().get_image()
 		_check(image.save_png(capture_dir.path_join("exhibition-%d.png" % count)) == OK, "actual %d-view race capture" % count)
 	var before_pause := race._ticks_advanced
-	race.toggle_pause()
+	var pause_key := InputEventKey.new()
+	pause_key.physical_keycode = KEY_P
+	pause_key.pressed = true
+	race._unhandled_input(pause_key)
 	race.advance_fixed_tick(null, samples)
-	_check(race.paused and race._ticks_advanced == before_pause, "global pause freezes the shared race")
-	race.toggle_pause()
+	_check(race.paused and race._ticks_advanced == before_pause, "host P pauses the shared race")
+	race._unhandled_input(pause_key)
 	race.advance_fixed_tick(null, samples)
 	_check(not race.paused and race.simulation.cars[race.HUMAN_ID].executed_command.throttle == 0.0, "resume clears held drive input")
 	if count == 1:
