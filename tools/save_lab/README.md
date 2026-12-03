@@ -1,84 +1,83 @@
 # Profile save round-trip lab
 
-Bounded M5.3 component evidence for `src/save/profile_store.gd`. This lab does
-not integrate menus, scenes, profiles slots, rewards, gameplay, or M6.4
-acknowledgements. It proves a real headless filesystem save/load round trip and
-refusal behavior, not M5 or M6 acceptance.
+Pinned-Godot real-file and injected-failure evidence for the J28 profile v2
+store. It does not implement J40's multi-snapshot recovery/locking or J45's
+reward transactions.
 
-Run:
+Run from the private archive/overlay stage:
 
 ```sh
-tools/save_lab/run_validation.sh \
-  --log work/agents/aa2a0af8-4925-4be1-8339-4cb5739e260b/validator.log
+tools/save_lab/run_validation.sh --project work/agents/continuation-20261203/j28/private/stage --lock work/agents/continuation-20261203/j28/private/save.lock --log work/agents/continuation-20261203/j28/private/save-validation.log
 ```
 
-The runner requires the repository-pinned Godot, stages a private project and
-cache under `work/agents/aa2a0af8-4925-4be1-8339-4cb5739e260b/`, bounds each
-engine call (120 seconds by default), checks engine errors, and requires both a
-passing summary and a nonzero deliberate-failure proof. Its default lock is
-private to this job. `--godot`, `--project`, `--timeout`, `--lock`, and `--log`
-are explicit overrides. `KEEP_SCRATCH=1` retains the stage; otherwise it is
-removed. The validator itself writes only under the staged job scratch path.
+The runner copies source, scenes, assets and `content/progression` into a
+private stage and isolated HOME/XDG directories, checks the pinned engine,
+imports there, runs the validator, and requires a nonzero deliberate-failure
+proof. It never uses the shared checkout's `.godot/` cache.
 
-## Store contract
+## Preserved API
 
+`ProfileStore.load(primary, backup, filesystem)` and
 `ProfileStore.save(profile, primary, backup, filesystem, accept_recovered_primary)`
-and `ProfileStore.load(primary, backup, filesystem)` return a `Result` with
-`ok`, `code`, actionable `message`, `profile`, and `recovered`. The caller owns
-one-writer serialization. There is no default path or process-global state.
+keep their signatures. `Result` keeps `ok`, `code`, `message`, `profile` and
+`recovered`, and adds `migrated` and `quarantined_paths`. Existing callers that
+build six-field v1 fixtures can still call `serialize_profile()`; output is v2.
+Direct `validate_profile()` and `parse_profile()` accept valid v1 and report
+`migrated=true` after deterministic conversion. There is no silent fallback.
 
-The JSON object has exactly six top-level fields:
+`FileSystem` keeps `read_file()` and `write_bundle()`. The new
+`create_new_profile_after_quarantine(profile, primary, backup, filesystem)` is
+an explicit last-resort operation. It rechecks that load returned
+`RECOVERY_FAILED`, refuses any valid backup, renames corrupt bytes to
+`<path>.corrupt-<digest>` without deleting them, publishes generation 1, and
+rolls completed renames back if publication fails. Repeating it after success
+refuses without touching the new profile.
 
-```json
-{"display_name":"Racer One","generation":1,"profile_id":"player_one","progress":{"best_lap_ms":41234,"races_completed":4,"wins":2},"schema_version":1,"settings":{"effects_volume":0.5,"music_volume":0.75,"units":"metric"}}
-```
+## v2 contract
 
-Schema identity is `roadstorm.profile.v1`; `schema_version` is `1`. IDs match
-`^[a-z][a-z0-9_]{0,31}$`. Display names are 1-32 printable characters without
-surrounding whitespace. Finite integer or float volumes in `0..1` are accepted and
-normalized to float; units are `metric` or `imperial`; progress counters are
-nonnegative safe integers and wins cannot exceed races. Generations are integers in `1..9007199254740991` and must
-strictly increase on save. The sample above plus one newline has SHA-256
-`346dcb224e46b01faa93683b81f5608672a0dd8354db9592fefab70556bd7048`
-(222 bytes including the newline).
+Writes use `roadstorm.profile.v2` / `schema_version: 2`, with exactly 17 fields:
+the six historical fields plus credits, unlocked cars, upgrades, cups, records,
+ghost index, applied transaction IDs, next event sequence, control presets,
+slot preferences and checksum. Existing profile IDs, display names, generation,
+settings and aggregate progress survive v1 migration unchanged. Migration adds
+zero credits, only the three starter cars, stock 0/0/0 loadouts, no cups/records/
+ghosts/applied IDs, next sequence 1, no control overrides and default slots.
+It never invents purchases.
 
-The strict decoder rejects malformed JSON, duplicate members at any depth,
-nonfinite/overflowing numbers, oversized text (65536 characters), unsupported
-versions, and wrong or unknown fields. The real filesystem seam returns
-`file_too_large` without decoding any file larger than 65536 bytes. Load treats
-that as an invalid primary and may recover from a valid backup; save still
-requires explicit recovery acceptance. Serialization is Godot
-`JSON.stringify(..., sort_keys=true, full_precision=true)` plus one newline.
+The checksum is SHA-256 of canonical UTF-8 JSON with `checksum` removed,
+`JSON.stringify(..., "", true, true)` key sorting/full precision, and one
+newline. Parsing and direct validation reject stale or modified checksums.
+Serialization seals caller-mutated candidates. Strict duplicate-member,
+nonfinite-number and 65,536-byte bounds remain active.
 
-Saving validates first, reads the previous generation, writes and flushes a
-same-directory backup temporary file, closes it, and renames it to the one
-backup. It then writes, flushes, closes and renames the primary temporary file.
-Every injected failure before the final rename preserves the last valid primary.
-A first save has no backup. When replacing a valid primary, the backup becomes
-the exact previous primary bytes. During explicit recovery of a corrupt primary,
-the prior valid backup is retained.
+Bounds: credits/counters use nonnegative safe integers; at most 12 catalog cars;
+three starter cars are mandatory; nonstarters require an earned completed cup;
+every unlocked car has purchased/equipped Engine/Tires/Chassis levels 0..2 with
+equipped <= purchased and paint index 0..3; at most four catalog cups with
+prerequisite-consistent completion, six completed event IDs, eight roster rows
+and points; at most 32 records and 32 ghosts; at most 128 ordered unique
+`event-NNNNNNNNNNNN` applied IDs below `next_event_sequence`; at most eight
+fingerprint-keyed BindingPreset-compatible presets with four codes per action;
+exactly four J20 SlotSettings-shaped preferences.
 
-Load prefers a valid primary. An absent or invalid primary recovers only from a
-valid backup and returns `recovered=true`; it never rewrites either file. If both
-are invalid, the error includes both diagnostics. Save refuses a corrupt primary
-unless the caller explicitly passes `accept_recovered_primary=true` after
-observing recovery. The recovered backup generation still bounds the new save.
+The canonical fixture in `profile()` is 1,512 bytes with SHA-256
+`5c0b2bc0fe564663138696ea9707d9e77367000a37134a116afd95b9fc15ae14`.
+The maximally populated bounded fixture is 59,516 bytes with SHA-256
+`912f4252492dafe4cf2f3b385066aa4658eb49f7521c617a59d8f7472a89e1a6`,
+below 65,536 bytes. The validator asserts both exact values.
 
-The filesystem seam is any `RefCounted` with `read_file(path) -> Dictionary`
-(`code` and `text`) and
-`write_bundle(primary, backup, new_text, old_text) -> Error`. `FileSystem` is the
-real implementation. The lab's injected seam delegates to that real
-implementation with an explicit stage: `backup_temp_write`, `backup_flush`,
-`backup_close`, `backup_rename`, `primary_temp_write`, `primary_flush`,
-`primary_close`, or `primary_rename`. A separate memory seam proves read/write
-error reporting. Injection is test-only and there are no retries or fallbacks.
+## Failure coverage
 
-## Limits
+The lab covers v1 determinism, checksum corruption at top level and nested
+settings, inconsistent progression, all historical atomic write stages,
+corrupt primary with valid backup, corrupt-no-backup refusal, exact-byte
+quarantine of one or both corrupt files, valid-backup/valid-primary refusal,
+idempotent fallback refusal, ordinary save after quarantine, and restoration of
+corrupt bytes after injected quarantine-publication failure.
 
-- Atomic rename replacement is verified on this macOS host, not Windows.
-- Flush means userspace stream flush, not an `fsync`/hardware-durability claim.
-- No process-crash, power-loss, concurrent-writer, symlink-adversary or
-  multi-device test is performed.
-- The six-field fixture is deliberately small; no economy/reward schema is
-  claimed.
-- The lab does not assert milestone acceptance or scene/menu integration.
+Limits: same-directory rename replacement is verified on macOS only. Flush is
+not fsync or power-loss durability. No cross-process lock, concurrent writer,
+symlink adversary, Windows/Linux replace test, or full M6.4 acceptance is
+claimed. J40 owns generation selection/conflict handling and per-profile locks;
+J45 owns pre-GO event allocation, pending results, archival of transaction
+history and atomic progression mutation.

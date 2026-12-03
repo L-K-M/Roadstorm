@@ -1,27 +1,28 @@
 class_name ProfileStore
 extends RefCounted
-## Bounded, one-writer versioned profile persistence.
+## Bounded one-writer profile persistence (M6.4/J28).
 ##
-## The caller owns concurrency and must keep the profile in memory only after a
-## successful save. Loading never rewrites files. A recovered result explicitly
-## reports whether the primary was absent or invalid. Saving over a corrupt
-## primary requires accept_recovered_primary=true after the caller has observed
-## that recovery result. No gameplay, reward acknowledgement or locking is here.
+## Existing load/save signatures are preserved. On-disk writes are v2; v1 is
+## accepted only as a deterministic migration input. Locking and multi-slot
+## generation recovery belong to J40; reward transactions belong to J45.
 
-const SCHEMA_VERSION := 1
-const SCHEMA_ID := "roadstorm.profile.v1"
-const MAX_TEXT_LENGTH := 65536
-const MAX_GENERATION := 9007199254740991
-const ID_PATTERN := "^[a-z][a-z0-9_]{0,31}$"
+const Schema = preload("res://src/save/profile_schema_v2.gd")
+const SCHEMA_VERSION := Schema.SCHEMA_VERSION
+const SCHEMA_ID := Schema.SCHEMA_ID
+const MAX_TEXT_LENGTH := Schema.MAX_FILE_BYTES
+const MAX_GENERATION := Schema.MAX_SAFE_INT
+const ID_PATTERN := Schema.ID_PATTERN
 
 const OK := "ok"
 const NOT_FOUND := "not_found"
 const INVALID_JSON := "invalid_json"
 const INVALID_SCHEMA := "invalid_schema"
 const UNSUPPORTED_VERSION := "unsupported_version"
+const CHECKSUM_MISMATCH := "checksum_mismatch"
 const GENERATION_REGRESSION := "generation_regression"
 const PRIMARY_CORRUPT := "primary_corrupt"
 const RECOVERY_FAILED := "recovery_failed"
+const QUARANTINE_FAILED := "quarantine_failed"
 const WRITE_FAILED := "write_failed"
 const READ_FAILED := "read_failed"
 const FILE_TOO_LARGE := "file_too_large"
@@ -33,11 +34,12 @@ class Result extends RefCounted:
 	var message := ""
 	var profile: Dictionary = {}
 	var recovered := false
+	var migrated := false
+	var quarantined_paths: Array[String] = []
 
 
 class FileSystem extends RefCounted:
-	## Narrow real-filesystem seam. All paths are explicit; there is no default
-	## save location, process-global state, retry or hidden fallback.
+	## Narrow real-filesystem seam. No default path, retry or hidden fallback.
 	func read_file(path: String) -> Dictionary:
 		if not FileAccess.file_exists(path):
 			return {"code": NOT_FOUND, "text": ""}
@@ -51,17 +53,9 @@ class FileSystem extends RefCounted:
 		file.close()
 		return {"code": OK, "text": text}
 
-	func write_bundle(
-		primary_path: String,
-		backup_path: String,
-		new_text: String,
-		old_text: String,
-		injected_failure_stage := ""
-	) -> Error:
-		# Both temporary files live beside their destinations (same filesystem).
-		# Backup is written and closed before primary replacement. This is not an
-		# fsync or hardware-durability guarantee. Every failure before the final
-		# rename leaves the previous primary untouched.
+	func write_bundle(primary_path: String, backup_path: String, new_text: String, old_text: String, injected_failure_stage := "") -> Error:
+		# Same-directory temporary files; backup closes before primary rename.
+		# This is atomic publication, not a power-loss durability guarantee.
 		var primary_tmp := primary_path + ".tmp"
 		var backup_tmp := backup_path + ".tmp"
 		_remove_if_present(primary_tmp)
@@ -125,63 +119,45 @@ class FileSystem extends RefCounted:
 
 
 static func validate_profile(value: Variant) -> Result:
+	var migrated: bool = value is Dictionary and value.get("schema_version") == 1
+	var checked: Schema.Result = Schema.migrate_v1(value) if migrated else Schema.validate(value)
 	var result := Result.new()
-	if not value is Dictionary:
-		return _failure(result, INVALID_SCHEMA, "profile must be a JSON object")
-	var data: Dictionary = value
-	var expected := [
-		"schema_version", "profile_id", "display_name", "generation",
-		"settings", "progress",
-	]
-	var keys := data.keys()
-	if keys.size() != expected.size():
-		return _failure(result, INVALID_SCHEMA, "profile must contain exactly the six v1 fields")
-	for key in expected:
-		if not data.has(key):
-			return _failure(result, INVALID_SCHEMA, "missing profile field: " + key)
-	if not _is_int(data["schema_version"]):
-		return _failure(result, INVALID_SCHEMA, "schema_version must be an integer")
-	if int(data["schema_version"]) != SCHEMA_VERSION:
-		return _failure(result, UNSUPPORTED_VERSION, "unsupported schema_version %d; expected %d" % [data["schema_version"], SCHEMA_VERSION])
-	if not data["profile_id"] is String or not RegEx.create_from_string(ID_PATTERN).search(data["profile_id"]):
-		return _failure(result, INVALID_SCHEMA, "profile_id must match " + ID_PATTERN)
-	if not data["display_name"] is String:
-		return _failure(result, INVALID_SCHEMA, "display_name must be a string")
-	var display_name: String = data["display_name"]
-	if display_name != display_name.strip_edges() or display_name.length() < 1 or display_name.length() > 32 or _has_control(display_name):
-		return _failure(result, INVALID_SCHEMA, "display_name must be 1-32 printable characters without surrounding whitespace")
-	if not _is_int(data["generation"]) or int(data["generation"]) < 1 or int(data["generation"]) > MAX_GENERATION:
-		return _failure(result, INVALID_SCHEMA, "generation must be an integer in 1..%d" % MAX_GENERATION)
-	var settings_error := _validate_settings(data["settings"])
-	if settings_error != "":
-		return _failure(result, INVALID_SCHEMA, settings_error)
-	var progress_error := _validate_progress(data["progress"])
-	if progress_error != "":
-		return _failure(result, INVALID_SCHEMA, progress_error)
-	result.ok = true
-	result.profile = data.duplicate(true)
-	result.profile["settings"] = data["settings"].duplicate(true)
-	for key in ["music_volume", "effects_volume"]:
-		result.profile["settings"][key] = float(data["settings"][key])
+	result.ok = checked.ok
+	result.code = checked.code
+	result.message = checked.message
+	result.profile = checked.profile
+	result.migrated = checked.migrated
 	return result
 
 
 static func serialize_profile(value: Variant) -> Result:
-	var checked := validate_profile(value)
-	if not checked.ok:
-		return checked
+	# Serialization seals caller-mutated candidates. Disk parsing and direct
+	# validate_profile() remain integrity-checked and refuse stale checksums.
+	var was_migrated: bool = value is Dictionary and value.get("schema_version") == 1
+	var candidate: Schema.Result
+	if value is Dictionary and value.get("schema_version") == SCHEMA_VERSION:
+		var body := (value as Dictionary).duplicate(true)
+		body["checksum"] = ""
+		candidate = Schema.seal(body)
+	else:
+		candidate = Schema.migrate_v1(value)
+	if not candidate.ok:
+		return _failure(Result.new(), candidate.code, candidate.message)
+	var encoded := JSON.stringify(candidate.profile, "", true, true) + "\n"
+	if encoded.to_utf8_buffer().size() > MAX_TEXT_LENGTH:
+		return _failure(Result.new(), FILE_TOO_LARGE, "serialized profile exceeds 65536 bytes")
 	var result := Result.new()
 	result.ok = true
-	result.profile = checked.profile
-	var encoded := JSON.stringify(checked.profile, "", true, true)
-	result.message = encoded + "\n"
+	result.profile = candidate.profile
+	result.migrated = was_migrated
+	result.message = encoded
 	return result
 
 
 static func parse_profile(text: String) -> Result:
 	var result := Result.new()
-	if text.length() > MAX_TEXT_LENGTH:
-		return _failure(result, INVALID_JSON, "profile text exceeds 65536 characters")
+	if text.length() > MAX_TEXT_LENGTH or text.to_utf8_buffer().size() > MAX_TEXT_LENGTH:
+		return _failure(result, FILE_TOO_LARGE, "profile text exceeds 65536 bytes")
 	var parser := _StrictJson.new()
 	var parsed: Variant = parser.parse(text)
 	if not parser.ok:
@@ -207,7 +183,7 @@ func load(primary_path: String, backup_path: String, filesystem: Variant = null)
 				return recovered
 			return _failure(recovered, RECOVERY_FAILED, "primary invalid (%s); backup invalid (%s)" % [checked.message, recovered.message])
 		if backup["code"] == NOT_FOUND:
-			return _failure(checked, RECOVERY_FAILED, "primary invalid (%s); no backup available" % checked.message)
+			return _failure(checked, RECOVERY_FAILED, "primary invalid (%s); no backup available; create a new profile only by explicitly quarantining the old bytes" % checked.message)
 		return _failure(checked, RECOVERY_FAILED, "primary invalid (%s); backup read failed" % checked.message)
 	if primary["code"] == NOT_FOUND:
 		var backup: Dictionary = fs.read_file(backup_path)
@@ -224,13 +200,83 @@ func load(primary_path: String, backup_path: String, filesystem: Variant = null)
 	return _failure(Result.new(), READ_FAILED, "primary read failed")
 
 
-func save(
-	profile: Variant,
-	primary_path: String,
-	backup_path: String,
-	filesystem: Variant = null,
-	accept_recovered_primary := false
-) -> Result:
+## Explicit last-resort path after a RECOVERY_FAILED load. Every existing
+## primary/backup byte is renamed, never deleted. Refuses valid backups: those
+## must use the normal recovered-profile save path instead.
+func create_new_profile_after_quarantine(new_profile: Variant, primary_path: String, backup_path: String, filesystem: Variant = null) -> Result:
+	var checked := serialize_profile(new_profile)
+	if not checked.ok:
+		return checked
+	if primary_path.is_empty() or backup_path.is_empty() or primary_path == backup_path:
+		return _failure(Result.new(), INVALID_SCHEMA, "primary and backup paths must be nonempty and distinct")
+	var fs: Variant = filesystem if filesystem != null else FileSystem.new()
+	if not _valid_seam(fs):
+		return _failure(Result.new(), INVALID_SCHEMA, "filesystem seam must provide read_file() and write_bundle()")
+	var loader := ProfileStore.new()
+	var existing := loader.load(primary_path, backup_path, fs)
+	if existing.code != RECOVERY_FAILED:
+		return _failure(Result.new(), PRIMARY_CORRUPT, "quarantine fallback requires an explicitly observed corrupt-no-backup state, got %s" % existing.code)
+	var primary: Dictionary = fs.read_file(primary_path)
+	var backup: Dictionary = fs.read_file(backup_path)
+	if backup["code"] == OK:
+		var readable_backup := parse_profile(backup["text"])
+		if readable_backup.ok:
+			return _failure(Result.new(), PRIMARY_CORRUPT, "refusing to quarantine a valid backup; use normal recovery")
+	if backup["code"] not in [NOT_FOUND, OK, FILE_TOO_LARGE]:
+		return _failure(Result.new(), READ_FAILED, "cannot safely inspect backup")
+	var paths := [primary_path, backup_path]
+	var moved: Array[Dictionary] = []
+	for index in range(paths.size()):
+		var path: String = paths[index]
+		var read_result: Dictionary = primary if index == 0 else backup
+		if read_result["code"] == NOT_FOUND:
+			continue
+		var destination := _quarantine_path(path, read_result, fs)
+		if destination.is_empty():
+			return _rollback_quarantine(moved)
+		var dir := DirAccess.open(path.get_base_dir())
+		if dir == null or dir.rename(path, destination) != 0:
+			return _rollback_quarantine(moved)
+		moved.append({"source": path, "destination": destination})
+		checked.quarantined_paths.append(destination)
+	var write_error: int = fs.write_bundle(primary_path, backup_path, checked.message, "")
+	if write_error != 0:
+		var rollback := _rollback_quarantine(moved)
+		return _failure(Result.new(), WRITE_FAILED, "new profile publication failed after quarantine (%s); %s" % [error_string(write_error), rollback.message])
+	checked.message = "created new profile generation %d; quarantined: %s" % [checked.profile["generation"], ", ".join(checked.quarantined_paths)]
+	return checked
+
+
+func _quarantine_path(path: String, read_result: Dictionary, _fs: Variant) -> String:
+	var digest_source: String = str(read_result["text"]) if read_result["code"] == OK else path
+	var digest := Schema.sha256_text(digest_source)
+	var base := path + ".corrupt-" + digest.substr(0, 16)
+	var candidate := base
+	var index := 1
+	while FileAccess.file_exists(candidate):
+		candidate = base + "-" + str(index)
+		index += 1
+	return candidate
+
+
+func _rollback_quarantine(moved: Array[Dictionary]) -> Result:
+	# Reverse completed moves only. Never overwrite or delete a retained file.
+	var restored := true
+	for index in range(moved.size() - 1, -1, -1):
+		var source: String = moved[index]["source"]
+		var destination: String = moved[index]["destination"]
+		if FileAccess.file_exists(source):
+			restored = false
+			continue
+		if DirAccess.rename_absolute(destination, source) != 0:
+			restored = false
+	if restored:
+		return _failure(Result.new(), QUARANTINE_FAILED, "quarantine/publication failed; old bytes restored")
+	return _failure(Result.new(), QUARANTINE_FAILED, "quarantine/publication failed; inspect retained corrupt quarantine files beside the profile")
+
+
+
+func save(profile: Variant, primary_path: String, backup_path: String, filesystem: Variant = null, accept_recovered_primary := false) -> Result:
 	var checked := serialize_profile(profile)
 	if not checked.ok:
 		return checked
@@ -248,7 +294,7 @@ func save(
 				return _failure(Result.new(), PRIMARY_CORRUPT, "refusing to replace invalid primary (%s); load and explicitly accept recovery" % existing.message)
 			var backup: Dictionary = fs.read_file(backup_path)
 			if backup["code"] != OK:
-				return _failure(Result.new(), RECOVERY_FAILED, "explicit recovery requires a readable backup")
+				return _failure(Result.new(), RECOVERY_FAILED, "explicit recovery requires a readable backup; corrupt-no-backup requires quarantine")
 			var recovered := parse_profile(backup["text"])
 			if not recovered.ok:
 				return _failure(Result.new(), RECOVERY_FAILED, "explicit recovery backup invalid (%s)" % recovered.message)
@@ -263,9 +309,11 @@ func save(
 		if backup["code"] == OK:
 			var existing := parse_profile(backup["text"])
 			if not existing.ok:
-				return _failure(Result.new(), PRIMARY_CORRUPT, "refusing save with invalid backup and absent primary")
+				return _failure(Result.new(), PRIMARY_CORRUPT, "refusing save with invalid backup and absent primary; use quarantine fallback")
 			if int(checked.profile["generation"]) <= int(existing.profile["generation"]):
 				return _failure(Result.new(), GENERATION_REGRESSION, "generation %d must exceed backup generation %d" % [checked.profile["generation"], existing.profile["generation"]])
+		elif backup["code"] != NOT_FOUND:
+			return _failure(Result.new(), READ_FAILED, "backup read failed")
 	else:
 		return _failure(Result.new(), READ_FAILED, "primary read failed")
 	var write_error: int = fs.write_bundle(primary_path, backup_path, checked.message, old_text)
@@ -279,48 +327,26 @@ static func _valid_seam(fs: Variant) -> bool:
 	return fs is RefCounted and fs.has_method("read_file") and fs.has_method("write_bundle")
 
 
-static func _validate_settings(value: Variant) -> String:
-	if not value is Dictionary or value.size() != 3:
-		return "settings must contain exactly music_volume, effects_volume and units"
-	for key in ["music_volume", "effects_volume"]:
-		if not value.has(key) or not (value[key] is int or value[key] is float) or not is_finite(value[key]) or value[key] < 0 or value[key] > 1:
-			return "settings.%s must be a finite number in 0..1" % key
-	if not value.has("units") or not value["units"] is String or not value["units"] in ["metric", "imperial"]:
-		return "settings.units must be metric or imperial"
-	return ""
+static func settings_error(value: Variant) -> String:
+	return Schema._settings_error(value)
 
 
-static func _validate_progress(value: Variant) -> String:
-	if not value is Dictionary or value.size() != 3:
-		return "progress must contain exactly races_completed, wins and best_lap_ms"
-	for key in ["races_completed", "wins"]:
-		if not value.has(key) or not _is_int(value[key]) or int(value[key]) < 0 or int(value[key]) > MAX_GENERATION:
-			return "progress.%s must be a nonnegative integer" % key
-	if not value.has("best_lap_ms") or not _is_int(value["best_lap_ms"]) or int(value["best_lap_ms"]) < 0 or int(value["best_lap_ms"]) > MAX_GENERATION:
-		return "progress.best_lap_ms must be a nonnegative integer"
-	if int(value["wins"]) > int(value["races_completed"]):
-		return "progress.wins cannot exceed races_completed"
-	return ""
+static func progress_error(value: Variant) -> String:
+	return Schema._progress_error(value)
+
+
+static func is_int(value: Variant) -> bool:
+	return value is int
+
+
+static func has_control(text: String) -> bool:
+	return Schema._has_control(text)
 
 
 static func _parse_read(read_result: Dictionary) -> Result:
 	if read_result["code"] == FILE_TOO_LARGE:
 		return _failure(Result.new(), FILE_TOO_LARGE, "profile file exceeds %d bytes" % MAX_TEXT_LENGTH)
 	return parse_profile(read_result["text"])
-
-
-static func _is_int(value: Variant) -> bool:
-	# JSON integer tokens decode to int; integral floats are still the wrong
-	# type for schema versions, generations and counters.
-	return value is int
-
-
-static func _has_control(text: String) -> bool:
-	for index in range(text.length()):
-		var code := text.unicode_at(index)
-		if code < 32 or code == 127:
-			return true
-	return false
 
 
 static func _failure(result: Result, code: String, message: String) -> Result:

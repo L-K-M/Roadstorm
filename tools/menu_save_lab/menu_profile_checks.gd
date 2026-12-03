@@ -2,6 +2,7 @@ extends SceneTree
 ## Headless integration proof for main-menu profile settings and persistence.
 
 const Store = preload("res://src/save/profile_store.gd")
+const Schema = preload("res://src/save/profile_schema_v2.gd")
 const MENU := preload("res://scenes/main_menu.tscn")
 const PROFILE_PATH := "user://roadstorm-profile.json"
 const BACKUP_PATH := "user://roadstorm-profile.json.bak"
@@ -61,7 +62,8 @@ func _run() -> void:
 	menu._on_save_pressed()
 	_check(menu._profile_status.text.contains("Profile saved"), "valid save reports success")
 	var first := Store.parse_profile(FileAccess.get_file_as_string(primary))
-	_check(first.ok and first.profile["generation"] == 1, "first save is generation 1")
+	_check(first.ok and first.profile["generation"] == 1 and first.profile["schema_version"] == 2, "first save is generation 1 schema v2")
+	_check(first.ok and first.profile["credits"] == 0 and first.profile["unlocked_car_ids"] == Schema.STARTER_CAR_IDS, "new profile invents no progression")
 	if not first.ok:
 		_finish_failed(menu)
 		return
@@ -118,6 +120,20 @@ func _run() -> void:
 	menu._on_save_pressed()
 	_check(menu._profile_status.text.begins_with("Profile not saved"), "corrupt primary cannot be silently overwritten")
 	_check(FileAccess.get_file_as_string(primary) == "{broken", "corrupt primary preserved for diagnosis")
+	_check(menu._save_button.text.begins_with("Create new profile"), "UI offers explicit quarantine/new-profile choice")
+	menu._on_save_pressed()
+	_check(menu._profile_status.text.contains("Old bytes quarantined"), "second explicit choice creates new profile")
+	_check(menu._profile_status.text.contains("New profile saved"), "quarantine result disclosed")
+	_check(menu._profile["credits"] == 0 and menu._profile["unlocked_car_ids"] == Schema.STARTER_CAR_IDS, "fresh profile contains no invented purchases")
+	var quarantined := false
+	for name in DirAccess.get_files_at(primary.get_base_dir()):
+		if name.begins_with("roadstorm-profile.json.corrupt-"):
+			quarantined = quarantined or FileAccess.get_file_as_string(primary.get_base_dir().path_join(name)) == "{broken"
+	_check(quarantined, "exact corrupt bytes retained in quarantine")
+	var before_retry := FileAccess.get_file_as_string(primary)
+	menu._on_save_pressed()
+	_check(FileAccess.get_file_as_string(primary).contains('"generation":2'), "post-quarantine save is an ordinary idempotent generation advance")
+	_check(before_retry.contains('"generation":1'), "prior new profile existed before retry")
 	_destroy(menu)
 	DirAccess.remove_absolute(primary)
 	DirAccess.remove_absolute(backup_file)

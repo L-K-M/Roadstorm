@@ -1,34 +1,31 @@
 # Main-menu profile save lab
 
-Pinned-Godot headless integration proof for the bounded M5.3 menu settings
-round trip. It stages a private project, import cache and `HOME`/XDG/TMP
-directory under `work/agents/510f6518-97d8-4636-9fbf-5c3da47d7b1d/`. Real
-`user://roadstorm-profile.json` and `.bak` writes stay inside that stage. The
-live checkout and its `.godot/` cache are not used.
+Pinned-Godot headless integration proof for J28 profile v2 settings,
+persistence and the recoverable corrupt-no-backup flow. The runner stages a
+private project, import cache and HOME/XDG/TMP directories; real `user://` saves
+stay inside that stage.
 
 ```sh
-tools/menu_save_lab/run_validation.sh \
-  --log work/agents/510f6518-97d8-4636-9fbf-5c3da47d7b1d/validator.log
+tools/menu_save_lab/run_validation.sh --project work/agents/continuation-20261203/j28/private/stage --lock work/agents/continuation-20261203/j28/private/menu.lock --log work/agents/continuation-20261203/j28/private/menu-validation.log
 ```
 
-Options: `--project DIR`, `--godot BIN`, `--timeout SECONDS` (1..120),
-`--lock FILE`, `--log FILE`, `--help`. `ROADSTORM_PROJECT`,
-`ROADSTORM_GODOT`, `ROADSTORM_GODOT_LOCK`, `ROADSTORM_TEST_TIMEOUT` and
-`KEEP_SCRATCH=1` are supported. The default engine is the pinned coordinator
-toolchain binary; the shared Godot lock defaults to the coordinator lock when
-available. Exit codes: 0 success, 1 failed check/control, 2 setup error.
+Options remain `--project`, `--godot`, `--timeout`, `--lock`, `--log`, `--help`;
+`ROADSTORM_PROJECT`, `ROADSTORM_GODOT`, `ROADSTORM_GODOT_LOCK`,
+`ROADSTORM_TEST_TIMEOUT` and `KEEP_SCRATCH=1` are supported. Exit codes are 0
+success, 1 failed check/control, 2 setup error. The runner requires a passing
+summary and a nonzero deliberate-failure control.
 
-The validator instantiates the actual menu scene, checks defaults and layout,
-saves changed settings through `ProfileStore`, tears down and reinstantiates the
-scene, retries generation 2, refuses an invalid name and an injected atomic
-write failure, then checks corrupt-primary recovery/refusal. A valid backup is
-loaded with a disclosed warning; pressing Save is the explicit recovery
-acceptance and replaces the corrupt primary with the next generation. Without
-a backup, defaults remain and Save refuses without overwriting the bad file.
-The runner also executes a deliberate-failure control and requires a nonzero
-exit plus a false summary.
+The validator instantiates the actual menu scene, checks defaults/layout,
+saves schema v2 through `ProfileStore`, verifies zero initial credits and only
+starter cars, reloads settings, retries generation 2, refuses invalid names and
+injected atomic write failure, and verifies corrupt-primary backup recovery.
+Without a backup, Save first refuses and changes the existing button to
+`Create new profile (quarantine old)`. The next explicit press creates a fresh
+generation-1 profile, retains exact corrupt bytes in a `.corrupt-*` file and
+discloses its path. A subsequent Save is an ordinary generation-2 write, not a
+second quarantine.
 
-Limits: headless geometry checks do not replace visual inspection on a physical
-150% display. The lab does not exercise Practice scene navigation, Quit process
-exit, concurrent writers, full CI/export, platform rename semantics, power loss,
-M5.3 join/select/race/results/rematch, or M6.4 acknowledgements.
+Limits: headless layout checks are not physical 150% display verification. The
+lab does not cover Practice navigation, Quit process exit, concurrent writers,
+full CI/export, Windows/Linux rename semantics, power loss, or J40/J45 reward
+and locking protocols.

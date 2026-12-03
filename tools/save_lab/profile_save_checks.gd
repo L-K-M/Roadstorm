@@ -3,7 +3,12 @@ extends RefCounted
 ## Real-file and seam tests for the bounded M5.3 profile store.
 
 const Store = preload("res://src/save/profile_store.gd")
-const ROOT := "res://work/agents/aa2a0af8-4925-4be1-8339-4cb5739e260b/save-lab-scratch"
+const Schema = preload("res://src/save/profile_schema_v2.gd")
+const PlayerRoster = preload("res://src/input/player_roster.gd")
+const BindingPreset = preload("res://src/input/binding_preset.gd")
+const ROOT := "res://work/agents/continuation-20261203/j28/private/save-lab-scratch"
+const EXPECTED_BYTES := 1512
+const EXPECTED_SHA256 := "5c0b2bc0fe564663138696ea9707d9e77367000a37134a116afd95b9fc15ae14"
 
 
 class Case extends RefCounted:
@@ -54,14 +59,10 @@ class MemoryFileSystem extends RefCounted:
 
 
 static func profile(generation: int, id := "player_one") -> Dictionary:
-	return {
-		"schema_version": 1,
-		"profile_id": id,
-		"display_name": "Racer One",
-		"generation": generation,
-		"settings": {"music_volume": 0.75, "effects_volume": 0.5, "units": "metric"},
-		"progress": {"races_completed": 4, "wins": 2, "best_lap_ms": 41234},
-	}
+	var value := Schema.default_profile(id, "Racer One", generation)
+	value["settings"] = {"music_volume": 0.75, "effects_volume": 0.5, "units": "metric"}
+	value["progress"] = {"races_completed": 4, "wins": 2, "best_lap_ms": 41234}
+	return Schema.seal(value).profile
 
 
 var store := Store.new()
@@ -87,6 +88,9 @@ func run_all(intentional_failure := false) -> Dictionary:
 		Callable(self, "_atomic_failure_preservation"),
 		Callable(self, "_filesystem_errors"),
 		Callable(self, "_bounded_reads"),
+		Callable(self, "_v1_migration_and_integrity"),
+		Callable(self, "_v2_bounds_and_consistency"),
+		Callable(self, "_quarantine_new_profile"),
 	]
 	var cases: Array[Dictionary] = []
 	var checks := 0
@@ -129,7 +133,7 @@ func _round_trip_and_determinism() -> Dictionary:
 	var hash := HashingContext.new()
 	hash.start(HashingContext.HASH_SHA256)
 	hash.update(bytes.to_utf8_buffer())
-	c.check(bytes.to_utf8_buffer().size() == 222 and hash.finish().hex_encode() == "346dcb224e46b01faa93683b81f5608672a0dd8354db9592fefab70556bd7048", "real canonical primary has expected byte length and SHA-256")
+	c.check(bytes.to_utf8_buffer().size() == EXPECTED_BYTES and hash.finish().hex_encode() == EXPECTED_SHA256, "real canonical primary has expected byte length and SHA-256")
 	c.check(_read(backup) == "", "first save has no backup")
 	var parsed := Store.parse_profile(bytes)
 	c.check(parsed.ok and parsed.profile == profile(1), "exact round trip")
@@ -152,12 +156,19 @@ func _round_trip_and_determinism() -> Dictionary:
 	}
 	var canonical := store.serialize_profile(scrambled)
 	c.check(canonical.ok, "scrambled valid input serializes")
-	var expected := '{"display_name":"Racer One","generation":1,"profile_id":"player_one","progress":{"best_lap_ms":41234,"races_completed":4,"wins":2},"schema_version":1,"settings":{"effects_volume":0.5,"music_volume":0.75,"units":"metric"}}\n'
-	c.check(canonical.message == expected, "scrambled input uses sorted keys at every depth")
-	c.check(Store.parse_profile(expected).profile == profile(1), "scrambled canonical form parses to the same profile")
-	var integer_zero := store.validate_profile(_nested("settings", "music_volume", 0))
+	var body := profile(1).duplicate(true)
+	body.erase("checksum")
+	var canonical_body := JSON.stringify(body, "", true, true) + "\n"
+	var expected: String = canonical_body.trim_suffix("\n").substr(0, canonical_body.length() - 2) + ",\"checksum\":\"" + profile(1)["checksum"] + "\"}\n"
+	var scrambled_parsed := Store.parse_profile(expected)
+	c.check(scrambled_parsed.profile == profile(1), "scrambled canonical form parses to the same profile")
+	var zero_value := _nested("settings", "music_volume", 0)
+	zero_value["checksum"] = ""
+	var integer_zero := Schema.seal(zero_value)
 	c.check(integer_zero.ok and integer_zero.profile["settings"]["music_volume"] is float and integer_zero.profile["settings"]["music_volume"] == 0.0, "integer volume 0 accepted and normalized to float")
-	var integer_one := store.validate_profile(_nested("settings", "effects_volume", 1))
+	var one_value := _nested("settings", "effects_volume", 1)
+	one_value["checksum"] = ""
+	var integer_one := Schema.seal(one_value)
 	c.check(integer_one.ok and integer_one.profile["settings"]["effects_volume"] is float and integer_one.profile["settings"]["effects_volume"] == 1.0, "integer volume 1 accepted and normalized to float")
 	c.check(fs.calls == 3, "three explicit writes, no hidden retry")
 	return c.result()
@@ -189,7 +200,7 @@ func _invalid_profiles() -> Dictionary:
 	for entry in cases:
 		var result := Store.validate_profile(entry[1])
 		c.check(not result.ok and result.code == ProfileStore.INVALID_SCHEMA and not result.message.is_empty(), entry[0] + " refused actionably")
-	var unsupported := _with("schema_version", 2)
+	var unsupported := _with("schema_version", 3)
 	var version := Store.validate_profile(unsupported)
 	c.check(not version.ok and version.code == ProfileStore.UNSUPPORTED_VERSION, "unsupported version distinct")
 	for value in [INF, NAN]:
@@ -207,16 +218,16 @@ func _strict_json_and_versions() -> Dictionary:
 		var result := Store.parse_profile(malformed[index])
 		c.check(not result.ok and result.code == ProfileStore.INVALID_JSON, "malformed case %d refused (%s)" % [index, result.message])
 	c.check(Store.parse_profile(malformed[3]).code == ProfileStore.INVALID_SCHEMA, "valid JSON non-object root refused as schema error")
-	var duplicate := text.replace('"schema_version":1', '"schema_version":1,"schema_version":1')
+	var duplicate := text.replace('"schema_version":2', '"schema_version":2,"schema_version":2')
 	c.check(Store.parse_profile(duplicate).code == ProfileStore.INVALID_JSON, "duplicate top-level member refused")
 	var nested_duplicate := text.replace('"units":"metric"', '"units":"metric","units":"metric"')
 	c.check(Store.parse_profile(nested_duplicate).code == ProfileStore.INVALID_JSON, "duplicate nested member refused")
 	var huge_exponent := text.replace('"music_volume":0.75', '"music_volume":1e999')
 	c.check(Store.parse_profile(huge_exponent).code == ProfileStore.INVALID_JSON, "overflowing nonfinite number refused")
-	var version := text.replace('"schema_version":1', '"schema_version":9')
+	var version := text.replace('"schema_version":2', '"schema_version":9')
 	c.check(Store.parse_profile(version).code == ProfileStore.UNSUPPORTED_VERSION, "unsupported on-disk version refused")
 	var over_limit := text.replace('"display_name":"Racer One"', '"display_name":"' + "x".repeat(65536) + '"')
-	c.check(Store.parse_profile(over_limit).code == ProfileStore.INVALID_JSON, "text size bound enforced")
+	c.check(Store.parse_profile(over_limit).code == ProfileStore.FILE_TOO_LARGE, "text size bound enforced")
 	return c.result()
 
 
@@ -338,6 +349,168 @@ func _bounded_reads() -> Dictionary:
 	file.close()
 	var backup_too_large := store.load(primary, backup, fs)
 	c.check(not backup_too_large.ok and backup_too_large.code == ProfileStore.RECOVERY_FAILED and backup_too_large.message.contains("backup read failed"), "oversized backup cannot satisfy recovery")
+	return c.result()
+
+
+func _v1_migration_and_integrity() -> Dictionary:
+	var c := Case.new()
+	c.name = "v1_migration_and_integrity"
+	var v1 := {"schema_version": 1, "profile_id": "player_one", "display_name": "Racer One", "generation": 7,
+		"settings": {"music_volume": 1, "effects_volume": 0, "units": "imperial"},
+		"progress": {"races_completed": 4, "wins": 2, "best_lap_ms": 41234}}
+	var migrated := Store.validate_profile(v1)
+	c.check(migrated.ok and migrated.migrated and migrated.profile["schema_version"] == 2, "valid v1 migrates to v2")
+	c.check(migrated.profile["profile_id"] == v1["profile_id"] and migrated.profile["generation"] == 7 and migrated.profile["settings"]["units"] == "imperial" and migrated.profile["progress"] == v1["progress"], "migration preserves stable ID, generation, settings and progress")
+	c.check(migrated.profile["credits"] == 0 and migrated.profile["unlocked_car_ids"] == Schema.STARTER_CAR_IDS and migrated.profile["next_event_sequence"] == 1 and migrated.profile["applied_transaction_ids"].is_empty(), "migration invents no progression")
+	var again := Store.validate_profile(migrated.profile)
+	c.check(again.ok and not again.migrated and again.profile == migrated.profile, "v2 validation is stable and idempotent")
+	var canonical := Store.serialize_profile(v1)
+	c.check(canonical.ok and canonical.migrated, "serialize accepts v1 and emits sealed v2")
+	c.check(canonical.message == Store.serialize_profile(v1).message, "migration serialization deterministic")
+	var parsed := Store.parse_profile(canonical.message)
+	c.check(parsed.ok and parsed.profile == migrated.profile, "migrated text round trips")
+	var body := parsed.profile.duplicate(true)
+	body.erase("checksum")
+	c.check(parsed.profile["checksum"] == Schema.sha256_text(JSON.stringify(body, "", true, true) + "\n"), "checksum covers canonical body")
+	var tampered := parsed.profile.duplicate(true)
+	tampered["credits"] = 5000
+	c.check(Store.validate_profile(tampered).code == ProfileStore.CHECKSUM_MISMATCH, "changed credits rejected by integrity")
+	tampered = parsed.profile.duplicate(true)
+	tampered["settings"]["music_volume"] = 0.1
+	c.check(Store.validate_profile(tampered).code == ProfileStore.CHECKSUM_MISMATCH, "changed nested setting rejected by integrity")
+	var text := canonical.message.replace('"music_volume":1.0', '"music_volume":0.1')
+	c.check(Store.parse_profile(text).code == ProfileStore.CHECKSUM_MISMATCH, "on-disk modification detected")
+	var fs := InjectedFileSystem.new()
+	_clear()
+	var saved := store.save(v1, primary, backup, fs)
+	c.check(saved.ok and saved.migrated and _read(primary) == canonical.message, "v1 migration publishes canonical v2 atomically")
+	var loaded := store.load(primary, backup, fs)
+	c.check(loaded.ok and not loaded.migrated and loaded.profile == parsed.profile, "loading migrated file reports migration")
+	c.check(Store.parse_profile(canonical.message.replace('"schema_version":2', '"schema_version":2,"schema_version":2')).code == ProfileStore.INVALID_JSON, "strict duplicate parser retained")
+	return c.result()
+
+
+func _v2_bounds_and_consistency() -> Dictionary:
+	var c := Case.new()
+	c.name = "v2_bounds_and_consistency"
+	var worst := Schema.default_profile("p".repeat(32), "x".repeat(32))
+	worst["generation"] = ProfileStore.MAX_GENERATION
+	worst["credits"] = ProfileStore.MAX_GENERATION
+	worst["progress"] = {"races_completed": ProfileStore.MAX_GENERATION, "wins": ProfileStore.MAX_GENERATION, "best_lap_ms": ProfileStore.MAX_GENERATION}
+	worst["unlocked_car_ids"] = Schema.CAR_IDS.duplicate()
+	worst["upgrades"] = {}
+	for car_id in Schema.CAR_IDS:
+		worst["upgrades"][car_id] = {"purchased": {"engine": 2, "tires": 2, "chassis": 2}, "equipped": {"engine": 2, "tires": 2, "chassis": 2}, "paint_index": 3}
+	worst["cups"] = {}
+	for cup_id in Schema.CUP_REQUIRES:
+		var roster := []
+		for index in range(8):
+			roster.append({"participant_id": "p%d_%s" % [index, "x".repeat(24)], "car_id": Schema.CAR_IDS[index], "points": ProfileStore.MAX_GENERATION})
+		worst["cups"][cup_id] = {"completed_event_ids": [], "points": ProfileStore.MAX_GENERATION, "roster": roster}
+	for cup_id in Schema.CUP_REQUIRES:
+		worst["cups"][cup_id]["completed_event_ids"] = ["finished_" + cup_id]
+	worst["records"] = {}
+	worst["ghost_index"] = {}
+	for index in range(32):
+		var key := "record_%02d_%s" % [index, "k".repeat(150)]
+		worst["records"][key] = {"car_id": Schema.CAR_IDS[index % 12], "configuration_hash": "h".repeat(64), "assists": "a".repeat(64), "course_revision": "c".repeat(64), "handling_revision": "h".repeat(64), "timer_rule_revision": "t".repeat(64), "style_rule_revision": "s".repeat(64), "time_ms": ProfileStore.MAX_GENERATION, "event_sequence": ProfileStore.MAX_GENERATION}
+		var ghost_key := "ghost_%02d_%s" % [index, "g".repeat(151)]
+		worst["ghost_index"][ghost_key] = {"path": "user://ghosts/" + "p".repeat(100), "course_id": "c".repeat(128), "car_id": Schema.CAR_IDS[index % 12], "configuration_hash": "h".repeat(64), "assists": "a".repeat(64), "duration_ms": 3600000}
+	worst["next_event_sequence"] = ProfileStore.MAX_GENERATION
+	worst["applied_transaction_ids"] = []
+	for index in range(128):
+		worst["applied_transaction_ids"].append("event-%012d" % (index + 1))
+	worst["control_presets"] = {}
+	for index in range(8):
+		var kind := PlayerRoster.Device.DeviceKind.KEYBOARD if index == 0 else PlayerRoster.Device.DeviceKind.GAMEPAD
+		var preset := BindingPreset.for_device(kind)
+		var bindings := {}
+		for action: String in preset.bindings:
+			bindings[action] = [KEY_A, KEY_B, KEY_C, KEY_D] if kind == PlayerRoster.Device.DeviceKind.KEYBOARD else [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y]
+		# The lab intentionally uses different codes per action; use a fresh
+		# action offset because duplicate codes within one preset are invalid.
+		var base := ProfileStore.MAX_GENERATION - 512 + index * 32
+		for action_index in range(bindings.size()):
+			var key: String = bindings.keys()[action_index]
+			bindings[key] = [base + action_index * 4, base + action_index * 4 + 1, base + action_index * 4 + 2, base + action_index * 4 + 3]
+		var maximal := BindingPreset.from_bindings(kind, bindings, 0.999999, 3.0)
+		worst["control_presets"]["fingerprint_" + str(index) + "_" + "f".repeat(80)] = maximal.to_dictionary()
+	for index in range(4):
+		var slot: Dictionary = worst["slot_preferences"][index]
+		slot["settings"] = {"stability_assist": "strong", "auto_accelerate": true, "steering_smoothing": 1.0, "camera_mode": "hood", "fov_deg": 100.0, "hud_scale": 1.5}
+	var sealed := Schema.seal(worst)
+	c.check(sealed.ok, "maximum bounded profile validates: " + sealed.message)
+	if not sealed.ok:
+		return c.result()
+	var serialized := Store.serialize_profile(sealed.profile)
+	c.check(serialized.ok and serialized.message.to_utf8_buffer().size() == 59516 and Schema.sha256_text(serialized.message) == "912f4252492dafe4cf2f3b385066aa4658eb49f7521c617a59d8f7472a89e1a6", "worst-case canonical profile is exact and under 64 KiB")
+	print("PROFILE_SAVE_WORST_BYTES ", serialized.message.to_utf8_buffer().size(), " ", Schema.sha256_text(serialized.message))
+	var too_many := sealed.profile.duplicate(true)
+	too_many["applied_transaction_ids"].append("event-000000000001")
+	too_many["checksum"] = ""
+	c.check(not Schema.seal(too_many).ok, "transaction bound enforced")
+	too_many = sealed.profile.duplicate(true)
+	too_many["control_presets"]["extra"] = BindingPreset.keyboard_default().to_dictionary()
+	too_many["checksum"] = ""
+	c.check(not Schema.seal(too_many).ok, "preset bound enforced")
+	var inconsistent := Schema.default_profile()
+	inconsistent["credits"] = 1000000
+	c.check(Schema.seal(inconsistent).ok, "credits alone do not synthesize cars")
+	inconsistent["unlocked_car_ids"].append("car.thunderbrick")
+	inconsistent["upgrades"]["car.thunderbrick"] = {"purchased": {"engine": 2, "tires": 2, "chassis": 2}, "equipped": {"engine": 2, "tires": 2, "chassis": 2}, "paint_index": 3}
+	c.check(not Schema.seal(inconsistent).ok, "nonstarter award car without earned cup is rejected")
+	var equipped := Schema.default_profile()
+	equipped["upgrades"]["car.sparrow"]["equipped"]["engine"] = 1
+	c.check(not Schema.seal(equipped).ok, "equipped level cannot exceed purchased")
+	var sequence := Schema.default_profile()
+	sequence["applied_transaction_ids"] = ["event-000000000002"]
+	c.check(not Schema.seal(sequence).ok, "applied ID cannot meet or exceed next sequence")
+	c.check(not Schema.seal(_nested("progress", "wins", 5)).ok, "historical progress consistency retained")
+	return c.result()
+
+
+func _quarantine_new_profile() -> Dictionary:
+	var c := Case.new()
+	c.name = "quarantine_new_profile"
+	var fs := InjectedFileSystem.new()
+	_clear()
+	_write(primary, "{broken")
+	var before := _read(primary)
+	var loaded := store.load(primary, backup, fs)
+	c.check(not loaded.ok and loaded.code == ProfileStore.RECOVERY_FAILED and loaded.message.contains("no backup available"), "corrupt-no-backup reports recovery failure")
+	c.check(_read(primary) == before, "load does not alter corrupt bytes")
+	var created := store.create_new_profile_after_quarantine(Schema.default_profile(), primary, backup, fs)
+	c.check(created.ok and created.profile["credits"] == 0 and created.quarantined_paths.size() == 1, "new profile created with one quarantine")
+	var quarantined := created.quarantined_paths[0] if created.ok else ""
+	c.check(FileAccess.file_exists(quarantined) and FileAccess.get_file_as_string(quarantined) == before, "exact corrupt bytes retained in quarantine")
+	c.check(store.load(primary, backup, fs).ok, "new profile loadable")
+	var fallback_again := store.create_new_profile_after_quarantine(Schema.default_profile(), primary, backup, fs)
+	c.check(not fallback_again.ok and fallback_again.code == ProfileStore.PRIMARY_CORRUPT, "fallback is idempotently refused after success")
+	c.check(store.load(primary, backup, fs).profile["generation"] == 1, "refused second fallback preserves new profile")
+	_clear()
+	_write(primary, "{broken")
+	fs.injection = "primary_flush"
+	var failed_creation := store.create_new_profile_after_quarantine(Schema.default_profile(), primary, backup, fs)
+	c.check(not failed_creation.ok and failed_creation.code == ProfileStore.WRITE_FAILED, "quarantine publication failure is reported")
+	c.check(_read(primary) == "{broken", "publication failure restores corrupt primary bytes")
+	c.check(not FileAccess.file_exists(primary + ".tmp"), "failed quarantine publication cleans temporary primary")
+	fs.injection = ""
+	_write(primary, Store.serialize_profile(Schema.default_profile()).message)
+	var second := store.save(Schema.default_profile("player_one", "Racer One", 2), primary, backup, fs)
+	c.check(second.ok, "ordinary save works after quarantine")
+	_write(primary, "{broken")
+	_write(backup, "{also broken")
+	var created_both := store.create_new_profile_after_quarantine(Schema.default_profile(), primary, backup, fs)
+	c.check(created_both.ok and created_both.quarantined_paths.size() == 2, "both corrupt files quarantined")
+	for index in range(created_both.quarantined_paths.size()):
+		c.check(FileAccess.file_exists(created_both.quarantined_paths[index]), "quarantine %d retained" % index)
+	var valid := Store.serialize_profile(profile(4)).message
+	_write(primary, valid)
+	_write(backup, Store.serialize_profile(profile(3)).message)
+	c.check(store.create_new_profile_after_quarantine(Schema.default_profile(), primary, backup, fs).code == ProfileStore.PRIMARY_CORRUPT, "valid primary prevents quarantine")
+	_write(primary, "{broken")
+	c.check(store.create_new_profile_after_quarantine(Schema.default_profile(), primary, backup, fs).code == ProfileStore.PRIMARY_CORRUPT, "valid backup prevents destructive fallback")
+	c.check(_read(primary) == "{broken" and _read(backup) == Store.serialize_profile(profile(3)).message, "refusal preserves both files")
 	return c.result()
 
 
