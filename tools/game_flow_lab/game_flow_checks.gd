@@ -1,0 +1,392 @@
+extends RefCounted
+## Focused deterministic checks for the bounded single-player game-flow slice.
+
+const FlowScript = preload("res://src/presentation/game_flow.gd")
+const GameFlow = FlowScript
+
+const SELECTION := {"profile_id": "profile.local.1", "car_id": "car.starter"}
+const RESULT := {
+	"attempt_id": 1,
+	"outcome": GameFlow.Outcome.COMPLETED,
+	"elapsed_ms": 65432,
+	"finish_position": 1,
+}
+
+
+class Case extends RefCounted:
+	var name := ""
+	var checks := 0
+	var failures: Array[String] = []
+
+	func check(condition: bool, message: String) -> void:
+		checks += 1
+		if not condition:
+			failures.append(message)
+
+	func equal(actual: Variant, expected: Variant, message: String) -> void:
+		checks += 1
+		if actual != expected:
+			failures.append("%s (got %s expected %s)" % [message, str(actual), str(expected)])
+
+	func accepts(result: Dictionary, message: String) -> bool:
+		checks += 1
+		if not bool(result.get("ok", false)):
+			failures.append("%s: expected acceptance, got %s (%s)" % [
+				message, str(result.get("code_name", "missing")), str(result.get("error", ""))
+			])
+			return false
+		checks += 1
+		if not bool(result.get("changed", false)):
+			failures.append(message + ": accepted event must report changed")
+		return true
+
+	func refuses_atomic(flow: GameFlow, event: int, code: int, message: String, payload: Dictionary = {}) -> void:
+		var before := flow.snapshot()
+		var result := flow.apply_event(event, payload)
+		checks += 1
+		if bool(result.get("ok", true)):
+			failures.append(message + ": expected refusal, got acceptance")
+		checks += 1
+		if int(result.get("code", -1)) != code:
+			failures.append("%s: expected %s, got %s" % [
+				message, GameFlow.refusal_name(code), str(result.get("code_name", "missing"))
+			])
+		checks += 1
+		if bool(result.get("changed", true)):
+			failures.append(message + ": refusal must report changed=false")
+		checks += 1
+		if str(result.get("error", "")).strip_edges().is_empty():
+			failures.append(message + ": refusal needs an actionable error")
+		checks += 1
+		if flow.snapshot() != before:
+			failures.append(message + ": refusal mutated the snapshot")
+
+	func report() -> Dictionary:
+		return {
+			"case": name,
+			"pass": failures.is_empty(),
+			"checks": checks,
+			"checks_failed": failures.size(),
+			"failures": failures.duplicate(),
+		}
+
+
+var case_results: Array[Dictionary] = []
+
+
+func run_all() -> Dictionary:
+	for call in [
+		Callable(self, "_case_positive_flow"),
+		Callable(self, "_case_menu_and_join_refusals"),
+		Callable(self, "_case_selection_validation"),
+		Callable(self, "_case_readiness_and_start_validation"),
+		Callable(self, "_case_result_validation"),
+		Callable(self, "_case_result_integrity"),
+		Callable(self, "_case_cancellation"),
+		Callable(self, "_case_abandonment"),
+		Callable(self, "_case_rematch"),
+		Callable(self, "_case_return_to_menu"),
+		Callable(self, "_case_out_of_order_events"),
+		Callable(self, "_case_deterministic_replay"),
+		Callable(self, "_case_event_matrix"),
+	]:
+		var result: Dictionary = call.call()
+		case_results.append(result)
+		print("GAME_FLOW_LAB_CASE ", JSON.stringify(result))
+	var checks := 0
+	var failures := 0
+	for result in case_results:
+		checks += int(result["checks"])
+		failures += int(result["checks_failed"])
+	return {
+		"schema": "roadstorm.game_flow_lab.summary.v1",
+		"pass": failures == 0,
+		"cases": case_results.size(),
+		"checks": checks,
+		"checks_failed": failures,
+	}
+
+
+func _ready_flow() -> GameFlow:
+	var flow := GameFlow.new()
+	flow.apply_event(GameFlow.Event.JOIN)
+	flow.apply_event(GameFlow.Event.SELECT_PROFILE, SELECTION)
+	flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY})
+	return flow
+
+
+func _finished_flow() -> GameFlow:
+	var flow := _ready_flow()
+	flow.apply_event(GameFlow.Event.START_RACE)
+	flow.apply_event(GameFlow.Event.SUBMIT_RESULT, RESULT)
+	return flow
+
+
+func _case_positive_flow() -> Dictionary:
+	var c := Case.new()
+	c.name = "positive_menu_join_select_race_results"
+	var flow := GameFlow.new()
+	c.equal(flow.snapshot()["state"], GameFlow.State.MENU, "initial menu")
+	c.accepts(flow.apply_event(GameFlow.Event.JOIN), "join")
+	c.equal(flow.snapshot()["state"], GameFlow.State.JOIN, "join state")
+	c.accepts(flow.apply_event(GameFlow.Event.SELECT_PROFILE, SELECTION), "select")
+	c.equal(flow.snapshot()["ready_state"], GameFlow.ReadyState.NOT_READY, "selection resets readiness")
+	c.accepts(flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY}), "ready")
+	c.accepts(flow.apply_event(GameFlow.Event.START_RACE), "start")
+	c.equal(flow.snapshot()["attempt_id"], 1, "first attempt identity")
+	c.accepts(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, RESULT), "submit result")
+	c.equal(flow.snapshot()["state"], GameFlow.State.RESULTS, "results state")
+	c.equal(flow.snapshot()["outcome"], GameFlow.Outcome.COMPLETED, "completed outcome")
+	c.equal(flow.accepted_result()["completion_awarded"], true, "completion is awarded once")
+	c.accepts(flow.apply_event(GameFlow.Event.REMATCH), "rematch")
+	c.equal(flow.snapshot()["attempt_id"], 2, "fresh rematch identity")
+	return c.report()
+
+
+func _case_menu_and_join_refusals() -> Dictionary:
+	var c := Case.new()
+	c.name = "menu_and_join_refusals"
+	var flow := GameFlow.new()
+	c.refuses_atomic(flow, GameFlow.Event.JOIN + 1000, GameFlow.Refusal.INVALID_EVENT, "unknown event")
+	c.refuses_atomic(flow, GameFlow.Event.SELECT_PROFILE, GameFlow.Refusal.WRONG_STATE, "select from menu", SELECTION)
+	c.refuses_atomic(flow, GameFlow.Event.CANCEL, GameFlow.Refusal.WRONG_STATE, "cancel from menu")
+	c.refuses_atomic(flow, GameFlow.Event.START_RACE, GameFlow.Refusal.WRONG_STATE, "start from menu")
+	c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.WRONG_STATE, "result from menu", RESULT)
+	c.accepts(flow.apply_event(GameFlow.Event.JOIN), "join")
+	c.refuses_atomic(flow, GameFlow.Event.JOIN, GameFlow.Refusal.WRONG_STATE, "duplicate join")
+	c.refuses_atomic(flow, GameFlow.Event.REMATCH, GameFlow.Refusal.WRONG_STATE, "rematch without results")
+	return c.report()
+
+
+func _case_selection_validation() -> Dictionary:
+	var c := Case.new()
+	c.name = "selection_validation"
+	var flow := GameFlow.new()
+	flow.apply_event(GameFlow.Event.JOIN)
+	c.refuses_atomic(flow, GameFlow.Event.SELECT_PROFILE, GameFlow.Refusal.INVALID_PROFILE, "empty profile", {"profile_id": "  ", "car_id": "car"})
+	c.refuses_atomic(flow, GameFlow.Event.SELECT_PROFILE, GameFlow.Refusal.INVALID_CAR, "empty car", {"profile_id": "p", "car_id": ""})
+	c.refuses_atomic(flow, GameFlow.Event.SELECT_PROFILE, GameFlow.Refusal.INVALID_PROFILE, "missing fields")
+	c.refuses_atomic(flow, GameFlow.Event.SELECT_PROFILE, GameFlow.Refusal.INVALID_PROFILE, "non-string profile", {"profile_id": 7, "car_id": "car"})
+	c.refuses_atomic(flow, GameFlow.Event.SELECT_PROFILE, GameFlow.Refusal.INVALID_CAR, "non-string car", {"profile_id": "profile", "car_id": 7})
+	c.accepts(flow.apply_event(GameFlow.Event.SELECT_PROFILE, SELECTION), "valid selection")
+	c.accepts(flow.apply_event(GameFlow.Event.SELECT_PROFILE, {"profile_id": "p2", "car_id": "car2"}), "change unready selection")
+	c.equal(flow.snapshot()["profile_id"], "p2", "new profile")
+	c.equal(flow.snapshot()["car_id"], "car2", "new car")
+	return c.report()
+
+
+func _case_readiness_and_start_validation() -> Dictionary:
+	var c := Case.new()
+	c.name = "readiness_and_start_validation"
+	var flow := GameFlow.new()
+	flow.apply_event(GameFlow.Event.JOIN)
+	flow.apply_event(GameFlow.Event.SELECT_PROFILE, SELECTION)
+	c.refuses_atomic(flow, GameFlow.Event.START_RACE, GameFlow.Refusal.NOT_READY, "start while not ready")
+	c.refuses_atomic(flow, GameFlow.Event.SET_READY, GameFlow.Refusal.INVALID_READY_STATE, "boolean readiness", {"ready_state": true})
+	c.refuses_atomic(flow, GameFlow.Event.SET_READY, GameFlow.Refusal.INVALID_READY_STATE, "unset readiness", {"ready_state": GameFlow.ReadyState.UNSET})
+	c.refuses_atomic(flow, GameFlow.Event.SET_READY, GameFlow.Refusal.INVALID_READY_STATE, "unknown readiness", {"ready_state": 99})
+	c.accepts(flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY}), "ready")
+	c.refuses_atomic(flow, GameFlow.Event.SELECT_PROFILE, GameFlow.Refusal.ALREADY_READY, "change ready selection", SELECTION)
+	c.accepts(flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.NOT_READY}), "revoke ready")
+	c.refuses_atomic(flow, GameFlow.Event.START_RACE, GameFlow.Refusal.NOT_READY, "start after revoke")
+	return c.report()
+
+
+func _case_result_validation() -> Dictionary:
+	var c := Case.new()
+	c.name = "result_validation"
+	var bad_results := [
+		[{}, GameFlow.Refusal.INVALID_ATTEMPT_ID],
+		[{"attempt_id": 0, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1, "finish_position": 1}, GameFlow.Refusal.INVALID_ATTEMPT_ID],
+		[{"attempt_id": 2, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1, "finish_position": 1}, GameFlow.Refusal.ATTEMPT_MISMATCH],
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.ABANDONED, "elapsed_ms": 1, "finish_position": 1}, GameFlow.Refusal.INVALID_RESULT_OUTCOME],
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": -1, "finish_position": 1}, GameFlow.Refusal.INVALID_ELAPSED_MS],
+		[{"attempt_id": 1, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 1, "finish_position": 0}, GameFlow.Refusal.INVALID_FINISH_POSITION],
+	]
+	for index in range(bad_results.size()):
+		var flow := _ready_flow()
+		flow.apply_event(GameFlow.Event.START_RACE)
+		c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, bad_results[index][1], "bad result %d" % index, bad_results[index][0])
+		c.accepts(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, RESULT), "valid result after refusal %d" % index)
+		c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.WRONG_STATE, "duplicate result %d" % index, RESULT)
+	return c.report()
+
+
+func _case_result_integrity() -> Dictionary:
+	var c := Case.new()
+	c.name = "accepted_result_is_immutable"
+	var flow := _finished_flow()
+	var original := flow.accepted_result()
+	var alias := flow.accepted_result()
+	alias["elapsed_ms"] = -99
+	alias["nested"] = {"changed": true}
+	var decision_alias := flow.snapshot()
+	decision_alias["accepted_result"]["finish_position"] = 99
+	c.equal(flow.accepted_result(), original, "caller mutation cannot rewrite accepted result")
+	c.refuses_atomic(flow, GameFlow.Event.START_RACE, GameFlow.Refusal.WRONG_STATE, "cannot replace accepted attempt")
+	c.refuses_atomic(flow, GameFlow.Event.ABANDON, GameFlow.Refusal.WRONG_STATE, "cannot abandon accepted results")
+	c.equal(flow.accepted_result()["completion_awarded"], true, "accepted completion retained")
+	return c.report()
+
+
+func _case_cancellation() -> Dictionary:
+	var c := Case.new()
+	c.name = "cancellation_before_race"
+	for stage in [GameFlow.State.JOIN, GameFlow.State.SELECT]:
+		var flow := GameFlow.new()
+		flow.apply_event(GameFlow.Event.JOIN)
+		if stage == GameFlow.State.SELECT:
+			flow.apply_event(GameFlow.Event.SELECT_PROFILE, SELECTION)
+			flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY})
+		c.accepts(flow.apply_event(GameFlow.Event.CANCEL), "cancel from %s" % GameFlow.state_name(stage))
+		var snap := flow.snapshot()
+		c.equal(snap["state"], GameFlow.State.MENU, "cancel returns menu")
+		c.equal(snap["outcome"], GameFlow.Outcome.CANCELLED, "explicit cancelled outcome")
+		c.equal(snap["profile_id"], "", "cancel clears profile")
+		c.equal(snap["car_id"], "", "cancel clears car")
+		c.equal(snap["attempt_id"], 0, "cancel creates no attempt")
+		c.equal(snap["accepted_result"], {}, "cancel has no completion result")
+		c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.WRONG_STATE, "cancel cannot submit result", RESULT)
+	return c.report()
+
+
+func _case_abandonment() -> Dictionary:
+	var c := Case.new()
+	c.name = "abandonment_after_race"
+	var flow := _ready_flow()
+	flow.apply_event(GameFlow.Event.START_RACE)
+	c.accepts(flow.apply_event(GameFlow.Event.ABANDON), "abandon")
+	var snap := flow.snapshot()
+	c.equal(snap["state"], GameFlow.State.MENU, "abandon returns menu")
+	c.equal(snap["outcome"], GameFlow.Outcome.ABANDONED, "explicit abandoned outcome")
+	c.equal(snap["attempt_sequence"], 1, "abandoned attempt remains in sequence")
+	c.equal(snap["attempt_id"], 0, "no live attempt after abandon")
+	c.equal(snap["accepted_result"], {}, "abandon has no accepted result")
+	c.equal(snap["profile_id"], SELECTION["profile_id"], "abandon retains selected profile")
+	c.refuses_atomic(flow, GameFlow.Event.REMATCH, GameFlow.Refusal.WRONG_STATE, "abandon cannot rematch as result")
+	c.accepts(flow.apply_event(GameFlow.Event.JOIN), "join after abandon")
+	c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.WRONG_STATE, "abandon cannot submit late result", RESULT)
+	return c.report()
+
+
+func _case_rematch() -> Dictionary:
+	var c := Case.new()
+	c.name = "rematch_identity_and_selection"
+	var flow := _finished_flow()
+	c.accepts(flow.apply_event(GameFlow.Event.REMATCH), "first rematch")
+	c.equal(flow.snapshot()["attempt_id"], 2, "fresh attempt")
+	c.equal(flow.snapshot()["profile_id"], SELECTION["profile_id"], "profile retained")
+	c.equal(flow.snapshot()["car_id"], SELECTION["car_id"], "car retained")
+	c.equal(flow.accepted_result(), {}, "previous result not attached to new attempt")
+	c.equal(flow.snapshot()["outcome"], GameFlow.Outcome.NONE, "rematch not pre-completed")
+	c.accepts(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": 2, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 60000, "finish_position": 2}), "second result")
+	c.accepts(flow.apply_event(GameFlow.Event.REMATCH), "second rematch")
+	c.equal(flow.snapshot()["attempt_id"], 3, "monotonic fresh attempt")
+	return c.report()
+
+
+func _case_return_to_menu() -> Dictionary:
+	var c := Case.new()
+	c.name = "return_to_menu_after_results"
+	var flow := _finished_flow()
+	c.accepts(flow.apply_event(GameFlow.Event.RETURN_TO_MENU), "return menu")
+	var snap := flow.snapshot()
+	c.equal(snap["state"], GameFlow.State.MENU, "menu state")
+	c.equal(snap["outcome"], GameFlow.Outcome.COMPLETED, "last outcome remains explicit")
+	c.equal(snap["accepted_result"], {}, "result no longer active")
+	c.equal(snap["profile_id"], "", "selection cleared")
+	c.accepts(flow.apply_event(GameFlow.Event.JOIN), "new flow")
+	c.refuses_atomic(flow, GameFlow.Event.START_RACE, GameFlow.Refusal.WRONG_STATE, "cannot start from join")
+	return c.report()
+
+
+func _case_out_of_order_events() -> Dictionary:
+	var c := Case.new()
+	c.name = "out_of_order_refusals_are_atomic"
+	var flow := _ready_flow()
+	for event in [GameFlow.Event.SUBMIT_RESULT, GameFlow.Event.ABANDON, GameFlow.Event.REMATCH, GameFlow.Event.RETURN_TO_MENU]:
+		c.refuses_atomic(flow, event, GameFlow.Refusal.WRONG_STATE, "out of order %s" % GameFlow.event_name(event), RESULT)
+	flow.apply_event(GameFlow.Event.START_RACE)
+	for event in [GameFlow.Event.CANCEL, GameFlow.Event.REMATCH, GameFlow.Event.RETURN_TO_MENU]:
+		c.refuses_atomic(flow, event, GameFlow.Refusal.WRONG_STATE, "racing refusal %s" % GameFlow.event_name(event))
+	return c.report()
+
+
+func _run_replay_script(flow: GameFlow) -> Array:
+	var decisions: Array = []
+	decisions.append(flow.apply_event(GameFlow.Event.JOIN))
+	decisions.append(flow.apply_event(GameFlow.Event.SELECT_PROFILE, SELECTION))
+	decisions.append(flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY}))
+	decisions.append(flow.apply_event(GameFlow.Event.START_RACE))
+	decisions.append(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, RESULT))
+	decisions.append(flow.apply_event(GameFlow.Event.REMATCH))
+	decisions.append(flow.apply_event(GameFlow.Event.ABANDON))
+	return decisions
+
+
+func _case_deterministic_replay() -> Dictionary:
+	var c := Case.new()
+	c.name = "deterministic_replay_and_instance_independence"
+	var left := GameFlow.new()
+	var right := GameFlow.new()
+	var left_decisions := _run_replay_script(left)
+	var right_decisions := _run_replay_script(right)
+	c.equal(left_decisions, right_decisions, "identical inputs produce identical decisions")
+	c.equal(left.snapshot(), right.snapshot(), "identical inputs produce identical snapshots")
+	c.accepts(left.apply_event(GameFlow.Event.JOIN), "independent left instance")
+	c.equal(right.snapshot()["state"], GameFlow.State.MENU, "right instance unaffected")
+	return c.report()
+
+
+func _case_event_matrix() -> Dictionary:
+	var c := Case.new()
+	c.name = "all_states_refuse_every_unsupported_event"
+	var builders := [
+		Callable(self, "_state_menu"),
+		Callable(self, "_state_join"),
+		Callable(self, "_state_select"),
+		Callable(self, "_state_racing"),
+		Callable(self, "_state_results"),
+	]
+	var allowed := {
+		GameFlow.State.MENU: [GameFlow.Event.JOIN],
+		GameFlow.State.JOIN: [GameFlow.Event.SELECT_PROFILE, GameFlow.Event.CANCEL],
+		GameFlow.State.SELECT: [GameFlow.Event.SELECT_PROFILE, GameFlow.Event.SET_READY, GameFlow.Event.CANCEL, GameFlow.Event.START_RACE],
+		GameFlow.State.RACING: [GameFlow.Event.SUBMIT_RESULT, GameFlow.Event.ABANDON],
+		GameFlow.State.RESULTS: [GameFlow.Event.REMATCH, GameFlow.Event.RETURN_TO_MENU],
+	}
+	for builder in builders:
+		var flow: GameFlow = builder.call()
+		for event in GameFlow.Event.values():
+			if event in allowed[flow.snapshot()["state"]]:
+				continue
+			var payload := SELECTION if event == GameFlow.Event.SELECT_PROFILE else RESULT
+			c.refuses_atomic(flow, event, GameFlow.Refusal.WRONG_STATE, "matrix %s/%s" % [flow.snapshot()["state_name"], GameFlow.event_name(event)], payload)
+	return c.report()
+
+
+func _state_menu() -> GameFlow:
+	return GameFlow.new()
+
+
+func _state_join() -> GameFlow:
+	var flow := GameFlow.new()
+	flow.apply_event(GameFlow.Event.JOIN)
+	return flow
+
+
+func _state_select() -> GameFlow:
+	var flow := GameFlow.new()
+	flow.apply_event(GameFlow.Event.JOIN)
+	flow.apply_event(GameFlow.Event.SELECT_PROFILE, SELECTION)
+	return flow
+
+
+func _state_racing() -> GameFlow:
+	var flow := _ready_flow()
+	flow.apply_event(GameFlow.Event.START_RACE)
+	return flow
+
+
+func _state_results() -> GameFlow:
+	return _finished_flow()
