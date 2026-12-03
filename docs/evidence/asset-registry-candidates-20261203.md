@@ -1,0 +1,110 @@
+# Candidate creative-asset and model registry evidence
+
+Date: 2026-12-03
+
+Scope: populate `assets/manifest.json` with the existing candidate artifacts for
+the original UI font, the three starter-car visual/LOD families, the race-theme
+WAV/score, and the Surge/Switch learned-style actor/model-card families. This
+record is provenance registration only. It claims no release approval, rights
+clearance, M4B acceptance, M5 acceptance or release readiness. No Git or agent
+mutation was performed.
+
+## Registered entries
+
+| Stable ID | Category | Output paths | Candidate source |
+| --- | --- | --- | --- |
+| `font.roadstorm_geometric_ui_regular` | `ui_font` | `assets/fonts/roadstorm_ui.ttf`, `assets/fonts/roadstorm_ui_manifest.json` | `docs/evidence/original-ui-font-20261202.md` |
+| `car.comet_starter_visual` | `starter_car_visual` | Comet LOD0/LOD1/LOD2 OBJ and `comet.mtl` | `docs/evidence/starter-car-visuals-20261202.md` |
+| `car.slidewinder_starter_visual` | `starter_car_visual` | Slidewinder LOD0/LOD1/LOD2 OBJ and `slidewinder.mtl` | `docs/evidence/starter-car-visuals-20261202.md` |
+| `car.sparrow_starter_visual` | `starter_car_visual` | Sparrow LOD0/LOD1/LOD2 OBJ and `sparrow.mtl` | `docs/evidence/starter-car-visuals-20261202.md` |
+| `music.race_theme_candidate_01` | `race_theme_music` | `assets/audio/race_theme_candidate.wav` | `docs/evidence/original-race-theme-20261203.md` |
+| `model.style_surge_ppo` | `learned_opponent_model` | Surge `actor.json`, `model_card.json`, `summary.json` | `docs/evidence/learning-styles-20261202.md` |
+| `model.style_switch_ppo` | `learned_opponent_model` | Switch `actor.json`, `model_card.json`, `summary.json` | `docs/evidence/learning-styles-20261202.md` |
+
+Each entry records the recipe or generator source, the exact regeneration
+command, technical metrics taken from the nested family manifest or evidence,
+the intended `CC0-1.0` scope, a link to `provenance/OWNER_AUTHORITY.md`, review
+limitations, lineage and `release_inclusion: false`. The nested family
+manifests remain the detailed per-family records; the asset manifest exposes the
+stable IDs, output paths and SHA-256 values.
+
+## Exact commands and results
+
+Run from the checkout root:
+
+```sh
+tools/asset_manifest_lab/run_checks.sh
+```
+
+Result:
+
+```text
+checked 7 entries, 21 unique output paths
+candidate registry checks: PASS
+manifest: assets/manifest.json
+root:     .
+
+asset manifest validation: PASS (0 error(s), 0 warning(s))
+```
+
+The focused checker is `tools/asset_manifest_lab/check_candidates.py`. It
+verifies the required contract field groups, unique stable IDs, output/hash
+completeness and on-disk SHA-256 matching, single ownership of each output
+path, first-party `CC0-1.0`, resolvable rights records, visible
+`OI-01`/`OI-02`/`OI-03` references, and `release_inclusion: false` /
+`status: pending` for every entry.
+
+The full contract validator was also run directly:
+
+```sh
+python3 tools/asset_manifest/validate_manifest.py --root . assets/manifest.json --check-hashes
+```
+
+Result: `PASS (0 error(s), 0 warning(s))`.
+
+The recorded hashes were checked against the working tree with:
+
+```sh
+shasum -a 256 assets/fonts/roadstorm_ui.ttf \
+  assets/fonts/roadstorm_ui_glyphs.json \
+  assets/fonts/roadstorm_ui_manifest.json \
+  assets/cars/starter/manifest.json \
+  assets/cars/starter/comet/* \
+  assets/cars/starter/slidewinder/* \
+  assets/cars/starter/sparrow/* \
+  assets/audio/race_theme_candidate.wav \
+  assets/audio/race_theme_manifest.json \
+  tools/learning_pilot/artifacts/styles/surge/* \
+  tools/learning_pilot/artifacts/styles/switch/* \
+  tools/learning_pilot/styles.json
+```
+
+All recorded output hashes matched. Source and nested-manifest hashes are
+recorded in each entry's `technical` group so they remain discoverable without
+being misrepresented as shipped outputs.
+
+## Unresolved provenance and review limits
+
+- **Rights are not cleared.** `OI-01` remains open. The known authoring route is
+  `pi-stepfun` / `step-5-preview`; its release-rights disposition remains
+  unresolved under `OI-03`. No LongCat route produced these candidates.
+  Entries use the first-party `not_applicable` service-terms sentinel because
+  no generation service produced these creative outputs directly; this is not a
+  provider-terms verification.
+- **No release inclusion.** Every entry sets `release_inclusion: false` and
+  `review.status: pending`. No M5 or M4B acceptance is claimed.
+- **Font:** production candidate only; independent coordinator image review,
+  final visual approval, localization, accessibility and release-rights
+  acceptance remain open.
+- **Starter cars:** visual mesh candidates only; no collision, contact proxy,
+  handling, physics or scene integration. The coordinator review covers only
+  static software proofs; final in-engine review remains open.
+- **Race theme:** no capable independent listener or human has approved the
+  file; no Godot decoder/loop test, in-game mix or LUFS/true-peak measurement is
+  claimed.
+- **Learned actors:** bounded PPO pilot. Surge finished 81/81 held-out
+  episodes; Switch finished 63/81 and is retained as failed evidence, not an
+  acceptable learned rival. No desirable tactical style, integrated-runtime
+  proof or M4B acceptance is established.
+- **Unknown facts stay unknown.** Reviewer, approval revision and final rights
+  conclusions remain unknown; no missing fact was invented to satisfy a field.

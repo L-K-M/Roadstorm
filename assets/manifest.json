@@ -1,16 +1,847 @@
 {
   "manifest_id": "roadstorm-asset-manifest",
   "schema_version": "0.1.0",
-  "registry_status": "empty",
-  "prepared_utc": "2026-11-26",
-  "scope": "First-party creative assets and learned model artifacts for Roadstorm Racer!, recorded under the contract in provenance/MANIFEST_CONTRACT.md and the rights gate in docs/ASSET_PRODUCTION.md. Code, tools, tests, schemas and text definitions are not creative assets and are covered by the task/commit provenance records instead.",
-  "assets": [],
+  "registry_status": "populated",
+  "prepared_utc": "2026-12-03",
+  "scope": "First-party creative assets and learned model artifacts for Roadstorm Racer!, recorded under the contract in provenance/MANIFEST_CONTRACT.md and the rights gate in docs/ASSET_PRODUCTION.md. Entries are production candidates only: no release-rights clearance, final visual or audio approval, M4B acceptance, M5 acceptance, or release inclusion is claimed. Code, tools, tests, schemas and text definitions remain outside this manifest and are covered by task/commit provenance records.",
+  "assets": [
+    {
+      "id": "font.roadstorm_geometric_ui_regular",
+      "display_name": "Roadstorm Geometric UI Regular",
+      "category": "ui_font",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M5 original geometric UI font candidate",
+        "prompt_ref": "docs/evidence/original-ui-font-20261202.md",
+        "agent": "bb968337-63fb-4927-a438-aba08e55208c",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-02",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/fonts/roadstorm_ui_glyphs.json"
+        ],
+        "output_paths": [
+          "assets/fonts/roadstorm_ui.ttf",
+          "assets/fonts/roadstorm_ui_manifest.json"
+        ],
+        "schema": "roadstorm.font_manifest.v1",
+        "revision": "1.000"
+      },
+      "hashes": {
+        "assets/fonts/roadstorm_ui.ttf": "sha256:dfcd9b5a2e11555b520f06ca3929c68d982aa960d116aef422971e062f8287bf",
+        "assets/fonts/roadstorm_ui_manifest.json": "sha256:bbed051dd951f56c5b71071a8040d3511ba6ef57bae867bfe3576847d866cdd9"
+      },
+      "generation": {
+        "generator": "tools/font_lab/generate_font.py",
+        "generator_version": "unknown",
+        "recipe_path": "assets/fonts/roadstorm_ui_glyphs.json",
+        "seed": null,
+        "input_asset_ids": [],
+        "regeneration_command": "SOURCE_SHA=$(git rev-parse HEAD)\nwork/learning-venv/bin/python tools/font_lab/generate_font.py --source-sha \"$SOURCE_SHA\"\nwork/learning-venv/bin/python tools/font_lab/generate_font.py --verify",
+        "tool_versions": {
+          "fonttools": "4.69.1",
+          "godot": "4.7.2.stable.official.ed1daf0bf",
+          "python": "work/learning-venv (version not recorded in the font evidence)"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "family": "Roadstorm Geometric UI",
+        "style": "Regular",
+        "postscript_name": "RoadstormGeometricUI-Regular",
+        "font_version": "1.000",
+        "units_per_em": 1000,
+        "ascent": 800,
+        "descent": -200,
+        "cap_height": 700,
+        "x_height": 500,
+        "glyph_count": 79,
+        "cmap_character_count": 78,
+        "ttf_bytes": 7784,
+        "fixed_head_timestamp_mac_epoch": 3870492800,
+        "source_sha256": {
+          "assets/fonts/roadstorm_ui_glyphs.json": "5450d7bdac197deb17383ec11949c0ee76126aa1cedc200417388a85cb5e1c04",
+          "assets/fonts/roadstorm_ui_manifest.json": "bbed051dd951f56c5b71071a8040d3511ba6ef57bae867bfe3576847d866cdd9"
+        },
+        "evidence": "docs/evidence/original-ui-font-20261202.md",
+        "measured_checks": "deterministic rebuild pass; 3/3 Python regressions; literal coverage 78/78; Godot FontFile lab 19 checks; HUD lab 414 checks; 100/125/150 percent captures"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored polygon and quadratic Bezier glyph recipes and deterministic TrueType output. No system font, downloaded font, font pack or named typeface copy was used. Intended CC0-1.0 dedication; no release-rights clearance is claimed.",
+        "service_terms_ref": "not_applicable"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "pass in the producing lab (see docs/evidence/original-ui-font-20261202.md)",
+        "perceptual_review": "candidate proof sheet inspected for gross defects; independent coordinator image review and final visual approval remain open",
+        "limitations": [
+          "Production candidate only; no M5 acceptance, release-rights clearance or final visual approval is claimed.",
+          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03.",
+          "Coverage is the authored Latin UI inventory, not general Unicode or localization.",
+          "No hinting programs or kerning tables; perceptual readability, contrast, four-player readability, localization and accessibility remain open."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [
+          "Follow-up added the degree sign U+00B0 and decoupled deterministic verification from checkout HEAD."
+        ],
+        "superseded_outputs": [
+          "The earlier 77-character font candidate is superseded by this 79-glyph/78-mapped-character candidate."
+        ],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.comet_starter_visual",
+      "display_name": "Comet starter visual mesh",
+      "category": "starter_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M5.2 original starter-car visual mesh candidate",
+        "prompt_ref": "docs/evidence/starter-car-visuals-20261202.md",
+        "agent": "ca363899-7b2a-4d8e-a9ee-bb433ffb2cd9",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-02",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/comet/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/comet/comet_lod0.obj",
+          "assets/cars/starter/comet/comet_lod1.obj",
+          "assets/cars/starter/comet/comet_lod2.obj",
+          "assets/cars/starter/comet/comet.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/comet/comet_lod0.obj": "sha256:b67499d60ac14d5985ca31a1d83f24f04de106d35054d71cb17e5c3adbadf509",
+        "assets/cars/starter/comet/comet_lod1.obj": "sha256:daafe3174cc3d28e1d0b39ea32d5b3173e443c32d7212bf20187a07ed859d7af",
+        "assets/cars/starter/comet/comet_lod2.obj": "sha256:c7cf563aaa80ace984c306994d4872e081b1695d9c7fd82a66e1165596a19820",
+        "assets/cars/starter/comet/comet.mtl": "sha256:72a909d221be1b6378b5f3b2a42bea926dcbbd58630f23ab7dda3112db432621"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.0.0",
+        "recipe_path": "assets/cars/starter/comet/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "length": 4.1,
+          "width": 1.85,
+          "height": 1.25,
+          "wheelbase": 2.55
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "up": "+Y",
+          "origin": "ground_projection_of_axle_midpoint"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2268,
+            "vertices": 6804,
+            "materials": 4,
+            "bytes": 533138
+          },
+          {
+            "lod": 1,
+            "triangles": 832,
+            "vertices": 2496,
+            "materials": 4,
+            "bytes": 194157
+          },
+          {
+            "lod": 2,
+            "triangles": 284,
+            "vertices": 852,
+            "materials": 4,
+            "bytes": 65238
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "d641e7b874e038565288775423c0f7f4d6dbfd2598ac0d1e996e07adee899b8f",
+        "handling_recipe": {
+          "path": "content/cars/starter/comet.json",
+          "sha256": "cd7460f7dd961d6ad5c580508054e828f81e3eaeb6f56773e8c8073b39fc2423"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "f68440dba701e2595fed77e74a3b3fb3dc3bd2404b7a43c85cceab145bc34bc3"
+        },
+        "evidence": "docs/evidence/starter-car-visuals-20261202.md",
+        "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "not_applicable"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "pass in the pinned-Godot car visual lab (see docs/evidence/starter-car-visuals-20261202.md)",
+        "perceptual_review": "limited static software-proof review only; final in-engine visual review remains open",
+        "limitations": [
+          "Visual mesh candidate only; no collision shapes, contact proxies, handling, physics or scene integration.",
+          "Four flat-color material slots; no textures, decals, alternate paints, damage states, detachable parts or animated parts.",
+          "No final visual approval or M5 acceptance is claimed.",
+          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/starter/comet.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [
+          "MTL files omit Ka ambient terms after hosted strict CI reported Godot import warnings; geometry and proof images are unchanged."
+        ],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.slidewinder_starter_visual",
+      "display_name": "Slidewinder starter visual mesh",
+      "category": "starter_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M5.2 original starter-car visual mesh candidate",
+        "prompt_ref": "docs/evidence/starter-car-visuals-20261202.md",
+        "agent": "ca363899-7b2a-4d8e-a9ee-bb433ffb2cd9",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-02",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/slidewinder/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/slidewinder/slidewinder_lod0.obj",
+          "assets/cars/starter/slidewinder/slidewinder_lod1.obj",
+          "assets/cars/starter/slidewinder/slidewinder_lod2.obj",
+          "assets/cars/starter/slidewinder/slidewinder.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/slidewinder/slidewinder_lod0.obj": "sha256:6a250330f4c2566ceca07a05597d950d38ede5f0ff5979fe3b54e0327682be70",
+        "assets/cars/starter/slidewinder/slidewinder_lod1.obj": "sha256:00a2b54c0cff81aba8b9f3cf8c34679e85a0a785bbca38765855efbab0670568",
+        "assets/cars/starter/slidewinder/slidewinder_lod2.obj": "sha256:7b17cfc4fc1aa5a6753e0467126a11ffcd41acabd79f47fcb54b661a3e0b122b",
+        "assets/cars/starter/slidewinder/slidewinder.mtl": "sha256:106e421c93d8ec46152cbea64fd666c8342fccd7f5fdddcfabd9ae4553f4cd0a"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.0.0",
+        "recipe_path": "assets/cars/starter/slidewinder/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "length": 4.4,
+          "width": 1.95,
+          "height": 1.3,
+          "wheelbase": 2.7
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "up": "+Y",
+          "origin": "ground_projection_of_axle_midpoint"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2304,
+            "vertices": 6912,
+            "materials": 4,
+            "bytes": 541100
+          },
+          {
+            "lod": 1,
+            "triangles": 868,
+            "vertices": 2604,
+            "materials": 4,
+            "bytes": 202437
+          },
+          {
+            "lod": 2,
+            "triangles": 296,
+            "vertices": 888,
+            "materials": 4,
+            "bytes": 67914
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "1fa5aa2608694df906187240db37c1d9deb0cf67a1d088e0162d6d6a3df7f748",
+        "handling_recipe": {
+          "path": "content/cars/starter/slidewinder.json",
+          "sha256": "3178c71dd8d0caa7549d9ea1bf1d221d3cfc454879339741cac0257da4c1121b"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "f68440dba701e2595fed77e74a3b3fb3dc3bd2404b7a43c85cceab145bc34bc3"
+        },
+        "evidence": "docs/evidence/starter-car-visuals-20261202.md",
+        "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "not_applicable"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "pass in the pinned-Godot car visual lab (see docs/evidence/starter-car-visuals-20261202.md)",
+        "perceptual_review": "limited static software-proof review only; final in-engine visual review remains open",
+        "limitations": [
+          "Visual mesh candidate only; no collision shapes, contact proxies, handling, physics or scene integration.",
+          "Four flat-color material slots; no textures, decals, alternate paints, damage states, detachable parts or animated parts.",
+          "No final visual approval or M5 acceptance is claimed.",
+          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/starter/slidewinder.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [
+          "MTL files omit Ka ambient terms after hosted strict CI reported Godot import warnings; geometry and proof images are unchanged."
+        ],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.sparrow_starter_visual",
+      "display_name": "Sparrow starter visual mesh",
+      "category": "starter_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M5.2 original starter-car visual mesh candidate",
+        "prompt_ref": "docs/evidence/starter-car-visuals-20261202.md",
+        "agent": "ca363899-7b2a-4d8e-a9ee-bb433ffb2cd9",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-02",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/sparrow/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/sparrow/sparrow_lod0.obj",
+          "assets/cars/starter/sparrow/sparrow_lod1.obj",
+          "assets/cars/starter/sparrow/sparrow_lod2.obj",
+          "assets/cars/starter/sparrow/sparrow.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/sparrow/sparrow_lod0.obj": "sha256:59b3b334ebb14001b1998ce64dd774af8ec8aeb744cdedcf38ec309b4c09a668",
+        "assets/cars/starter/sparrow/sparrow_lod1.obj": "sha256:3a23be61c25974c4d2480eb70e904d28593ac4c85282c006ec5421ad9692eb9d",
+        "assets/cars/starter/sparrow/sparrow_lod2.obj": "sha256:212a077479747b24ea2400c46652393e7b1ee4c14786728674ce29ae6e51365c",
+        "assets/cars/starter/sparrow/sparrow.mtl": "sha256:efaa06ab8341915512c8b229fa6c6080308078e5f4ef7146df7e51774ee6a878"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.0.0",
+        "recipe_path": "assets/cars/starter/sparrow/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "length": 3.9,
+          "width": 1.8,
+          "height": 1.45,
+          "wheelbase": 2.5
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "up": "+Y",
+          "origin": "ground_projection_of_axle_midpoint"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2268,
+            "vertices": 6804,
+            "materials": 4,
+            "bytes": 533046
+          },
+          {
+            "lod": 1,
+            "triangles": 832,
+            "vertices": 2496,
+            "materials": 4,
+            "bytes": 194137
+          },
+          {
+            "lod": 2,
+            "triangles": 284,
+            "vertices": 852,
+            "materials": 4,
+            "bytes": 65236
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "43cf683c6f4069a0d6d19e08ebd5062510f4b2c43a7ef82ecc6746a849da7c68",
+        "handling_recipe": {
+          "path": "content/cars/starter/sparrow.json",
+          "sha256": "a41edc143a5468a1e27509e1cae15a2b785ba9bd1442f054f42040ee4fd29d60"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "f68440dba701e2595fed77e74a3b3fb3dc3bd2404b7a43c85cceab145bc34bc3"
+        },
+        "evidence": "docs/evidence/starter-car-visuals-20261202.md",
+        "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "not_applicable"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "pass in the pinned-Godot car visual lab (see docs/evidence/starter-car-visuals-20261202.md)",
+        "perceptual_review": "limited static software-proof review only; final in-engine visual review remains open",
+        "limitations": [
+          "Visual mesh candidate only; no collision shapes, contact proxies, handling, physics or scene integration.",
+          "Four flat-color material slots; no textures, decals, alternate paints, damage states, detachable parts or animated parts.",
+          "No final visual approval or M5 acceptance is claimed.",
+          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/starter/sparrow.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [
+          "MTL files omit Ka ambient terms after hosted strict CI reported Godot import warnings; geometry and proof images are unchanged."
+        ],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "music.race_theme_candidate_01",
+      "display_name": "Original race theme candidate 01",
+      "category": "race_theme_music",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M5.4 original race theme candidate",
+        "prompt_ref": "docs/evidence/original-race-theme-20261203.md",
+        "agent": "pi implementation worker 0de970cd-cd26-44e3-9ded-f478d5f3fe60",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-03",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/music_lab/race_theme_score.json"
+        ],
+        "output_paths": [
+          "assets/audio/race_theme_candidate.wav"
+        ],
+        "schema": "roadstorm.music_manifest.v1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/audio/race_theme_candidate.wav": "sha256:7e8367391e0a8c7f119c0a5789f381d0688e3fa1eddc9534e7e57bbc2925d841"
+      },
+      "generation": {
+        "generator": "tools/music_lab/render_music.py",
+        "generator_version": "roadstorm-music-lab-1",
+        "recipe_path": "tools/music_lab/race_theme_score.json",
+        "seed": 541904,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/music_lab/render_music.py",
+        "tool_versions": {
+          "python": "3.15.2"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "duration_seconds": 60,
+        "sample_rate_hz": 48000,
+        "channels": 2,
+        "bit_depth": 16,
+        "frames": 2880000,
+        "loop_start_seconds": 0,
+        "loop_end_seconds": 60,
+        "sample_peak_dbfs": -1.5002633770788845,
+        "rms_dbfs": -18.18953249458187,
+        "rms_note": "Unweighted full-scale RMS, not integrated LUFS.",
+        "dc_offset": [
+          7.947285970052084e-10,
+          3.74052259657118e-09
+        ],
+        "score": {
+          "bpm": 120,
+          "meter": "4/4",
+          "bars": 30,
+          "note_events": 671,
+          "key": "D major"
+        },
+        "source_sha256": {
+          "assets/audio/race_theme_manifest.json": "8e44ebf5bd7dea85e3c1bfa817b6d1f0ce7f3938e70adda2eacb5eda4d1bb522",
+          "tools/music_lab/race_theme_score.json": "da43f5a4984f510342748e5418f3d563213469ac4693323a0ee1cc5ffa1ce0ff",
+          "tools/music_lab/render_music.py": "0d9e7a0e1da77525ed870e2dc73a56f766694521ea6fa64256ef8ddb74d6b981",
+          "tools/music_lab/check_music.py": "05280e60ff8a4edc1d4877345105ae26e5c54ed01de21928b043e52e57a8e2be",
+          "tools/music_lab/run_validation.sh": "0372c6c8d5cd71f8c58cb1eb1b1533755e91e332ae77b97a03f3ada0112f82f5"
+        },
+        "manifest_content_sha256": "4c0486397c9750bdecc71cad457d4be8e392d5f58cfc89928a4fc8c285e26a59",
+        "evidence": "docs/evidence/original-race-theme-20261203.md",
+        "measured_checks": "repeat render byte-identical; technical check pass; 5/5 deliberate-failure probes detected"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored symbolic score and deterministic synthesis program. No external samples, soundfonts, stems, recordings or generation service were used. Intended CC0-1.0 dedication; release-rights clearance is not claimed.",
+        "service_terms_ref": "not_applicable"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "pass in the music lab (see docs/evidence/original-race-theme-20261203.md); sample peak -1.500 dBFS, RMS -18.190 dBFS",
+        "perceptual_review": "not performed; no capable independent listener or human has heard and approved the file",
+        "limitations": [
+          "No listening approval, musical-quality approval, in-game mix test, Godot decoder/loop test or M5 acceptance is claimed.",
+          "RMS is not integrated LUFS and sample peak is not true peak.",
+          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [
+          "No modifications recorded after the passing render."
+        ],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "model.style_surge_ppo",
+      "display_name": "Surge learned style PPO actor and model card",
+      "category": "learned_opponent_model",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M4B.5 learned style pilot",
+        "prompt_ref": "docs/evidence/learning-styles-20261202.md",
+        "agent": "unknown",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-02",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/learning_pilot/styles.json"
+        ],
+        "output_paths": [
+          "tools/learning_pilot/artifacts/styles/surge/actor.json",
+          "tools/learning_pilot/artifacts/styles/surge/model_card.json",
+          "tools/learning_pilot/artifacts/styles/surge/summary.json"
+        ],
+        "schema": "roadstorm.learning_pilot.actor.ppo.v1",
+        "revision": "1f59aa11e861b2083425b1c5f4f5106be6d9b919"
+      },
+      "hashes": {
+        "tools/learning_pilot/artifacts/styles/surge/actor.json": "sha256:9c0c31af1edd1a4fca51c846f761e6688e402dbfe49ee4ebb5ce6ee134fc8f96",
+        "tools/learning_pilot/artifacts/styles/surge/model_card.json": "sha256:afb34905a2d4885553933ca62fedca1fd13f8e9ea5afdc6463f51d763fefb734",
+        "tools/learning_pilot/artifacts/styles/surge/summary.json": "sha256:7208f0595932a90a605f63de67810dbbebcd86f40f44a659e82da770ef15eb9b"
+      },
+      "generation": {
+        "generator": "tools/learning_pilot/ppo_pilot.py",
+        "generator_version": "unknown",
+        "recipe_path": "tools/learning_pilot/styles.json",
+        "seed": 1729,
+        "input_asset_ids": [],
+        "regeneration_command": "work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py --style surge --seed 1729 --steps 4096 --wall-cap-seconds 600 --output tools/learning_pilot/artifacts/styles/surge --work work/style-surge",
+        "tool_versions": {
+          "python": "3.11.18"
+        }
+      },
+      "reproducibility_class": "statistical_training",
+      "technical": {
+        "model_schema": "roadstorm.learning_pilot.actor.ppo.v1",
+        "model_card_schema": "roadstorm.learning_pilot.ppo_model_card.v1",
+        "architecture_layers": [
+          64,
+          32,
+          32,
+          4
+        ],
+        "parameter_count": 3268,
+        "observation_layout": "ai_shared_v1",
+        "observation_feature_count": 64,
+        "action_count": 4,
+        "action_order": [
+          "steer",
+          "throttle",
+          "brake",
+          "handbrake"
+        ],
+        "style": "surge",
+        "style_inputs": [
+          1.0,
+          0.0
+        ],
+        "decision_steps": 4096,
+        "final_reward": 1744.619365088176,
+        "training_wall_seconds": 92.84140533400932,
+        "export_max_abs_error_10000_observations": 4.0084123611450195e-06,
+        "tensor_checksum": "2c259ee343dcc708e57f56b65dc69f31e20787140f407f59f46ed6da71d79894",
+        "tensor_checksum_algorithm": "sha256(canonical_tensors_json)",
+        "style_definition_sha256": "84dbec40eb69d6961a41912a2d6823a6611be53c257b9c06287068c3ac186325",
+        "bc_initialization": {
+          "path": "tools/learning_pilot/artifacts/actor.json",
+          "sha256": "131ecf06c37fe5d0c7707188b7b15bec250b5aeda3ec4310711d82f04b826278",
+          "corpus_sha256": "2e11d99b17b0d26b05efa67d11f315304ebb5047385293e464bf3fea92381497",
+          "corpus_transitions": 24300
+        },
+        "held_out_evaluation": "81/81 episodes finished on the deadline-disabled main lab; not a style-quality or M4B acceptance claim",
+        "evidence": "docs/evidence/learning-styles-20261202.md"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-produced learned weights, model card and training summary, initialized from the project's own BC actor and trained on the project's committed training scenarios. No downloaded pretrained model or external dataset. Intended CC0-1.0 dedication to the extent the project holds rights; dependencies retain their own licenses.",
+        "service_terms_ref": "not_applicable"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "style lab pass (8/8 cases, 2427/2427 checks, probe rc 74) and export parity max abs error 4.01e-06",
+        "perceptual_review": "not performed; no desirable racing-style, tactical-quality or integrated-runtime behavior is established",
+        "limitations": [
+          "Bounded PPO pilot only; M4B acceptance, integrated-runtime proof and desirable style behavior are not established.",
+          "Trained on nine scenario groups with one seed and 4096 decisions; no multi-seed variance estimate.",
+          "No Jolt contact fidelity, curriculum randomization, opponent-mix rotation, full-course training or runtime GDScript parity.",
+          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "tools/learning_pilot/artifacts/actor.json",
+            "license": "CC0-1.0",
+            "note": "Committed scaled-corpus BC actor used for initialization; the resulting Surge actor is a derived artifact."
+          }
+        ],
+        "modifications": [
+          "Initialized from the committed BC actor, then trained with fixed pressure_commitment input 1 and patience_cutback input 0."
+        ],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "model.style_switch_ppo",
+      "display_name": "Switch learned style PPO actor and model card",
+      "category": "learned_opponent_model",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M4B.5 learned style pilot",
+        "prompt_ref": "docs/evidence/learning-styles-20261202.md",
+        "agent": "unknown",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-02",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/learning_pilot/styles.json"
+        ],
+        "output_paths": [
+          "tools/learning_pilot/artifacts/styles/switch/actor.json",
+          "tools/learning_pilot/artifacts/styles/switch/model_card.json",
+          "tools/learning_pilot/artifacts/styles/switch/summary.json"
+        ],
+        "schema": "roadstorm.learning_pilot.actor.ppo.v1",
+        "revision": "1f59aa11e861b2083425b1c5f4f5106be6d9b919"
+      },
+      "hashes": {
+        "tools/learning_pilot/artifacts/styles/switch/actor.json": "sha256:a33b9b00317c9a918fd0560d48958cc35fe7269af443e738d83e06dbf52f21dc",
+        "tools/learning_pilot/artifacts/styles/switch/model_card.json": "sha256:0f7702ae0ade492ce49b381a4beb76b097699fc8945b5c592e951f04f6317578",
+        "tools/learning_pilot/artifacts/styles/switch/summary.json": "sha256:79cd38c4986f3de6e344436a1a443ad98d11a5f50489276689e163f068b3f044"
+      },
+      "generation": {
+        "generator": "tools/learning_pilot/ppo_pilot.py",
+        "generator_version": "unknown",
+        "recipe_path": "tools/learning_pilot/styles.json",
+        "seed": 1730,
+        "input_asset_ids": [],
+        "regeneration_command": "work/learning-venv/bin/python tools/learning_pilot/ppo_pilot.py --style switch --seed 1730 --steps 4096 --wall-cap-seconds 600 --output tools/learning_pilot/artifacts/styles/switch --work work/style-switch",
+        "tool_versions": {
+          "python": "3.11.18"
+        }
+      },
+      "reproducibility_class": "statistical_training",
+      "technical": {
+        "model_schema": "roadstorm.learning_pilot.actor.ppo.v1",
+        "model_card_schema": "roadstorm.learning_pilot.ppo_model_card.v1",
+        "architecture_layers": [
+          64,
+          32,
+          32,
+          4
+        ],
+        "parameter_count": 3268,
+        "observation_layout": "ai_shared_v1",
+        "observation_feature_count": 64,
+        "action_count": 4,
+        "action_order": [
+          "steer",
+          "throttle",
+          "brake",
+          "handbrake"
+        ],
+        "style": "switch",
+        "style_inputs": [
+          0.0,
+          1.0
+        ],
+        "decision_steps": 4096,
+        "final_reward": 2343.5862295464613,
+        "training_wall_seconds": 88.08881150005618,
+        "export_max_abs_error_10000_observations": 3.0994415283203125e-06,
+        "tensor_checksum": "8fe9f6089cf129d32e91356ac462544670fff4c2a12e0b3e6a21ae07ca6c24bb",
+        "tensor_checksum_algorithm": "sha256(canonical_tensors_json)",
+        "style_definition_sha256": "84dbec40eb69d6961a41912a2d6823a6611be53c257b9c06287068c3ac186325",
+        "bc_initialization": {
+          "path": "tools/learning_pilot/artifacts/actor.json",
+          "sha256": "131ecf06c37fe5d0c7707188b7b15bec250b5aeda3ec4310711d82f04b826278",
+          "corpus_sha256": "2e11d99b17b0d26b05efa67d11f315304ebb5047385293e464bf3fea92381497",
+          "corpus_transitions": 24300
+        },
+        "held_out_evaluation": "63/81 episodes finished in the deadline-disabled main lab; retained as failed evidence, not an acceptable learned rival",
+        "evidence": "docs/evidence/learning-styles-20261202.md"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-produced learned weights, model card and training summary, initialized from the project's own BC actor and trained on the project's committed training scenarios. No downloaded pretrained model or external dataset. Intended CC0-1.0 dedication to the extent the project holds rights; dependencies retain their own licenses.",
+        "service_terms_ref": "not_applicable"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "style lab pass (8/8 cases, 2427/2427 checks, probe rc 74) and export parity max abs error 3.10e-06; held-out main lab 63/81 finishes",
+        "perceptual_review": "not performed; the pilot does not demonstrate patient-cutback behavior and is not a style-quality approval",
+        "limitations": [
+          "Retained as failed bounded-pilot evidence: 18 of 81 held-out episodes hit the 600-second safety cap; not an acceptable learned rival.",
+          "Bounded PPO pilot only; M4B acceptance, integrated-runtime proof and desirable style behavior are not established.",
+          "Trained on nine scenario groups with one seed and 4096 decisions; no multi-seed variance estimate.",
+          "No Jolt contact fidelity, curriculum randomization, opponent-mix rotation, full-course training or runtime GDScript parity.",
+          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "tools/learning_pilot/artifacts/actor.json",
+            "license": "CC0-1.0",
+            "note": "Committed scaled-corpus BC actor used for initialization; the resulting Switch actor is a derived artifact."
+          }
+        ],
+        "modifications": [
+          "Initialized from the committed BC actor, then trained with fixed pressure_commitment input 0 and patience_cutback input 1."
+        ],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    }
+  ],
   "notes": [
-    "Initial empty registry created by the M0 provenance manifest tooling (job 6058a51e-ae48-4329-8fb0-52c3c36eddad, base revision d544c1cfaa96a120e11a1a884bd45d7fe06c60bb). No first-party creative asset or learned model artifact has been produced or registered yet.",
-    "An empty manifest is not evidence that any milestone's asset inventory exists. No M7 or other milestone car, road/environment kit, course, UI/type, effect, sound, music, model or release material is claimed by this file.",
-    "Entries are added by the asset pipeline as outputs are produced, hashed and reviewed. This file records assets; it does not create them and it grants no rights.",
-    "The asset production milestones have not started. The launch inventory in docs/ASSET_PRODUCTION.md is a production target, not a statement about the current tree.",
-    "Rights authority and provider terms for the authoring routes remain open (provenance/OPEN_ITEMS.md OI-01, OI-02, OI-03). No entry may ship until its legal origin is resolved."
+    "Populated on 2026-12-03 from the existing candidate artifacts produced by the font, starter-car visual, music and learned-style pilot tasks. Registration records provenance only; it does not create approval, grant rights or resolve open items.",
+    "Every entry has release_inclusion false. No release-rights clearance, final visual or audio approval, M4B acceptance, M5 acceptance or release readiness is claimed.",
+    "Candidate entries may retain unknown authoring provider/model facts. Unknown legal origin remains blocking, and OI-01, OI-02 and OI-03 remain open.",
+    "The nested family manifests under assets/fonts, assets/cars/starter and assets/audio remain the detailed per-family records; this manifest exposes the stable asset IDs, output paths and SHA-256 values.",
+    "No M7 or other milestone launch inventory is claimed by this file. These are the currently committed candidates, not the full production set."
   ],
   "open_items": [
     "OI-01",
