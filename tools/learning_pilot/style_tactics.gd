@@ -155,12 +155,12 @@ class StyledPolicy:
 		style_inputs = values.duplicate()
 		return ""
 
-	func predict(observation: Variant) -> DriverCommand:
+	func predict(observation: Variant, context: Dictionary = {}) -> DriverCommand:
 		last_error = ""
 		last_inference_features = []
 		if style_name.is_empty():
 			return _refuse("style_not_loaded", "load and validate a style card before prediction")
-		var validation_error := _validate_observation(observation)
+		var validation_error := Policy.validate_observation(observation)
 		if not validation_error.is_empty():
 			return _refuse("invalid_observation", validation_error)
 		var styled: Dictionary = observation.duplicate(true)
