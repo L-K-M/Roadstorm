@@ -24,6 +24,7 @@ const PRIMARY_CORRUPT := "primary_corrupt"
 const RECOVERY_FAILED := "recovery_failed"
 const WRITE_FAILED := "write_failed"
 const READ_FAILED := "read_failed"
+const FILE_TOO_LARGE := "file_too_large"
 
 
 class Result extends RefCounted:
@@ -43,6 +44,9 @@ class FileSystem extends RefCounted:
 		var file := FileAccess.open(path, FileAccess.READ)
 		if file == null:
 			return {"code": READ_FAILED, "text": ""}
+		if file.get_length() > MAX_TEXT_LENGTH:
+			file.close()
+			return {"code": FILE_TOO_LARGE, "text": ""}
 		var text := file.get_as_text()
 		file.close()
 		return {"code": OK, "text": text}
@@ -55,8 +59,9 @@ class FileSystem extends RefCounted:
 		injected_failure_stage := ""
 	) -> Error:
 		# Both temporary files live beside their destinations (same filesystem).
-		# Backup is durable before primary replacement. Every failure before the
-		# final rename leaves the previous primary untouched.
+		# Backup is written and closed before primary replacement. This is not an
+		# fsync or hardware-durability guarantee. Every failure before the final
+		# rename leaves the previous primary untouched.
 		var primary_tmp := primary_path + ".tmp"
 		var backup_tmp := backup_path + ".tmp"
 		_remove_if_present(primary_tmp)
@@ -155,6 +160,9 @@ static func validate_profile(value: Variant) -> Result:
 		return _failure(result, INVALID_SCHEMA, progress_error)
 	result.ok = true
 	result.profile = data.duplicate(true)
+	result.profile["settings"] = data["settings"].duplicate(true)
+	for key in ["music_volume", "effects_volume"]:
+		result.profile["settings"][key] = float(data["settings"][key])
 	return result
 
 
@@ -165,7 +173,7 @@ static func serialize_profile(value: Variant) -> Result:
 	var result := Result.new()
 	result.ok = true
 	result.profile = checked.profile
-	var encoded := JSON.stringify(checked.profile, "", false, true)
+	var encoded := JSON.stringify(checked.profile, "", true, true)
 	result.message = encoded + "\n"
 	return result
 
@@ -186,8 +194,8 @@ func load(primary_path: String, backup_path: String, filesystem: Variant = null)
 	if not _valid_seam(fs):
 		return _failure(Result.new(), INVALID_SCHEMA, "filesystem seam must provide read_file() and write_bundle()")
 	var primary: Dictionary = fs.read_file(primary_path)
-	if primary["code"] == OK:
-		var checked := parse_profile(primary["text"])
+	if primary["code"] == OK or primary["code"] == FILE_TOO_LARGE:
+		var checked := _parse_read(primary)
 		if checked.ok:
 			return checked
 		var backup: Dictionary = fs.read_file(backup_path)
@@ -233,8 +241,8 @@ func save(
 		return _failure(Result.new(), INVALID_SCHEMA, "filesystem seam must provide read_file() and write_bundle()")
 	var primary: Dictionary = fs.read_file(primary_path)
 	var old_text := ""
-	if primary["code"] == OK:
-		var existing := parse_profile(primary["text"])
+	if primary["code"] == OK or primary["code"] == FILE_TOO_LARGE:
+		var existing := _parse_read(primary)
 		if not existing.ok:
 			if not accept_recovered_primary:
 				return _failure(Result.new(), PRIMARY_CORRUPT, "refusing to replace invalid primary (%s); load and explicitly accept recovery" % existing.message)
@@ -275,7 +283,7 @@ static func _validate_settings(value: Variant) -> String:
 	if not value is Dictionary or value.size() != 3:
 		return "settings must contain exactly music_volume, effects_volume and units"
 	for key in ["music_volume", "effects_volume"]:
-		if not value.has(key) or not value[key] is float or not is_finite(value[key]) or value[key] < 0.0 or value[key] > 1.0:
+		if not value.has(key) or not (value[key] is int or value[key] is float) or not is_finite(value[key]) or value[key] < 0 or value[key] > 1:
 			return "settings.%s must be a finite number in 0..1" % key
 	if not value.has("units") or not value["units"] is String or not value["units"] in ["metric", "imperial"]:
 		return "settings.units must be metric or imperial"
@@ -293,6 +301,12 @@ static func _validate_progress(value: Variant) -> String:
 	if int(value["wins"]) > int(value["races_completed"]):
 		return "progress.wins cannot exceed races_completed"
 	return ""
+
+
+static func _parse_read(read_result: Dictionary) -> Result:
+	if read_result["code"] == FILE_TOO_LARGE:
+		return _failure(Result.new(), FILE_TOO_LARGE, "profile file exceeds %d bytes" % MAX_TEXT_LENGTH)
+	return parse_profile(read_result["text"])
 
 
 static func _is_int(value: Variant) -> bool:

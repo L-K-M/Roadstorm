@@ -86,6 +86,7 @@ func run_all(intentional_failure := false) -> Dictionary:
 		Callable(self, "_backup_recovery"),
 		Callable(self, "_atomic_failure_preservation"),
 		Callable(self, "_filesystem_errors"),
+		Callable(self, "_bounded_reads"),
 	]
 	var cases: Array[Dictionary] = []
 	var checks := 0
@@ -125,6 +126,10 @@ func _round_trip_and_determinism() -> Dictionary:
 	c.check(first.ok, "first save succeeds: " + first.message)
 	var bytes := _read(primary)
 	c.check(not bytes.is_empty(), "primary exists after save")
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(bytes.to_utf8_buffer())
+	c.check(bytes.to_utf8_buffer().size() == 222 and hash.finish().hex_encode() == "346dcb224e46b01faa93683b81f5608672a0dd8354db9592fefab70556bd7048", "real canonical primary has expected byte length and SHA-256")
 	c.check(_read(backup) == "", "first save has no backup")
 	var parsed := Store.parse_profile(bytes)
 	c.check(parsed.ok and parsed.profile == profile(1), "exact round trip")
@@ -137,6 +142,23 @@ func _round_trip_and_determinism() -> Dictionary:
 	var other_primary := scratch.path_join("other.json")
 	var other := store.save(profile(2), other_primary, scratch.path_join("other.json.bak"), fs)
 	c.check(other.ok and _read(other_primary) == _read(primary), "serialization deterministic across paths")
+	var scrambled := {
+		"progress": {"wins": 2, "best_lap_ms": 41234, "races_completed": 4},
+		"settings": {"units": "metric", "effects_volume": 0.5, "music_volume": 0.75},
+		"generation": 1,
+		"display_name": "Racer One",
+		"profile_id": "player_one",
+		"schema_version": 1,
+	}
+	var canonical := store.serialize_profile(scrambled)
+	c.check(canonical.ok, "scrambled valid input serializes")
+	var expected := '{"display_name":"Racer One","generation":1,"profile_id":"player_one","progress":{"best_lap_ms":41234,"races_completed":4,"wins":2},"schema_version":1,"settings":{"effects_volume":0.5,"music_volume":0.75,"units":"metric"}}\n'
+	c.check(canonical.message == expected, "scrambled input uses sorted keys at every depth")
+	c.check(Store.parse_profile(expected).profile == profile(1), "scrambled canonical form parses to the same profile")
+	var integer_zero := store.validate_profile(_nested("settings", "music_volume", 0))
+	c.check(integer_zero.ok and integer_zero.profile["settings"]["music_volume"] is float and integer_zero.profile["settings"]["music_volume"] == 0.0, "integer volume 0 accepted and normalized to float")
+	var integer_one := store.validate_profile(_nested("settings", "effects_volume", 1))
+	c.check(integer_one.ok and integer_one.profile["settings"]["effects_volume"] is float and integer_one.profile["settings"]["effects_volume"] == 1.0, "integer volume 1 accepted and normalized to float")
 	c.check(fs.calls == 3, "three explicit writes, no hidden retry")
 	return c.result()
 
@@ -156,6 +178,10 @@ func _invalid_profiles() -> Dictionary:
 		["generation_float", _with("generation", 2.0)],
 		["version_float", _with("schema_version", 1.0)],
 		["volume", _nested("settings", "music_volume", 1.5)],
+		["volume_bool", _nested("settings", "music_volume", true)],
+		["volume_string", _nested("settings", "effects_volume", "0.5")],
+		["volume_negative", _nested("settings", "music_volume", -1)],
+		["volume_too_large", _nested("settings", "effects_volume", 2)],
 		["units", _nested("settings", "units", "furlongs")],
 		["negative", _nested("progress", "races_completed", -1)],
 		["wins", _nested("progress", "wins", 5)],
@@ -281,6 +307,37 @@ func _filesystem_errors() -> Dictionary:
 	c.check(fs.files["primary"].contains('"generation":1'), "failed seam save preserves old primary")
 	c.check(not store.save(profile(1), "", "backup", fs).ok, "empty primary path refused")
 	c.check(not store.save(profile(1), "same", "same", fs).ok, "identical primary/backup paths refused")
+	return c.result()
+
+
+func _bounded_reads() -> Dictionary:
+	var c := Case.new()
+	c.name = "bounded_reads"
+	var fs := InjectedFileSystem.new()
+	_clear()
+	c.check(store.save(profile(1), primary, backup, fs).ok, "initial save for bounded-read recovery")
+	c.check(store.save(profile(2), primary, backup, fs).ok, "second save creates valid backup")
+	var oversized_path := scratch.path_join("oversized.json")
+	var file := FileAccess.open(ProjectSettings.globalize_path(oversized_path), FileAccess.WRITE)
+	file.store_string("x".repeat(ProfileStore.MAX_TEXT_LENGTH + 1))
+	file.close()
+	var raw := Store.FileSystem.new().read_file(oversized_path)
+	c.check(raw["code"] == ProfileStore.FILE_TOO_LARGE and raw["text"].is_empty(), "oversized real file rejected before text decoding")
+	file = FileAccess.open(ProjectSettings.globalize_path(primary), FileAccess.WRITE)
+	file.store_string("x".repeat(ProfileStore.MAX_TEXT_LENGTH + 1))
+	file.close()
+	c.check(FileAccess.get_file_as_string(primary).length() == ProfileStore.MAX_TEXT_LENGTH + 1, "oversized primary written to real filesystem")
+	var before := _read(primary)
+	var loaded := store.load(primary, backup, fs)
+	c.check(loaded.ok and loaded.recovered and loaded.profile["generation"] == 1, "oversized primary recovers valid backup")
+	var refused := store.save(profile(3), primary, backup, fs)
+	c.check(not refused.ok and refused.code == ProfileStore.PRIMARY_CORRUPT and refused.message.contains("exceeds"), "oversized primary replacement requires explicit recovery")
+	c.check(_read(primary) == before, "oversized primary refusal preserves bytes")
+	file = FileAccess.open(ProjectSettings.globalize_path(backup), FileAccess.WRITE)
+	file.store_string("x".repeat(ProfileStore.MAX_TEXT_LENGTH + 1))
+	file.close()
+	var backup_too_large := store.load(primary, backup, fs)
+	c.check(not backup_too_large.ok and backup_too_large.code == ProfileStore.RECOVERY_FAILED and backup_too_large.message.contains("backup read failed"), "oversized backup cannot satisfy recovery")
 	return c.result()
 
 

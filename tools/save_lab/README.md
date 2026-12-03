@@ -30,21 +30,24 @@ one-writer serialization. There is no default path or process-global state.
 The JSON object has exactly six top-level fields:
 
 ```json
-{"schema_version":1,"profile_id":"player_one","display_name":"Racer One","generation":1,"settings":{"music_volume":0.75,"effects_volume":0.5,"units":"metric"},"progress":{"races_completed":4,"wins":2,"best_lap_ms":41234}}
+{"display_name":"Racer One","generation":1,"profile_id":"player_one","progress":{"best_lap_ms":41234,"races_completed":4,"wins":2},"schema_version":1,"settings":{"effects_volume":0.5,"music_volume":0.75,"units":"metric"}}
 ```
 
 Schema identity is `roadstorm.profile.v1`; `schema_version` is `1`. IDs match
 `^[a-z][a-z0-9_]{0,31}$`. Display names are 1-32 printable characters without
-surrounding whitespace. Volumes are finite numbers in `0..1`; units are
-`metric` or `imperial`; progress counters are nonnegative safe integers and wins
-cannot exceed races. Generations are integers in `1..9007199254740991` and must
+surrounding whitespace. Finite integer or float volumes in `0..1` are accepted and
+normalized to float; units are `metric` or `imperial`; progress counters are
+nonnegative safe integers and wins cannot exceed races. Generations are integers in `1..9007199254740991` and must
 strictly increase on save. The sample above plus one newline has SHA-256
-`37aa419bae67363fdf4df0a0c446111a780fb7d7151d1476cefb3978f956e5c5`
+`346dcb224e46b01faa93683b81f5608672a0dd8354db9592fefab70556bd7048`
 (222 bytes including the newline).
 
 The strict decoder rejects malformed JSON, duplicate members at any depth,
 nonfinite/overflowing numbers, oversized text (65536 characters), unsupported
-versions, and wrong or unknown fields. Serialization is Godot
+versions, and wrong or unknown fields. The real filesystem seam returns
+`file_too_large` without decoding any file larger than 65536 bytes. Load treats
+that as an invalid primary and may recover from a valid backup; save still
+requires explicit recovery acceptance. Serialization is Godot
 `JSON.stringify(..., sort_keys=true, full_precision=true)` plus one newline.
 
 Saving validates first, reads the previous generation, writes and flushes a

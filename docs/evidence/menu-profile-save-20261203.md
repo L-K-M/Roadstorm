@@ -81,6 +81,27 @@ d9b2958aa316d33ec4442f48f624c50df20c444ea942f75cf4ce03c9919ef71d  tools/menu_sav
 040906869ef3b35b420263a6ebdf8555893c7aa70e74da1c20ff65ec5d4e86c8  tools/menu_save_lab/run_validation.sh
 ```
 
+## Profile serialization hardening rerun (2026-12-03)
+
+After canonical sorting, numeric volume normalization and pre-decode size limits
+were added to `ProfileStore`, the full menu-save lab was rerun on the shared
+checkout with the pinned-version macOS engine:
+
+```sh
+tools/menu_save_lab/run_validation.sh \
+  --godot /opt/homebrew/bin/godot \
+  --lock work/agents/26d0b056-2aa7-4da9-954c-d10b976d79ab/menu-save.lock \
+  --log work/agents/26d0b056-2aa7-4da9-954c-d10b976d79ab/menu-save-validator.log
+```
+
+Result: exit **0**, 34 checks, 0 failed; deliberate failure exited 1; PASS.
+The menu behavior and original source hashes above are unchanged. The updated
+store and its 108-check save-lab results are recorded in
+`docs/evidence/profile-save-roundtrip-20261202.md`. The canonical generation-1
+profile now has SHA-256
+`346dcb224e46b01faa93683b81f5608672a0dd8354db9592fefab70556bd7048`
+(222 bytes including its newline).
+
 ## Limits
 
 - Headless geometry is not physical-display or visual verification at 150%.

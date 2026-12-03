@@ -16,31 +16,35 @@ Lab: `tools/save_lab/README.md`, `profile_save_checks.gd`,
 Host: macOS 27.0.1, arm64. Engine:
 `4.7.2.stable.official.ed1daf0bf`, from
 `work/agents/coordinator/toolchain-m01/prefix/editor/Godot.app/Contents/MacOS/Godot`.
-Final verification timestamp: 2026-12-02T22:13:17Z.
+Final verification timestamp: 2026-12-03T03:02:17Z (hardening rerun).
 
 ```sh
-KEEP_SCRATCH=1 tools/save_lab/run_validation.sh \
-  --log work/agents/aa2a0af8-4925-4be1-8339-4cb5739e260b/validator.log
+tools/save_lab/run_validation.sh \
+  --godot /opt/homebrew/bin/godot \
+  --lock work/agents/26d0b056-2aa7-4da9-954c-d10b976d79ab/save.lock \
+  --log work/agents/26d0b056-2aa7-4da9-954c-d10b976d79ab/save-validator.log
 ```
 
 The runner staged a private project/cache under
-`work/agents/aa2a0af8-4925-4be1-8339-4cb5739e260b/save-lab-run.m7N6w0`,
-used a job-private Godot lock, checked the engine version, imported headlessly,
-ran the real-file validator, then ran the deliberate-failure validator. Each
-engine call has a 120-second watchdog. Live `.godot/` was not used.
+`work/agents/aa2a0af8-4925-4be1-8339-4cb5739e260b/`, used the hardening job's
+private Godot lock, checked the engine version, imported headlessly, and removed
+the stage after running the real-file validator and deliberate-failure
+validator. Each engine call has a 120-second watchdog. Live `.godot/` was not
+used.
 
-Result: exit code **0**, `PROFILE_SAVE_SUMMARY` with `"pass":true`, **7 cases,
-90 checks, 0 failed**. Case counts:
+Result: exit code **0**, `PROFILE_SAVE_SUMMARY` with `"pass":true`, **8 cases,
+108 checks, 0 failed**. Case counts:
 
 | Case | Checks | Failed |
 | --- | ---: | ---: |
-| round_trip_and_determinism | 9 | 0 |
-| invalid_profiles | 17 | 0 |
+| round_trip_and_determinism | 15 | 0 |
+| invalid_profiles | 21 | 0 |
 | strict_json_and_versions | 9 | 0 |
 | generation_and_corrupt_primary | 5 | 0 |
 | backup_recovery | 11 | 0 |
 | atomic_failure_preservation | 32 | 0 |
 | filesystem_errors | 7 | 0 |
+| bounded_reads | 8 | 0 |
 
 The deliberate failure printed `"pass":false` and exited **1**, as required. The
 runner treats exit 0 or a missing false summary as failure.
@@ -51,7 +55,13 @@ and JSON failures, unsupported versions, nonfinite input, duplicate nested and
 top-level members, text-size bounds, generation equality/regression, explicit
 corrupt-primary refusal, valid-backup recovery without load-time rewriting,
 explicit recovery replacement, invalid-primary-plus-invalid-backup diagnostics,
-absent-primary recovery, and no-file behavior.
+absent-primary recovery, and no-file behavior. Scrambled valid key order produces
+the same canonical bytes with sorted keys at every depth. Integer volumes 0 and
+1 are accepted and normalized to float, while booleans, strings, out-of-range
+values and nonfinite numbers are refused. Real files larger than 65536 bytes
+return `file_too_large` before text decoding; an oversized primary still recovers
+from a valid backup and refuses unaccepted replacement, while an oversized
+backup cannot satisfy recovery.
 
 Every injected write stage (`backup_temp_write`, `backup_flush`,
 `backup_close`, `backup_rename`, `primary_temp_write`, `primary_flush`,
@@ -67,14 +77,15 @@ Schema ID: `roadstorm.profile.v1`; serialized `schema_version`: `1`.
 Canonical generation-1 fixture (one trailing newline, 222 bytes):
 
 ```json
-{"schema_version":1,"profile_id":"player_one","display_name":"Racer One","generation":1,"settings":{"music_volume":0.75,"effects_volume":0.5,"units":"metric"},"progress":{"races_completed":4,"wins":2,"best_lap_ms":41234}}
+{"display_name":"Racer One","generation":1,"profile_id":"player_one","progress":{"best_lap_ms":41234,"races_completed":4,"wins":2},"schema_version":1,"settings":{"effects_volume":0.5,"music_volume":0.75,"units":"metric"}}
 ```
 
 SHA-256:
-`37aa419bae67363fdf4df0a0c446111a780fb7d7151d1476cefb3978f956e5c5`.
+`346dcb224e46b01faa93683b81f5608672a0dd8354db9592fefab70556bd7048`.
 
-This hash was independently checked with `shasum -a 256` against a real primary
-written by the lab. Serialization uses sorted JSON object keys, full float
+This hash and the 222-byte length are checked with `HashingContext` against a real
+primary written by the lab, and independently with `shasum -a 256`. Serialization
+uses sorted JSON object keys, full float
 precision, compact separators, and one newline. Generation-1 input bytes were
 also compared directly with the parsed profile and with a generation-1 save at
 another path.
@@ -84,8 +95,8 @@ another path.
 These hashes identify the final implementation/lab bytes at the successful run:
 
 ```text
-e95ad1ff70259740356222ac082c71889934ccdfd3999e94524131a504163567  src/save/profile_store.gd
-050d203544d6ca3d68d056f5e618a5539ac7383c15f1f8a9160acc1edcf28909  tools/save_lab/profile_save_checks.gd
+4cb7cac3cb5338aaa6b5b5b042f6f4f245ae4b6f44d92154c4e32e6569dcf4eb  src/save/profile_store.gd
+2fccd9f29a0180678874f856dd6fb0ea587d23a8cd1f869f672458357fb47517  tools/save_lab/profile_save_checks.gd
 a9eabe693dec90978ecb555401a55d1a504209b4d4f3e705320c85029296f870  tools/save_lab/validate_profile_save.gd
 a0391435c792049431598ecae32d74a3f8a8ad443d752950ff7ab91020fc6a66  tools/save_lab/run_validation.sh
 ```
