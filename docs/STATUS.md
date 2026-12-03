@@ -1096,3 +1096,10 @@ The J40 promotion repair preserves raw displaced bytes before publication
 and keeps the newest valid prior generation active as backup. The isolated
 suite passed 174 checks and detected its deliberate failure. The runtime
 profile-service integration remains in progress.
+
+Both independent reviews of `61cdd1c` returned changes required. They agree
+on destructive save promotion, and GLM also reproduced an interrupted
+conflict that cannot be retried. Promotion evidence preservation is
+integrated. Backup-selected interruption and resumable explicit selection
+have separate repairs in progress. The review pair and disposition are in
+`docs/evidence/checkpoint-61cdd1c-decision-20261203.md`.
