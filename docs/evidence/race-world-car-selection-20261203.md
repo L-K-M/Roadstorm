@@ -95,6 +95,11 @@ focused lab passes 680 checks in
 `work/agents/race-world-car-coordinator-final/summary.json`, and the stock
 RaceWorld runner passes again.
 
+The first stock menu-entry render then found the 660 Logical-pixel panel wider
+than the 960-pixel viewport at 150% scale. Reducing the panel minimum to 640
+logical pixels keeps it exactly within the viewport; all three menu renders and
+the injected hidden-entry control now behave as expected.
+
 ## Final input hashes
 
 | Path | SHA-256 |
@@ -102,7 +107,7 @@ RaceWorld runner passes again.
 | `src/presentation/race_world.gd` | `e4b6b30aca10a07e163dad9e8ee6d5d116d947d2b634c956b836a288d0873bfc` |
 | `src/presentation/flow_scene.gd` | `61becc6611069e239af6242a3ad7387cf89a7beb76592b44fbf8d3648687052f` |
 | `src/boot/main_menu.gd` | `00a3824b168dc85dbc7ff8b29c5d1320bd3f8c6cfaaefb37337e5e6064b370c8` |
-| `scenes/main_menu.tscn` | `2b0153b1f17b60d2d9223d25ae9237aba9dd466d966494d100fdd377c0050d8a` |
+| `scenes/main_menu.tscn` | `220c3d6e54c016087781370f1d638a4ac34aa6f2c81d9fcaf496dc1442f71764` |
 | `tools/race_world_car_lab/run_validation.py` | `f0928a2b76a9ff50f2c1003ba7436fc891f260a6961f6f7cfb3cf3c87f87e655` |
 | `tools/race_world_car_lab/validate_car_selection.gd` | `2052f466703423baa3d039e6969c013068b5abf2c98666a1d20ed70e6f6c7f66` |
 | `tools/race_world_car_lab/README.md` | `eb16be0f046ab7a5cc36f301a7954168ada4cac825cb616c9e90de6c7e45f4f5` |

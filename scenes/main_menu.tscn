@@ -36,7 +36,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="VBoxContainer" parent="Center"]
-custom_minimum_size = Vector2(660, 0)
+custom_minimum_size = Vector2(640, 0)
 layout_mode = 2
 theme_override_constants/separation = 0
 alignment = 1
