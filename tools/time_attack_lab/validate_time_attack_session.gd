@@ -15,6 +15,7 @@ var _failures: Array[String] = []
 
 func _initialize() -> void:
 	_gapless_run_up_and_physical_route_ids()
+	_extended_circuit_route()
 	_medal_boundaries_and_pending()
 	_invalidations_and_fresh_run_up()
 	_crossing_rejections()
@@ -57,6 +58,23 @@ func _gapless_run_up_and_physical_route_ids() -> void:
 	var pending_lap := pending.consume_tick([Fixture.crossing(7, 0), Fixture.crossing(93, 0), Fixture.crossing(41, 1)], 1)
 	_check(pending_lap["state"] == "completed" and pending_lap["medal_status"] == "pending" and pending_lap["medal"] == "pending",
 		"missing reference reports pending rather than inventing thresholds")
+
+
+func _extended_circuit_route() -> void:
+	var route: Array[int] = [0]
+	for gate in range(1, 65):
+		route.append(gate)
+	route.append(0)
+	var opened := SessionCode.from_dictionary(Fixture.CONFIG, route)
+	_check(opened["ok"], "circuits with more than 64 route entries open")
+	if not opened["ok"]:
+		return
+	var session: SessionCode = opened["session"]
+	for ordinal in range(route.size()):
+		var time_us := 1000 * ordinal
+		session.consume_tick([Fixture.crossing(route[ordinal], time_us)], time_us)
+	_check(session.snapshot()["state"] == "completed" and session.snapshot()["lap_time_us"] == 65000,
+		"extended route requires every gate and finishes at the second seam")
 
 
 func _medal_boundaries_and_pending() -> void:

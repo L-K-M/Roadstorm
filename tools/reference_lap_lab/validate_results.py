@@ -5,11 +5,10 @@ import math
 import pathlib
 import sys
 
-EXPECTED = {(mode, car) for mode in ("time_attack", "arcade_rush")
-            for car in ("car.balanced_starter", "car.sparrow")}
-
-
-def validate(path: pathlib.Path) -> list[str]:
+def validate(path: pathlib.Path, course: str = "course.riviera_run", car: str = "") -> list[str]:
+    cars = [car] if car else ["car.balanced_starter", "car.sparrow"]
+    expected = {(mode, car_id) for mode in ("time_attack", "arcade_rush") for car_id in cars}
+    attempt_count = len(expected) * 5
     errors = []
     try:
         data = json.loads(path.read_text())
@@ -21,18 +20,20 @@ def validate(path: pathlib.Path) -> list[str]:
         errors.append("development-only label missing")
     if data.get("physics_hz") != 60 or data.get("assists") != "standard":
         errors.append("fixed settings changed")
+    if data.get("course_id") != course or data.get("cars_requested", cars if not car else []) != cars:
+        errors.append("unexpected course or car scope")
     attempts = data.get("attempts", [])
-    if len(attempts) != 20:
-        errors.append(f"expected 20 retained attempts, found {len(attempts)}")
+    if len(attempts) != attempt_count:
+        errors.append(f"expected {attempt_count} retained attempts, found {len(attempts)}")
     warmups = data.get("warmups", [])
-    if len(warmups) != len(EXPECTED) or {
+    if len(warmups) != len(expected) or {
         (item.get("mode"), item.get("car_id")) for item in warmups if item.get("attempt") == 0
-    } != EXPECTED:
+    } != expected:
         errors.append("missing retained warm-up attempts")
     seen = set()
     for a in attempts:
         key = (a.get("mode"), a.get("car_id"))
-        if key not in EXPECTED:
+        if key not in expected:
             errors.append(f"unexpected attempt binding {key}")
             continue
         seen.add((*key, a.get("attempt")))
@@ -67,7 +68,7 @@ def validate(path: pathlib.Path) -> list[str]:
         speeds = a.get("speed_samples_m_s", [])
         if not speeds or any(not math.isfinite(float(v)) for v in speeds):
             errors.append(f"missing/nonfinite speed samples: {key}")
-    if seen != {(*key, number) for key in EXPECTED for number in range(1, 6)}:
+    if seen != {(*key, number) for key in expected for number in range(1, 6)}:
         errors.append("attempt numbering is incomplete or duplicated")
     probes = data.get("failure_probes", [])
     if len(probes) != 2 or {p.get("mode") for p in probes} != {"time_attack", "arcade_rush"}:
@@ -76,7 +77,7 @@ def validate(path: pathlib.Path) -> list[str]:
         if probe.get("clean") or not probe.get("failure_probe") or not probe.get("abort_reason"):
             errors.append("failure probe was not retained as an explicit abort")
     summaries = {(s.get("mode"), s.get("car_id")): s for s in data.get("series", [])}
-    if set(summaries) != EXPECTED:
+    if set(summaries) != expected:
         errors.append("missing mode/car series")
     for key, s in summaries.items():
         matching = [a for a in attempts if (a.get("mode"), a.get("car_id")) == key]
@@ -95,9 +96,10 @@ def validate(path: pathlib.Path) -> list[str]:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: validate_results.py MEASUREMENTS_JSON")
-    problems = validate(pathlib.Path(sys.argv[1]))
+    if len(sys.argv) not in (2, 4):
+        raise SystemExit("Usage: validate_results.py MEASUREMENTS_JSON [COURSE_ID CAR_ID]")
+    course, car = sys.argv[2:4] if len(sys.argv) == 4 else ("course.riviera_run", "")
+    problems = validate(pathlib.Path(sys.argv[1]), course, car)
     for problem in problems:
         print("REFERENCE_LAP_VALIDATION_FAIL " + problem, file=sys.stderr)
     if problems:

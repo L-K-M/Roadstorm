@@ -15,7 +15,8 @@ const STANDARD_CAR := "car.balanced_starter"
 const STANDARD_ASSISTS := "standard"
 const MEDAL_FACTOR_HUNDREDTHS := {"bronze": 125, "silver": 112, "gold": 105}
 const MAX_CROSSING_SAMPLES := 64
-const MAX_GATES := 64
+# Stormpeak's authored progress route includes more than 64 gates.
+const MAX_GATES := 128
 const MAX_DURATION_US := 86_400_000_000
 const CREDITS := 0
 

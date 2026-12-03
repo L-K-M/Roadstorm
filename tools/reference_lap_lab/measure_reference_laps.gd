@@ -12,7 +12,8 @@ const Recipe := preload("res://src/race/race_recipe_tuning.gd")
 const Timed := preload("res://src/modes/time_attack_race.gd")
 const Arcade := preload("res://src/modes/arcade_rush_timer.gd")
 const ID := "reference.human"
-const CARS := {"car.balanced_starter": "comet", "car.sparrow": "sparrow"}
+const DEFAULT_CARS := ["car.balanced_starter", "car.sparrow"]
+const DEFAULT_COURSE := "course.riviera_run"
 const POLICY := "reference-lap-lab.route-local.v2"
 const ASSISTS := "standard"
 const ATTEMPTS := 5
@@ -20,6 +21,7 @@ const MAX_TICKS := 54000
 
 var failures: Array[String] = []
 var output_dir := ""
+var course_id := DEFAULT_COURSE
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -31,7 +33,13 @@ func _check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	output_dir = args[0] if not args.is_empty() else "res://../reference-lap-results"
+	if args.is_empty() or args.size() > 3:
+		printerr("Reference lap lab requires output directory, then optional course and car IDs.")
+		quit(2)
+		return
+	output_dir = args[0]
+	course_id = args[1] if args.size() > 1 else DEFAULT_COURSE
+	var cars: Array = [args[2]] if args.size() > 2 else DEFAULT_CARS
 	var source_sha := FileAccess.get_file_as_string("res://../source-sha.txt").strip_edges()
 	var engine := OS.get_processor_count()
 	var result := {
@@ -39,7 +47,7 @@ func _run() -> void:
 		"source_sha": source_sha, "engine": Engine.get_version_info()["string"],
 		"backend": "kinematic ArcadeMotor; not Jolt", "renderer": "headless, no rendering",
 		"physics_hz": 60, "platform": OS.get_name(), "processor_count": engine,
-		"course_id": "course.riviera_run", "policy": POLICY, "assists": ASSISTS,
+		"course_id": course_id, "cars_requested": cars, "policy": POLICY, "assists": ASSISTS,
 		"configuration": "stock 0/0/0", "countdown_seconds": 3.0,
 		"attempts_requested_per_mode_car": ATTEMPTS, "settings": {
 			"lateral_gain": 0.14, "heading_gain": 0.8, "lateral_speed_gain": 0.09,
@@ -61,15 +69,20 @@ func _run() -> void:
 			"Aborts and misses are retained and excluded from clean medians, never deleted or replaced.",
 		],
 	}
-	for car_id in CARS:
+	var progress = _load_course()
+	if progress == null:
+		printerr("Unknown or invalid closed course: " + course_id)
+		quit(2)
+		return
+	for car_id in cars:
+		var recipe_path := _recipe_path(car_id)
+		var tuning = _load_tuning(recipe_path)
+		if tuning == null:
+			printerr("Unknown or invalid stock car: " + str(car_id))
+			quit(2)
+			return
+		var recipe_sha := FileAccess.get_sha256(recipe_path)
 		for mode in ["time_attack", "arcade_rush"]:
-			var recipe_name: String = CARS[car_id]
-			var tuning = _load_tuning(recipe_name)
-			var recipe_sha := FileAccess.get_sha256("res://content/cars/starter/%s.json" % recipe_name)
-			var progress = _load_course()
-			if tuning == null or progress == null:
-				_check(false, "setup failed for " + car_id)
-				continue
 			result["warmups"].append(_attempt(mode, progress, tuning, car_id, recipe_sha, source_sha, 0))
 			var clean: Array = []
 			for attempt in range(1, ATTEMPTS + 1):
@@ -90,10 +103,12 @@ func _run() -> void:
 				summary["clean_elapsed_us"] = times
 				summary["clean_sector_us"] = clean.map(func(x): return x["sector_us"])
 			result["series"].append(summary)
+	var probe_car: String = cars[0]
+	var probe_recipe := _recipe_path(probe_car)
+	var probe_tuning = _load_tuning(probe_recipe)
 	for mode in ["time_attack", "arcade_rush"]:
-		var tuning = _load_tuning("comet")
-		var progress = _load_course()
-		result["failure_probes"].append(_attempt(mode, progress, tuning, "car.balanced_starter", "failure-probe", source_sha, 1, true))
+		result["failure_probes"].append(_attempt(mode, progress, probe_tuning, probe_car,
+			FileAccess.get_sha256(probe_recipe), source_sha, 1, true))
 	var file := FileAccess.open(output_dir.path_join("measurements.json"), FileAccess.WRITE)
 	file.store_string(JSON.stringify(result, "\t") + "\n")
 	file.close()
@@ -104,7 +119,7 @@ func _load_course():
 	var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://content/courses/catalog.json"))
 	var entry
 	for candidate in catalog["entries"]:
-		if candidate["course_id"] == "course.riviera_run":
+		if candidate["course_id"] == course_id:
 			entry = candidate
 	if entry == null:
 		return null
@@ -112,7 +127,11 @@ func _load_course():
 	if not parsed.get("ok", false):
 		return null
 	var sampled: Dictionary = Sampler.build_uniform_table(parsed["document"], 8.0)
+	if not sampled.get("ok", false):
+		return null
 	var frames: Dictionary = Frames.build_closed_frame_table(sampled["table"])
+	if not frames.get("ok", false):
+		return null
 	var stations: Array[float] = [0.0]
 	var station := 80.0
 	var total: float = frames["frame_table"].total_length_m
@@ -131,8 +150,21 @@ func _load_course():
 	p.set_meta(&"course_lap_length_m", total)
 	return p
 
-func _load_tuning(recipe_name: String):
-	var recipe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/cars/starter/%s.json" % recipe_name))
+func _recipe_path(car_id: String) -> String:
+	var root := "res://"
+	var catalog := CarCatalog.load_catalog(FileAccess.get_file_as_string("res://content/cars/catalog.json"), root)
+	if not catalog.get("ok", false):
+		return ""
+	var entry := CarCatalog.entry_by_id(catalog["entries"], car_id)
+	return root.path_join(entry["source_path"]) if not entry.is_empty() else ""
+
+
+func _load_tuning(recipe_path: String):
+	if recipe_path.is_empty():
+		return null
+	var recipe: Variant = JSON.parse_string(FileAccess.get_file_as_string(recipe_path))
+	if not recipe is Dictionary:
+		return null
 	var mapped = Handling.map_handling(recipe)
 	if not mapped.is_ok():
 		return null
@@ -166,7 +198,7 @@ func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String
 	if mode == "time_attack":
 		var started: Dictionary = Timed.start(sim, ID, {
 			"mode": "time_attack", "car_id": car_id, "configuration": "stock", "configuration_hash": record["configuration_hash"],
-			"assists": ASSISTS, "course_id": "course.riviera_run", "course_revision": record["course_revision"],
+			"assists": ASSISTS, "course_id": course_id, "course_revision": record["course_revision"],
 			"handling_revision": recipe_sha, "engine_revision": "ArcadeMotor-current",
 		})
 		if not started.get("ok", false):
@@ -183,7 +215,7 @@ func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String
 		# Four deliberately generous fixed sectors are measured without using their values as a pace target.
 		var reference := {"schema": Arcade.REFERENCE_SCHEMA, "revision": "development-lab-fixed-budgets.v1",
 			"provenance": "Reference lap lab; fixed non-calibration development timer", "binding": {
-				"mode": "arcade_rush", "course_id": "course.riviera_run", "car_id": car_id, "laps": 1,
+				"mode": "arcade_rush", "course_id": course_id, "car_id": car_id, "laps": 1,
 				"configuration": "stock", "difficulty": "rookie", "start": "standing", "assists": ASSISTS,
 				"engine_revision": "ArcadeMotor-current", "handling_revision": recipe_sha,
 				"course_revision": record["course_revision"], "reference_driver_revision": POLICY,
@@ -227,7 +259,8 @@ func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String
 			record["abort_reason"] = "step_refused"
 			record["step_error"] = stepped.get("error", "")
 			break
-		var tick_end_us := int(round(sim.state.race_ticks * 1000000.0 / sim.state.tick_rate_hz))
+		var tick_start_us := roundi(float(sim.state.race_ticks - 1) * 1000000.0 / sim.state.tick_rate_hz)
+		var tick_end_us := roundi(float(sim.state.race_ticks) * 1000000.0 / sim.state.tick_rate_hz)
 		var crossings: Array[Dictionary] = []
 		if runtime.recovery_count != previous_recovery:
 			crossings.append({"gate_index": 0, "crossing_time_us": tick_end_us, "motion_kind": 1})
@@ -246,7 +279,9 @@ func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String
 				if previous_distance < target and runtime.distance_m >= target:
 					var fraction := (target - previous_distance) / (runtime.distance_m - previous_distance)
 					var lateral := lerpf(previous_lateral, runtime.lateral_m, fraction)
-					var sample := {"gate_index": 0 if mode == "time_attack" and gate_index == 0 else ordinal, "crossing_time_us": int(round((sim.state.race_ticks - 1) * 1000000.0 / sim.state.tick_rate_hz + (tick_end_us - int(round((sim.state.race_ticks - 1) * 1000000.0 / sim.state.tick_rate_hz))) * fraction)), "motion_kind": 0}
+					var sample := {"gate_index": 0 if mode == "time_attack" and gate_index == 0 else ordinal,
+						"crossing_time_us": tick_start_us + roundi(float(tick_end_us - tick_start_us) * fraction),
+						"motion_kind": 0}
 					var width: float = sim._frame_at(target)["width_m"] if mode == "arcade_rush" else gate.width_m
 					if absf(lateral) > width * 0.5:
 						record["abort_reason"] = "missed_gate_width"

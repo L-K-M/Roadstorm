@@ -2,7 +2,7 @@ extends SceneTree
 
 const MENU := "res://scenes/main_menu.tscn"
 const RACE := "res://scenes/race.tscn"
-const COURSE := "course.riviera_run"
+const DEFAULT_COURSE := "course.riviera_run"
 
 var checks := 0
 var failures: Array[String] = []
@@ -24,7 +24,11 @@ func _run() -> void:
 	_check(before.ok, "Time Attack begins with a saved profile")
 	var courses := menu.get_node("Center/Panel/Content/RaceCourses/Course") as OptionButton
 	var cars := menu.get_node("Center/Panel/Content/RaceCourses/Car") as OptionButton
-	_select(courses, COURSE)
+	var course := DEFAULT_COURSE
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--course="):
+			course = argument.trim_prefix("--course=")
+	_select(courses, course)
 	_select(cars, "car.longshot")
 	var button := menu.get_node("Center/Panel/TimeAttackButton") as Button
 	button.pressed.emit()
@@ -37,6 +41,10 @@ func _run() -> void:
 		_finish()
 		return
 	world.set_physics_process(false)
+	_check(world._active_event.course_id == course, "the selected course reaches the race")
+	if course == "course.stormpeak_finale":
+		_check(world._time_attack.session.snapshot()["route_gate_indices"].size() > 64,
+			"Stormpeak opens its complete extended route")
 	_check(world.simulation.cars.size() == 1 and world._active_event.mode == "time_attack", "Time Attack launches without opponents")
 	_check(world.simulation.cars[world.HUMAN_ID].distance_m <= -80.0, "car spawns with a real approach before the seam")
 	_check(world._time_attack.session.snapshot()["lap_start_us"] == -1, "flying clock has not started in the grid")

@@ -8,12 +8,14 @@ if [[ ${1:-} == --private-source ]]; then
   private_source=true
   shift
 fi
-if [[ $# != 1 ]]; then
-  echo "Usage: tools/reference_lap_lab/run.sh [--private-source] OUTPUT_DIR" >&2
+if [[ $# -lt 1 || $# -gt 3 ]]; then
+  echo "Usage: tools/reference_lap_lab/run.sh [--private-source] OUTPUT_DIR [COURSE_ID [CAR_ID]]" >&2
   exit 2
 fi
 mkdir -p "$1" "$repo/work/tmp"
 output=$(CDPATH= cd -- "$1" && pwd -P)
+course_id=${2:-course.riviera_run}
+car_id=${3:-}
 stage=$(mktemp -d "$repo/work/tmp/roadstorm-reference-lap.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 trap 'exit 143' HUP INT TERM
@@ -24,7 +26,7 @@ if [[ "$private_source" == true ]]; then
     exit 2
   fi
   revision=private-overlay
-  tar -cf "$stage/source.tar" -C "$repo"     --exclude=./.godot --exclude=./.git --exclude=./work --exclude=./build .
+  COPYFILE_DISABLE=1 tar -cf "$stage/source.tar" -C "$repo"     --exclude=./.godot --exclude=./.git --exclude=./work --exclude=./build .
 else
   if [[ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)" != "$repo" ]]; then
     echo "Run from the checkout root or specify --private-source." >&2
@@ -42,11 +44,13 @@ export HOME="$stage/home" TMPDIR="$stage/tmp" XDG_DATA_HOME="$stage/data"
 export XDG_CONFIG_HOME="$stage/config" XDG_CACHE_HOME="$stage/cache"
 godot=${ROADSTORM_GODOT:-godot}
 timeout -k 5 10 "$godot" --version | grep -Fx '4.7.2.stable.official.ed1daf0bf'
+args=("$output" "$course_id")
+if [[ -n "$car_id" ]]; then args+=("$car_id"); fi
 cd "$stage/source"
 timeout -k 5 180 "$godot" --headless --import > "$output/import.log" 2>&1
-timeout -k 5 240 "$godot" --headless --fixed-fps 60   --script res://tools/reference_lap_lab/measure_reference_laps.gd -- "$output" > "$output/measurements.log" 2>&1
+timeout -k 5 240 "$godot" --headless --fixed-fps 60   --script res://tools/reference_lap_lab/measure_reference_laps.gd -- "${args[@]}" > "$output/measurements.log" 2>&1
 if grep -E 'SCRIPT ERROR|^ERROR:|Parse Error|leaked at exit' "$output"/{import,measurements}.log; then
   exit 1
 fi
-python3 "$stage/source/tools/reference_lap_lab/validate_results.py" "$output/measurements.json"
+python3 "$stage/source/tools/reference_lap_lab/validate_results.py" "$output/measurements.json" "$course_id" "$car_id"
 grep -qE '^REFERENCE_LAP_RESULT .*"failures":\[\]' "$output/measurements.log"
