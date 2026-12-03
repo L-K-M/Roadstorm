@@ -24,10 +24,18 @@ extends SceneTree
 ## gameplay claim. They use explicit test tuning values and assert invariants,
 ## paired direction, immutability and replay equality rather than re-implementing
 ## motor formulas.
+##
+## The J15 cases (from `j07_tuning_validation` on) implement the predicates of
+## docs/evidence/m1-handling-model-decision-20261203.md with its provisional
+## values. The 29 earlier cases keep their expectations unchanged: every J07
+## tuning field defaults to an inert value, and the stability assist acts only
+## on a factor below 1, which those cases pass solely to the immutability,
+## replay and refusal checks.
 
 const DriverCommandScript = preload("res://src/simulation/driver_command.gd")
 const CarStateScript = preload("res://src/simulation/car_state.gd")
 const ArcadeMotorScript = preload("res://src/simulation/arcade_motor.gd")
+const DriftPhaseModelScript = preload("res://src/simulation/drift_phase_model.gd")
 const PureMotorDriverScript = preload("res://tools/motor_test_support/pure_motor_driver.gd")
 
 const CASE_IDS := [
@@ -60,6 +68,14 @@ const CASE_IDS := [
 	"surge_immutability",
 	"surge_deterministic_replay",
 	"surge_default_legacy",
+	"j07_tuning_validation",
+	"zero_steer_bit_identical",
+	"grip_limit_full_lock_60",
+	"grip_corner_30m_at_18",
+	"drift_rotation_steer_monotonic",
+	"stability_full_lock_ceiling",
+	"surge_speed_cap",
+	"surface_tuning_transform",
 ]
 
 var d := PureMotorDriverScript.new()
@@ -183,6 +199,22 @@ func _run_case(case_id: String) -> Dictionary:
 			_case_surge_deterministic_replay()
 		"surge_default_legacy":
 			_case_surge_default_legacy()
+		"j07_tuning_validation":
+			_case_j07_tuning_validation()
+		"zero_steer_bit_identical":
+			_case_zero_steer_bit_identical()
+		"grip_limit_full_lock_60":
+			_case_grip_limit_full_lock_60()
+		"grip_corner_30m_at_18":
+			_case_grip_corner_30m_at_18()
+		"drift_rotation_steer_monotonic":
+			_case_drift_rotation_steer_monotonic()
+		"stability_full_lock_ceiling":
+			_case_stability_full_lock_ceiling()
+		"surge_speed_cap":
+			_case_surge_speed_cap()
+		"surface_tuning_transform":
+			_case_surface_tuning_transform()
 	var result := {
 		"case": case_id,
 		"pass": d.failures.is_empty(),
@@ -2067,3 +2099,729 @@ func _trace_surge_proposals(
 			proposals.append(proposal)
 			current = proposal.state
 	return proposals
+
+
+# ---------------------------------------------------------------------------
+# J15: J07 handling model (docs/evidence/m1-handling-model-decision-20261203.md)
+# ---------------------------------------------------------------------------
+
+## J07 provisional grip and drift lateral limits, m/s^2 (mirrors J07_FIELDS).
+const J07_A_GRIP := 14.0
+const J07_A_DRIFT := 12.0
+const J07_SCRUB := 4.0
+const J07_CEILING_DEG := 65.0
+## Inert default slip ceiling (ArcadeMotor.SLIP_CEILING_MAX_DEG). A literal, so
+## the file still parses against the 3e3061f motor and its cases fail one by one.
+const INERT_SLIP_CEILING_DEG := 180.0
+## Relative tolerance for limits measured from 32-bit Vector2 velocities.
+const LIMIT_TOLERANCE := 1e-3
+## J07 section 3 recorded minimum: each 0.5 steer step adds at least this
+## fraction of `A_drift / v` to the drift travel-rotation rate.
+const DRIFT_STEER_STEP_MIN_FRACTION := 0.15
+## J07 section 3: full throttle adds at least this fraction of `A_drift / v`.
+const DRIFT_THROTTLE_MIN_FRACTION := 0.05
+
+
+## Bit-exact record of one proposal: every committed motor output as float64
+## (Vector2 components widen exactly), so `-0.0` and `+0.0` differ.
+func _proposal_bits(proposal) -> PackedByteArray:
+	var state = proposal.state
+	var values := PackedFloat64Array([
+		state.position_m.x,
+		state.position_m.y,
+		state.velocity_m_s.x,
+		state.velocity_m_s.y,
+		state.heading_rad,
+		1.0 if state.reverse_engaged else 0.0,
+		state.reverse_hold_s,
+		1.0 if state.grounded else 0.0,
+		proposal.displacement_m.x,
+		proposal.displacement_m.y,
+		proposal.yaw_delta_rad,
+	])
+	return values.to_byte_array()
+
+
+## Run the live motor and the frozen 3e3061f oracle side by side, each on its
+## own chain of states, and report the first tick whose outputs differ in any
+## bit. `digest` is the SHA-256 of the oracle trace (measurement only).
+func _compare_with_legacy(
+	initial, command, tuning, legacy_tuning, ticks: int,
+	drift_blend: float, stability_factor: float, surge_grant_m_s: float
+) -> Dictionary:
+	var current = initial
+	var legacy_current = initial
+	var mismatch_tick := -1
+	var completed := 0
+	var hashing := HashingContext.new()
+	hashing.start(HashingContext.HASH_SHA256)
+	for tick in range(ticks):
+		var live = d.advance_full(
+			current, command, tuning, drift_blend, stability_factor, surge_grant_m_s
+		)
+		var legacy = d.legacy_advance_full(
+			legacy_current, command, legacy_tuning, drift_blend, stability_factor, surge_grant_m_s
+		)
+		if live == null or legacy == null:
+			break
+		var legacy_bits := _proposal_bits(legacy)
+		hashing.update(legacy_bits)
+		if mismatch_tick < 0 and _proposal_bits(live) != legacy_bits:
+			mismatch_tick = tick + 1
+		current = live.state
+		legacy_current = legacy.state
+		completed += 1
+	return {
+		"completed": completed,
+		"mismatch_tick": mismatch_tick,
+		"final": current,
+		"digest": hashing.finish().hex_encode(),
+	}
+
+
+## Legacy oracle tuning with the `handling_tuning()` values.
+func _legacy_handling_tuning():
+	return d.make_legacy_tuning(
+		[[0.0, 9.0], [20.0, 6.0], [45.0, 3.0], [60.0, 0.0]],
+		12.0, 0.0009, 0.25, 0.12, 1.6, 4.0, 1.0, 0.3, 4.0, 8.0
+	)
+
+
+## Record a failed check for every J07 tuning member the motor lacks, so an
+## older motor fails these cases one by one instead of raising script errors.
+## Returns true when the whole J07 tuning API is present.
+func _require_j07_tuning_api(tuning) -> bool:
+	var present := true
+	for field_name in PureMotorDriverScript.J07_FIELDS.keys() + ["surge_speed_cap_m_s"]:
+		var declared: bool = field_name in tuning
+		d.check(declared, "MotorTuning declares %s" % field_name)
+		present = present and declared
+	for method_name in ["has_lateral_limits", "copy", "for_surface"]:
+		var declared: bool = tuning.has_method(method_name)
+		d.check(declared, "MotorTuning declares %s()" % method_name)
+		present = present and declared
+	return present
+
+
+func _case_j07_tuning_validation() -> void:
+	var defaults = ArcadeMotorScript.MotorTuning.make(d.make_curve([[0.0, 9.0], [20.0, 0.0]]))
+	if not _require_j07_tuning_api(defaults):
+		return
+	d.check(defaults.is_valid(), "default tuning stays valid")
+	d.check(not defaults.has_lateral_limits(), "friction model is off by default")
+	d.check(is_inf(defaults.lateral_accel_grip_m_s2), "grip lateral limit defaults to INF")
+	d.check(is_inf(defaults.lateral_accel_drift_m_s2), "drift lateral limit defaults to INF")
+	d.check(defaults.understeer_scrub_m_s2 == 0.0, "scrub defaults to zero")
+	d.check(defaults.drift_rotation_base == 1.0, "drift modulation base defaults to 1")
+	d.check(defaults.drift_rotation_steer_gain == 0.0, "drift steer gain defaults to 0")
+	d.check(defaults.drift_rotation_throttle_gain == 0.0, "drift throttle gain defaults to 0")
+	d.check(defaults.drift_rotation_min == 1.0, "drift modulation floor defaults to 1")
+	d.check(
+		defaults.stability_slip_ceiling_deg == INERT_SLIP_CEILING_DEG,
+		"slip ceiling defaults to the inert 180 degrees"
+	)
+	d.check(is_inf(defaults.surge_speed_cap_m_s), "surge cap defaults to INF")
+
+	var active = d.j07_tuning()
+	d.check(active.is_valid(), "J07 provisional tuning is valid")
+	d.check(active.has_lateral_limits(), "J07 provisional tuning activates the friction model")
+
+	var refusals := [
+		["lateral_accel_grip_m_s2", 14.0, "finite grip limit with INF drift limit"],
+		["lateral_accel_grip_m_s2", 0.0, "zero grip limit"],
+		["lateral_accel_grip_m_s2", -1.0, "negative grip limit"],
+		["lateral_accel_grip_m_s2", NAN, "NaN grip limit"],
+		["lateral_accel_grip_m_s2", -INF, "-INF grip limit"],
+		["lateral_accel_drift_m_s2", 12.0, "finite drift limit with INF grip limit"],
+		["understeer_scrub_m_s2", -0.1, "negative scrub"],
+		["understeer_scrub_m_s2", INF, "INF scrub"],
+		["understeer_scrub_m_s2", NAN, "NaN scrub"],
+		["drift_rotation_base", -0.1, "negative modulation base"],
+		["drift_rotation_base", 1.1, "modulation base above 1"],
+		["drift_rotation_base", NAN, "NaN modulation base"],
+		["drift_rotation_steer_gain", -0.1, "negative steer gain"],
+		["drift_rotation_steer_gain", INF, "INF steer gain"],
+		["drift_rotation_throttle_gain", -0.1, "negative throttle gain"],
+		["drift_rotation_min", 0.0, "zero modulation floor"],
+		["drift_rotation_min", 1.1, "modulation floor above 1"],
+		["stability_slip_ceiling_deg", 0.0, "zero slip ceiling"],
+		["stability_slip_ceiling_deg", 180.5, "slip ceiling above 180 degrees"],
+		["stability_slip_ceiling_deg", INF, "INF slip ceiling"],
+		["surge_speed_cap_m_s", -1.0, "negative surge cap"],
+		["surge_speed_cap_m_s", NAN, "NaN surge cap"],
+		["surge_speed_cap_m_s", -INF, "-INF surge cap"],
+	]
+	var state = d.make_state(Vector2.ZERO, Vector2(0.0, 20.0))
+	var command = DriverCommandScript.create(0.5, 0.5, 0.0, 0.0)
+	for refusal in refusals:
+		var tuning = ArcadeMotorScript.MotorTuning.make(d.make_curve([[0.0, 9.0], [20.0, 0.0]]))
+		tuning.set(refusal[0], refusal[1])
+		d.check(not tuning.is_valid(), "%s refused by validation" % refusal[2])
+		d.check(d.advance(state, command, tuning) == null, "%s refused by propose" % refusal[2])
+	var zero_cap = d.j07_tuning()
+	zero_cap.surge_speed_cap_m_s = 0.0
+	d.check(zero_cap.is_valid(), "a zero surge cap is valid (no surge ever)")
+
+	# copy() is field-equal and independent of the original.
+	var copied = active.copy()
+	var fields := [
+		"braking_acceleration_m_s2", "drag_aerodynamic", "drag_rolling", "yaw_gain_grip",
+		"yaw_gain_drift", "max_yaw_rate_rad_s", "lateral_damping_grip_per_s",
+		"lateral_damping_drift_per_s", "reverse_trigger_speed_m_s", "reverse_hold_time_s",
+		"reverse_acceleration_m_s2", "reverse_top_speed_m_s", "surge_delta_m_s",
+		"surge_duration_s", "surge_cooldown_s", "lateral_accel_grip_m_s2",
+		"lateral_accel_drift_m_s2", "understeer_scrub_m_s2", "drift_rotation_base",
+		"drift_rotation_steer_gain", "drift_rotation_throttle_gain", "drift_rotation_min",
+		"stability_slip_ceiling_deg", "surge_speed_cap_m_s",
+	]
+	for field_name in fields:
+		d.check(copied.get(field_name) == active.get(field_name), "copy keeps %s" % field_name)
+	d.check(copied != active, "copy is a new object")
+	d.check(copied.acceleration_curve.size() == active.acceleration_curve.size(), "copy keeps the curve length")
+	copied.acceleration_curve[0].acceleration_m_s2 = 99.0
+	d.check(active.acceleration_curve[0].acceleration_m_s2 == 9.0, "mutating the copied curve leaves the original")
+	measurements["refusals"] = refusals.size()
+
+
+func _case_zero_steer_bit_identical() -> void:
+	# J07 section 7: zero steer and zero lateral velocity give exactly the
+	# 3e3061f result with the friction model active at the provisional values,
+	# and with the inert defaults.
+	var legacy_tuning = _legacy_handling_tuning()
+	var inert = d.handling_tuning()
+	var active = d.j07_tuning()
+	d.with_fields(active, {"surge_speed_cap_m_s": 222.0 / 3.6})
+	var scenarios := [
+		{
+			"label": "full throttle from rest",
+			"state": d.make_state(Vector2(0.0, 0.0), Vector2(0.0, 0.0), 0.0),
+			"command": DriverCommandScript.create(0.0, 1.0, 0.0, 0.0),
+			"ticks": 600, "blend": 0.0, "factor": 1.0, "grant": 0.0,
+		},
+		{
+			"label": "partial throttle at a rotated heading",
+			"state": d.make_state(Vector2(3.0, -2.0), Vector2(5.0 * sin(0.7), 5.0 * cos(0.7)), 0.7),
+			"command": DriverCommandScript.create(0.0, 0.6, 0.0, 0.0),
+			"ticks": 300, "blend": 0.0, "factor": 1.0, "grant": 0.0,
+		},
+		{
+			"label": "coast",
+			"state": d.make_state(Vector2.ZERO, Vector2(40.0 * sin(-1.2), 40.0 * cos(-1.2)), -1.2),
+			"command": DriverCommandScript.create(),
+			"ticks": 600, "blend": 0.0, "factor": 1.0, "grant": 0.0,
+		},
+		{
+			"label": "brake into reverse and reverse drive",
+			"state": d.make_state(Vector2.ZERO, Vector2(25.0 * sin(2.4), 25.0 * cos(2.4)), 2.4),
+			"command": DriverCommandScript.create(0.0, 0.0, 1.0, 0.0),
+			"ticks": 420, "blend": 0.0, "factor": 1.0, "grant": 0.0,
+		},
+		{
+			"label": "surge grants below the cap",
+			"state": d.make_state(Vector2.ZERO, Vector2(20.0 * sin(0.3), 20.0 * cos(0.3)), 0.3),
+			"command": DriverCommandScript.create(0.0, 1.0, 0.0, 0.0),
+			"ticks": 120, "blend": 0.0, "factor": 1.0, "grant": 0.02,
+		},
+		{
+			"label": "drift blend 1 with stability factor 0.5",
+			"state": d.make_state(Vector2.ZERO, Vector2(30.0 * sin(-0.4), 30.0 * cos(-0.4)), -0.4),
+			"command": DriverCommandScript.create(0.0, 0.5, 0.0, 0.0),
+			"ticks": 240, "blend": 1.0, "factor": 0.5, "grant": 0.0,
+		},
+		{
+			"label": "partial brake at blend 0.5 and factor 0.8",
+			"state": d.make_state(Vector2.ZERO, Vector2(15.0 * sin(3.0), 15.0 * cos(3.0)), 3.0),
+			"command": DriverCommandScript.create(0.0, 0.0, 0.4, 0.0),
+			"ticks": 240, "blend": 0.5, "factor": 0.8, "grant": 0.0,
+		},
+	]
+	var digests := {}
+	var reverse_seen := false
+	for scenario in scenarios:
+		var label: String = scenario["label"]
+		var ticks: int = scenario["ticks"]
+		for variant in [["inert", inert], ["J07 active", active]]:
+			var outcome := _compare_with_legacy(
+				scenario["state"], scenario["command"], variant[1], legacy_tuning, ticks,
+				scenario["blend"], scenario["factor"], scenario["grant"]
+			)
+			d.check(
+				outcome["completed"] == ticks,
+				"%s (%s): trace completes %d ticks (got %d)" % [label, variant[0], ticks, outcome["completed"]]
+			)
+			d.check(
+				outcome["mismatch_tick"] < 0,
+				"%s (%s): bit-identical to the 3e3061f motor (first mismatch tick %d)" % [
+					label, variant[0], outcome["mismatch_tick"]
+				]
+			)
+			var final_state = outcome["final"]
+			d.check(final_state.speed_m_s() > 0.5, "%s (%s): the trace moves" % [label, variant[0]])
+			if final_state.reverse_engaged:
+				reverse_seen = true
+			digests[label] = outcome["digest"]
+	d.check(reverse_seen, "the brake scenario reaches reverse")
+	measurements["scenarios"] = scenarios.size()
+	measurements["legacy_trace_sha256"] = digests
+
+
+func _case_grip_limit_full_lock_60() -> void:
+	# J07 G1: grip at 60 m/s and full lock is friction limited (path radius at
+	# least v^2 / A_grip) and the excess steer scrubs speed.
+	var tuning = d.j07_tuning()
+	var start = d.make_state(Vector2.ZERO, Vector2(0.0, 60.0))
+	var turn = DriverCommandScript.create(1.0, 0.0, 0.0, 0.0)
+	var straight = DriverCommandScript.create()
+	var current = start
+	var control = start
+	var max_lateral := 0.0
+	var min_radius_ratio := INF
+	var max_abs_slip := 0.0
+	var previous_speed: float = start.speed_m_s()
+	var speed_monotone := true
+	var ticks := 120
+	for tick in range(ticks):
+		var proposal = d.advance(current, turn, tuning)
+		var control_proposal = d.advance(control, straight, tuning)
+		if proposal == null or control_proposal == null:
+			d.check(false, "full-lock trace produced null at tick %d" % (tick + 1))
+			return
+		var next = proposal.state
+		var omega := absf(d.wrapped_delta(d.travel_angle(current), d.travel_angle(next))) / ArcadeMotorScript.DT
+		var speed: float = next.speed_m_s()
+		var lateral := speed * omega
+		max_lateral = maxf(max_lateral, lateral)
+		if omega > 0.0:
+			min_radius_ratio = minf(min_radius_ratio, (speed / omega) / (speed * speed / J07_A_GRIP))
+		max_abs_slip = maxf(max_abs_slip, absf(next.slip_deg()))
+		if speed >= previous_speed:
+			speed_monotone = false
+		previous_speed = speed
+		current = next
+		control = control_proposal.state
+	d.check(
+		max_lateral <= J07_A_GRIP * (1.0 + LIMIT_TOLERANCE),
+		"full-lock lateral acceleration stays within A_grip (max %.4f)" % max_lateral
+	)
+	d.check(
+		max_lateral >= J07_A_GRIP * 0.95,
+		"full lock actually reaches the grip limit (max %.4f)" % max_lateral
+	)
+	d.check(
+		min_radius_ratio >= 1.0 - LIMIT_TOLERANCE,
+		"path radius is at least v^2 / A_grip every tick (min ratio %.6f)" % min_radius_ratio
+	)
+	d.check(max_abs_slip < 0.5, "grip turning keeps the velocity on the nose (max slip %.4f deg)" % max_abs_slip)
+	d.check(speed_monotone, "speed falls on every full-lock tick")
+	var scrub_loss: float = control.speed_m_s() - current.speed_m_s()
+	var required_loss := 0.75 * J07_SCRUB * float(ticks) * ArcadeMotorScript.DT
+	d.check(
+		scrub_loss >= required_loss,
+		"full lock scrubs at least %.2f m/s more than zero steer (got %.4f)" % [required_loss, scrub_loss]
+	)
+	# The 3e3061f motor turns this input at its 1.6 rad/s yaw cap.
+	var legacy = d.legacy_advance_full(start, turn, _legacy_handling_tuning(), 0.0, 1.0, 0.0)
+	if legacy != null:
+		var legacy_omega := absf(d.wrapped_delta(d.travel_angle(start), d.travel_angle(legacy.state))) / ArcadeMotorScript.DT
+		measurements["legacy_first_tick_radius_m"] = legacy.state.speed_m_s() / legacy_omega if legacy_omega > 0.0 else null
+	measurements["max_lateral_accel_m_s2"] = max_lateral
+	measurements["min_radius_ratio"] = min_radius_ratio
+	measurements["final_speed_m_s"] = current.speed_m_s()
+	measurements["control_final_speed_m_s"] = control.speed_m_s()
+	measurements["scrub_loss_m_s"] = scrub_loss
+	measurements["heading_change_rad"] = current.heading_rad - start.heading_rad
+
+
+## Drive one steady command from `start` and return path statistics. The path
+## radius is the arc length over the travel-direction change.
+func _arc_run(start, command, tuning, ticks: int, stop_after_turn_rad: float = INF) -> Dictionary:
+	var current = start
+	var arc_m := 0.0
+	var turned_rad := 0.0
+	var max_lateral := 0.0
+	var completed := 0
+	for _tick in range(ticks):
+		var proposal = d.advance(current, command, tuning)
+		if proposal == null:
+			break
+		var next = proposal.state
+		var delta := d.wrapped_delta(d.travel_angle(current), d.travel_angle(next))
+		var speed: float = next.speed_m_s()
+		max_lateral = maxf(max_lateral, speed * absf(delta) / ArcadeMotorScript.DT)
+		arc_m += proposal.displacement_m.length()
+		turned_rad += delta
+		current = next
+		completed += 1
+		if absf(turned_rad) >= stop_after_turn_rad:
+			break
+	return {
+		"final": current,
+		"arc_m": arc_m,
+		"turned_rad": turned_rad,
+		"radius_m": arc_m / absf(turned_rad) if turned_rad != 0.0 else INF,
+		"max_lateral_m_s2": max_lateral,
+		"ticks": completed,
+	}
+
+
+func _case_grip_corner_30m_at_18() -> void:
+	# J07 G2: a 30 m corner is feasible in grip at 18 m/s (10.8 m/s^2 < A_grip).
+	# yaw_gain is curvature per unit steer (rad/m), so steer 1 / (R * yaw_gain)
+	# asks for radius R.
+	var tuning = d.j07_force_free_tuning()
+	var steer: float = 1.0 / (30.0 * tuning.yaw_gain_grip)
+	var command = DriverCommandScript.create(steer, 0.0, 0.0, 0.0)
+	var start = d.make_state(Vector2.ZERO, Vector2(0.0, 18.0))
+	var run := _arc_run(start, command, tuning, 900, PI)
+	var final_state = run["final"]
+	d.check(absf(run["turned_rad"]) >= PI, "the 18 m/s run turns 180 degrees (%.4f rad)" % run["turned_rad"])
+	d.check(run["radius_m"] <= 30.0 * 1.01, "mean path radius is within 30.3 m (%.4f)" % run["radius_m"])
+	d.check(run["radius_m"] >= 30.0 * 0.99, "the requested 30 m radius is honored (%.4f)" % run["radius_m"])
+	d.check(final_state.speed_m_s() >= 18.0 - 1e-3, "no scrub below the limit (%.6f m/s)" % final_state.speed_m_s())
+	d.check(
+		run["max_lateral_m_s2"] <= J07_A_GRIP * (1.0 + LIMIT_TOLERANCE),
+		"lateral acceleration stays within A_grip (%.4f)" % run["max_lateral_m_s2"]
+	)
+	# Sub-limit grip turning is unchanged from the 3e3061f motor.
+	var legacy_tuning = d.make_legacy_tuning(
+		[[0.0, 0.0], [60.0, 0.0]], 0.0, 0.0, 0.0, 0.12, 2.8, 6.0, 1.0, 0.3, 0.0, 0.0, 0.12, 3.0
+	)
+	var outcome := _compare_with_legacy(start, command, tuning, legacy_tuning, int(run["ticks"]), 0.0, 1.0, 0.0)
+	d.check(
+		outcome["mismatch_tick"] < 0,
+		"sub-limit grip turning is bit-identical to the 3e3061f motor (first mismatch tick %d)" % outcome["mismatch_tick"]
+	)
+	# Control: the same steer at 24 m/s demands 19.2 m/s^2 and must run wide
+	# and scrub.
+	var fast_start = d.make_state(Vector2.ZERO, Vector2(0.0, 24.0))
+	var fast := _arc_run(fast_start, command, tuning, 30)
+	d.check(fast["radius_m"] >= 30.0 * 1.2, "24 m/s cannot hold the 30 m radius (%.4f m)" % fast["radius_m"])
+	d.check(fast["final"].speed_m_s() < 24.0 - 0.25, "24 m/s over-demand scrubs speed (%.4f)" % fast["final"].speed_m_s())
+	d.check(
+		fast["max_lateral_m_s2"] <= J07_A_GRIP * (1.0 + LIMIT_TOLERANCE),
+		"over-demand lateral acceleration stays within A_grip (%.4f)" % fast["max_lateral_m_s2"]
+	)
+	measurements["steer"] = steer
+	measurements["radius_m"] = run["radius_m"]
+	measurements["ticks"] = run["ticks"]
+	measurements["final_speed_m_s"] = final_state.speed_m_s()
+	measurements["max_lateral_m_s2"] = run["max_lateral_m_s2"]
+	measurements["fast_radius_m"] = fast["radius_m"]
+	measurements["fast_final_speed_m_s"] = fast["final"].speed_m_s()
+
+
+func _case_drift_rotation_steer_monotonic() -> void:
+	# J07 D1: in a drift the travel-rotation rate rises with steer into the turn
+	# by at least the recorded minimum, rises with throttle, and stays within
+	# the drift lateral limit. The force-free tuning makes every velocity
+	# rotation the tires'.
+	var tuning = d.j07_force_free_tuning()
+	var speed := 20.0
+	var slip_rad := deg_to_rad(-20.0)
+	# Slip -20 degrees: the velocity is left of the nose, so the tires turn it
+	# right (positive heading direction).
+	var start = d.make_state(Vector2.ZERO, Vector2(speed * sin(slip_rad), speed * cos(slip_rad)), 0.0)
+	var limit_rate := J07_A_DRIFT / speed
+	var steers := [-1.0, -0.5, 0.0, 0.5, 1.0]
+	var throttles := [0.0, 0.5, 1.0]
+	var rates := {}
+	var max_lateral := 0.0
+	for throttle in throttles:
+		var row := []
+		for steer in steers:
+			var proposal = d.advance_drift(start, DriverCommandScript.create(steer, throttle, 0.0, 0.0), tuning, 1.0)
+			if proposal == null:
+				d.check(false, "drift proposal at steer %s throttle %s is null" % [steer, throttle])
+				row.append(NAN)
+				continue
+			var rate := d.wrapped_delta(d.travel_angle(start), d.travel_angle(proposal.state)) / ArcadeMotorScript.DT
+			row.append(rate)
+			var lateral: float = proposal.state.speed_m_s() * absf(rate)
+			max_lateral = maxf(max_lateral, lateral)
+			d.check(rate > 0.0, "the drift turns toward the nose at steer %s throttle %s" % [steer, throttle])
+			d.check(
+				lateral <= J07_A_DRIFT * (1.0 + LIMIT_TOLERANCE),
+				"drift lateral acceleration within A_drift at steer %s throttle %s (%.4f)" % [steer, throttle, lateral]
+			)
+		for index in range(1, row.size()):
+			var step: float = row[index] - row[index - 1]
+			d.check(
+				step >= DRIFT_STEER_STEP_MIN_FRACTION * limit_rate,
+				"steer %s to %s at throttle %s adds at least %.4f rad/s (got %.6f)" % [
+					steers[index - 1], steers[index], throttle,
+					DRIFT_STEER_STEP_MIN_FRACTION * limit_rate, step
+				]
+			)
+		rates[str(throttle)] = row
+	for index in range(steers.size()):
+		var gain: float = rates["1.0"][index] - rates["0.0"][index]
+		d.check(
+			gain >= DRIFT_THROTTLE_MIN_FRACTION * limit_rate,
+			"full throttle tightens the drift at steer %s (gain %.6f rad/s)" % [steers[index], gain]
+		)
+	var full_rate: float = rates["1.0"][steers.size() - 1]
+	d.check(
+		speed * full_rate >= J07_A_DRIFT * 0.99,
+		"full steer-in and full throttle reach the drift lateral limit (%.4f)" % (speed * full_rate)
+	)
+	# Holding steer for half a second: steering in tightens the drift path
+	# relative to countersteer.
+	var held_in := _arc_run_drift(start, DriverCommandScript.create(0.5, 0.5, 0.0, 0.0), tuning, 30)
+	var held_out := _arc_run_drift(start, DriverCommandScript.create(-0.5, 0.5, 0.0, 0.0), tuning, 30)
+	d.check(held_in > held_out, "held steer-in turns the travel direction more than countersteer (%.4f vs %.4f rad)" % [held_in, held_out])
+	measurements["rates_rad_s_by_throttle"] = rates
+	measurements["limit_rate_rad_s"] = limit_rate
+	measurements["max_lateral_m_s2"] = max_lateral
+	measurements["held_steer_in_turn_rad"] = held_in
+	measurements["held_countersteer_turn_rad"] = held_out
+
+
+## Travel-direction change over `ticks` of one command at full drift blend.
+func _arc_run_drift(start, command, tuning, ticks: int) -> float:
+	var current = start
+	var turned := 0.0
+	for _tick in range(ticks):
+		var proposal = d.advance_drift(current, command, tuning, 1.0)
+		if proposal == null:
+			return NAN
+		turned += d.wrapped_delta(d.travel_angle(current), d.travel_angle(proposal.state))
+		current = proposal.state
+	return turned
+
+
+## Drive the real DriftPhaseModel and motor together: a handbrake tap with full
+## lock at `speed`, then full lock and full throttle. Returns slip and phase
+## statistics over `sustained_ticks` of SUSTAINED.
+func _stability_run(
+	tuning, assist_mode: DriftPhaseModelScript.AssistMode, speed: float, sustained_ticks: int
+) -> Dictionary:
+	var drift_tuning := DriftPhaseModelScript.Tuning.new()
+	drift_tuning.assist_mode = assist_mode
+	var drift_state := DriftPhaseModelScript.State.new()
+	var car = d.make_state(Vector2.ZERO, Vector2(0.0, speed))
+	var tap = DriverCommandScript.create(1.0, 1.0, 0.0, 1.0)
+	var hold = DriverCommandScript.create(1.0, 1.0, 0.0, 0.0)
+	var max_abs_slip := 0.0
+	var min_factor := 1.0
+	var sustained := 0
+	var left_sustained := false
+	var airborne := false
+	var refused := false
+	var ticks := 0
+	while sustained < sustained_ticks and ticks < sustained_ticks + 120:
+		var command = tap if ticks == 0 else hold
+		var phase_proposal = DriftPhaseModelScript.propose(car, command, drift_state, drift_tuning)
+		if phase_proposal == null:
+			refused = true
+			break
+		var proposal = d.advance_drift(
+			car, command, tuning, phase_proposal.drift_blend, phase_proposal.stability_factor
+		)
+		if proposal == null:
+			refused = true
+			break
+		min_factor = minf(min_factor, phase_proposal.stability_factor)
+		car = proposal.state
+		drift_state = phase_proposal.state
+		ticks += 1
+		if not car.grounded:
+			airborne = true
+		max_abs_slip = maxf(max_abs_slip, absf(car.slip_deg()))
+		if phase_proposal.phase == DriftPhaseModelScript.Phase.SUSTAINED:
+			sustained += 1
+		elif sustained > 0:
+			left_sustained = true
+	return {
+		"max_abs_slip_deg": max_abs_slip,
+		"min_factor": min_factor,
+		"sustained_ticks": sustained,
+		"left_sustained": left_sustained,
+		"airborne": airborne,
+		"refused": refused,
+		"ticks": ticks,
+		"final_speed_m_s": car.speed_m_s(),
+	}
+
+
+func _case_stability_full_lock_ceiling() -> void:
+	# J07 S: with Standard assist the applied stability factor and slip ceiling
+	# keep a sustained full-lock, full-throttle drift under the ceiling for 5 s.
+	var tuning = d.j07_tuning()
+	var ticks := 300
+	var assisted := _stability_run(tuning, DriftPhaseModelScript.AssistMode.STANDARD, 25.0, ticks)
+	d.check(not assisted["refused"], "assisted run is never refused")
+	d.check(assisted["sustained_ticks"] >= ticks, "assisted run sustains for 5 s (%d ticks)" % assisted["sustained_ticks"])
+	d.check(not assisted["left_sustained"], "assisted run never leaves SUSTAINED")
+	d.check(not assisted["airborne"], "assisted run stays grounded")
+	d.check(assisted["min_factor"] < 1.0, "the stability factor engages (min %.4f)" % assisted["min_factor"])
+	d.check(
+		assisted["max_abs_slip_deg"] <= J07_CEILING_DEG + 1e-3,
+		"slip stays under the %.0f degree ceiling (max %.6f)" % [J07_CEILING_DEG, assisted["max_abs_slip_deg"]]
+	)
+	d.check(
+		assisted["max_abs_slip_deg"] >= 50.0,
+		"the run is a real stability test: slip passes the 50 degree onset (max %.4f)" % assisted["max_abs_slip_deg"]
+	)
+	# Negative control: assist off leaves the factor at 1 and the slip grows
+	# past the ceiling.
+	var unassisted := _stability_run(tuning, DriftPhaseModelScript.AssistMode.OFF, 25.0, ticks)
+	d.check(not unassisted["refused"], "unassisted control is never refused")
+	d.check(unassisted["min_factor"] == 1.0, "assist off never reduces rotation")
+	d.check(
+		unassisted["max_abs_slip_deg"] > J07_CEILING_DEG + 5.0,
+		"assist off exceeds the ceiling by more than 5 degrees (max %.4f)" % unassisted["max_abs_slip_deg"]
+	)
+	# Reverse steering is not a slide. DriftPhaseModel reports its floor factor
+	# (0.2) for a reversing car's ~180 degree slip, so the motor must ignore
+	# the factor there: steered reverse with factor 0.2 is bit-identical to the
+	# 3e3061f motor.
+	var reversing = d.make_state(Vector2(1.0, -3.0), Vector2(5.0 * -sin(0.4), 5.0 * -cos(0.4)), 0.4)
+	reversing.reverse_engaged = true
+	var reverse_steer = DriverCommandScript.create(0.7, 0.0, 1.0, 0.0)
+	var reverse_outcome := _compare_with_legacy(
+		reversing, reverse_steer, tuning, _legacy_handling_tuning(), 90, 0.0, 0.2, 0.0
+	)
+	d.check(reverse_outcome["completed"] == 90, "steered reverse trace completes")
+	d.check(
+		reverse_outcome["mismatch_tick"] < 0,
+		"steered reverse with factor 0.2 is unaffected by the assist (first mismatch tick %d)" % reverse_outcome["mismatch_tick"]
+	)
+	d.check(
+		absf(reverse_outcome["final"].heading_rad - reversing.heading_rad) > 0.1,
+		"the steered reverse control actually turns"
+	)
+	measurements["reverse_heading_change_rad"] = reverse_outcome["final"].heading_rad - reversing.heading_rad
+	measurements["assisted"] = assisted
+	measurements["unassisted"] = unassisted
+
+
+func _case_surge_speed_cap() -> void:
+	# J07 U: the surge grant never lifts forward speed above the cap and never
+	# reduces a speed already above it.
+	var cap := 30.0
+	var capped = d.j07_force_free_tuning()
+	d.with_fields(capped, {"surge_speed_cap_m_s": cap})
+	var uncapped = d.j07_force_free_tuning()
+	var idle = DriverCommandScript.create()
+	var grant := 0.5
+
+	var below = d.make_state(Vector2.ZERO, Vector2(0.0, 20.0))
+	var below_capped = d.advance_surge(below, idle, capped, grant)
+	var below_uncapped = d.advance_surge(below, idle, uncapped, grant)
+	d.check(below_capped != null and below_uncapped != null, "below-cap proposals exist")
+	if below_capped != null and below_uncapped != null:
+		d.check(
+			_proposal_bits(below_capped) == _proposal_bits(below_uncapped),
+			"below the cap the full grant applies, bit-identical to an INF cap"
+		)
+		d.check_close(below_capped.state.forward_speed_m_s(), 20.5, 1e-5, "below the cap the grant is added")
+
+	var near = d.make_state(Vector2.ZERO, Vector2(0.0, cap - 0.3))
+	var near_proposal = d.advance_surge(near, idle, capped, grant)
+	d.check(near_proposal != null, "near-cap proposal exists")
+	if near_proposal != null:
+		d.check_close(near_proposal.state.forward_speed_m_s(), cap, 1e-5, "a grant that would cross the cap lands on it")
+
+	var above = d.make_state(Vector2.ZERO, Vector2(0.0, cap + 1.0))
+	var above_proposal = d.advance_surge(above, idle, capped, grant)
+	var above_none = d.advance(above, idle, capped)
+	d.check(above_proposal != null and above_none != null, "above-cap proposals exist")
+	if above_proposal != null and above_none != null:
+		d.check(
+			_proposal_bits(above_proposal) == _proposal_bits(above_none),
+			"above the cap the grant is zero and speed is not reduced"
+		)
+		d.check_close(above_proposal.state.forward_speed_m_s(), cap + 1.0, 1e-5, "a faster car keeps its speed")
+
+	var at_cap = d.make_state(Vector2.ZERO, Vector2(0.0, cap))
+	var at_proposal = d.advance_surge(at_cap, idle, capped, grant)
+	if at_proposal != null:
+		d.check_close(at_proposal.state.forward_speed_m_s(), cap, 1e-5, "at the cap the grant is zero")
+	measurements["near_cap_speed_m_s"] = near_proposal.state.forward_speed_m_s() if near_proposal != null else null
+	measurements["above_cap_speed_m_s"] = above_proposal.state.forward_speed_m_s() if above_proposal != null else null
+
+
+func _case_surface_tuning_transform() -> void:
+	# J07 F: the surface transform scales both lateral limits and adds rolling
+	# drag; the identity transform is a field-equal copy.
+	var base = d.j07_tuning()
+	if not _require_j07_tuning_api(base):
+		return
+	var base_grip: float = base.lateral_accel_grip_m_s2
+	var base_drift: float = base.lateral_accel_drift_m_s2
+	var base_rolling: float = base.drag_rolling
+	var identity = base.for_surface(1.0, 0.0)
+	d.check(identity != null and identity != base, "identity surface returns a new tuning")
+	if identity == null:
+		return
+	d.check(identity.is_valid(), "identity surface tuning is valid")
+	var start = d.make_state(Vector2.ZERO, Vector2(2.0, 25.0), 0.2)
+	var schedule := [
+		DriverCommandScript.create(0.8, 1.0, 0.0, 0.0),
+		DriverCommandScript.create(-0.6, 0.3, 0.0, 0.0),
+		DriverCommandScript.create(0.0, 0.0, 0.7, 0.0),
+	]
+	var base_trace = d.trace_schedule_proposals(start, schedule, base, 40, 0.5, 0.9)
+	var identity_trace = d.trace_schedule_proposals(start, schedule, identity, 40, 0.5, 0.9)
+	var identical: bool = base_trace.size() == 120 and identity_trace.size() == 120
+	for index in range(mini(base_trace.size(), identity_trace.size())):
+		if _proposal_bits(base_trace[index]) != _proposal_bits(identity_trace[index]):
+			identical = false
+			break
+	d.check(identical, "identity surface traces are bit-identical to the base tuning")
+
+	var gravel = base.for_surface(0.85, 0.4)
+	d.check(gravel != null and gravel.is_valid(), "gravel tuning is valid")
+	if gravel == null:
+		return
+	d.check_close(gravel.lateral_accel_grip_m_s2, 0.85 * base_grip, 1e-12, "gravel scales the grip limit")
+	d.check_close(gravel.lateral_accel_drift_m_s2, 0.85 * base_drift, 1e-12, "gravel scales the drift limit")
+	d.check_close(
+		gravel.lateral_accel_drift_m_s2 / gravel.lateral_accel_grip_m_s2,
+		base_drift / base_grip,
+		1e-12,
+		"gravel keeps the drift/grip limit ratio"
+	)
+	d.check_close(gravel.drag_rolling, base_rolling + 0.4, 1e-12, "gravel adds rolling drag")
+	d.check(gravel.yaw_gain_grip == base.yaw_gain_grip, "gravel leaves the yaw gain")
+	d.check(gravel.lateral_damping_drift_per_s == base.lateral_damping_drift_per_s, "gravel leaves the alignment rate")
+	d.check(base.lateral_accel_grip_m_s2 == base_grip and base.drag_rolling == base_rolling, "the transform leaves its input unchanged")
+
+	var lock = DriverCommandScript.create(1.0, 0.0, 0.0, 0.0)
+	var lock_start = d.make_state(Vector2.ZERO, Vector2(0.0, 40.0))
+	var gravel_run := _arc_run(lock_start, lock, gravel, 30)
+	var asphalt_run := _arc_run(lock_start, lock, base, 30)
+	var gravel_limit := 0.85 * base_grip
+	d.check(
+		gravel_run["max_lateral_m_s2"] <= gravel_limit * (1.0 + LIMIT_TOLERANCE),
+		"gravel full lock stays within 0.85 A_grip (%.4f)" % gravel_run["max_lateral_m_s2"]
+	)
+	d.check(
+		gravel_run["max_lateral_m_s2"] >= gravel_limit * 0.98,
+		"gravel full lock reaches its reduced limit (%.4f)" % gravel_run["max_lateral_m_s2"]
+	)
+	d.check(gravel_run["radius_m"] > asphalt_run["radius_m"], "gravel broadens the full-lock radius")
+
+	var coast = DriverCommandScript.create()
+	var straight_start = d.make_state(Vector2.ZERO, Vector2(0.0, 25.0))
+	var gravel_coast = d.trace_states(straight_start, coast, gravel, 60)
+	var asphalt_coast = d.trace_states(straight_start, coast, base, 60)
+	d.check(
+		gravel_coast[-1].speed_m_s() < asphalt_coast[-1].speed_m_s(),
+		"gravel rolling drag slows a coasting car"
+	)
+
+	var legacy_inert = d.handling_tuning().for_surface(0.85, 0.0)
+	d.check(
+		legacy_inert != null and legacy_inert.is_valid() and not legacy_inert.has_lateral_limits(),
+		"an inert tuning stays inert on a surface"
+	)
+	var invalid := [
+		[0.0, 0.0], [-0.5, 0.0], [2.5, 0.0], [NAN, 0.0], [INF, 0.0],
+		[1.0, -0.1], [1.0, NAN], [1.0, INF],
+	]
+	for pair in invalid:
+		d.check(base.for_surface(pair[0], pair[1]) == null, "surface (%s, %s) refused" % [pair[0], pair[1]])
+	measurements["gravel_max_lateral_m_s2"] = gravel_run["max_lateral_m_s2"]
+	measurements["gravel_radius_m"] = gravel_run["radius_m"]
+	measurements["asphalt_radius_m"] = asphalt_run["radius_m"]

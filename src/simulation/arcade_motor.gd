@@ -33,16 +33,22 @@ extends RefCounted
 ##   * a provisional surge seam: `surge_grant_m_s` adds a finite non-negative
 ##     forward-speed grant before yaw, grip and drag, and the pure
 ##     `surge_grant_m_s(delta, duration, cooldown, since_trigger)` helper
-##     documents the smooth grant curve.
+##     documents the smooth grant curve;
+##   * the J07 handling model (docs/evidence/m1-handling-model-decision-20261203.md):
+##     friction-limited grip with understeer and scrub, a drift
+##     travel-rotation rate modulated by steering and throttle within a drift
+##     lateral limit, the applied stability assist, the surge top-speed cap and
+##     the per-tick surface tuning transform. Every J07 field defaults to an
+##     inert value, so tuning that omits them keeps the earlier behavior.
 ##
 ## The drift seam is a pure input mapping. Blend 0 uses the grip coefficients
 ## exactly, blend 1 uses `yaw_gain_drift`/`lateral_damping_drift_per_s`, and
 ## intermediate blends interpolate linearly under the same
 ## `max_yaw_rate_rad_s` clamp. Nonfinite or out-of-range blend/stability values
-## are refused, never clamped. `stability_factor` is advisory: applying it to
-## additional rotation above the provisional stability slip angle belongs to
-## the DriveLab/adapter integration, so this kernel validates and carries it
-## without interpreting it.
+## are refused, never clamped. `stability_factor` (from `DriftPhaseModel`) is
+## applied only when it is below 1: it scales the yaw that grows the slip
+## angle and engages the tuning's slip ceiling (J07 section 4). A factor of 1,
+## the default, changes nothing.
 ##
 ## The surge helper is a pure curve, not a trigger policy. It returns the
 ## cumulative forward-speed grant at `since_trigger` seconds after a trigger:
@@ -55,6 +61,8 @@ extends RefCounted
 ## Deferred seams are documented on `CarState`: drift, surface modifiers,
 ## transmission/gear selection, surge trigger/cooldown state, drafting,
 ## contact immunity and route progress are carried but not interpreted.
+## `CarState.surface_id` in particular is not read: the coordinator applies a
+## surface by passing `MotorTuning.for_surface(...)` for that tick.
 ## Airborne integration is also out
 ## of scope: an ungrounded car keeps its momentum and receives no yaw in this
 ## slice. No handling coefficient is frozen here; every physical number is a
@@ -74,6 +82,11 @@ const REVERSE_TRIGGER_SPEED_MAX_M_S := 1.0
 const REVERSE_HOLD_TIME_MIN_S := 0.3
 ## Tolerance used when comparing tunable values with the design bounds.
 const DESIGN_BOUND_TOLERANCE := 1e-9
+## Largest accepted surface lateral grip multiplier (J07 section 6).
+const SURFACE_GRIP_MULTIPLIER_MAX := 2.0
+## Largest meaningful slip ceiling. No slip angle exceeds 180 degrees, so it is
+## also the inert default.
+const SLIP_CEILING_MAX_DEG := 180.0
 
 
 ## One point of a piecewise-linear speed/acceleration curve.
@@ -98,7 +111,9 @@ class SpeedAccelerationPoint extends RefCounted:
 ##   * `braking_acceleration_m_s2`: maximum brake deceleration;
 ##   * `drag_aerodynamic`: deceleration contribution `k * |v|^2`;
 ##   * `drag_rolling`: constant deceleration contribution;
-##   * `yaw_gain_grip`: yaw rate per unit steer per m/s of signed forward speed;
+##   * `yaw_gain_grip`: yaw rate per unit steer per m/s of signed forward speed,
+##     that is path curvature per unit steer in rad/m (full-lock sub-limit
+##     radius `1 / yaw_gain`, J07 section 1);
 ##   * `yaw_gain_drift`: yaw gain at full drift influence; `make()` copies
 ##     `yaw_gain_grip` when the drift value is omitted, so grip-only tuning is
 ##     unchanged;
@@ -118,6 +133,27 @@ class SpeedAccelerationPoint extends RefCounted:
 ##     surge curve parameters (docs/GAME_DESIGN.md:31). They default to zero, so
 ##     existing tuning stays inert; `propose` receives the per-tick grant
 ##     explicitly and does not read them.
+##
+## J07 handling-model fields (docs/evidence/m1-handling-model-decision-20261203.md).
+## They are plain properties, not `make()` parameters, and every default is
+## inert, so a tuning that never assigns them behaves exactly as before:
+##
+##   * `lateral_accel_grip_m_s2`: grip lateral acceleration limit `A_grip`.
+##     The grip yaw is capped at `A_grip / v` (understeer) and the tires turn
+##     the velocity no faster than the blended friction limit allows. `INF`
+##     (default) disables the friction model;
+##   * `lateral_accel_drift_m_s2`: drift lateral limit `A_drift`, scaled by the
+##     drift rotation modulation. Both limits are `INF` or both finite;
+##   * `understeer_scrub_m_s2`: deceleration at a steer demand of twice the
+##     grip limit, scaled by the excess fraction and by `1 - drift_blend`;
+##   * `drift_rotation_base`, `drift_rotation_steer_gain`,
+##     `drift_rotation_throttle_gain`, `drift_rotation_min`: the drift
+##     modulation `m = clamp(base + steer_gain * steer_into_turn +
+##     throttle_gain * throttle, min, 1)`. Defaults give `m = 1`;
+##   * `stability_slip_ceiling_deg`: slip ceiling while the stability factor is
+##     below 1. The default 180 degrees never binds;
+##   * `surge_speed_cap_m_s`: the surge grant never lifts forward speed above
+##     this value (the car's ordinary upgraded top speed). `INF` by default.
 class MotorTuning extends RefCounted:
 	var acceleration_curve: Array[SpeedAccelerationPoint] = []
 	var braking_acceleration_m_s2 := 0.0
@@ -135,6 +171,15 @@ class MotorTuning extends RefCounted:
 	var surge_delta_m_s := 0.0
 	var surge_duration_s := 0.0
 	var surge_cooldown_s := 0.0
+	var lateral_accel_grip_m_s2 := INF
+	var lateral_accel_drift_m_s2 := INF
+	var understeer_scrub_m_s2 := 0.0
+	var drift_rotation_base := 1.0
+	var drift_rotation_steer_gain := 0.0
+	var drift_rotation_throttle_gain := 0.0
+	var drift_rotation_min := 1.0
+	var stability_slip_ceiling_deg := SLIP_CEILING_MAX_DEG
+	var surge_speed_cap_m_s := INF
 
 
 	static func make(
@@ -242,7 +287,108 @@ class MotorTuning extends RefCounted:
 			return false
 		if not _non_negative_finite(surge_cooldown_s):
 			return false
+		if not _positive_finite_or_inf(lateral_accel_grip_m_s2):
+			return false
+		if not _positive_finite_or_inf(lateral_accel_drift_m_s2):
+			return false
+		# The friction model is one model: a finite grip limit with an
+		# unlimited drift limit (or the reverse) has no defined blend.
+		if is_inf(lateral_accel_grip_m_s2) != is_inf(lateral_accel_drift_m_s2):
+			return false
+		if not _non_negative_finite(understeer_scrub_m_s2):
+			return false
+		if not _finite(drift_rotation_base):
+			return false
+		if drift_rotation_base < 0.0 or drift_rotation_base > 1.0:
+			return false
+		if not _non_negative_finite(drift_rotation_steer_gain):
+			return false
+		if not _non_negative_finite(drift_rotation_throttle_gain):
+			return false
+		if not _finite(drift_rotation_min):
+			return false
+		if drift_rotation_min <= 0.0 or drift_rotation_min > 1.0:
+			return false
+		if not _finite(stability_slip_ceiling_deg):
+			return false
+		if stability_slip_ceiling_deg <= 0.0 or stability_slip_ceiling_deg > SLIP_CEILING_MAX_DEG:
+			return false
+		if is_inf(surge_speed_cap_m_s):
+			if surge_speed_cap_m_s < 0.0:
+				return false
+		elif not _non_negative_finite(surge_speed_cap_m_s):
+			return false
 		return true
+
+
+	## True when the J07 friction model is active (both lateral limits finite).
+	func has_lateral_limits() -> bool:
+		return not is_inf(lateral_accel_grip_m_s2)
+
+
+	## Independent copy. Curve points are copied too, so mutating the copy can
+	## never alter this tuning. A null curve point is carried as null so the
+	## copy fails `is_valid()` exactly like the original.
+	func copy() -> MotorTuning:
+		var copied := MotorTuning.new()
+		var points: Array[SpeedAccelerationPoint] = []
+		for point in acceleration_curve:
+			if point == null:
+				points.append(null)
+			else:
+				points.append(
+					SpeedAccelerationPoint.make(point.speed_m_s, point.acceleration_m_s2)
+				)
+		copied.acceleration_curve = points
+		copied.braking_acceleration_m_s2 = braking_acceleration_m_s2
+		copied.drag_aerodynamic = drag_aerodynamic
+		copied.drag_rolling = drag_rolling
+		copied.yaw_gain_grip = yaw_gain_grip
+		copied.yaw_gain_drift = yaw_gain_drift
+		copied.max_yaw_rate_rad_s = max_yaw_rate_rad_s
+		copied.lateral_damping_grip_per_s = lateral_damping_grip_per_s
+		copied.lateral_damping_drift_per_s = lateral_damping_drift_per_s
+		copied.reverse_trigger_speed_m_s = reverse_trigger_speed_m_s
+		copied.reverse_hold_time_s = reverse_hold_time_s
+		copied.reverse_acceleration_m_s2 = reverse_acceleration_m_s2
+		copied.reverse_top_speed_m_s = reverse_top_speed_m_s
+		copied.surge_delta_m_s = surge_delta_m_s
+		copied.surge_duration_s = surge_duration_s
+		copied.surge_cooldown_s = surge_cooldown_s
+		copied.lateral_accel_grip_m_s2 = lateral_accel_grip_m_s2
+		copied.lateral_accel_drift_m_s2 = lateral_accel_drift_m_s2
+		copied.understeer_scrub_m_s2 = understeer_scrub_m_s2
+		copied.drift_rotation_base = drift_rotation_base
+		copied.drift_rotation_steer_gain = drift_rotation_steer_gain
+		copied.drift_rotation_throttle_gain = drift_rotation_throttle_gain
+		copied.drift_rotation_min = drift_rotation_min
+		copied.stability_slip_ceiling_deg = stability_slip_ceiling_deg
+		copied.surge_speed_cap_m_s = surge_speed_cap_m_s
+		return copied
+
+
+	## Pure per-tick surface transform (J07 section 6). Returns a copy whose
+	## grip and drift lateral limits are multiplied by `lateral_grip_multiplier`
+	## and whose rolling drag gains `rolling_drag_add_m_s2`; every other field is
+	## copied unchanged. Scaling both limits by the same multiplier keeps the
+	## drift/grip limit ratio, so a loose surface broadens slides without
+	## penalising drift relative to grip. `for_surface(1.0, 0.0)` is a
+	## field-equal copy. Returns null for a nonfinite multiplier outside
+	## (0, SURFACE_GRIP_MULTIPLIER_MAX] or a negative/nonfinite drag addition.
+	## The coordinator owns surface lookup and transition blending; the motor
+	## never reads `CarState.surface_id`.
+	func for_surface(lateral_grip_multiplier: float, rolling_drag_add_m_s2: float) -> MotorTuning:
+		if not _finite(lateral_grip_multiplier):
+			return null
+		if lateral_grip_multiplier <= 0.0 or lateral_grip_multiplier > SURFACE_GRIP_MULTIPLIER_MAX:
+			return null
+		if not _non_negative_finite(rolling_drag_add_m_s2):
+			return null
+		var surfaced := copy()
+		surfaced.lateral_accel_grip_m_s2 *= lateral_grip_multiplier
+		surfaced.lateral_accel_drift_m_s2 *= lateral_grip_multiplier
+		surfaced.drag_rolling += rolling_drag_add_m_s2
+		return surfaced
 
 
 	## Piecewise-linear interpolation of the declared curve at `speed_abs`.
@@ -340,11 +486,35 @@ static func surge_grant_m_s(
 ## is not finite even though the accepted inputs were.
 ##
 ## `drift_blend` interpolates yaw gain and the grip rate between their grip
-## and drift tuning values; `stability_factor` is validated as advisory input
-## for the later DriveLab/adapter integration and is not interpreted here.
+## and drift tuning values; `stability_factor` below 1 applies the stability
+## assist described below, and 1 (the default) changes nothing.
 ## `surge_grant_m_s` is a finite non-negative per-tick forward-speed increment
 ## applied before yaw, grip and drag; the default 0.0 is a no-op, so the
-## default-argument result is preserved exactly.
+## default-argument result is preserved exactly. A finite
+## `tuning.surge_speed_cap_m_s` trims the grant so it never lifts the post-force
+## forward speed above the cap and never reduces a speed already above it.
+##
+## J07 friction model (active when `tuning.has_lateral_limits()`), with `v` the
+## post-force momentum speed and `b` the drift blend:
+##   * understeer: the grip yaw is capped at `A_grip / v`; the cap blends out
+##     linearly with `b`, because a drift is the state in which the nose may
+##     rotate past the velocity. The excess fraction
+##     `e = clamp((|yaw| - A_grip / v) / (A_grip / v), 0, 1)` adds a scrub
+##     deceleration `(1 - b) * understeer_scrub_m_s2 * e` to the drag;
+##   * the tire rotation is additionally capped at `A(b) / v * dt` with
+##     `A(b) = lerp(A_grip, A_drift * m, b)` and the drift modulation
+##     `m = clamp(base + steer_gain * steer_into_turn + throttle_gain * throttle,
+##     min, 1)`. `steer_into_turn` is the steer times the turn direction (the
+##     side of the nose the velocity rotates toward), so steering into the turn
+##     tightens the drift line and countersteer widens it.
+## The stability assist (only when `stability_factor < 1` and the post-force
+## longitudinal speed is nonnegative): a yaw that rotates the nose away from the
+## momentum velocity is multiplied by the factor; then, if that tick's final
+## slip exceeds `max(stability_slip_ceiling_deg, |pre-yaw slip|)`, the nose
+## alone is rotated back to that limit and the reported yaw delta is the net
+## heading change. Countersteer and reverse steering are never reduced.
+## With zero steer and no lateral velocity every J07 term is a no-op, so the
+## straight-line result is bit-identical to the earlier kernel.
 ##
 ## Lateral grip model (M1.3): after the longitudinal forces and surge, the yaw
 ## uses the post-force signed longitudinal speed with the same formula and
@@ -393,6 +563,8 @@ static func propose(
 	var reverse_engaged := state_in.reverse_engaged
 	var reverse_hold_s := state_in.reverse_hold_s
 	var yaw_rate := 0.0
+	# Heading change from the stability slip ceiling, beyond `yaw_rate * dt`.
+	var nose_correction_rad := 0.0
 	var heading_new := state_in.heading_rad
 	var velocity_new := state_in.velocity_m_s
 
@@ -462,7 +634,16 @@ static func propose(
 		# default-argument result. Airborne cars receive no surge, like every
 		# other longitudinal force in this slice.
 		if surge_grant_m_s > 0.0:
-			forward_speed += surge_grant_m_s
+			var applied_grant_m_s := surge_grant_m_s
+			if not is_inf(tuning.surge_speed_cap_m_s):
+				# J07 section 5.1: the grant stops at the car's ordinary upgraded
+				# top speed and never pulls a faster car back down. Below the cap
+				# `minf` returns the grant exactly, so the result is unchanged.
+				applied_grant_m_s = minf(
+					surge_grant_m_s,
+					maxf(0.0, tuning.surge_speed_cap_m_s - forward_speed)
+				)
+			forward_speed += applied_grant_m_s
 
 		# Drift influence selects the yaw gain and the grip rate. Endpoint
 		# blends return the exact grip/drift coefficient.
@@ -486,23 +667,58 @@ static func propose(
 			yaw_rate = clampf(
 				yaw_rate, -tuning.max_yaw_rate_rad_s, tuning.max_yaw_rate_rad_s
 			)
+
+		# The momentum velocity is carried in the world road plane and is not
+		# rotated by the yaw; its speed sets the friction budget below.
+		var velocity_momentum := forward * forward_speed + right * lateral_speed
+		var speed_momentum := velocity_momentum.length()
+		var friction_active := tuning.has_lateral_limits() and speed_momentum > 0.0
+
+		# J07 section 2, understeer: in grip the nose cannot rotate faster than
+		# the tires can turn the velocity (`A_grip / v`). Extra steer adds no
+		# rotation; its excess fraction is kept for the scrub below. The cap
+		# blends out with the drift influence (exact at both endpoints).
+		var understeer_excess := 0.0
+		if friction_active:
+			var yaw_limit := tuning.lateral_accel_grip_m_s2 / speed_momentum
+			var yaw_demand := absf(yaw_rate)
+			if yaw_demand > yaw_limit:
+				understeer_excess = minf((yaw_demand - yaw_limit) / yaw_limit, 1.0)
+				yaw_rate = signf(yaw_rate) * _blend_coefficient(
+					yaw_limit, yaw_demand, drift_blend
+				)
+
+		# J07 section 4, stability assist step 1: a yaw that rotates the nose
+		# away from the momentum velocity (growing |slip|) is scaled by the
+		# factor. Countersteer is never reduced. `slip_before` is the slip
+		# relative to the pre-yaw nose. The assist acts only in the forward
+		# hemisphere, like the tire correction: a reversing car's ~180 degree
+		# slip is a rolling direction, and `DriftPhaseModel` reports its floor
+		# factor for it, which must not damp ordinary reverse steering.
+		var slip_before := 0.0
+		var slip_growing := false
+		if stability_factor < 1.0 and forward_speed >= 0.0:
+			slip_before = atan2(lateral_speed, forward_speed)
+			slip_growing = yaw_rate * slip_before < 0.0
+			if slip_growing:
+				yaw_rate *= stability_factor
+
 		heading_new = state_in.heading_rad + yaw_rate * dt
 		var forward_new := Vector2(sin(heading_new), cos(heading_new))
 		var right_new := Vector2(forward_new.y, -forward_new.x)
 
-		# Tire grip: the momentum velocity is carried in the world road plane
-		# and is not rotated by the yaw. `slip` is the signed angle from the new
-		# nose to the momentum velocity (positive: velocity right of the nose).
-		# The tires rotate the velocity toward the nose by at most
-		# `grip_rate * dt`, capped at `absf(slip)` so the correction never
-		# overshoots the nose. The correction acts only in the forward
-		# hemisphere (`forward_speed >= 0`, i.e. |slip| <= 90 degrees): a
-		# reversing car's 180-degree slip is a rolling direction, not a lateral
-		# slide, so the reverse transition and reverse top speed are preserved.
-		# The velocity is rebuilt in the new nose frame from the corrected slip
-		# and the momentum speed.
-		var velocity_momentum := forward * forward_speed + right * lateral_speed
-		var speed_momentum := velocity_momentum.length()
+		# Tire grip. `slip` is the signed angle from the new nose to the
+		# momentum velocity (positive: velocity right of the nose). The tires
+		# rotate the velocity toward the nose by at most `grip_rate * dt` and,
+		# with the friction model, by at most `A(b) / v * dt`, where `A(b)`
+		# blends the grip limit and the steer/throttle-modulated drift limit
+		# (J07 section 3). The correction is capped at `absf(slip)` so it never
+		# overshoots the nose, and acts only in the forward hemisphere
+		# (`forward_speed >= 0`, i.e. |slip| <= 90 degrees): a reversing car's
+		# 180-degree slip is a rolling direction, not a lateral slide, so the
+		# reverse transition and reverse top speed are preserved. The velocity
+		# is rebuilt in the new nose frame from the corrected slip and the
+		# momentum speed.
 		var slip := 0.0
 		if speed_momentum > 0.0:
 			slip = atan2(
@@ -511,6 +727,18 @@ static func propose(
 		var grip_correction := 0.0
 		if forward_speed >= 0.0:
 			grip_correction = grip_rate * dt
+			if friction_active:
+				var lateral_limit := tuning.lateral_accel_grip_m_s2
+				if drift_blend > 0.0:
+					lateral_limit = _blend_coefficient(
+						tuning.lateral_accel_grip_m_s2,
+						tuning.lateral_accel_drift_m_s2
+						* _drift_rotation_modulation(tuning, command, slip),
+						drift_blend
+					)
+				var friction_correction := lateral_limit / speed_momentum * dt
+				if friction_correction < grip_correction:
+					grip_correction = friction_correction
 			if grip_correction > absf(slip):
 				grip_correction = absf(slip)
 		var slip_corrected := slip - signf(slip) * grip_correction
@@ -519,15 +747,34 @@ static func propose(
 			+ right_new * (speed_momentum * sin(slip_corrected))
 		)
 
+		# J07 section 4, stability assist step 2: while the factor is below 1,
+		# a slip-growing yaw may not push the final slip past the ceiling (or
+		# past the pre-yaw slip, so a larger slip from an impact is held rather
+		# than snapped). Only the nose moves; the velocity just computed is
+		# kept. A tick without slip-growing yaw is never adjusted.
+		if slip_growing:
+			var slip_limit := maxf(
+				deg_to_rad(tuning.stability_slip_ceiling_deg), absf(slip_before)
+			)
+			if absf(slip_corrected) > slip_limit:
+				nose_correction_rad = slip_corrected - signf(slip_corrected) * slip_limit
+				heading_new += nose_correction_rad
+
 		# Aerodynamic (k*|v|^2) and rolling drag oppose the full road-plane
 		# velocity along its own direction. Applied after the grip rebuild, the
 		# drag scales the corrected velocity without changing its direction.
+		# Understeer scrub (J07 section 2) joins the drag; it is added only when
+		# nonzero so the zero-steer arithmetic is unchanged.
 		var speed_new := velocity_new.length()
 		if speed_new > 0.0:
 			var drag := (
 				tuning.drag_rolling
 				+ tuning.drag_aerodynamic * speed_new * speed_new
 			)
+			if understeer_excess > 0.0 and drift_blend < 1.0:
+				drag += (
+					(1.0 - drift_blend) * tuning.understeer_scrub_m_s2 * understeer_excess
+				)
 			var reduced_speed := _apply_opposing_delta(speed_new, -drag * dt)
 			velocity_new *= reduced_speed / speed_new
 
@@ -543,6 +790,11 @@ static func propose(
 	proposal.state = proposed
 	proposal.displacement_m = displacement
 	proposal.yaw_delta_rad = yaw_rate * dt
+	# The stability ceiling moves the nose beyond the integrated yaw; report
+	# the net heading change. Added only when nonzero so a -0.0 yaw delta is
+	# not turned into +0.0.
+	if nose_correction_rad != 0.0:
+		proposal.yaw_delta_rad += nose_correction_rad
 	# Refuse any nonfinite proposal. Finite extreme inputs can still overflow
 	# intermediate math (huge speed squared in a Vector2 length, an uncapped
 	# yaw gain, an extreme curve coefficient); returning Inf/NaN would break
@@ -566,6 +818,23 @@ static func _blend_coefficient(grip: float, drift: float, blend: float) -> float
 	if blend >= 1.0:
 		return drift
 	return lerpf(grip, drift, blend)
+
+
+## J07 section 3 drift rotation modulation `m` in [`drift_rotation_min`, 1].
+## The turn direction is the side the tires rotate the velocity toward, the
+## nose side: `-sign(slip)` (+1 right). Steering into the turn raises `m` and
+## countersteer lowers it; throttle raises it. The default tuning gives 1.
+static func _drift_rotation_modulation(
+	tuning: MotorTuning, command: DriverCommand, slip: float
+) -> float:
+	var steer_into_turn := command.steer * -signf(slip)
+	return clampf(
+		tuning.drift_rotation_base
+		+ tuning.drift_rotation_steer_gain * steer_into_turn
+		+ tuning.drift_rotation_throttle_gain * command.throttle,
+		tuning.drift_rotation_min,
+		1.0
+	)
 
 
 ## Add `opposing_delta` to `value` without crossing zero this step.
