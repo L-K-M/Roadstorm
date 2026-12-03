@@ -14,6 +14,8 @@ const DEFAULT_MUSIC := 0.75
 const DEFAULT_EFFECTS := 0.5
 const CATALOG_PATH := "res://content/courses/catalog.json"
 const DEFAULT_COURSE_ID := "course.riviera_run"
+const CAR_CATALOG_PATH := "res://content/cars/catalog.json"
+const DEFAULT_CAR_ID := "car.sparrow"
 
 @onready var _practice_button: Button = %PracticeButton
 @onready var _race_graybox_button: Button = %RaceGrayboxButton
@@ -27,6 +29,8 @@ const DEFAULT_COURSE_ID := "course.riviera_run"
 @onready var _units_option: OptionButton = %Units
 @onready var _course_option: OptionButton = %Course
 @onready var _course_status: Label = %CourseStatus
+@onready var _car_option: OptionButton = %Car
+@onready var _car_status: Label = %CarStatus
 @onready var _save_button: Button = %SaveButton
 @onready var _profile_status: Label = %ProfileStatus
 
@@ -42,6 +46,8 @@ var _recovered_primary := false
 var _profile_load_refused := false
 var _course_catalog: Array = []
 var _course_catalog_error := ""
+var _car_catalog: Array = []
+var _car_catalog_error := ""
 
 
 func _ready() -> void:
@@ -53,6 +59,7 @@ func _ready() -> void:
 	_units_option.add_item("Metric")
 	_units_option.add_item("Imperial")
 	_load_course_catalog()
+	_load_car_catalog()
 	_apply_profile(_default_profile())
 	_publish_profile_snapshot(false)
 	_load_profile()
@@ -78,6 +85,7 @@ func _load_course_catalog() -> void:
 		_course_status.visible = true
 		_course_status.text = _course_catalog_error
 		_race_graybox_button.disabled = true
+		_refresh_race_entry()
 		return
 	_course_catalog = result["entries"]
 	for entry in _course_catalog:
@@ -89,6 +97,41 @@ func _load_course_catalog() -> void:
 	_course_option.disabled = false
 	_course_status.visible = false
 	_course_status.text = "Six provisional graybox courses. Not release-included."
+	_refresh_race_entry()
+
+
+func _load_car_catalog() -> void:
+	_car_catalog_error = ""
+	var result := CarCatalog.load_catalog(FileAccess.get_file_as_string(CAR_CATALOG_PATH), "res://")
+	if not bool(result.get("ok", false)):
+		_car_catalog = []
+		_car_catalog_error = "Car catalog unavailable (%s): %s" % [
+			str(result.get("code", "load-failed")), str(result.get("error", "unknown error")),
+		]
+	else:
+		_car_catalog = result["entries"]
+	_car_option.clear()
+	for entry in _car_catalog:
+		_car_option.add_item(str(entry["display_name"]))
+		var index := _car_option.item_count - 1
+		_car_option.set_item_metadata(index, str(entry["car_id"]))
+		if str(entry["car_id"]) == DEFAULT_CAR_ID:
+			_car_option.select(index)
+	_car_option.disabled = not _car_catalog_error.is_empty()
+	_car_status.visible = not _car_catalog_error.is_empty()
+	_car_status.text = _car_catalog_error
+	FlowSceneScript.selected_car_id = _selected_car_id()
+	_refresh_race_entry()
+
+
+func _selected_car_id() -> String:
+	if not _car_catalog_error.is_empty() or _car_option.selected < 0:
+		return ""
+	return str(_car_option.get_item_metadata(_car_option.selected))
+
+
+func _refresh_race_entry() -> void:
+	_race_graybox_button.disabled = not _course_catalog_error.is_empty() or not _car_catalog_error.is_empty()
 
 
 func _selected_course_id() -> String:
@@ -184,11 +227,16 @@ func _on_race_graybox_pressed() -> void:
 	# RaceWorld owns its return-to-menu transition. This entry is a kinematic
 	# graybox and deliberately does not write progress or change profile state.
 	var course_id := _selected_course_id()
-	if course_id.is_empty():
+	var car_id := _selected_car_id()
+	if not course_id.is_empty() and car_id.is_empty():
+		_car_status.visible = true
+		_car_status.text = "Race refused: no valid car selected"
+	if course_id.is_empty() or car_id.is_empty():
 		_course_status.visible = true
 		_course_status.text = "Race refused: " + (_course_catalog_error if not _course_catalog_error.is_empty() else "no valid course selected")
 		return
 	FlowSceneScript.selected_course_id = course_id
+	FlowSceneScript.selected_car_id = car_id
 	get_tree().change_scene_to_file(RACE_SCENE_PATH)
 
 

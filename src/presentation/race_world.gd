@@ -16,6 +16,9 @@ const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const Planner := preload("res://src/race/classic_planner.gd")
 const Flow := preload("res://src/presentation/game_flow.gd")
 const Rig := preload("res://src/presentation/camera_rig.gd")
+const CarCatalog := preload("res://src/data/car_catalog.gd")
+const HandlingMapper := preload("res://src/data/handling_recipe_mapper.gd")
+const CarMapper := preload("res://src/data/car_recipe_mapper.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
@@ -23,6 +26,8 @@ const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 const COURSE_INSTANCE_META := &"race_world_course_instance"
 const COURSE_DESCRIPTION_META := &"course_description_name"
 const CATALOG_PATH := "res://content/courses/catalog.json"
+const CAR_CATALOG_PATH := "res://content/cars/catalog.json"
+const STARTER_MANIFEST_PATH := "res://assets/cars/starter/manifest.json"
 
 const HUMAN_ID := "sparrow.human"
 const RECIPES := ["sparrow", "comet", "slidewinder"]
@@ -63,6 +68,10 @@ var _course_scene_digest := ""
 var _course_entry: Dictionary = {}
 var _course_display_name := ""
 var _course_source_sha256 := ""
+## Overridden only before setup by the focused negative-control lab.
+var car_catalog_path := CAR_CATALOG_PATH
+var car_source_root := "res://"
+var _human_car: Dictionary = {}
 
 
 func _ready() -> void:
@@ -93,6 +102,11 @@ func _ensure_input_actions() -> void:
 
 
 func _initialize() -> bool:
+	var human_car := _load_selected_car()
+	if not bool(human_car.get("ok", false)):
+		setup_error = str(human_car.get("error", "human car setup failed"))
+		return false
+	_human_car = human_car
 	var course_id := Presentation.selected_course_id
 	var catalog := CourseCatalog.load_catalog(FileAccess.get_file_as_string(CATALOG_PATH), "res://")
 	if not bool(catalog.get("ok", false)):
@@ -178,13 +192,13 @@ func _initialize() -> bool:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cars/starter/manifest.json"))
-	if typeof(manifest) != TYPE_DICTIONARY:
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(STARTER_MANIFEST_PATH))
+	if typeof(manifest) != TYPE_DICTIONARY or not manifest.get("cars") is Array:
 		setup_error = "starter mesh manifest parse failed"
 		return false
-	var manifest_by_name := {}
+	var manifest_by_id := {}
 	for record in manifest["cars"]:
-		manifest_by_name[String(record["display_name"]).to_lower()] = record
+		manifest_by_id[String(record.get("asset_id", ""))] = record
 	var participants: Array = []
 	var tuning_by_id: Dictionary = {}
 	var recipes := _load_tuning()
@@ -192,27 +206,19 @@ func _initialize() -> bool:
 		setup_error = str(recipes.get("error", "recipe load failed"))
 		return false
 	for slot in range(8):
-		var recipe_name: String = RECIPES[slot % RECIPES.size()]
-		var id := "sparrow.human" if slot == 0 else "%s.ai%d" % [recipe_name, (slot - 1) / RECIPES.size() + 1]
-		participants.append({"participant_id": id, "display_name": "You" if slot == 0 else "%s %d" % [recipe_name.capitalize(), slot], "is_human": slot == 0, "grid_slot": slot})
-		tuning_by_id[id] = recipes["tuning"][recipe_name]
+		var is_human := slot == 0
+		var recipe_name: String = str(_human_car["car_id"]) if is_human else RECIPES[slot % RECIPES.size()]
+		var id := HUMAN_ID if is_human else "%s.ai%d" % [recipe_name, (slot - 1) / RECIPES.size() + 1]
+		participants.append({"participant_id": id, "display_name": "You" if is_human else "%s %d" % [recipe_name.capitalize(), slot], "is_human": is_human, "grid_slot": slot})
+		tuning_by_id[id] = human_car["tuning"] if is_human else recipes["tuning"][recipe_name]
 		_recipe_for_id[id] = recipe_name
-		if not manifest_by_name.has(recipe_name):
-			setup_error = "starter mesh manifest has no entry for " + recipe_name
+		var visual := _make_visual(id, is_human, human_car, manifest_by_id)
+		if visual == null:
 			return false
-		var record: Dictionary = manifest_by_name[recipe_name]
-		var mesh: Variant = load("res://" + String(record["lods"][0]["path"]))
-		if not (mesh is ArrayMesh):
-			setup_error = "starter LOD0 is not imported: " + str(record["lods"][0]["path"])
-			return false
-		var visual := MeshInstance3D.new()
-		visual.name = "Car_" + id
-		visual.mesh = mesh
-		visual.set_meta("participant_id", id)
-		var material := StandardMaterial3D.new()
-		material.albedo_color = COLORS[slot]
-		material.roughness = 0.55
-		visual.material_override = material
+		var car_material := StandardMaterial3D.new()
+		car_material.albedo_color = COLORS[slot]
+		car_material.roughness = 0.55
+		visual.material_override = car_material
 		add_child(visual)
 		_car_nodes[id] = visual
 	var built_sim := Simulation.build(progress, participants, tuning_by_id, {
@@ -236,6 +242,103 @@ func _initialize() -> bool:
 	_current_poses = _snapshot_poses()
 	_initialized = true
 	return true
+
+
+func _load_selected_car() -> Dictionary:
+	var selected := Presentation.selected_car_id
+	if selected.strip_edges().is_empty():
+		return _car_failure("missing-selection", "no human car selected")
+	var catalog := CarCatalog.load_catalog(FileAccess.get_file_as_string(car_catalog_path), car_source_root)
+	if not bool(catalog.get("ok", false)):
+		return _car_failure("CarCatalog " + str(catalog.get("code", "failed")), str(catalog.get("error", "")))
+	var entry := CarCatalog.entry_by_id(catalog["entries"], selected)
+	if entry.is_empty():
+		return _car_failure("unknown-id", selected)
+	var text := FileAccess.get_file_as_string(car_source_root.path_join(str(entry["source_path"])))
+	var parsed: Variant = CarCatalog.StrictJson.new(text).parse()
+	if not parsed is Dictionary:
+		return _car_failure("source-invalid", str(entry["source_path"]))
+	var source: Dictionary = parsed
+	if source.get("schema_version") != "1.1.0" or source.get("car_id") != entry["car_id"] or source.get("display_name") != entry["display_name"] or source.get("revision") != entry["revision"] or source.get("status") != entry["status"]:
+		return _car_failure("source-identity", str(entry["source_path"]))
+	var mapped := HandlingMapper.map_handling(source)
+	if not mapped.is_ok():
+		return _car_failure("handling-mapper", str(mapped.diagnostics))
+	var draft := CarMapper.map_draft(source, mapped.handling)
+	if not draft.is_ok():
+		return _car_failure("recipe-mapper", str(draft.diagnostics))
+	var handling: HandlingDefinition = mapped.handling
+	var curve: Array = []
+	for index in handling.acceleration_curve_speeds_m_s.size():
+		curve.append(Motor.SpeedAccelerationPoint.make(handling.acceleration_curve_speeds_m_s[index], handling.acceleration_curve_accelerations_m_s2[index]))
+	var tuning := Motor.MotorTuning.make(curve, handling.braking_acceleration_m_s2,
+		handling.drag_aerodynamic, handling.drag_rolling, handling.yaw_gain_grip,
+		handling.max_yaw_rate_rad_s, handling.lateral_damping_grip_per_s,
+		handling.reverse_trigger_speed_m_s, handling.reverse_hold_time_s,
+		handling.reverse_acceleration_m_s2, handling.reverse_top_speed_m_s,
+		handling.yaw_gain_drift, handling.lateral_damping_drift_per_s)
+	if not tuning.is_valid():
+		return _car_failure("motor-tuning", "mapped recipe produced invalid motor tuning")
+	var result := entry.duplicate(true)
+	result["source"] = source
+	result["draft"] = draft.car
+	result["tuning"] = tuning
+	result["ok"] = true
+	return result
+
+
+func _car_failure(code: String, error: String) -> Dictionary:
+	return {"ok": false, "error": "Car selection %s: %s" % [code, error]}
+
+
+func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by_id: Dictionary) -> MeshInstance3D:
+	var visual := MeshInstance3D.new()
+	visual.name = "Car_" + id
+	visual.set_meta("participant_id", id)
+	var recipe_name: String = _recipe_for_id[id]
+	var ai_ids := {"sparrow": "car.sparrow", "comet": "car.balanced_starter", "slidewinder": "car.slidewinder"}
+	var car_id: String = str(human_car["car_id"]) if is_human else str(ai_ids[recipe_name])
+	var dimensions: Dictionary = human_car["source"]["dimensions"] if is_human else {}
+	var record: Dictionary = manifest_by_id.get(car_id, {})
+	if not record.is_empty():
+		var declared: Dictionary = record.get("declared_dimensions", {})
+		if is_human:
+			for key in ["width_m", "height_m", "length_m"]:
+				if not declared.has(key) or not is_equal_approx(float(declared[key]), float(dimensions[key])):
+					setup_error = "starter manifest dimensions disagree with selected recipe"
+					visual.free()
+					return null
+		var lod: Variant = record.get("lods", [])
+		if not lod is Array or lod.is_empty():
+			setup_error = "starter mesh manifest has no LOD0 for " + car_id
+			visual.free()
+			return null
+		var mesh: Variant = load("res://" + String(lod[0]["path"]))
+		if not mesh is ArrayMesh:
+			setup_error = "starter LOD0 is not imported: " + str(lod[0]["path"])
+			visual.free()
+			return null
+		visual.mesh = mesh
+		visual.set_meta(&"visual_kind", "starter_lod")
+		visual.set_meta(&"mesh_path", str(lod[0]["path"]))
+		visual.set_meta(&"visual_dimensions", declared.duplicate())
+	else:
+		if not is_human:
+			setup_error = "starter mesh manifest has no entry for " + car_id
+			visual.free()
+			return null
+		var size := Vector3(float(dimensions["length_m"]), float(dimensions["height_m"]), float(dimensions["width_m"]))
+		var box := BoxMesh.new()
+		box.size = size
+		visual.mesh = box
+		visual.name = "DimensionGraybox_" + id + "_NOT_FINAL_ART"
+		visual.set_meta(&"visual_kind", "dimension_graybox")
+		visual.set_meta(&"visual_dimensions", dimensions.duplicate())
+		visual.set_meta(&"graybox_label", "DIMENSION GRAYBOX - NOT FINAL ART")
+		visual.set_meta(&"car_id", car_id)
+		visual.set_meta(&"display_name", str(human_car["display_name"]))
+		visual.set_meta(&"source_sha256", str(human_car["file_sha256"]))
+	return visual
 
 
 func _progress_options(frame_table: RoadFrames.FrameTable) -> Dictionary:
@@ -312,7 +415,7 @@ func _add_button(text: String, action: String) -> void:
 func _initialize_flow() -> void:
 	flow = Flow.new()
 	flow.apply_event(Flow.Event.JOIN)
-	flow.apply_event(Flow.Event.SELECT_PROFILE, {"profile_id": "profile.graybox.local", "car_id": "car.sparrow"})
+	flow.apply_event(Flow.Event.SELECT_PROFILE, {"profile_id": "profile.graybox.local", "car_id": str(_human_car.get("car_id", ""))})
 	flow.apply_event(Flow.Event.SET_READY, {"ready_state": Flow.ReadyState.READY})
 
 
@@ -635,6 +738,12 @@ func ownership_report() -> Dictionary:
 		if (node as Camera3D).current:
 			current += 1
 	var bodies := find_children("*", "CollisionObject3D", true, false).size()
+	var human := _car_nodes.get(HUMAN_ID) as MeshInstance3D
+	var human_dimensions: Dictionary = human.get_meta(&"visual_dimensions", {}) if human != null else {}
+	var participants: Array = []
+	if simulation != null:
+		for id in simulation.cars:
+			participants.append({"participant_id": id, "car_id": _recipe_for_id.get(id, ""), "is_human": id == HUMAN_ID})
 	return {
 		"initialized": _initialized, "course_instances": course_instances,
 		"course_description_name": str(course_root.get_meta(COURSE_DESCRIPTION_META, "")) if course_root != null else "",
@@ -649,4 +758,13 @@ func ownership_report() -> Dictionary:
 		"attempt_id": attempt_id, "flow_state": flow.snapshot()["state_name"] if flow != null else "missing",
 		"paused": paused, "ticks_advanced": _ticks_advanced, "frame_updates": _frame_updates,
 		"menu_transition_pending": _menu_transition_pending, "last_step_error": last_step_error,
+		"human_car_id": str(_human_car.get("car_id", "")),
+		"human_display_name": str(_human_car.get("display_name", "")),
+		"human_source_sha256": str(_human_car.get("file_sha256", "")),
+		"human_visual_kind": str(human.get_meta(&"visual_kind", "")) if human != null else "",
+		"human_visual_dimensions": human_dimensions,
+		"human_graybox_label": str(human.get_meta(&"graybox_label", "")) if human != null else "",
+		"human_tuning_source": str(_human_car.get("source_path", "")),
+		"participants": participants, "hud_present": speed_hud != null,
+		"setup_error": setup_error,
 	}

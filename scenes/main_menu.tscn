@@ -36,7 +36,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="VBoxContainer" parent="Center"]
-custom_minimum_size = Vector2(540, 0)
+custom_minimum_size = Vector2(660, 0)
 layout_mode = 2
 theme_override_constants/separation = 0
 alignment = 1
@@ -135,7 +135,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="RaceCourses" type="VBoxContainer" parent="Center/Panel/Content"]
-custom_minimum_size = Vector2(190, 0)
+custom_minimum_size = Vector2(260, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
@@ -149,6 +149,23 @@ horizontal_alignment = 1
 [node name="Course" type="OptionButton" parent="Center/Panel/Content/RaceCourses"]
 unique_name_in_owner = true
 layout_mode = 2
+
+[node name="CarLabel" type="Label" parent="Center/Panel/Content/RaceCourses"]
+layout_mode = 2
+text = "Human car (provisional graybox)"
+horizontal_alignment = 1
+
+[node name="Car" type="OptionButton" parent="Center/Panel/Content/RaceCourses"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Reward cars without committed meshes use labeled dimension grayboxes, not final art."
+
+[node name="CarStatus" type="Label" parent="Center/Panel/Content/RaceCourses"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Loading car catalog..."
+autowrap_mode = 3
 
 [node name="CourseStatus" type="Label" parent="Center/Panel/Content/RaceCourses"]
 unique_name_in_owner = true
