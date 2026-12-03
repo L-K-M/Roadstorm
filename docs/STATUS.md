@@ -1068,3 +1068,9 @@ The J18 Riviera baseline finished all 4,800 entries in 600 races with zero
 deadlocks and deadline retirements. All three difficulties failed the
 recovery limits, with gate 10 the largest hotspot. The frozen kinematic
 baseline and the seed-1000 rule diagnostic are in the J18 evidence.
+
+J24 static-world motion now has a tested explicit-transform query and bounded
+commit interface. The isolated lab passed 58 checks, and the resource scan
+passed. RaceSimulation still uses its kinematic path. Production adoption
+needs branch-continuous progress and gates, shared pair resolution, and the
+comparison with the frozen Riviera baseline.

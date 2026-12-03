@@ -1,0 +1,375 @@
+class_name RaceWorldPhysics
+extends RefCounted
+## Jolt static-world motion/query seam for the future J24 coordinator.
+##
+## A Session captures one body's tick-start pose. `plan()` performs bounded,
+## nonmutating shape-motion queries against an explicit static collision mask.
+## `commit()` alone writes the body, once per accepted path segment, using
+## explicit displacement. This module has no motor, clock or velocity channel:
+## proposed transforms are inputs and no velocity is integrated here.
+##
+## `CarContactWorldProbe.cast_hull()` can delegate to a planned query. Real racer
+## hulls live outside the configured static mask; static queries never inherit
+## the body's racer-inclusive collision mask.
+
+## Mirrors the reviewed MotorBodyAdapter absolute work bounds.
+const ABSOLUTE_MAX_SUBSTEPS := 32
+const ABSOLUTE_MAX_SUBSTEP_LENGTH_M := 1.0
+const MIN_SEGMENT_LENGTH_M := 1e-9
+const MAX_CONTACTS_PER_SEGMENT := 8
+## Largest accepted prediction/commit error before refusing the commit.
+const MAX_COMMIT_DISCREPANCY_M := 1e-3
+
+enum Status {
+	IDLE,
+	PLANNED,
+	COMMITTED,
+	REJECTED_INVALID_INPUT,
+	REFUSED_MOTION_BOUND,
+	REFUSED_STALE_PLAN,
+	REFUSED_COMMIT_DISCREPANCY,
+	FAILED_COMMIT,
+}
+
+class Config extends RefCounted:
+	## Required explicit static-world mask. Racer hulls must use other bits.
+	var static_collision_mask := 1
+	var hull_size_m := Vector3(1.8, 1.0, 3.8)
+	var substep_max_length_m := 0.25
+	var max_substeps := 16
+	## Comparison slack for the over-envelope refusal only. It cannot exceed
+	## one thousandth of a substep or one millimetre.
+	var envelope_epsilon_m := 1e-6
+
+	func is_valid() -> bool:
+		if static_collision_mask == 0 or static_collision_mask < 0 \
+				or static_collision_mask > 0x7fffffff:
+			return false
+		if not _usable_vector(hull_size_m) or hull_size_m.x <= 0.0 \
+				or hull_size_m.y <= 0.0 or hull_size_m.z <= 0.0:
+			return false
+		if not is_finite(substep_max_length_m) or substep_max_length_m <= 0.0 \
+				or substep_max_length_m > ABSOLUTE_MAX_SUBSTEP_LENGTH_M \
+				or substep_max_length_m > hull_size_m.length():
+			return false
+		if max_substeps < 1 or max_substeps > ABSOLUTE_MAX_SUBSTEPS:
+			return false
+		if not is_finite(envelope_epsilon_m) or envelope_epsilon_m < 0.0 \
+				or envelope_epsilon_m > minf(substep_max_length_m * 1e-3, 1e-3):
+			return false
+		return true
+
+	func max_tick_travel_m() -> float:
+		return substep_max_length_m * float(max_substeps)
+
+	static func _usable_vector(value: Vector3) -> bool:
+		return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+
+class PathSegment extends RefCounted:
+	var from_transform := Transform3D()
+	var to_transform := Transform3D()
+	var motion_m := Vector3.ZERO
+	var fraction := 1.0
+	var contact := false
+	var contact_point := Vector3.ZERO
+	var contact_normal := Vector3.ZERO
+	var collider_id := -1
+	var shape_index := -1
+
+class Plan extends RefCounted:
+	var status: Status = Status.IDLE
+	var reason := ""
+	var start_transform := Transform3D()
+	var proposed_transform := Transform3D()
+	var accepted_transform := Transform3D()
+	var proposed_motion_m := Vector3.ZERO
+	var accepted_motion_m := Vector3.ZERO
+	var remainder_m := 0.0
+	var substeps := 0
+	var contact := false
+	var wall_contact_point := Vector3.ZERO
+	var wall_contact_normal := Vector3.ZERO
+	var has_wall_contact := false
+	var segments: Array[PathSegment] = []
+
+class CommitResult extends RefCounted:
+	var status: Status = Status.IDLE
+	var reason := ""
+	var start_transform := Transform3D()
+	var committed_transform := Transform3D()
+	var accepted_motion_m := Vector3.ZERO
+	var remainder_m := 0.0
+	var substeps := 0
+	var prediction_commit_discrepancy_m := 0.0
+	## Actual committed travel minus planned travel, world metres.
+	var prediction_commit_difference_m := Vector3.ZERO
+	var contact := false
+	var wall_contact_point := Vector3.ZERO
+	var wall_contact_normal := Vector3.ZERO
+	var has_wall_contact := false
+
+class Session extends RefCounted:
+	var status: Status = Status.IDLE
+	var config: Config
+	var body: CharacterBody3D
+	var hull_shape: BoxShape3D
+	var start_transform := Transform3D()
+	var motion_plan: Plan
+	var commit_result: CommitResult
+
+	func _init(
+		body_in: CharacterBody3D,
+		hull_shape_in: BoxShape3D,
+		config_in: Config
+	) -> void:
+		body = body_in
+		hull_shape = hull_shape_in
+		config = config_in
+		if config == null:
+			config = Config.new()
+		if not _validate_input():
+			status = Status.REJECTED_INVALID_INPUT
+			return
+		start_transform = body.global_transform
+		status = Status.IDLE
+
+	static func _usable_vector(value: Vector3) -> bool:
+		return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+
+	static func _usable_transform(value: Transform3D) -> bool:
+		if not _usable_vector(value.origin):
+			return false
+		return absf(value.basis.determinant()) > 1e-6
+
+	func _validate_input() -> bool:
+		if body == null or hull_shape == null or config == null:
+			return false
+		if body.get_world_3d() == null or body.get_shape_owners().is_empty():
+			return false
+		if not config.is_valid():
+			return false
+		if hull_shape.size.distance_to(config.hull_size_m) > 1e-6:
+			return false
+		return _usable_transform(body.global_transform)
+
+	## Plan from an explicit proposed transform without changing the body.
+	## A failed plan leaves `status` failed and publishes no accepted segments.
+	func plan(proposed_transform: Transform3D) -> Plan:
+		var result := Plan.new()
+		if status != Status.IDLE or not _validate_input():
+			status = Status.REJECTED_INVALID_INPUT
+			result.status = status
+			result.reason = "session requires an idle valid body and one plan"
+			return result
+		if not _usable_transform(proposed_transform):
+			status = Status.REJECTED_INVALID_INPUT
+			result.status = status
+			result.reason = "nonfinite or degenerate proposed transform"
+			return result
+		result.start_transform = start_transform
+		result.proposed_transform = proposed_transform
+		var desired := proposed_transform.origin - start_transform.origin
+		result.proposed_motion_m = desired
+		if desired.length() > config.max_tick_travel_m() + config.envelope_epsilon_m:
+			status = Status.REFUSED_MOTION_BOUND
+			result.status = status
+			result.reason = "proposed travel %.6f m exceeds envelope %.6f m" % [
+				desired.length(), config.max_tick_travel_m()
+			]
+			result.remainder_m = desired.length()
+			return result
+
+		# Translation uses the tick-start basis, matching the reviewed adapter.
+		# Rotation is installed only at the accepted endpoint and overlap-checked.
+		var cursor := start_transform.origin
+		var remaining := desired
+		while remaining.length() > MIN_SEGMENT_LENGTH_M \
+				and result.substeps < config.max_substeps:
+			var length := minf(remaining.length(), config.substep_max_length_m)
+			var motion := remaining.normalized() * length
+			var from := Transform3D(start_transform.basis, cursor)
+			var query := _motion_query(from, motion)
+			var fractions := body.get_world_3d().direct_space_state.cast_motion(query)
+			var fraction := 1.0
+			if not fractions.is_empty():
+				fraction = clampf(float(fractions[0]), 0.0, 1.0)
+			var segment := PathSegment.new()
+			segment.from_transform = from
+			segment.motion_m = motion
+			segment.fraction = fraction
+			segment.to_transform = Transform3D(start_transform.basis, cursor + motion * fraction)
+			if fraction < 1.0:
+				segment.contact = true
+				_bind_contact(segment)
+				result.contact = true
+				if segment.contact_normal.length_squared() > 1e-12 \
+						and absf(segment.contact_normal.normalized().dot(Vector3.UP)) <= 0.5:
+					result.has_wall_contact = true
+					result.wall_contact_point = segment.contact_point
+					result.wall_contact_normal = segment.contact_normal
+			result.segments.append(segment)
+			result.accepted_motion_m += segment.motion_m * fraction
+			cursor = segment.to_transform.origin
+			remaining = desired - result.accepted_motion_m
+			result.substeps += 1
+			if fraction < 1.0:
+				break
+
+		result.remainder_m = remaining.length()
+		if result.remainder_m > config.envelope_epsilon_m and not result.contact:
+			status = Status.REFUSED_MOTION_BOUND
+			result.status = status
+			result.reason = "unapplied remainder %.6f m after %d substeps" % [
+				result.remainder_m, result.substeps
+			]
+			return result
+		# Rotation can put a hull corner across a wall without translation.
+		# Only the endpoint orientation is checked; the intermediate sweep uses
+		# the tick-start basis. This is not a continuous-rotation guarantee.
+		if _hull_overlaps(Transform3D(proposed_transform.basis, cursor)):
+			status = Status.REFUSED_MOTION_BOUND
+			result.status = status
+			result.reason = "accepted endpoint hull overlaps static geometry"
+			return result
+		result.accepted_transform = Transform3D(proposed_transform.basis, cursor)
+		motion_plan = result
+		status = Status.PLANNED
+		result.status = status
+		return result
+
+	## Apply only the planned accepted segments. No motor or velocity update.
+	## Duplicate commits and a body moved since `begin` are refused. A commit
+	## discrepancy rolls back to the captured tick-start pose.
+	func commit() -> CommitResult:
+		var result := CommitResult.new()
+		result.start_transform = start_transform
+		if status != Status.PLANNED or motion_plan == null:
+			result.status = Status.REFUSED_STALE_PLAN
+			result.reason = "commit requires an unconsumed valid plan"
+			return result
+		if not body.global_transform.is_equal_approx(start_transform):
+			result.status = Status.REFUSED_STALE_PLAN
+			result.reason = "body pose changed after plan"
+			return result
+		var old_mask := body.collision_mask
+		body.collision_mask = config.static_collision_mask
+		var accepted := Vector3.ZERO
+		var worst_error := 0.0
+		for segment in motion_plan.segments:
+			var before := body.global_transform.origin
+			var collision := body.move_and_collide(
+				segment.motion_m * segment.fraction, false, 0.0, false, 8
+			)
+			var actual := segment.motion_m * segment.fraction
+			if collision != null:
+				actual = collision.get_travel()
+			var predicted_end := before + segment.motion_m * segment.fraction
+			worst_error = maxf(worst_error, body.global_transform.origin.distance_to(predicted_end))
+			accepted += actual
+			result.substeps += 1
+		body.global_transform = Transform3D(motion_plan.accepted_transform.basis, start_transform.origin + accepted)
+		body.collision_mask = old_mask
+		result.accepted_motion_m = accepted
+		result.prediction_commit_discrepancy_m = worst_error
+		result.prediction_commit_difference_m = accepted - motion_plan.accepted_motion_m
+		result.committed_transform = body.global_transform
+		result.remainder_m = maxf(0.0, (motion_plan.proposed_transform.origin - result.committed_transform.origin).length())
+		result.contact = motion_plan.contact
+		result.has_wall_contact = motion_plan.has_wall_contact
+		result.wall_contact_point = motion_plan.wall_contact_point
+		result.wall_contact_normal = motion_plan.wall_contact_normal
+		if worst_error > MAX_COMMIT_DISCREPANCY_M:
+			body.global_transform = start_transform
+			result.accepted_motion_m = Vector3.ZERO
+			result.committed_transform = start_transform
+			result.remainder_m = motion_plan.proposed_motion_m.length()
+			result.status = Status.REFUSED_COMMIT_DISCREPANCY
+			result.reason = "prediction/commit discrepancy %.6f m exceeds %.6f m" % [
+				worst_error, MAX_COMMIT_DISCREPANCY_M
+			]
+		else:
+			result.status = Status.COMMITTED
+		status = result.status
+		commit_result = result
+		return result
+
+	func query(_participant_id: String, from: Transform3D, motion_m: Vector3) -> RaceWorldPhysics.Plan:
+		# One-shot resolver adapter: do not disturb an existing coordinator plan.
+		if status != Status.IDLE or not _usable_transform(from) or not _usable_vector(motion_m):
+			var rejected := Plan.new()
+			rejected.status = Status.REJECTED_INVALID_INPUT
+			rejected.reason = "resolver query requires an idle session and finite explicit inputs"
+			return rejected
+		var proposed := Transform3D(from.basis, from.origin + motion_m)
+		var coordinator_start := start_transform
+		start_transform = from
+		var result := plan(proposed)
+		start_transform = coordinator_start
+		# Consume the one-shot plan so a subsequent resolver query is possible.
+		status = Status.IDLE
+		motion_plan = null
+		return result
+
+	func _motion_query(from: Transform3D, motion: Vector3) -> PhysicsShapeQueryParameters3D:
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = hull_shape
+		query.transform = from
+		query.motion = motion
+		query.margin = 0.0
+		query.collision_mask = config.static_collision_mask
+		query.collide_with_bodies = true
+		query.collide_with_areas = false
+		query.exclude = [body.get_rid()]
+		return query
+
+	func _hull_overlaps(at: Transform3D) -> bool:
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = hull_shape
+		query.transform = at
+		query.margin = 0.0
+		query.collision_mask = config.static_collision_mask
+		query.collide_with_bodies = true
+		query.collide_with_areas = false
+		query.exclude = [body.get_rid()]
+		return not body.get_world_3d().direct_space_state.intersect_shape(query, MAX_CONTACTS_PER_SEGMENT).is_empty()
+
+	## cast_motion intentionally supplies no witness. Recover the blocking
+	## witness with a bounded nonmutating test_move at the accepted endpoint.
+	## Jolt 4.7.2 intersect_shape returns identity but no normal/point here.
+	## Scope the query mask without moving the body, then restore it immediately.
+	func _bind_contact(segment: PathSegment) -> void:
+		var direction := segment.motion_m.normalized()
+		var old_mask := body.collision_mask
+		body.collision_mask = config.static_collision_mask
+		var collision := KinematicCollision3D.new()
+		var hit := body.test_move(
+			Transform3D(
+				segment.to_transform.basis,
+				segment.to_transform.origin - direction * 0.02
+			),
+			direction * 0.04, collision, 0.0, false, MAX_CONTACTS_PER_SEGMENT
+		)
+		body.collision_mask = old_mask
+		if not hit:
+			return
+		for index in range(collision.get_collision_count()):
+			var normal := collision.get_normal(index)
+			if not _usable_vector(normal):
+				continue
+			# Most opposed to the blocked segment wins; first contact breaks ties.
+			if segment.contact_normal == Vector3.ZERO \
+					or normal.dot(segment.motion_m) < segment.contact_normal.dot(segment.motion_m):
+				segment.contact_normal = normal
+				segment.contact_point = collision.get_position(index)
+				segment.collider_id = collision.get_collider().get_instance_id()
+
+static func _positive_finite(value: Vector3) -> bool:
+	return _usable_vector(value) and value.x > 0.0 and value.y > 0.0 and value.z > 0.0
+
+static func _usable_vector(value: Vector3) -> bool:
+	return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+
+static func _usable_transform(value: Transform3D) -> bool:
+	if not _usable_vector(value.origin):
+		return false
+	return absf(value.basis.determinant()) > 1e-6
