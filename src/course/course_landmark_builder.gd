@@ -73,11 +73,14 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 				_portal(group, placement)
 		if placement["side"] != "overhead":
 			_fit_side_footprint(group, float(landmark["across_m"]), float(landmark["along_m"]), float(landmark["height_m"]))
+		var primitive_count := group.get_child_count()
 		var mesh_triangles := _triangle_count(group)
+		var surface_count := _batch_by_material(group)
 		var record := {
 			"landmark_id": str(landmark["landmark_id"]), "kind": str(landmark["kind"]),
 			"anchor_s": float(landmark["anchor_s"]), "position": pose["position"],
 			"heading_deg": float(landmark["heading_deg"]), "mesh_instances": group.get_child_count(),
+			"primitive_count": primitive_count, "surfaces": surface_count,
 			"collision_bodies": 0, "triangles": mesh_triangles,
 		}
 		records.append(record)
@@ -210,6 +213,32 @@ static func _fit_side_footprint(parent: Node3D, across: float, along: float, hei
 		minf(1.0, height / bounds.end.y),
 		minf(1.0, along * 0.5 / extent_z)
 	)
+
+# Keep each landmark independently culled while submitting one surface per color.
+static func _batch_by_material(parent: Node3D) -> int:
+	var tools: Dictionary = {}
+	var materials: Dictionary = {}
+	for child: MeshInstance3D in parent.get_children():
+		var material := child.material_override as StandardMaterial3D
+		var color := material.albedo_color
+		if not tools.has(color):
+			var new_surface := SurfaceTool.new()
+			new_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools[color] = new_surface
+			materials[color] = material
+		var surface: SurfaceTool = tools[color]
+		surface.append_from(child.mesh, 0, child.transform)
+		child.free()
+	var mesh := ArrayMesh.new()
+	for color: Color in tools:
+		var surface: SurfaceTool = tools[color]
+		surface.set_material(materials[color])
+		surface.commit(mesh)
+	var instance := MeshInstance3D.new()
+	instance.name = "Geometry"
+	instance.mesh = mesh
+	parent.add_child(instance)
+	return mesh.get_surface_count()
 
 static func _triangle_count(parent: Node3D) -> int:
 	var total := 0

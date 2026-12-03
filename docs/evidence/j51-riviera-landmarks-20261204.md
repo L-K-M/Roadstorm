@@ -31,3 +31,23 @@ still shows a visibly angular seam behind the lintel. Animation,
 beach and tunnel art polish, full-course visibility and multi-view
 performance, the other courses' scenery, and release verification
 remain open.
+
+## Compatibility renderer batching
+
+The three landmarks now each use a merged render mesh, with 14
+material surfaces across all three. The underlying 76 shapes still
+produce 1,584 triangles. The focused lab passed 25 checks after
+batching. The three camera previews retained the shapes and colors.
+
+Against exact `3388708`, a matched four-view moving Riviera segment
+on the Apple M4 Max reduced peak draw calls from 1,187 to 736.
+Both runs submitted 120,390 peak triangles and passed 43 checks.
+All 630 measured intervals in each run met the 16.7 ms frame interval
+target. Frame p99 moved from 11.249 to 8.193 ms, and simulation tick
+p99 measured 3.934 and 3.960 ms. The runs used four independent
+scripted inputs and four 1117 by 540 viewports. This segment does
+not cover complete laps, other courses, or physical controller play.
+
+Data and screenshots live under
+`work/agents/continuation-20261203/3388708-moving/` and
+`work/agents/continuation-20261203/riviera-landmark-batching/`.

@@ -47,11 +47,11 @@ func _run() -> void:
 			var summary: Dictionary = group.get_meta(&"course_landmark_summary", {})
 			check(summary.get("landmarks", []).size() == 3, "exactly three authored landmarks")
 			var ids: Array[String] = []
-			var total_meshes := 0
 			for record in summary.get("landmarks", []):
 				ids.append(str(record["landmark_id"]))
-				total_meshes += int(record["mesh_instances"])
-				check(int(record["mesh_instances"]) > 0, "visible geometry: " + str(record["landmark_id"]))
+				check(int(record["mesh_instances"]) == 1, "one merged mesh: " + str(record["landmark_id"]))
+				check(int(record["surfaces"]) > 0 and int(record["surfaces"]) < int(record["primitive_count"]),
+					"material batches reduce draw submissions: " + str(record["landmark_id"]))
 				check(group.get_node_or_null(str(record["landmark_id"]).replace(".", "_")) != null, "unique authored scene node: " + str(record["landmark_id"]))
 			check(ids == ["riviera.lm.marina", "riviera.lm.village_terraces", "riviera.lm.cliff_tunnel_portal"], "authored station identities")
 			check(group.find_children("*", "CollisionShape3D", true, false).is_empty(), "landmarks own no collision shapes")
