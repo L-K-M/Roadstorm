@@ -90,6 +90,11 @@ func _run() -> void:
 	_check(Replay.capture(sim, {}).get("code") == Replay.Refusal.BAD_SCHEMA, "kinematic replay capture refuses attached Jolt")
 	_check(not sim.attach_jolt_backend(world.get_world_3d()).get("ok", false), "duplicate Jolt attachment refuses")
 	_check(sim.jolt_backend.bodies.size() == 8, "eight authoritative Jolt hulls")
+	for station in [50.0, 260.0, 511.0, 777.0, 950.0]:
+		var center: Vector3 = sim.jolt_backend._route_transform(station, 0.0, 0.0).origin
+		var placed: Vector3 = sim.jolt_backend._route_transform(station, 1.5, 0.0).origin
+		var right: Vector3 = sim.jolt_backend._frame_at_station(station)["right"]
+		_check(absf((placed - center).dot(right) - 1.5) < 0.001, "grid lateral at station %.0f follows route right" % station)
 	_check(world.ownership_report()["physics_objects"] >= 8, "course collision retained")
 	var statics := 0
 	for node in world._course.find_children("*", "StaticBody3D", true, false):
@@ -179,6 +184,12 @@ func _run() -> void:
 		if OS.get_environment("J24_TRACE") == "1" and (tick % 60 == 0 or not sim.jolt_backend.last_invalid_world_recoveries.is_empty()):
 			print("TRACE ", tick, " d=", sim.cars[world.HUMAN_ID].distance_m, " lat=", sim.cars[world.HUMAN_ID].lateral_m, " grounded=", sim.cars[world.HUMAN_ID].car.grounded, " rec=", sim.cars[world.HUMAN_ID].recovery_count, " invalid=", sim.jolt_backend.last_invalid_world_recoveries, " total_invalid=", sim.jolt_backend.invalid_world_recoveries)
 	_check(completed_ticks == SEQUENTIAL_TICKS and stopped_reason.is_empty(), "1500 sequential eight-car ticks without silent stop: " + stopped_reason)
+	var rival_min_distance := INF
+	for rival: String in sim.cars:
+		if rival != world.HUMAN_ID:
+			rival_min_distance = minf(rival_min_distance, sim.cars[rival].distance_m)
+	_check(rival_min_distance > 450.0, "every rival clears the previously blocked road footprint near 399 m")
+	metrics["minimum_rival_distance_m"] = rival_min_distance
 	_check(zero_steer_distance > start + 50.0, "zero-steer car advances on real static road")
 	_check(grounded_ticks > 1000, "five-point ground support exercised")
 	_check(sim.state.participant(world.HUMAN_ID).next_gate_index >= 3, "ordered gates progressed on accepted travel")
@@ -217,6 +228,7 @@ func _run() -> void:
 	await process_frame
 	await _control_case()
 	await _wall_case()
+	await _rematch_case()
 	_finish()
 
 func _control_case() -> void:
@@ -307,6 +319,50 @@ func _wall_case() -> void:
 	sim = null
 	await process_frame
 	await process_frame
+
+func _rematch_case() -> void:
+	var world := _instantiate()
+	await process_frame
+	await physics_frame
+	await physics_frame
+	if not world._initialized or not sim_setup_ok(world):
+		_check(false, "rematch fixture initializes")
+		_shutdown_world(world)
+		return
+	for _tick in range(182):
+		if world.simulation.state.phase == WorldScript.Simulation.RaceState.Phase.RUNNING:
+			break
+		world.advance_fixed_tick()
+		if not world.last_step_error.is_empty():
+			break
+	var original := world.simulation.jolt_backend
+	var first_body := original.body_for(world.HUMAN_ID).body
+	var rivals := world.simulation.cars.keys()
+	rivals.erase(world.HUMAN_ID)
+	var rival: String = rivals[0]
+	var driven := world.simulation._step_tick({rival: {"throttle": 0.25}})
+	_check(bool(driven.get("ok", false)) and is_equal_approx(world.simulation.cars[rival].executed_command.throttle, 0.25),
+		"optional backend applies explicit rival command overrides")
+	var submitted := world.flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {
+		"attempt_id": world.attempt_id, "mode": GameFlow.Mode.QUICK_RACE,
+		"outcome": GameFlow.Outcome.COMPLETED, "finish_position": 1, "elapsed_ms": 1000,
+	})
+	_check(bool(submitted.get("ok", false)) and world.rematch(), "actual scene rematch restores the configured race")
+	await process_frame
+	await physics_frame
+	_check(not is_instance_valid(first_body) and original.setup_error == "superseded", "rematch shuts down the old solver and frees its hulls")
+	_check(world.attempt_id == 2 and world.simulation.jolt_backend != original and sim_setup_ok(world), "rematch installs a fresh backend")
+	var backend := world.simulation.jolt_backend
+	var center: Vector3 = backend._route_transform(100.0, 0.0, 0.0).origin
+	var edge: Vector3 = backend._route_transform(100.0, 7.0, 0.0).origin
+	var projected := backend.route.project(100.0, edge + Vector3.UP * 0.5)
+	_check(projected.get_ok() and center.distance_to(edge) > 6.9 and absf(projected.lateral_m) > 6.9,
+		"legal seven-metre lateral position projects on the actual road")
+	world.advance_fixed_tick()
+	_check(world.last_step_error.is_empty() and world._ticks_advanced == 1, "fresh backend accepts its first fixed tick")
+	_shutdown_world(world)
+	await process_frame
+
 
 func _finish() -> void:
 	print("J24_RUNTIME_SUMMARY ", JSON.stringify({"checks": checks, "failed": failures.size(), "pass": failures.is_empty(), "metrics": metrics, "performance_claim": false}))

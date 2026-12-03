@@ -22,7 +22,8 @@ const Command := preload("res://src/simulation/driver_command.gd")
 const BACKEND_ID := "roadstorm.race_jolt.v1"
 const STATIC_MASK := 1
 const RACER_LAYER := 2
-const GROUND_CLEARANCE_M := 0.03
+const GROUND_CLEARANCE_M := 0.05
+const MAX_FOOTPRINT_RISE_M := 0.36
 const MAX_INVALID_WORLD_RECOVERIES_PER_TICK := 8
 
 class CarBody extends RefCounted:
@@ -80,6 +81,13 @@ func setup(p_world: World3D) -> String:
 	route_config.runoff_m = 2.0
 	route_config.min_height_m = -0.75
 	route_config.max_height_m = 2.5
+	var progress: CourseProgress.Progress = owner_simulation().progress
+	var widest_road_m := 0.0
+	for index in progress.progress_sample_count:
+		widest_road_m = maxf(widest_road_m, progress.progress_sample(index).width_m)
+	# Include the road edge, legal runoff and a hull center above the frame.
+	var lateral_bound := widest_road_m * 0.5 + route_config.runoff_m
+	route_config.max_projection_distance_m = Vector2(lateral_bound, route_config.max_height_m).length()
 	route = RouteMotion.new(owner_simulation().progress, route_config)
 	var world_config := WorldPhysics.Config.new()
 	world_config.static_collision_mask = STATIC_MASK
@@ -108,7 +116,8 @@ func setup(p_world: World3D) -> String:
 		item.support.support_config = SupportProbe.Config.new()
 		item.support.support_config.hull_size_m = item.shape.size
 		item.support.support_config.ray_length_m = 2.0
-		item.support.support_config.max_support_distance_m = 0.75
+		item.support.support_config.max_support_distance_m = 0.95
+		item.support.support_config.footprint_inset_fraction = 0.0
 		bodies[id] = item
 		# Add every body before probing: support masks stay static-only.
 		# The world owner adds these nodes to the actual CourseSceneInstance tree.
@@ -153,6 +162,7 @@ func place_on_route(id: String, station: float, lateral: float) -> String:
 	if hit.is_empty():
 		return "no static road beneath racer " + id
 	pose.origin = hit["position"] + Vector3.UP * (0.5 * item.shape.size.y + GROUND_CLEARANCE_M)
+	pose.origin.y += _planar_footprint_rise(item, pose.basis, hit["normal"])
 	if _install_safe_anchor(item, pose):
 		return ""
 	# A route anchor can be blocked by scenery even when the road ray hits.
@@ -202,6 +212,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	var crossings_by_id: Dictionary = {}
 	var motor_states: Dictionary = {}
 	var recovered: Dictionary = {}
+	var tick_duration_s: float = 1.0 / owner_simulation().state.tick_rate_hz
 	for id in owner_simulation().state.ranking():
 		var participant = owner_simulation().state.participant(id)
 		if participant.status != RaceState.ParticipantStatus.ACTIVE:
@@ -251,18 +262,20 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		var follower = runtime.planner.follow(item.intent, observation, not sensed.grounded)
 		if not follower.accepted:
 			return _refuse("follower failed for %s: %s" % [id, follower.refusal_detail])
-		if participant.is_human and p_overrides.has(id):
-			command = Command.create(float(p_overrides[id].get("steer", follower.command.steer)),
-				float(p_overrides[id].get("throttle", follower.command.throttle)),
-				float(p_overrides[id].get("brake", follower.command.brake)),
-				float(p_overrides[id].get("handbrake", follower.command.handbrake)))
-		elif not participant.is_human:
+		if not participant.is_human:
 			command = follower.command
+		if p_overrides.has(id):
+			var commanded: Variant = p_overrides[id]
+			if not commanded is Dictionary:
+				return _refuse("invalid command override for " + str(id))
+			command = Command.create(float(commanded.get("steer", command.steer)),
+				float(commanded.get("throttle", command.throttle)), float(commanded.get("brake", command.brake)),
+				float(commanded.get("handbrake", command.handbrake)))
 		if command == null:
 			return _refuse("invalid command for " + str(id))
 		runtime.command = command
 		runtime.executed_command = command
-		var motor := Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id])
+		var motor := Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id], tick_duration_s)
 		if motor == null:
 			return _refuse("motor refused " + str(id))
 		motor_states[id] = motor.state
@@ -271,11 +284,17 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		if sensed.grounded:
 			var normal := sensed.support_normal
 			var support_height := -normal.dot(displacement) / normal.y
-			var clearance_error := sensed.support_distance_m - (0.5 * item.shape.size.y + GROUND_CLEARANCE_M)
+			var footprint_rise := _planar_footprint_rise(item, start.basis, normal)
+			for corner: Dictionary in sensed.probes:
+				if bool(corner["valid"]):
+					var point: Vector3 = corner["position"]
+					footprint_rise = maxf(footprint_rise, point.y - sensed.support_point.y)
+			var clearance := GROUND_CLEARANCE_M + minf(footprint_rise, MAX_FOOTPRINT_RISE_M)
+			var clearance_error := sensed.support_distance_m - (0.5 * item.shape.size.y + clearance)
 			displacement.y = support_height - clampf(clearance_error, -0.15, 0.15)
 		elif item.support.air_velocity_world_m_s.y > -45.0:
-			item.support.air_velocity_world_m_s.y = maxf(-45.0, item.support.air_velocity_world_m_s.y - 18.0 / 60.0)
-			displacement.y += item.support.air_velocity_world_m_s.y / 60.0
+			item.support.air_velocity_world_m_s.y = maxf(-45.0, item.support.air_velocity_world_m_s.y - 18.0 * tick_duration_s)
+			displacement.y += item.support.air_velocity_world_m_s.y * tick_duration_s
 		if sensed.grounded:
 			item.support.air_velocity_world_m_s = Vector3.ZERO
 		var input := MotionTick.CarInput.new()
@@ -454,6 +473,13 @@ func _sense(item: CarBody, frame: Transform3D) -> SupportProbe.Result:
 func _grounded(item: CarBody) -> bool:
 	return _sense(item, item.body.global_transform).grounded
 
+func _planar_footprint_rise(item: CarBody, basis: Basis, normal: Vector3) -> float:
+	if normal.y <= 0.0:
+		return 0.0
+	var across := absf(normal.dot(basis.x)) * item.shape.size.x * 0.5
+	var along := absf(normal.dot(basis.z)) * item.shape.size.z * 0.5
+	return minf((across + along) / normal.y, MAX_FOOTPRINT_RISE_M)
+
 func _world_record(participant: RaceState.RaceParticipant, runtime) -> Dictionary:
 	var item := body_for(participant.participant_id)
 	var frame := _frame_at_station(runtime.station_m)
@@ -493,6 +519,7 @@ func _recover_invalid_world(id: String) -> String:
 	runtime.car.heading_rad = 0.0
 	runtime.car.velocity_m_s = Vector2.ZERO
 	runtime.command = Command.create(0.0, 0.0, 1.0, 0.0)
+	runtime.executed_command = runtime.command
 	runtime.recovery_count += 1
 	runtime.planner.reset()
 	runtime.last_planner_telemetry = {}
@@ -508,7 +535,7 @@ func _route_heading(station: float) -> float:
 
 func _route_transform(station: float, lateral: float, heading: float) -> Transform3D:
 	var pose = owner_simulation()._route_pose_at(station)
-	var right := Vector3(pose["forward"].y, 0.0, -pose["forward"].x)
+	var right := Vector3(pose["forward"].y, 0.0, pose["forward"].x)
 	var position := Vector3(pose["position"].x, 0.0, -pose["position"].y) + right * lateral
 	var projection := route.project(station, position)
 	if projection.get_ok():

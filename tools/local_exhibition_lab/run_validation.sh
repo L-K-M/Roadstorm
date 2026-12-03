@@ -25,7 +25,8 @@ fi
 mkdir -p "$output"
 output=$(CDPATH= cd -- "$output" && pwd -P)
 sha=$(git -C "$repo" rev-parse --verify "$source_ref^{commit}")
-stage=$(mktemp -d "${TMPDIR:-/tmp}/roadstorm-exhibition.XXXXXX")
+mkdir -p "$repo/work/tmp"
+stage=$(mktemp -d "$repo/work/tmp/roadstorm-exhibition.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 trap 'exit 143' HUP INT TERM
 mkdir -p "$stage"/{source,home,data,config,cache,tmp}

@@ -23,3 +23,25 @@ backend decision remain open. M4B training stays blocked.
 
 Runner and output: `tools/race_backend_runtime_lab/run_validation.sh`
 and `work/agents/continuation-20261203/j24-coordinator-runtime/final-runner.log`.
+
+## Independent review and repair
+
+Both reviewers required changes on `e6a609f`. Mistral reproduced mirrored
+lateral placement. GLM found many repeat recoveries as all seven rivals
+became stuck near 399 m, plus rejection of valid road positions beyond a
+four-metre projection limit. Both flagged ignored explicit AI overrides and
+the missing rematch witness. Their original reports are in
+`review/implementation/j24-runtime-e6a609f-glm-5-4.md` and
+`review/implementation/j24-runtime-e6a609f-mistral-large-4.md`.
+
+The repair uses the correct lateral basis, sizes the projection bound to
+the authored road and keeps the flat hull above the measured footprint
+relief. It applies explicit commands to any participant and uses the race
+tick duration. The current lab covers lateral placement, an actual rematch,
+a seven-metre projection and all rivals passing the previously blocked
+section. It passed 42 checks and its deliberate failure control. The
+slowest rival reached 549.52 m within 1,500 ticks. Invalid-world recoveries
+fell from 202 to 8 with zero recovery travel. The run measured 5.793 ms p99
+against the unchanged 4.0 ms budget. Full-course pacing, performance and
+both rechecks of the repaired candidate are open. The smaller telemetry
+and presentation differences in the GLM report remain follow-ups.
