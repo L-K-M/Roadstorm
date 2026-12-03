@@ -36,3 +36,16 @@ and cost still need work before production adoption. The default
 kinematic backend, other-course Jolt pace and cross-platform behavior
 require their own evidence. Both reviewers still need to recheck the
 final affected candidate.
+
+## Final scoped rechecks
+
+Mistral Large 4 and GLM 5.4 both verified the exact `b2a9caa` repair.
+Each repeated the 48-check runtime lab and reported the p99 budget
+miss separately. GLM additionally placed and obstructed the three
+elevated side anchors. It found that a previous elevated anchor could
+satisfy the lab's height-only check when the new placement fell back.
+The regression now checks the requested horizontal anchor as well as
+height. This follow-up changes the verifier only.
+
+- [Mistral Large 4](../../review/implementation/j24-runtime-b2a9caa-mistral-large-4.md)
+- [GLM 5.4](../../review/implementation/j24-runtime-b2a9caa-glm-5-4.md)

@@ -239,9 +239,12 @@ func _check_elevated_anchors(world: WorldScript) -> void:
 		var label := "Riviera elevated 2120 m anchor at lateral %.1f m" % lateral
 		var error := backend.place_on_route(world.HUMAN_ID, 2120.0, lateral)
 		_check(error.is_empty(), label + ": " + error)
-		# A fallback to the previous safe pose must never count as placement.
 		var position: Vector3 = item.body.global_position
+		var expected: Vector3 = backend._route_transform(2120.0, lateral, 0.0).origin
 		_check(position.y > 34.0 and position.y < 38.0, label + " uses the high road surface")
+		# A prior elevated anchor is still a fallback if it occupies another lane.
+		_check(Vector2(position.x, position.z).distance_to(Vector2(expected.x, expected.z)) < 0.01,
+			label + " lands on the requested lateral anchor")
 
 
 func _control_case() -> void:
