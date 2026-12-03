@@ -1,0 +1,597 @@
+class_name RaceWorld
+extends Node3D
+## Scene-driven, kinematic Riviera graybox. The only simulation authority is one
+## RaceSimulation; this node owns presentation, keyboard commands and lifecycle.
+## CourseSceneInstance collision shapes are inert here (no car physics bodies).
+
+const RoadSource := preload("res://src/course/road_source.gd")
+const RoadSampler := preload("res://src/course/road_arc_sampler.gd")
+const RoadFrames := preload("res://src/course/road_transport_frame.gd")
+const CourseProgress := preload("res://src/course/course_progress.gd")
+const CourseBaker := preload("res://src/course/course_scene_baker.gd")
+const CourseInstance := preload("res://src/course/course_scene_instance.gd")
+const Simulation := preload("res://src/race/race_simulation.gd")
+const Motor := preload("res://src/simulation/arcade_motor.gd")
+const DriverCommand := preload("res://src/simulation/driver_command.gd")
+const Planner := preload("res://src/race/classic_planner.gd")
+const Flow := preload("res://src/presentation/game_flow.gd")
+const Rig := preload("res://src/presentation/camera_rig.gd")
+const HudScene := preload("res://scenes/ui/speed_hud.tscn")
+const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
+
+const COURSE_INSTANCE_META := &"race_world_course_instance"
+const COURSE_DESCRIPTION_META := &"course_description_name"
+
+const HUMAN_ID := "sparrow.human"
+const RECIPES := ["sparrow", "comet", "slidewinder"]
+const FIXED_DT := 1.0 / 60.0
+const VISUAL_NAMES := ["Sparrow", "Comet", "Slidewinder"]
+const COLORS := [Color("67d7ff"), Color("ff725e"), Color("c5f56a"), Color("ffc857"),
+	Color("c79bff"), Color("ff8ecb"), Color("7cf0c5"), Color("f4f1e8")]
+
+var simulation: Simulation = null
+var progress: CourseProgress.Progress = null
+var course_root: Node3D = null
+var camera_rig: Rig = null
+var speed_hud: SpeedHud = null
+var flow: Flow = null
+var attempt_id := 0
+var paused := false
+var lab_driver_enabled := false
+var setup_error := ""
+var last_step_error := ""
+
+var _car_nodes: Dictionary = {}
+var _previous_poses: Dictionary = {}
+var _current_poses: Dictionary = {}
+var _recipe_for_id: Dictionary = {}
+var _course: Node3D = null
+var _environment: WorldEnvironment = null
+var _hud_layer: CanvasLayer = null
+var _status: Label = null
+var _buttons: VBoxContainer = null
+var _results: Label = null
+var _held := DriverCommand.create()
+var _initialized := false
+var _ticks_advanced := 0
+var _frame_updates := 0
+var _scenario_initial: Dictionary = {}
+var _menu_transition_pending := false
+var _course_scene_digest := ""
+
+
+func _ready() -> void:
+	_ensure_input_actions()
+	if not _initialize():
+		push_error("RaceWorld setup failed: " + setup_error)
+		return
+	_initialize_flow()
+	_begin_attempt()
+	_update_presentation(0.0)
+
+
+func _ensure_input_actions() -> void:
+	var bindings := {
+		"race_left": [KEY_LEFT, KEY_A], "race_right": [KEY_RIGHT, KEY_D],
+		"race_throttle": [KEY_UP, KEY_W], "race_brake": [KEY_DOWN, KEY_S],
+		"race_handbrake": [KEY_SPACE], "race_pause": [KEY_P],
+		"race_menu": [KEY_ESCAPE], "race_rematch": [KEY_R],
+	}
+	for action: String in bindings:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		for key: int in bindings[action]:
+			var event := InputEventKey.new()
+			event.physical_keycode = key
+			if not InputMap.action_has_event(action, event):
+				InputMap.action_add_event(action, event)
+
+
+func _initialize() -> bool:
+	var parsed: Dictionary = RoadSource.parse_json(FileAccess.get_file_as_string("res://content/courses/riviera_run.json"))
+	if not bool(parsed.get("ok", false)):
+		setup_error = "Riviera source parse failed"
+		return false
+	var sampled := RoadSampler.build_uniform_table(parsed["document"], 8.0)
+	if not bool(sampled.get("ok", false)):
+		setup_error = "Riviera sampling failed"
+		return false
+	var frames := RoadFrames.build_closed_frame_table(sampled["table"])
+	if not bool(frames.get("ok", false)):
+		setup_error = "Riviera transport failed"
+		return false
+	var built_progress := CourseProgress.build_progress(frames["frame_table"])
+	if not bool(built_progress.get("ok", false)):
+		setup_error = "Riviera progress failed"
+		return false
+	progress = built_progress["progress"]
+	var baked := CourseBaker.bake(frames["frame_table"])
+	if not bool(baked.get("ok", false)):
+		setup_error = "Riviera scene bake failed: " + str(baked.get("error", ""))
+		return false
+	var instantiated := CourseInstance.instantiate(baked["scene"])
+	if not bool(instantiated.get("ok", false)):
+		setup_error = "CourseSceneInstance failed"
+		return false
+	_course = instantiated["root"]
+	_course.name = "RivieraCourse"
+	_course_scene_digest = str(instantiated["summary"]["digest"])
+	_course.set_meta(COURSE_INSTANCE_META, true)
+	_course.set_meta(&"race_world_course_id", str(baked["scene"].course_id))
+	_course.set_meta(&"race_world_course_revision", str(baked["scene"].revision))
+	_course.set_meta(&"race_world_course_scene_digest", _course_scene_digest)
+	# The scene owns no car physics. Drop the baker's optional course
+	# collision proxies too, keeping this graybox entirely kinematic.
+	for node in _course.find_children("*", "StaticBody3D", true, false):
+		node.get_parent().remove_child(node)
+		node.free()
+	add_child(_course)
+	course_root = _course
+
+	_environment = WorldEnvironment.new()
+	_environment.name = "GrayboxEnvironment"
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("4d8bc4")
+	sky_material.sky_horizon_color = Color("d6e9f4")
+	sky.sky_material = sky_material
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("dce8f2")
+	env.ambient_light_energy = 0.65
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_environment.environment = env
+	add_child(_environment)
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-48, -32, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cars/starter/manifest.json"))
+	if typeof(manifest) != TYPE_DICTIONARY:
+		setup_error = "starter mesh manifest parse failed"
+		return false
+	var manifest_by_name := {}
+	for record in manifest["cars"]:
+		manifest_by_name[String(record["display_name"]).to_lower()] = record
+	var participants: Array = []
+	var tuning_by_id: Dictionary = {}
+	var recipes := _load_tuning()
+	if not bool(recipes.get("ok", false)):
+		setup_error = str(recipes.get("error", "recipe load failed"))
+		return false
+	for slot in range(8):
+		var recipe_name: String = RECIPES[slot % RECIPES.size()]
+		var id := "sparrow.human" if slot == 0 else "%s.ai%d" % [recipe_name, (slot - 1) / RECIPES.size() + 1]
+		participants.append({"participant_id": id, "display_name": "You" if slot == 0 else "%s %d" % [recipe_name.capitalize(), slot], "is_human": slot == 0, "grid_slot": slot})
+		tuning_by_id[id] = recipes["tuning"][recipe_name]
+		_recipe_for_id[id] = recipe_name
+		if not manifest_by_name.has(recipe_name):
+			setup_error = "starter mesh manifest has no entry for " + recipe_name
+			return false
+		var record: Dictionary = manifest_by_name[recipe_name]
+		var mesh: Variant = load("res://" + String(record["lods"][0]["path"]))
+		if not (mesh is ArrayMesh):
+			setup_error = "starter LOD0 is not imported: " + str(record["lods"][0]["path"])
+			return false
+		var visual := MeshInstance3D.new()
+		visual.name = "Car_" + id
+		visual.mesh = mesh
+		visual.set_meta("participant_id", id)
+		var material := StandardMaterial3D.new()
+		material.albedo_color = COLORS[slot]
+		material.roughness = 0.55
+		visual.material_override = material
+		add_child(visual)
+		_car_nodes[id] = visual
+	var built_sim := Simulation.build(progress, participants, tuning_by_id, {
+		"seed": 20261203, "laps": 1, "tick_rate_hz": 60.0, "countdown_seconds": 3.0,
+		"difficulty": "rookie", "standard_deadline_seconds": 180.0,
+		"safety_cap_seconds": 300.0, "max_ticks": 18000,
+	})
+	if not bool(built_sim.get("ok", false)):
+		setup_error = "RaceSimulation build failed: " + str(built_sim.get("error", ""))
+		return false
+	simulation = built_sim["simulation"]
+	_scenario_initial = simulation.initial_state()
+	_initialize_hud()
+	camera_rig = Rig.new()
+	camera_rig.name = "HumanChaseRig"
+	add_child(camera_rig)
+	camera_rig.attach_to_viewport(get_viewport())
+	camera_rig.select_mode(Rig.Mode.CHASE)
+	camera_rig.set_target(_car_nodes[HUMAN_ID])
+	_previous_poses = _snapshot_poses()
+	_current_poses = _snapshot_poses()
+	_initialized = true
+	return true
+
+
+func _load_tuning() -> Dictionary:
+	var tuning := {}
+	for recipe_name in RECIPES:
+		var recipe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/cars/starter/%s.json" % recipe_name))
+		if typeof(recipe) != TYPE_DICTIONARY or not recipe.has("handling"):
+			return {"ok": false, "error": "invalid recipe " + recipe_name}
+		var h: Dictionary = recipe["handling"]
+		var curve: Array = []
+		for point in h["acceleration_curve"]:
+			curve.append(Motor.SpeedAccelerationPoint.make(float(point["speed_m_s"]), float(point["acceleration_m_s2"])))
+		tuning[recipe_name] = Motor.MotorTuning.make(curve,
+			float(h["braking_acceleration_m_s2"]), float(h["drag"]["aerodynamic"]), float(h["drag"]["rolling"]),
+			float(h["yaw_gain"]["grip"]), float(h["max_yaw_rate_rad_s"]), float(h["lateral_damping"]["grip_per_s"]),
+			float(h["reverse_trigger_speed_m_s"]), float(h["reverse_hold_time_s"]), float(h["reverse_acceleration_m_s2"]),
+			float(h["reverse_top_speed_m_s"]), float(h["yaw_gain"]["drift"]), float(h["lateral_damping"]["drift_per_s"]))
+	return {"ok": true, "tuning": tuning}
+
+
+func _initialize_hud() -> void:
+	_hud_layer = CanvasLayer.new()
+	_hud_layer.name = "RaceHud"
+	add_child(_hud_layer)
+	speed_hud = HudScene.instantiate() as SpeedHud
+	_hud_layer.add_child(speed_hud)
+	_status = Label.new()
+	_status.name = "RaceStatus"
+	_status.position = Vector2(420, 18)
+	_status.add_theme_font_size_override("font_size", 28)
+	_status.add_theme_color_override("font_outline_color", Color.BLACK)
+	_status.add_theme_constant_override("outline_size", 5)
+	_hud_layer.add_child(_status)
+	_buttons = VBoxContainer.new()
+	_buttons.name = "FlowButtons"
+	_buttons.position = Vector2(20, 220)
+	_buttons.add_theme_constant_override("separation", 6)
+	_hud_layer.add_child(_buttons)
+	_add_button("Pause / Resume (P)", "pause")
+	_add_button("Return to Menu (Esc)", "menu")
+	_results = Label.new()
+	_results.name = "Results"
+	_results.position = Vector2(420, 90)
+	_results.add_theme_font_size_override("font_size", 22)
+	_results.add_theme_color_override("font_outline_color", Color.BLACK)
+	_results.add_theme_constant_override("outline_size", 4)
+	_results.visible = false
+	_hud_layer.add_child(_results)
+
+
+func _add_button(text: String, action: String) -> void:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(230, 34)
+	button.pressed.connect(_on_button.bind(action))
+	_buttons.add_child(button)
+
+
+func _initialize_flow() -> void:
+	flow = Flow.new()
+	flow.apply_event(Flow.Event.JOIN)
+	flow.apply_event(Flow.Event.SELECT_PROFILE, {"profile_id": "profile.graybox.local", "car_id": "car.sparrow"})
+	flow.apply_event(Flow.Event.SET_READY, {"ready_state": Flow.ReadyState.READY})
+
+
+func _begin_attempt() -> void:
+	var result := flow.apply_event(Flow.Event.START_RACE if attempt_id == 0 else Flow.Event.REMATCH)
+	if not bool(result.get("ok", false)):
+		last_step_error = "flow start refused: " + str(result.get("error", ""))
+		return
+	attempt_id = int(flow.snapshot()["attempt_id"])
+	var restored := Simulation.restore_initial(_scenario_initial, progress, simulation.tuning_by_id)
+	if not bool(restored.get("ok", false)):
+		last_step_error = "simulation restore refused"
+		return
+	simulation = restored["simulation"]
+	paused = false
+	lab_driver_enabled = false
+	_clear_held_input()
+	_previous_poses = _snapshot_poses()
+	_current_poses = _snapshot_poses()
+	_ticks_advanced = 0
+	_results.visible = false
+	_update_presentation(0.0)
+
+
+func _physics_process(_delta: float) -> void:
+	advance_fixed_tick()
+
+
+## One fixed simulation step. The interactive path uses the same private step
+## routine as RaceSimulation.run(); the committed class has no public streaming
+## API. Other participants keep their existing ClassicPlanner path untouched.
+func advance_fixed_tick() -> void:
+	if not _initialized or paused or flow.snapshot()["state"] != Flow.State.RACING:
+		return
+	if simulation.state.is_finished:
+		return
+	var phase_before: int = simulation.state.phase
+	if phase_before == Simulation.RaceState.Phase.GRID:
+		var started := simulation.state.begin_countdown()
+		if not bool(started.get("ok", false)):
+			last_step_error = "countdown refused"
+			return
+	if phase_before == Simulation.RaceState.Phase.RUNNING:
+		_held = _lab_command() if lab_driver_enabled else _keyboard_command()
+	var step := simulation._step_tick({HUMAN_ID: _command_record(_held)} if phase_before == Simulation.RaceState.Phase.RUNNING else {})
+	if not bool(step.get("ok", false)):
+		last_step_error = str(step.get("error", "step refused"))
+		return
+	_ticks_advanced += 1
+	_previous_poses = _current_poses.duplicate(true)
+	_current_poses = _snapshot_poses()
+	if simulation.state.is_finished:
+		_submit_results()
+	_update_presentation(0.0)
+
+
+func _keyboard_command() -> DriverCommand:
+	var steer := Input.get_axis("race_left", "race_right")
+	return DriverCommand.create(steer,
+		float(Input.is_action_pressed("race_throttle")),
+		float(Input.is_action_pressed("race_brake")),
+		float(Input.is_action_pressed("race_handbrake")))
+
+
+## Lab-only automated human: still a DriverCommand override through the same
+## motor/tick path. It never replaces the simulation or participant roster.
+func _lab_command() -> DriverCommand:
+	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
+	var observation := simulation._observation(simulation.state.participant(HUMAN_ID), runtime)
+	var plan := runtime.planner.plan(observation, simulation.personality)
+	if plan.command == null:
+		return DriverCommand.create()
+	# The bounded lab driver must complete the long Riviera route inside the
+	# fixed safety cap. Keep Classic's steering/handbrake decisions but do not
+	# let its conservative pace schedule turn the fixture into a timeout test.
+	return DriverCommand.create(plan.command.steer, 1.0, 0.0, plan.command.handbrake)
+
+
+func _command_record(command: DriverCommand) -> Dictionary:
+	return {"steer": command.steer, "throttle": command.throttle, "brake": command.brake, "handbrake": command.handbrake}
+
+
+func _process(delta: float) -> void:
+	_update_presentation(delta)
+
+
+func _update_presentation(delta: float) -> void:
+	if not _initialized or not is_inside_tree():
+		return
+	var alpha := Engine.get_physics_interpolation_fraction()
+	for id in _car_nodes:
+		var node := _car_nodes[id] as Node3D
+		var pose: Transform3D = _previous_poses[id].interpolate_with(_current_poses[id], alpha)
+		node.global_transform = pose
+	camera_rig.set_target(_car_nodes[HUMAN_ID])
+	camera_rig.update_target_pose(delta)
+	_frame_updates += 1
+	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
+	var slip := rad_to_deg(runtime.car.drift_slip_deg)
+	var phase := SpeedHud.DriftPhase.SUSTAINED if absf(slip) >= 12.0 else SpeedHud.DriftPhase.GRIP
+	speed_hud.update(runtime.car, SpeedHud.DriftCue.new(phase, false, slip), SpeedHud.SpeedUnit.KM_H)
+	_update_status()
+
+
+func _snapshot_poses() -> Dictionary:
+	var out := {}
+	for id in simulation.cars:
+		out[id] = visual_pose_for(id)
+	return out
+
+
+## Snap interpolated visuals to the latest committed poses for reset/rematch
+## and deterministic headless checks. Rendering still uses normal interpolation.
+func snap_presentation() -> void:
+	if not _initialized:
+		return
+	for id in _car_nodes:
+		(_car_nodes[id] as Node3D).global_transform = _current_poses[id]
+	camera_rig.snap_to_target()
+	_update_status()
+
+
+## Projection boundary used by tests as well as rendering: interpolate the
+## committed transported frame, apply committed lateral station and heading.
+func visual_pose_for(id: String) -> Transform3D:
+	var runtime: Simulation.CarRuntime = simulation.cars[id]
+	var station := runtime.station_m
+	var samples := progress.progress_samples
+	var lo := 0
+	var hi := samples.size() - 1
+	while lo < hi:
+		var mid: int = (lo + hi + 1) / 2
+		if samples[mid].station_s <= station:
+			lo = mid
+		else:
+			hi = mid - 1
+	var a: CourseProgress.ProgressSample = samples[lo]
+	var b: CourseProgress.ProgressSample = samples[mini(lo + 1, samples.size() - 1)]
+	var span := b.station_s - a.station_s
+	var weight := clampf((station - a.station_s) / span, 0.0, 1.0) if span > 0.0 else 0.0
+	var right := a.right.lerp(b.right, weight).normalized()
+	var up := a.up.lerp(b.up, weight).normalized()
+	var forward := a.forward.lerp(b.forward, weight).normalized()
+	var basis := Basis(right, up, -forward) * Basis(Vector3.UP, -runtime.car.heading_rad)
+	return Transform3D(basis, a.position.lerp(b.position, weight) + right * runtime.lateral_m)
+
+
+func _submit_results() -> void:
+	var entries: Array = simulation.state.results()["entries"]
+	var human: Dictionary = {}
+	for entry in entries:
+		if bool(entry["is_human"]):
+			human = entry
+			break
+	# GameFlow intentionally has no DNF result contract. Do not fabricate a
+	# completion when the human did not finish; keep an explicit terminal view.
+	if human.is_empty() or str(human["status"]) != "finished":
+		_show_unfinished_results(human)
+		return
+	var submitted := flow.apply_event(Flow.Event.SUBMIT_RESULT, {
+		"attempt_id": attempt_id, "outcome": Flow.Outcome.COMPLETED,
+		"elapsed_ms": int(round(float(human["finish_time_s"]) * 1000.0)),
+		"finish_position": int(human["place"]),
+	})
+	if not bool(submitted.get("ok", false)):
+		last_step_error = "result submission refused: " + str(submitted.get("error", ""))
+		return
+	_show_finish_results(entries)
+
+
+func _show_finish_results(entries: Array) -> void:
+	var lines: Array[String] = ["RIVIERA RUN - RESULTS"]
+	for entry in entries:
+		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), str(entry["display_time_s"])])
+	_results.text = "\n".join(lines)
+	_results.visible = true
+	_rebuild_buttons(true)
+
+
+func _show_unfinished_results(human: Dictionary) -> void:
+	_results.text = "RACE OVER - HUMAN %s\nNo completion result submitted." % str(human.get("status", "missing"))
+	_results.visible = true
+	_rebuild_buttons(false)
+
+
+func _rebuild_buttons(can_rematch: bool) -> void:
+	for child in _buttons.get_children():
+		_buttons.remove_child(child)
+		child.queue_free()
+	if can_rematch:
+		_add_button("Rematch (R)", "rematch")
+	_add_button("Return to Menu (Esc)", "menu")
+
+
+func _update_status() -> void:
+	var snap := simulation.state.snapshot()
+	if flow.snapshot()["state"] == Flow.State.RESULTS:
+		_status.text = "RESULTS  |  Attempt %d" % attempt_id
+		return
+	if paused:
+		_status.text = "PAUSED"
+		return
+	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
+	var participant := simulation.state.participant(HUMAN_ID)
+	var rank := simulation.state.ranking().find(HUMAN_ID) + 1
+	var countdown := maxi(0, int(snap["countdown_ticks_remaining"]))
+	if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
+		_status.text = "GET READY  %d" % ceili(float(countdown) / 60.0)
+	elif simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+		_status.text = "POS %d / 8    LAP %d / 1    ATTEMPT %d" % [rank, int(participant.lap_index) + 1, attempt_id]
+	else:
+		_status.text = "GRID"
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("race_pause"):
+		toggle_pause()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("race_menu"):
+		return_to_menu()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("race_rematch") and flow.snapshot()["state"] == Flow.State.RESULTS:
+		rematch()
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_clear_held_input()
+
+
+func _clear_held_input() -> void:
+	_held = DriverCommand.create()
+	for action in ["race_left", "race_right", "race_throttle", "race_brake", "race_handbrake"]:
+		Input.action_release(action)
+
+
+func toggle_pause() -> void:
+	if flow.snapshot()["state"] != Flow.State.RACING:
+		return
+	paused = not paused
+	_clear_held_input()
+	_update_status()
+
+
+func set_lab_driver(enabled: bool) -> void:
+	lab_driver_enabled = enabled
+	_clear_held_input()
+
+
+func rematch() -> bool:
+	if flow.snapshot()["state"] != Flow.State.RESULTS:
+		return false
+	_begin_attempt()
+	return last_step_error.is_empty()
+
+
+func return_to_menu() -> bool:
+	var decision: Dictionary = {}
+	if flow.snapshot()["state"] == Flow.State.RACING:
+		decision = flow.apply_event(Flow.Event.ABANDON)
+	elif flow.snapshot()["state"] == Flow.State.RESULTS:
+		decision = flow.apply_event(Flow.Event.RETURN_TO_MENU)
+	else:
+		return false
+	if not bool(decision.get("ok", false)):
+		last_step_error = "menu transition refused: " + str(decision.get("error", ""))
+		return false
+	paused = true
+	_clear_held_input()
+	_status.text = "MAIN MENU\nRace graybox closed"
+	# Keep the terminal GameFlow state observable for this call and for labs,
+	# then perform the real scene change on the next deferred idle.
+	if not _menu_transition_pending:
+		_menu_transition_pending = true
+		call_deferred("_transition_to_menu")
+	return flow.snapshot()["state"] == Flow.State.MENU
+
+
+func _transition_to_menu() -> void:
+	var error := get_tree().change_scene_to_file(MAIN_MENU_SCENE)
+	if error != OK:
+		last_step_error = "menu scene change failed: " + error_string(error)
+		push_error(last_step_error)
+
+
+func _on_button(action: String) -> void:
+	match action:
+		"pause": toggle_pause()
+		"menu": return_to_menu()
+		"rematch": rematch()
+
+
+## Machine-checkable ownership and boundary report for the focused lab.
+func ownership_report() -> Dictionary:
+	var course_instances := 0
+	for node in [self] + find_children("*", "Node3D", true, false):
+		if bool(node.get_meta(COURSE_INSTANCE_META, false)):
+			course_instances += 1
+	var camera_nodes: Array[Node] = []
+	for node in find_children("*", "Camera3D", true, false):
+		camera_nodes.append(node)
+	if get_viewport() != null:
+		for node in get_viewport().find_children("*", "Camera3D", true, false):
+			if not camera_nodes.has(node):
+				camera_nodes.append(node)
+	var cameras := camera_nodes.size()
+	var current := 0
+	for node in camera_nodes:
+		if (node as Camera3D).current:
+			current += 1
+	var bodies := find_children("*", "CollisionObject3D", true, false).size()
+	return {
+		"initialized": _initialized, "course_instances": course_instances,
+		"course_description_name": str(course_root.get_meta(COURSE_DESCRIPTION_META, "")) if course_root != null else "",
+		"course_id": str(course_root.get_meta(&"race_world_course_id", "")) if course_root != null else "",
+		"course_revision": str(course_root.get_meta(&"race_world_course_revision", "")) if course_root != null else "",
+		"course_scene_digest": _course_scene_digest,
+		"simulations": 1 if is_instance_valid(simulation) else 0,
+		"cars": _car_nodes.size(), "unique_ids": _car_nodes.keys().size(),
+		"cameras": cameras, "current_cameras": current, "physics_objects": bodies,
+		"attempt_id": attempt_id, "flow_state": flow.snapshot()["state_name"] if flow != null else "missing",
+		"paused": paused, "ticks_advanced": _ticks_advanced, "frame_updates": _frame_updates,
+		"menu_transition_pending": _menu_transition_pending, "last_step_error": last_step_error,
+	}
