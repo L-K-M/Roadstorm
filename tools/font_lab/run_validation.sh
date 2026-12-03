@@ -85,8 +85,9 @@ GENERATOR_SHA=$(shasum -a 256 "$PROJECT/tools/font_lab/generate_font.py" | awk '
 cp "$PROJECT/assets/fonts/roadstorm_ui.ttf" "$STAGE/assets/fonts/roadstorm_ui.ttf"
 cp "$PROJECT/assets/fonts/roadstorm_ui_manifest.json" "$STAGE/assets/fonts/roadstorm_ui_manifest.json"
 cp "$PROJECT/tools/font_lab/font_lab_project.godot" "$STAGE/project.godot"
-cp "$PROJECT/tools/font_lab/font_lab.gd" "$STAGE/font_lab.gd"
-cp "$PROJECT/tools/font_lab/font_lab.tscn" "$STAGE/font_lab.tscn"
+mkdir -p "$STAGE/tools/font_lab"
+cp "$PROJECT/tools/font_lab/font_lab.gd" "$STAGE/tools/font_lab/font_lab.gd"
+cp "$PROJECT/tools/font_lab/font_lab.tscn" "$STAGE/tools/font_lab/font_lab.tscn"
 
 FONTTOOLS_VERSION=$($PYTHON_BIN -c 'import fontTools; print(fontTools.__version__)')
 [ "$FONTTOOLS_VERSION" = "4.69.1" ] || {
@@ -154,7 +155,7 @@ if ! run_engine "$LOGS/import.txt" --headless --path "$STAGE" --import; then
 	exit 1
 fi
 
-if ! run_engine "$LOGS/font-lab.txt" --headless --fixed-fps 60 --path "$STAGE" --script res://font_lab.gd; then
+if ! run_engine "$LOGS/font-lab.txt" --headless --fixed-fps 60 --path "$STAGE" --script res://tools/font_lab/font_lab.gd; then
 	echo "run_validation: FontFile lab failed" >&2
 	cat "$LOGS/font-lab.txt" >&2
 	exit 1
@@ -167,7 +168,7 @@ fi
 
 set +e
 run_engine "$LOGS/font-lab-negative.txt" --headless --fixed-fps 60 --path "$STAGE" \
-	--script res://font_lab.gd -- --expected-glyph-count=80
+	--script res://tools/font_lab/font_lab.gd -- --expected-glyph-count=80
 GODOT_NEGATIVE_RC=$?
 set -e
 [ "$GODOT_NEGATIVE_RC" -eq 3 ] || {

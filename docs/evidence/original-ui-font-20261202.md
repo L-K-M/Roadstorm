@@ -41,8 +41,9 @@ or final visual approval is claimed.
 | `tools/font_lab/validate_coverage.py` | `5cfc0d94087529c7cfbbc72f1a9527446d4fae5d1ad5cca0db4b45a52347dac9` |
 | `tools/font_lab/font_lab.gd` | `dfe57d2a09ff853651fe8927e64b199abff6bf4b3e2dfa18405ad4f7ba688e30` |
 | `tools/font_lab/render_proof.py` | `e15c644e1aaa512b244d5dd133039afeaba1d8e9beca0b353e2da05584e7be16` |
-| `tools/font_lab/run_validation.sh` | `8ef9c1831caf3c7081cace0e342914df0efe58ab2a6d8476b089aaa2a7ff7827` |
+| `tools/font_lab/run_validation.sh` | `28578204579cd9f084c3d7531bfd2ace76a52cb5d0a1a3d40d386982e3d80303` |
 | `tools/font_lab/font_lab_project.godot` | `1873de50b132dd1d32537c513c234ba496c34a6889a20b676ecf402e3e378760` |
+| `tools/font_lab/font_lab.tscn` | `3c30f446a610c868585c04f359ce4222cb33b34b1db917d88784d67821e1548a` |
 | `tools/font_lab/test_verification.py` | `f1ec4924cd781ddd151859f1703b0b76f241f356b11d40cd01eaf7e5b9b9f66e` |
 
 The TTF is 7,784 bytes. Its `head` timestamp remains the fixed Mac/OpenType

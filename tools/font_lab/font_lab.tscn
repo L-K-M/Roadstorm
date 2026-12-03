@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://font_lab.gd" id="1_font_lab"]
+[ext_resource type="Script" path="res://tools/font_lab/font_lab.gd" id="1_font_lab"]
 
 [node name="FontLab" type="Node"]
 script = ExtResource("1_font_lab")
