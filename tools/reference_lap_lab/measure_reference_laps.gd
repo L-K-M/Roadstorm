@@ -19,6 +19,9 @@ const POLICY := "reference-lap-lab.route-local.v2"
 const ASSISTS := "standard"
 const ATTEMPTS := 5
 const MAX_TICKS := 54000
+const CALIBRATION_POLICY := "reference-lap-lab.route-local.v2+mistake.brake-steer.v1"
+const MISTAKE_DELAY_FRACTION := 0.25
+const MISTAKE_TICKS := 30
 
 var failures: Array[String] = []
 var output_dir := ""
@@ -34,12 +37,16 @@ func _check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.is_empty() or args.size() > 3:
+	if args.is_empty() or args.size() > 4:
 		printerr("Reference lap lab requires output directory, then optional course and car IDs.")
 		quit(2)
 		return
 	output_dir = args[0]
 	course_id = args[1] if args.size() > 1 else DEFAULT_COURSE
+	if args.size() > 1 and args[-1] == "--rush-calibration":
+		args.remove_at(args.size() - 1)
+		_run_calibration(args)
+		return
 	var cars: Array = [args[2]] if args.size() > 2 else DEFAULT_CARS
 	var source_sha := FileAccess.get_file_as_string("res://../source-sha.txt").strip_edges()
 	var engine := OS.get_processor_count()
@@ -116,6 +123,121 @@ func _run() -> void:
 	print("REFERENCE_LAP_RESULT ", JSON.stringify({"failures": failures, "clean": result["series"], "output": output_dir}))
 	quit(0 if failures.is_empty() else 1)
 
+func _run_calibration(args: Array) -> void:
+	output_dir = args[0]
+	course_id = args[1] if args.size() > 1 else DEFAULT_COURSE
+	var cars: Array = [args[2]] if args.size() > 2 else [DEFAULT_CARS[0]]
+	var source_sha := FileAccess.get_file_as_string("res://../source-sha.txt").strip_edges()
+	var result := _base_result(source_sha, cars)
+	result["schema"] = "roadstorm.arcade_rush_calibration.development.v1"
+	result["policy"] = CALIBRATION_POLICY
+	result["attempts_requested_per_car"] = ATTEMPTS + 4
+	result["mistake_model"] = {
+		"id": "brake-steer.v1", "ordinary_proxy": true, "human_observation": false,
+		"description": "Once per lap, 0.5 s after entering a sector's inner 75%, release throttle, apply 0.60 brake and add 0.45 steer for 30 racing ticks, then restore the clean controller.",
+		"delay_fraction_of_sector": MISTAKE_DELAY_FRACTION, "duration_ticks": MISTAKE_TICKS,
+		"throttle": 0.0, "brake": 0.6, "steer_add": 0.45,
+		"selection": "One sector per attempt, sectors 0 through 3; same clean command immediately before and after."
+	}
+	var progress = _load_course()
+	if progress == null:
+		printerr("Unknown or invalid closed course: " + course_id)
+		quit(2)
+		return
+	for car_id in cars:
+		var recipe_path := _recipe_path(car_id)
+		var tuning = _load_tuning(recipe_path)
+		if tuning == null:
+			printerr("Unknown or invalid stock car: " + str(car_id))
+			quit(2)
+			return
+		var recipe_sha := FileAccess.get_sha256(recipe_path)
+		result["warmups"].append(_attempt("arcade_rush", progress, tuning, car_id, recipe_sha, source_sha, 0))
+		var clean: Array = []
+		for attempt in range(1, ATTEMPTS + 1):
+			var record := _attempt("arcade_rush", progress, tuning, car_id, recipe_sha, source_sha, attempt)
+			result["attempts"].append(record)
+			if bool(record["clean"]):
+				clean.append(record)
+		var mistakes: Array = []
+		for sector in range(4):
+			var record := _attempt("arcade_rush", progress, tuning, car_id, recipe_sha, source_sha, sector + 1, false, sector)
+			result["attempts"].append(record)
+			mistakes.append(record)
+		var summary := _summarize_calibration(car_id, clean, mistakes)
+		result["series"].append(summary)
+		if clean.size() != ATTEMPTS or mistakes.any(func(x): return not bool(x.get("clean", false)) or not bool(x.get("mistake_applied", false))):
+			_check(false, "calibration requires five clean laps and four completed ordinary-mistake laps for " + car_id)
+	var file := FileAccess.open(output_dir.path_join("measurements.json"), FileAccess.WRITE)
+	file.store_string(JSON.stringify(result, "\t") + "\n")
+	file.close()
+	print("REFERENCE_LAP_RESULT ", JSON.stringify({"failures": failures, "clean": result["series"], "output": output_dir}))
+	quit(0 if failures.is_empty() else 1)
+
+func _base_result(source_sha: String, cars: Array) -> Dictionary:
+	return {
+		"source_sha": source_sha, "source_revision": FileAccess.get_file_as_string("res://../source-revision.txt").strip_edges(),
+		"engine": Engine.get_version_info()["string"],
+		"backend": "kinematic ArcadeMotor; not Jolt", "renderer": "headless, no rendering",
+		"physics_hz": 60, "platform": OS.get_name(), "processor_count": OS.get_processor_count(),
+		"course_id": course_id, "cars_requested": cars, "policy": POLICY, "assists": ASSISTS,
+		"configuration": "stock 0/0/0", "countdown_seconds": 3.0,
+		"attempts": [], "warmups": [], "series": [], "failure_probes": [],
+		"limitations": [
+			"Development kinematic measurement, not Jolt, rendered gameplay, human review or release calibration.",
+			"The mistake is a reproducible ordinary-control proxy, not a measured human error distribution.",
+			"Five clean repeats share one fixed seed; Expert variation is observed controller repeatability, not player variance.",
+			"Lab quarter sectors follow ArcadeRushRace; they are not authored final production timing gates.",
+			"Aborts and misses remain explicit and are never replaced with successful runs."
+		],
+	}
+
+func _summarize_calibration(car_id: String, clean: Array, mistakes: Array) -> Dictionary:
+	var sector_times: Array = []
+	for index in range(4):
+		var values: Array = clean.map(func(x): return int(x["sector_us"][index]))
+		values.sort()
+		sector_times.append(values)
+	var reference: Array[int] = []
+	var rookie_margin: Array[int] = []
+	var expert_variation: Array[int] = []
+	for index in range(4):
+		var values: Array[int] = []
+		for value in sector_times[index]:
+			values.append(int(value))
+		reference.append(values[2])
+		var measured_loss := int(mistakes[index]["sector_us"][index]) - values[2]
+		rookie_margin.append(maxi(0, measured_loss))
+		expert_variation.append(values[-1] - values[0])
+	return {
+		"car_id": car_id, "mode": "arcade_rush", "requested": 5, "clean": clean.size(),
+		"aborted": 5 - clean.size(), "clean_attempt_ids": clean.map(func(x): return int(x["attempt"])),
+		"policy": CALIBRATION_POLICY, "assists": ASSISTS,
+		"recipe_sha256": clean[0]["recipe_sha256"] if not clean.is_empty() else "",
+		"reference_sector_us": reference, "clean_sector_us": clean.map(func(x): return x["sector_us"]),
+		"measured_rookie_mistake_margin_us": rookie_margin,
+		"measured_expert_variation_us": expert_variation,
+		"derivation": {
+			"reference": "Median of five clean standing-start sector times, microseconds.",
+			"rookie": "max(0, completed brake-steer mistake sector time - clean median sector time).",
+			"expert": "max(clean sector time) - min(clean sector time) across the same five clean repeats.",
+			"rounding": "Timer production rule: round_half_up((factor * reference_us + margin_us) / 1000) to milliseconds; Rookie factor 1.20, Expert 1.02."
+		},
+		"mistake_attempt_ids": mistakes.map(func(x): return int(x["attempt"])),
+		"mistake_sector_us": mistakes.map(func(x): return x["sector_us"]),
+		"mistake_deltas_us": mistakes.map(func(x): return int(x["sector_us"][int(x["mistake_sector"])]) - reference[int(x["mistake_sector"])]),
+		"candidate_budgets_ms": {
+			"rookie": _budgets(reference, rookie_margin, 1.20),
+			"expert": _budgets(reference, expert_variation, 1.02)
+		}
+	}
+
+func _budgets(reference: Array[int], margins: Array[int], factor: float) -> Array[int]:
+	var budgets: Array[int] = []
+	for index in range(4):
+		budgets.append(int(floor((factor * float(reference[index]) + float(margins[index])) / 1000.0 + 0.5)))
+	return budgets
+
 func _load_course():
 	var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://content/courses/catalog.json"))
 	var entry
@@ -171,7 +293,7 @@ func _load_tuning(recipe_path: String):
 		return null
 	return Recipe.from_handling(mapped.handling)
 
-func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String, source_sha: String, attempt: int, failure_probe := false) -> Dictionary:
+func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String, source_sha: String, attempt: int, failure_probe := false, mistake_sector := -1) -> Dictionary:
 	var built: Dictionary = Sim.build(progress, [{"participant_id": ID, "is_human": true, "grid_slot": 0}], {ID: tuning}, {
 		"seed": 20261203, "laps": 1, "tick_rate_hz": 60.0, "countdown_seconds": 3.0,
 		"max_ticks": MAX_TICKS, "finish_policy": "wait_for_humans", "seeded_grid": false,
@@ -183,14 +305,24 @@ func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String
 	var sim: Sim = built["simulation"]
 	var record := {"schema": "roadstorm.reference_lap_lab.attempt.v1", "status": "development_only",
 		"mode": mode, "car_id": car_id, "attempt": attempt, "seed": 20261203,
-		"source_sha": source_sha, "recipe_sha256": recipe_sha, "policy": POLICY,
+		"source_sha": source_sha, "recipe_sha256": recipe_sha, "policy": CALIBRATION_POLICY if mistake_sector >= 0 else POLICY,
 		"configuration_hash": JSON.stringify({"engine": 0, "tires": 0, "chassis": 0}).sha256_text(),
 		"course_revision": progress.get_meta(&"course_revision"), "course_source_sha256": progress.get_meta(&"course_source_sha256"),
+		"bindings": {
+			"event_config_revision": "absent: ArcadeRushRace adapter; EventConfig has no arcade mode",
+			"race_simulation_sha256": FileAccess.get_sha256("res://src/race/race_simulation.gd"),
+			"motor_sha256": FileAccess.get_sha256("res://src/simulation/arcade_motor.gd"),
+			"motor_adapter_sha256": FileAccess.get_sha256("res://src/simulation/motor_body_adapter.gd"),
+			"handling_mapper_sha256": FileAccess.get_sha256("res://src/data/handling_recipe_mapper.gd"),
+			"timer_sha256": FileAccess.get_sha256("res://src/modes/arcade_rush_timer.gd"),
+			"rush_adapter_sha256": FileAccess.get_sha256("res://src/modes/arcade_rush_race.gd")
+		},
 		"clean": false, "abort_reason": "", "crossings": [], "recovery_count": 0,
 		"off_corridor_ticks": 0, "wrong_way_ticks": 0, "numerical_error": false,
 		"start_distance_m": 0.0, "start_lateral_m": 0.0, "start_speed_m_s": 0.0,
-		"failure_probe": failure_probe,
-		"finish_distance_m": 0.0, "elapsed_us": 0, "sector_us": [],
+		"failure_probe": failure_probe, "mistake_sector": mistake_sector,
+		"mistake_applied": false, "mistake_applied_ticks": 0, "mistake_start_station_m": -1.0,
+		"mistake_commands": [], "finish_distance_m": 0.0, "elapsed_us": 0, "sector_us": [],
 		"speed_samples_m_s": [], "max_abs_lateral_m": 0.0}
 	var rush: ArcadeRushRace
 	var timed = null
@@ -249,6 +381,18 @@ func _attempt(mode: String, progress, tuning, car_id: String, recipe_sha: String
 		var command := _command(sim, runtime, tuning)
 		if failure_probe:
 			command = DriverCommand.create(1.0, 1.0, 0.0, false, false)
+		if mistake_sector >= 0:
+			var sector_length: float = progress.lap_length_m / 4.0
+			var trigger: float = sector_length * (float(mistake_sector) + MISTAKE_DELAY_FRACTION)
+			if not record["mistake_applied"] and runtime.distance_m >= trigger:
+				record["mistake_applied"] = true
+				record["mistake_start_station_m"] = trigger
+				record["mistake_start_tick"] = sim.state.race_ticks
+				record["mistake_observed_start_distance_m"] = runtime.distance_m
+			if record["mistake_applied"] and record["mistake_applied_ticks"] < MISTAKE_TICKS:
+				command = DriverCommand.create(clampf(command.steer + 0.45, -1.0, 1.0), 0.0, 0.6, false, false)
+				record["mistake_applied_ticks"] += 1
+				record["mistake_commands"].append({"tick": sim.state.race_ticks, "steer": command.steer, "throttle": command.throttle, "brake": command.brake})
 		var stepped: Dictionary = sim._step_tick({ID: {"steer": command.steer, "throttle": command.throttle, "brake": command.brake, "handbrake": command.handbrake}})
 		if not stepped.get("ok", false):
 			record["abort_reason"] = "step_refused"
