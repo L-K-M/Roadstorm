@@ -1,9 +1,12 @@
 #!/bin/sh
 # Private plain-source intent-v2 validation matrix runner. No training or Git mutation.
 #
-# Real matrices require --source-commit. The runner archives exactly that commit,
-# overlays the listed working-tree files and records every overlay path whose
-# bytes differ from the commit. Midpoint matrices run no Classic rows. A final
+# Real matrices require --source-commit. By default the runner archives exactly
+# that commit from --source-repo (default: the project root), overlays the
+# listed working-tree files and records every overlay path whose bytes differ
+# from the commit. With --source-archive FILE --source-archive-sha256 HEX the
+# stage is exactly those verified archive bytes instead: no working-tree file
+# is ever copied over it (the frozen route). Midpoint matrices run no Classic rows. A final
 # matrix requires exactly one of --classic-out FILE (run Classic once and write
 # it) or --classic-reference FILE --classic-reference-sha256 HEX (reuse it).
 set -u
@@ -18,6 +21,10 @@ INTENT_ACTOR=""
 MATRIX="both"
 OUTPUT=""
 SOURCE_COMMIT=""
+SOURCE_REPO=""
+SOURCE_ARCHIVE=""
+SOURCE_ARCHIVE_SHA256=""
+FROZEN=0
 CLASSIC_OUT=""
 CLASSIC_REFERENCE=""
 CLASSIC_REFERENCE_SHA256=""
@@ -28,6 +35,7 @@ usage() {
 	printf '%s\n' 'Usage: run_intent_matrix.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE]' \
 		'  [--no-lock] (--self-test | --personality-probe --intent-actor FILE [--output FILE] [--source-commit SHA] |' \
 		'   --intent-actor FILE --source-commit SHA --matrix midpoint|final|both [--output FILE]' \
+		'   [--source-repo DIR | --source-archive FILE --source-archive-sha256 HEX] [--stage-dir DIR]' \
 		'   [--classic-out FILE | --classic-reference FILE --classic-reference-sha256 HEX])'
 }
 while [ $# -gt 0 ]; do
@@ -41,6 +49,9 @@ while [ $# -gt 0 ]; do
 	--matrix) MATRIX=$2; shift 2 ;;
 	--output) OUTPUT=$2; shift 2 ;;
 	--source-commit) SOURCE_COMMIT=$2; shift 2 ;;
+	--source-repo) SOURCE_REPO=$2; shift 2 ;;
+	--source-archive) SOURCE_ARCHIVE=$2; shift 2 ;;
+	--source-archive-sha256) SOURCE_ARCHIVE_SHA256=$2; shift 2 ;;
 	--classic-out) CLASSIC_OUT=$2; shift 2 ;;
 	--classic-reference) CLASSIC_REFERENCE=$2; shift 2 ;;
 	--classic-reference-sha256) CLASSIC_REFERENCE_SHA256=$2; shift 2 ;;
@@ -92,6 +103,26 @@ fi
 if [ -n "$SOURCE_COMMIT" ]; then
 	is_hex "$SOURCE_COMMIT" 40 || { echo '--source-commit must be a 40-character lowercase commit SHA' >&2; exit 2; }
 fi
+# Frozen route: stage exactly the verified archive of the commit. It needs a
+# real matrix (self-test and personality probe keep their own paths) and
+# cannot be combined with any overlay source, because none is consulted.
+if [ "$SELF_TEST" -eq 1 ] || [ "$PROBE" -eq 1 ]; then
+	if [ -n "$SOURCE_ARCHIVE$SOURCE_ARCHIVE_SHA256$SOURCE_REPO" ]; then
+		echo '--source-archive and --source-repo apply only to a real matrix' >&2; exit 2
+	fi
+elif [ -n "$SOURCE_ARCHIVE" ] || [ -n "$SOURCE_ARCHIVE_SHA256" ]; then
+	[ -n "$SOURCE_ARCHIVE" ] && [ -n "$SOURCE_ARCHIVE_SHA256" ] || { echo '--source-archive and --source-archive-sha256 are required together' >&2; exit 2; }
+	[ -f "$SOURCE_ARCHIVE" ] || { echo 'missing source archive' >&2; exit 2; }
+	SOURCE_ARCHIVE=$(absolute_path "$SOURCE_ARCHIVE")
+	is_hex "$SOURCE_ARCHIVE_SHA256" 64 || { echo '--source-archive-sha256 must be a 64-character lowercase SHA-256' >&2; exit 2; }
+	actual=$(shasum -a 256 "$SOURCE_ARCHIVE" | awk '{print $1}')
+	[ "$actual" = "$SOURCE_ARCHIVE_SHA256" ] || { echo "source archive SHA-256 mismatch: $actual" >&2; exit 2; }
+	# git archive records the commit in the tar's pax global header, within
+	# its first two 512-byte blocks; the archive must name the bound commit.
+	head -c 1024 "$SOURCE_ARCHIVE" | grep -aq "comment=$SOURCE_COMMIT" || {
+		echo "source archive does not name commit $SOURCE_COMMIT" >&2; exit 2; }
+	FROZEN=1
+fi
 if [ ! -x "$GODOT_BIN" ] && ! command -v "$GODOT_BIN" >/dev/null 2>&1; then
 	echo "Godot not found: $GODOT_BIN" >&2; exit 2
 fi
@@ -102,18 +133,29 @@ cleanup() { [ "${KEEP_SCRATCH:-0}" = 1 ] || rm -rf "$stage"; }
 trap cleanup EXIT HUP INT TERM
 mkdir -p "$stage/src" "$stage/home" "$stage/tmp" "$stage/xdg_cache" "$stage/xdg_data" "$stage/xdg_config" || exit 2
 # Git is read only. A real matrix archives the requested commit, never HEAD.
-source_ref=${SOURCE_COMMIT:-HEAD}
-source_sha=$(git -C "$PROJECT" rev-parse --verify "$source_ref^{commit}") || exit 2
-if [ -n "$SOURCE_COMMIT" ] && [ "$source_sha" != "$SOURCE_COMMIT" ]; then
-	echo "source commit did not resolve to itself: $source_sha" >&2; exit 2
-fi
-git -C "$PROJECT" archive --format=tar "$source_sha" >"$stage/source.tar" || exit 2
-tar -xf "$stage/source.tar" -C "$stage/src" || exit 2
-# Overlay paths whose working-tree bytes differ from the archived commit are
-# recorded in the result; the matrix never silently mixes revisions.
 dirty=""
 mark_dirty() { dirty=${dirty:+$dirty,}$1; }
 same_file() { [ -f "$1" ] && [ -f "$2" ] && cmp -s "$1" "$2"; }
+if [ "$FROZEN" -eq 1 ]; then
+	# The orchestrator verified these bytes; the stage is a plain copy of them
+	# and no working-tree file (project root or this directory) is overlaid.
+	source_sha=$SOURCE_COMMIT
+	cp "$SOURCE_ARCHIVE" "$stage/source.tar" || exit 2
+	archive_sha=$(shasum -a 256 "$stage/source.tar" | awk '{print $1}')
+	[ "$archive_sha" = "$SOURCE_ARCHIVE_SHA256" ] || { echo 'staged source archive differs from the verified archive' >&2; exit 2; }
+	tar -xf "$stage/source.tar" -C "$stage/src" || exit 2
+else
+# Git is read only. A real matrix archives the requested commit, never HEAD.
+source_ref=${SOURCE_COMMIT:-HEAD}
+source_repo=${SOURCE_REPO:-$PROJECT}
+source_sha=$(GIT_OPTIONAL_LOCKS=0 git -C "$source_repo" rev-parse --verify "$source_ref^{commit}") || exit 2
+if [ -n "$SOURCE_COMMIT" ] && [ "$source_sha" != "$SOURCE_COMMIT" ]; then
+	echo "source commit did not resolve to itself: $source_sha" >&2; exit 2
+fi
+GIT_OPTIONAL_LOCKS=0 git -C "$source_repo" archive --format=tar "$source_sha" >"$stage/source.tar" || exit 2
+tar -xf "$stage/source.tar" -C "$stage/src" || exit 2
+# Overlay paths whose working-tree bytes differ from the archived commit are
+# recorded in the result; the matrix never silently mixes revisions.
 for file in $(cd "$SCRIPT_DIR" && find . -type f ! -name '.DS_Store' ! -path '*/__pycache__/*' | sort); do
 	rel=tools/learning_eval_lab/${file#./}
 	same_file "$SCRIPT_DIR/$file" "$stage/src/$rel" || mark_dirty "$rel"
@@ -136,6 +178,7 @@ for path in \
 	same_file "$PROJECT/$path" "$stage/src/$path" || mark_dirty "$path"
 	cp "$PROJECT/$path" "$stage/src/$path" || exit 2
 done
+fi
 find "$stage/src" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null
 run_godot() {
 	_out=$1; shift
@@ -158,9 +201,9 @@ version=$(run_godot "$stage/version.log" "$GODOT_BIN" --version 2>&1) || exit 2
 printf '%s\n' "$version" | grep -q '4\.7\.2\.stable\.official\.ed1daf0bf' || {
 	echo "engine is not pinned 4.7.2.stable.official.ed1daf0bf: $version" >&2; exit 2; }
 printf '%s\n' "$version" >"$stage/version.log"
-archive_sha=$(shasum -a 256 "$stage/source.tar" | awk '{print $1}')
+[ "$FROZEN" -eq 1 ] || archive_sha=$(shasum -a 256 "$stage/source.tar" | awk '{print $1}')
 echo "[intent-matrix] engine $version"
-echo "[intent-matrix] frozen source $source_sha"
+echo "[intent-matrix] source $source_sha route=$( [ "$FROZEN" -eq 1 ] && echo verified-archive || echo git-archive-with-overlays )"
 echo "[intent-matrix] source archive sha256 $archive_sha"
 echo "[intent-matrix] overlay paths differing from source: ${dirty:-none}"
 run_godot "$stage/import.log" "$GODOT_BIN" --headless --path "$stage/src" --import >>"$stage/import.log" 2>&1 || {

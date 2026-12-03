@@ -13,7 +13,7 @@ absolute deadlines. Do not run `ppo_pilot.py --mode probe|curriculum` by hand
 for the real iteration; such a run would be unledgered consumption.
 
 ```text
-launch: frozen clone -> probe (512 decisions, 2 min) -> section 3.7 projection
+launch: frozen source archive -> probe (512 decisions, 2 min) -> section 3.7 projection
         -> seed 1811 (20 min) -> section 9.2 decision -> seed 1812 (20 min)
         -> selection receipt (I3) -> hand off to tools/learning_holdout_lab
 ```
@@ -27,11 +27,11 @@ launch: frozen clone -> probe (512 decisions, 2 min) -> section 3.7 projection
    `--prior-evaluation-seconds`.
 3. Historical check-only decisions (plan 2.1) are summed from their logs and
    passed with the log references.
-4. The source checkout is clean (`git status --porcelain
-   --untracked-files=all` prints nothing) and `HEAD` is the candidate. The
-   shared main checkout with other agents' uncommitted work is refused (exit
-   60). Use a dedicated clean clone at the commit and point `--godot-lock` at
-   the shared `work/agents/coordinator/godot-test.lock`.
+4. The source repository contains the exact candidate commit. The
+   orchestrator archives that commit through read-only Git and verifies
+   the archive bytes and extracted files. Agent edits and untracked files
+   in the shared checkout are outside the archive. Use the shared
+   `work/agents/coordinator/godot-test.lock` for the Godot lock.
 5. `godot --version` prints `4.7.2.stable.official.ed1daf0bf`, and
    `work/learning-venv` is the pinned environment.
 
@@ -43,7 +43,7 @@ PY="$PWD/work/learning-venv/bin/python"
 "$PY" tools/learning_pilot/iteration3.py dry-run --source-commit "$SHA" --python "$PY"
 ```
 
-The dry run clones the commit, then runs real resets until both style
+The dry run archives the commit, then runs real resets until both style
 one-hots appear, four real `PilotPolicy` decisions per style with the pinned
 BC transfer, an intent-v2 export with the 10,000-observation parity check, and
 one real 54-row midpoint intent matrix. It writes
@@ -52,7 +52,7 @@ decisions are iteration 3 consumption: pass that ledger to `launch` with
 `--check-only-ledger`. Its matrix seconds are recorded but not charged to the
 30-minute cap, because they evaluate no candidate actor.
 
-`--allow-unfrozen-source` runs in place on a dirty tree at the bound commit
+`--allow-unfrozen-source` runs in place on the checkout at the bound commit
 for development only. The ledger records `launch_evidence: false` and the
 dirty paths; such a run is never launch evidence.
 
@@ -73,8 +73,8 @@ dirty paths; such a run is never launch evidence.
 The run directory defaults to `work/m4b-iteration3/launch-<sha12>` and must be
 new or empty. The orchestrator holds the shared Godot lock for the whole
 launch. Every child runs as `<python> <run>/source/tools/learning_pilot/ppo_pilot.py`
-from the frozen clone, so training staging, the bridge and the matrix
-runner's `git archive` all read one tree.
+from the verified archive extraction. Training staging and the bridge read
+that source tree, and each real matrix stages the same verified tar bytes.
 
 ### Deadlines and budgets
 
@@ -132,7 +132,7 @@ and the decision recorded:
   --python "$PY" --godot-lock <shared lock>
 ```
 
-`resume` re-verifies the frozen clone, then runs seed 1812 and selection.
+`resume` re-verifies the archive and extracted source, then runs seed 1812 and selection.
 
 ## 3. Selection receipt
 
@@ -171,7 +171,7 @@ enforces its own timeout; record its `wall_seconds` against that remainder.
 atomically after every event. It contains:
 
 - the authorization and the plan 2.1 classification;
-- the source binding (commit, tree, clone path);
+- the source binding (commit, tree, archive SHA-256 and extracted source path);
 - the experiment manifest hash and caps;
 - the absolute deadlines;
 - prior consumption: the 9,728 prior optimized decisions, historical and

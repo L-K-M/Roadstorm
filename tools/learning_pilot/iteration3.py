@@ -12,9 +12,10 @@ Subcommands (see ITERATION3.md for the exact procedure):
   did not pass, then run 1812 and selection.
 - ``select``: write the I3 selection receipt from a ledger's seed records.
 
-Every process runs from one frozen snapshot: a fresh clone of the source
-repository detached at ``--source-commit``. A dirty, non-git or wrong-commit
-source is refused. Outputs go to ``work/m4b-iteration3/`` by default.
+Every process runs from one frozen snapshot: the exact ``git archive`` tar of
+``--source-commit`` (read read-only from ``--source-repo``, which may be dirty),
+kept in the run directory, extracted and verified by bytes before every child
+process and resume. Outputs go to ``work/m4b-iteration3/`` by default.
 
 Exit codes (``Exit``): 0 success; 2 usage; 60 source refused; 61 ledger or
 run directory refused; 62 probe gate failed; 63 probe incomplete (deadline or
@@ -46,6 +47,7 @@ if str(HERE) not in sys.path:
 
 from training_callbacks import (PREREGISTERED_SEEDS, SEED_PASSED_STATUS, VALIDATION_MANIFEST_SHA256,  # noqa: E402
                                 atomic_json, is_commit, is_sha256, select_checkpoint)
+from frozen_source import ARCHIVE_KIND, SourceRefused, bind as bind_archive, git_readonly, verify as verify_archive  # noqa: E402
 
 LEDGER_SCHEMA = "roadstorm.m4b3.iteration_ledger.v1"
 RECEIPT_SCHEMA = "roadstorm.m4b3.selection_receipt.v1"
@@ -91,10 +93,6 @@ class Exit(IntEnum):
     GODOT_LOCK_UNAVAILABLE = 69
 
 
-class SourceRefused(RuntimeError):
-    pass
-
-
 class LedgerRefused(RuntimeError):
     pass
 
@@ -109,12 +107,7 @@ def sha256_file(path: Path) -> str:
 
 
 def _git(root: Path, *arguments: str) -> str:
-    completed = subprocess.run(["git", "-C", str(root), *arguments], text=True, capture_output=True,
-                               env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
-    if completed.returncode:
-        raise SourceRefused(f"source is not a usable git checkout: git {' '.join(arguments)}: "
-                            f"{completed.stderr.strip()[:500]}")
-    return completed.stdout
+    return git_readonly(root, *arguments)
 
 
 def source_identity(root: Path, source_commit: str | None, *, allow_unfrozen: bool = False) -> dict:
@@ -144,27 +137,33 @@ def source_identity(root: Path, source_commit: str | None, *, allow_unfrozen: bo
 def bind_snapshot(source_repo: Path, commit: str, run_dir: Path, *, allow_unfrozen: bool) -> dict:
     """Bind every later process to one frozen snapshot of ``commit``.
 
-    The normal path clones the source repository and detaches the clone at the
-    commit, so training staging, the bridge and the matrix runner's Git archive
-    all read the same frozen tree. ``allow_unfrozen`` (dry run only) runs in place.
+    The frozen path archives the exact commit read-only from ``source_repo``
+    (its HEAD and working tree do not matter), keeps the tar beside the run,
+    extracts it and verifies the bytes; see ``frozen_source``. ``allow_unfrozen``
+    (dry run only) runs in place at the bound commit and is never frozen or
+    launch evidence, whatever the state of that tree.
     """
-    source = source_identity(source_repo, commit, allow_unfrozen=allow_unfrozen)
+    run_dir = Path(run_dir)
     if allow_unfrozen:
-        return {**source, "snapshot": source["root"], "snapshot_kind": "in_place_unfrozen_check_only"}
-    snapshot = run_dir / "source"
-    if snapshot.exists():
-        raise SourceRefused(f"snapshot directory already exists: {snapshot}")
-    for arguments in (["clone", "--quiet", "--no-hardlinks", "--no-checkout", str(Path(source_repo).resolve()),
-                       str(snapshot)],
-                      ["-C", str(snapshot), "checkout", "--quiet", "--detach", commit]):
-        completed = subprocess.run(["git", *arguments], text=True, capture_output=True)
-        if completed.returncode:
-            raise SourceRefused(f"frozen snapshot failed: git {arguments[0]}: {completed.stderr.strip()[:500]}")
-    frozen = source_identity(snapshot, commit)
-    if frozen["tree"] != source["tree"]:
-        raise SourceRefused("snapshot tree differs from the source commit tree")
-    return {**source, "snapshot": frozen["root"], "snapshot_kind": "git_clone_detached_at_commit",
-            "snapshot_tree": frozen["tree"]}
+        source = source_identity(source_repo, commit, allow_unfrozen=True)
+        return {**source, "frozen": False, "snapshot": source["root"],
+                "snapshot_kind": "in_place_unfrozen_check_only"}
+    return bind_archive(source_repo, commit, run_dir)
+
+
+def verify_snapshot(source: dict) -> None:
+    """Before a child process or resume: refuse a frozen snapshot that changed."""
+    if source.get("snapshot_kind") == ARCHIVE_KIND:
+        verify_archive(source)
+
+
+def child_source_arguments(source: dict) -> list[str]:
+    """Arguments that bind a child to the orchestrator's verified source."""
+    if source.get("snapshot_kind") == ARCHIVE_KIND:
+        return ["--frozen-archive", source["archive_path"], "--frozen-archive-sha256", source["archive_sha256"]]
+    if source.get("snapshot_kind") == "in_place_unfrozen_check_only":
+        return ["--allow-unfrozen-source"]
+    raise SourceRefused(f"unknown snapshot kind: {source.get('snapshot_kind')}")
 
 
 def experiment_contract(snapshot: Path) -> dict:
@@ -395,12 +394,14 @@ def run_probe(args, ledger: Ledger) -> int:
     cause = _iteration_check(ledger, PROBE_DECISIONS)
     if cause:
         return ledger.finish("iteration_cap_reached", Exit.ITERATION_CAP_REACHED, cause)
+    verify_snapshot(data["source"])
     run_dir = Path(data["run_dir"])
     deadline = min(time.time() + data["experiment"]["caps"]["probe_minutes"] * 60.0, data["deadlines"]["iteration_unix"])
     output = run_dir / "probe"
     command = _python_command(args, data["source"]["snapshot"]) + [
         "--mode", "probe", "--seed", "1811", "--steps", str(PROBE_DECISIONS),
-        "--source-commit", data["source"]["source_commit"], "--deadline-unix", repr(deadline - CHILD_SUMMARY_MARGIN_SECONDS),
+        "--source-commit", data["source"]["source_commit"], *child_source_arguments(data["source"]),
+        "--deadline-unix", repr(deadline - CHILD_SUMMARY_MARGIN_SECONDS),
         "--output", str(output), "--godot", args.godot]
     run = run_phase(command, cwd=Path(data["source"]["snapshot"]), deadline_unix=deadline, log_path=run_dir / "probe.log")
     document, digest = _read_json(output / "initialization_probe.json")
@@ -440,6 +441,7 @@ def run_projection(ledger: Ledger) -> int:
 def run_seed(args, ledger: Ledger, seed: int) -> dict:
     """Run one curriculum seed under its absolute 20-minute deadline."""
     data = ledger.data
+    verify_snapshot(data["source"])
     run_dir = Path(data["run_dir"])
     seed_cap = data["experiment"]["caps"]["per_training_seed_minutes"] * 60.0
     deadline = min(time.time() + seed_cap, data["deadlines"]["iteration_unix"])
@@ -455,7 +457,7 @@ def run_seed(args, ledger: Ledger, seed: int) -> dict:
         classic_args = ["--classic-out", str(run_dir / f"classic-final-81-from-seed-{seed}.json")]
     command = _python_command(args, data["source"]["snapshot"]) + [
         "--mode", "curriculum", "--seed", str(seed), "--steps", str(SEED_DECISIONS),
-        "--source-commit", data["source"]["source_commit"],
+        "--source-commit", data["source"]["source_commit"], *child_source_arguments(data["source"]),
         "--deadline-unix", repr(deadline - CHILD_SUMMARY_MARGIN_SECONDS),
         "--evaluation-budget-seconds", repr(max(budget, 0.0)),
         "--probe-record", data["probe"]["record_path"], "--probe-record-sha256", data["probe"]["record_sha256"],
@@ -722,7 +724,7 @@ def cmd_resume(args) -> int:
         raise LedgerRefused("resume requires a launch ledger awaiting the seed 1812 decision")
     if not args.authorize_seed_1812.strip():
         raise SystemExit("--authorize-seed-1812 must record the operator decision")
-    source_identity(Path(data["source"]["snapshot"]), data["source"]["source_commit"])
+    verify_snapshot(data["source"])
     lock = GodotLock(_lock_path(args), args.lock_wait_seconds)
     try:
         data["seed_1812_decision"] = {**data["seed_1812_decision"], "permitted": True, "automatic": False,
@@ -746,7 +748,9 @@ def cmd_dry_run(args) -> int:
     source = bind_snapshot(args.source_repo, args.source_commit, run_dir, allow_unfrozen=args.allow_unfrozen_source)
     experiment = experiment_contract(Path(source["snapshot"]))
     # In place, the child's own PreparedProject takes the shared lock; holding
-    # it here as well would deadlock.
+    # it here as well would deadlock. A frozen run holds the shared lock beside
+    # --source-repo (or --godot-lock) for the whole run; the snapshot's own
+    # lock file is private to it, so the child cannot deadlock against it.
     lock = None if args.allow_unfrozen_source else GodotLock(_lock_path(args),
                                                              args.lock_wait_seconds)
     try:
@@ -765,9 +769,8 @@ def cmd_dry_run(args) -> int:
             "--mode", "dry-run", "--seed", "1811", "--source-commit", source["source_commit"],
             "--deadline-unix", repr(deadline - CHILD_SUMMARY_MARGIN_SECONDS),
             "--evaluation-budget-seconds", repr(DRY_RUN_EVALUATION_SECONDS),
-            "--dry-run-decisions", str(args.decisions_per_style), "--output", str(output), "--godot", args.godot]
-        if args.allow_unfrozen_source:
-            command.append("--allow-unfrozen-source")
+            "--dry-run-decisions", str(args.decisions_per_style), "--output", str(output), "--godot", args.godot,
+            *child_source_arguments(source)]
         run = run_phase(command, cwd=Path(source["snapshot"]), deadline_unix=deadline, log_path=run_dir / "dry-run.log")
         document, digest = _read_json(output / "dry_run.json")
         evaluation = (document or {}).get("evaluation") or {}

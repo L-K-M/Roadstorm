@@ -13,7 +13,10 @@ Modes:
 
 Conditioned modes (probe, curriculum, dry-run) refuse a dirty or non-git source,
 require the exact ``--source-commit`` and an absolute ``--deadline-unix``, and
-write only below ``work/`` or outside the repository. ``iteration3.py`` is the
+write only below ``work/`` or outside the repository. A frozen child is bound
+instead by ``--frozen-archive`` and ``--frozen-archive-sha256``: the tree it
+runs from must be exactly that verified archive of the commit, and its intent
+matrices run from the same archive bytes. ``iteration3.py`` is the
 single launch orchestrator; see ``ITERATION3.md``.
 
 Exit codes (``ExitCode``): 0 pass; 2 usage; 70 internal error; 71 provenance
@@ -52,6 +55,7 @@ from torch import nn
 
 import pilot
 from bridge_env import BridgeError, PreparedProject, RaceBridgeEnv
+from frozen_source import ARCHIVE_KIND, bind_child
 from iteration3 import SourceRefused, source_identity
 from pilot import Actor
 from style_env import STYLE_PATH, V2_REWARD_REVISION, CurriculumTrainingEnv, StyleTrainingEnv, training_scenarios
@@ -619,16 +623,27 @@ class MatrixTimeout(RuntimeError):
         self.outer_wall_seconds = outer_wall_seconds
 
 
+def frozen_matrix_arguments(binding: dict) -> dict:
+    """Matrix runner arguments that bind a frozen child's matrices to its archive."""
+    if binding.get("snapshot_kind") != ARCHIVE_KIND:
+        return {}
+    return {"frozen_archive": Path(binding["archive_path"]),
+            "frozen_archive_sha256": binding["archive_sha256"]}
+
+
 def run_intent_matrix(actor_path: Path, matrix: str, output_path: Path, *, project: Path,
                       godot: str, timeout: float, source_commit: str,
                       classic: dict | None = None, stage_dir: Path | None = None,
                       log_path: Path | None = None, runner: Path = INTENT_MATRIX_RUNNER,
-                      require_clean_source: bool = True) -> dict:
+                      require_clean_source: bool = True, frozen_archive: Path | None = None,
+                      frozen_archive_sha256: str | None = None) -> dict:
     """Run one real I1 matrix and refuse any result that is not valid, bound evidence.
 
     ``classic`` applies only to final matrices (I2): ``{"mode": "out", "path"}``
     runs Classic once and writes its 81-row result; ``{"mode": "reference",
     "path", "sha256"}`` reuses a verified earlier result. Midpoints run no Classic.
+    ``frozen_archive`` with its SHA-256 makes the runner stage exactly those
+    bytes (no working-tree overlay) and refuses a result from any other archive.
     """
     if matrix not in ("midpoint", "final"):
         raise ValueError("matrix must be midpoint or final")
@@ -636,6 +651,8 @@ def run_intent_matrix(actor_path: Path, matrix: str, output_path: Path, *, proje
         raise ValueError("matrix runs require the exact 40-hex source commit")
     if (matrix == "final") != (classic is not None):
         raise ValueError("final matrices require exactly one Classic mode; midpoint matrices accept none")
+    if (frozen_archive is None) != (frozen_archive_sha256 is None):
+        raise ValueError("a frozen matrix requires --frozen-archive and its SHA-256 together")
     actor_path = Path(actor_path).resolve()
     output_path = Path(output_path).resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -643,6 +660,9 @@ def run_intent_matrix(actor_path: Path, matrix: str, output_path: Path, *, proje
     command = [str(runner), "--project", str(Path(project).resolve()), "--godot", godot,
                "--intent-actor", str(actor_path), "--matrix", matrix, "--output", str(output_path),
                "--timeout", str(max(1, int(timeout))), "--no-lock", "--source-commit", source_commit]
+    if frozen_archive is not None:
+        command += ["--source-archive", str(Path(frozen_archive).resolve()),
+                    "--source-archive-sha256", frozen_archive_sha256]
     if stage_dir is not None:
         command += ["--stage-dir", str(Path(stage_dir).resolve())]
     if log_path is not None:
@@ -669,6 +689,8 @@ def run_intent_matrix(actor_path: Path, matrix: str, output_path: Path, *, proje
         raise TrainingValidationError(f"intent matrix result is invalid JSON: {error}") from error
     schema = matrix_schema_failures(result, matrix, source_commit=source_commit, actor_sha256=actor_sha256,
                                     require_clean_source=require_clean_source)
+    if frozen_archive_sha256 is not None and result.get("source_archive_sha256") != frozen_archive_sha256:
+        schema.append("matrix_schema:source_archive_mismatch")
     if schema:
         raise TrainingValidationError(f"intent matrix evidence invalid: {schema[:20]}")
     if completed["returncode"] not in (0, 1) or ((completed["returncode"] == 0) != (result.get("pass") is True)):
@@ -760,9 +782,10 @@ def export_checkpoint_intent_actor(policy: PilotPolicy, checkpoint_path: Path, a
 
 def make_matrix_validator(output_dir: Path, *, project: Path, godot: str, source_commit: str,
                           budget: EvaluationBudget, classic: dict, matrix_runner=bounded_matrix,
-                          stage_dir: Path | None = None) -> callable:
+                          stage_dir: Path | None = None, frozen: dict | None = None) -> callable:
     """Matrix supplier for the post-update seam. Gates are recomputed in Python."""
     output_dir = Path(output_dir)
+    frozen = dict(frozen or {})
     manifest = validate_intent_matrix_manifest(root=Path(project))
 
     def validate(count: int, checkpoint_path: Path, actor_path: Path) -> dict:
@@ -772,7 +795,7 @@ def make_matrix_validator(output_dir: Path, *, project: Path, godot: str, source
         result_path = output_dir / f"intent-matrix-{count}.json"
         result = matrix_runner(budget, actor_path, matrix, result_path, project=project, godot=godot,
                                source_commit=source_commit, classic=classic if matrix == "final" else None,
-                               stage_dir=stage_dir, log_path=output_dir / f"intent-matrix-{count}.log")
+                               stage_dir=stage_dir, log_path=output_dir / f"intent-matrix-{count}.log", **frozen)
         result = json.loads(json.dumps(result, sort_keys=True, allow_nan=False))
         actor_sha256 = pilot.sha256(actor_path)
         if result.get("actor_sha256") != actor_sha256:
@@ -904,6 +927,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="dry-run: real policy decisions per style")
     parser.add_argument("--allow-unfrozen-source", action="store_true",
                         help="dry-run only: permit a dirty working tree at the bound commit (recorded)")
+    parser.add_argument("--frozen-archive", type=Path, default=None,
+                        help="conditioned modes: verified git-archive tar of --source-commit this tree must be")
+    parser.add_argument("--frozen-archive-sha256", default=None, help="SHA-256 of --frozen-archive")
     return parser
 
 
@@ -945,6 +971,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"{args.mode} requires --steps {expected_steps}")
     if args.allow_unfrozen_source and args.mode != "dry-run":
         parser.error("--allow-unfrozen-source is accepted only by --mode dry-run")
+    if (args.frozen_archive is None) != (args.frozen_archive_sha256 is None):
+        parser.error("--frozen-archive and --frozen-archive-sha256 are required together")
+    if args.frozen_archive is not None and args.allow_unfrozen_source:
+        parser.error("--frozen-archive binds a frozen snapshot; it cannot combine with --allow-unfrozen-source")
     if args.mode in ("curriculum", "dry-run"):
         if args.evaluation_budget_seconds is None or not math.isfinite(args.evaluation_budget_seconds) \
                 or args.evaluation_budget_seconds < 0:
@@ -968,8 +998,11 @@ def run_conditioned(args) -> int:
     deadline = to_monotonic(args.deadline_unix)
     _install_termination_handler()
     try:
-        binding = source_identity(ROOT, args.source_commit,
-                                  allow_unfrozen=args.mode == "dry-run" and args.allow_unfrozen_source)
+        if args.frozen_archive is not None:
+            binding = bind_child(ROOT, args.frozen_archive, args.frozen_archive_sha256, args.source_commit)
+        else:
+            binding = source_identity(ROOT, args.source_commit,
+                                      allow_unfrozen=args.mode == "dry-run" and args.allow_unfrozen_source)
         probe_record = None
         classic = None
         if args.mode == "curriculum":
@@ -1089,7 +1122,8 @@ def _curriculum(context: dict) -> int:
         prepared, env = _open_environment(args, args.seed)
         validator = make_matrix_validator(args.output, project=ROOT, godot=args.godot,
                                           source_commit=args.source_commit, budget=budget,
-                                          classic=context["classic"], stage_dir=args.stage_dir)
+                                          classic=context["classic"], stage_dir=args.stage_dir,
+                                          frozen=frozen_matrix_arguments(context["binding"]))
         seam = PostUpdateCheckpoints(args.output, exporter=export_checkpoint_intent_actor,
                                      parity=export_parity_error, validate=validator,
                                      before_checkpoint=lambda count: check_deadline(context["deadline"], "seed"))
@@ -1344,7 +1378,8 @@ def _dry_run(context: dict) -> int:
         result = bounded_matrix(budget, actor_path, "midpoint", args.output / "dry-run-intent-matrix-midpoint.json",
                                 project=ROOT, godot=args.godot, source_commit=args.source_commit,
                                 stage_dir=args.stage_dir, log_path=args.output / "dry-run-intent-matrix-midpoint.log",
-                                require_clean_source=context["binding"]["frozen"])
+                                require_clean_source=context["binding"]["frozen"],
+                                **frozen_matrix_arguments(context["binding"]))
         # Gate outcomes of the untrained actor are recorded, not required to pass.
         matrix_record = {**result["evaluation_record"],
                          "gate_failures": matrix_gate_failures(result, "midpoint"),
