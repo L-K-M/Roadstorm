@@ -119,6 +119,22 @@ sh tools/menu_save_lab/run_validation.sh --timeout 120 \
 
 Result: PASS, 34 checks, deliberate-failure control exited 1 as expected.
 
+## Post-commit stock regressions
+
+After the candidate was committed as `899675a`, the coordinator reran the stock
+runners without the private-stage workaround:
+
+- `tools/race_world_lab/run_validation.sh --timeout 120`: exit 0, source SHA
+  `899675a8c10301029f7955cc0af5b9039c9464c4`.
+- `tools/race_entry_lab/run_validation.sh --timeout 120`: exit 0, 29 checks,
+  three menu renders and the injected hidden-entry defect detected.
+- `tools/menu_save_lab/run_validation.sh --timeout 120`: exit 0, 34 checks and
+  the expected deliberate failure.
+
+Artifacts are under `work/agents/race-entry-postcommit/`,
+`work/agents/race-world-stock-postcommit.log` and
+`work/agents/menu-save-postcommit.log`.
+
 ## Final input hashes
 
 | Path | SHA-256 |
