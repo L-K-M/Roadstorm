@@ -121,6 +121,14 @@ class _MappedFields extends RefCounted:
 	var reverse_hold_time_s := 0.0
 	var reverse_acceleration_m_s2 := 0.0
 	var reverse_top_speed_m_s := 0.0
+	var lateral_accel_grip_m_s2 := INF
+	var lateral_accel_drift_m_s2 := INF
+	var understeer_scrub_m_s2 := 0.0
+	var drift_rotation_base := 1.0
+	var drift_rotation_steer_gain := 0.0
+	var drift_rotation_throttle_gain := 0.0
+	var drift_rotation_min := 1.0
+	var stability_slip_ceiling_deg := 180.0
 
 
 ## Validated identity copied or derived into the typed resource.
@@ -199,6 +207,14 @@ static func map_handling(recipe: Dictionary) -> Result:
 	handling.reverse_hold_time_s = fields.reverse_hold_time_s
 	handling.reverse_acceleration_m_s2 = fields.reverse_acceleration_m_s2
 	handling.reverse_top_speed_m_s = fields.reverse_top_speed_m_s
+	handling.lateral_accel_grip_m_s2 = fields.lateral_accel_grip_m_s2
+	handling.lateral_accel_drift_m_s2 = fields.lateral_accel_drift_m_s2
+	handling.understeer_scrub_m_s2 = fields.understeer_scrub_m_s2
+	handling.drift_rotation_base = fields.drift_rotation_base
+	handling.drift_rotation_steer_gain = fields.drift_rotation_steer_gain
+	handling.drift_rotation_throttle_gain = fields.drift_rotation_throttle_gain
+	handling.drift_rotation_min = fields.drift_rotation_min
+	handling.stability_slip_ceiling_deg = fields.stability_slip_ceiling_deg
 
 	var validation := handling.validate()
 	if not validation.is_empty():
@@ -360,6 +376,7 @@ static func _read_motor_fields(
 	)
 
 	_read_max_yaw_rate(handling_dict, unknown_paths, fields, diagnostics)
+	_read_friction_fields(handling_dict, unknown_paths, fields, diagnostics)
 
 	fields.reverse_trigger_speed_m_s = _read_required_float(
 		handling_dict, "reverse_trigger_speed_m_s",
@@ -399,6 +416,51 @@ static func _read_motor_fields(
 		)
 
 	return fields
+
+
+## J07 fields are one opt-in model group. Legacy 1.1.0 recipes omit both
+## objects and retain the typed motor's inert defaults. Supplying only half of
+## the group is an error, never a silent mixture of old and new handling.
+static func _read_friction_fields(
+	handling: Dictionary,
+	unknown_paths: Array[String],
+	fields: _MappedFields,
+	diagnostics: Array[String]
+) -> void:
+	var has_limits := handling.has("lateral_grip")
+	var has_rotation: bool = (
+		typeof(handling.get("drift")) == TYPE_DICTIONARY
+		and handling["drift"].has("rotation")
+	)
+	if not has_limits and not has_rotation:
+		if handling.has("drift"):
+			var drift: Variant = handling["drift"]
+			if typeof(drift) == TYPE_DICTIONARY and drift.get("stability_assist_max_slip_deg") != null:
+				diagnostics.append("handling.drift.stability_assist_max_slip_deg: missing-friction-group: a finite ceiling requires lateral_grip and drift.rotation")
+		return
+	if not has_limits or not has_rotation:
+		diagnostics.append("handling.lateral_grip: missing-friction-group: lateral_grip and drift.rotation must be supplied together")
+		diagnostics.append("handling.drift.rotation: missing-friction-group: lateral_grip and drift.rotation must be supplied together")
+		return
+	if typeof(handling["lateral_grip"]) != TYPE_DICTIONARY:
+		diagnostics.append("handling.lateral_grip: bad-object: expected an object")
+	else:
+		var limits: Dictionary = handling["lateral_grip"]
+		var grip := _read_required_float(limits, "grip_m_s2", "handling.lateral_grip.grip_m_s2", 0.0, INF, unknown_paths, diagnostics)
+		var drift := _read_required_float(limits, "drift_m_s2", "handling.lateral_grip.drift_m_s2", 0.0, INF, unknown_paths, diagnostics)
+		var scrub := _read_required_float(limits, "understeer_scrub_m_s2", "handling.lateral_grip.understeer_scrub_m_s2", 0.0, INF, unknown_paths, diagnostics)
+		if grip > 0.0: fields.lateral_accel_grip_m_s2 = grip
+		if drift > 0.0: fields.lateral_accel_drift_m_s2 = drift
+		if scrub >= 0.0: fields.understeer_scrub_m_s2 = scrub
+	if typeof(handling["drift"]) != TYPE_DICTIONARY or typeof(handling["drift"].get("rotation")) != TYPE_DICTIONARY:
+		diagnostics.append("handling.drift.rotation: bad-object: expected an object")
+	else:
+		var rotation: Dictionary = handling["drift"]["rotation"]
+		fields.drift_rotation_base = _read_required_float(rotation, "base", "handling.drift.rotation.base", 0.0, 1.0, unknown_paths, diagnostics)
+		fields.drift_rotation_steer_gain = _read_required_float(rotation, "steer_gain", "handling.drift.rotation.steer_gain", 0.0, INF, unknown_paths, diagnostics)
+		fields.drift_rotation_throttle_gain = _read_required_float(rotation, "throttle_gain", "handling.drift.rotation.throttle_gain", 0.0, INF, unknown_paths, diagnostics)
+		fields.drift_rotation_min = _read_required_float(rotation, "min", "handling.drift.rotation.min", 0.0, 1.0, unknown_paths, diagnostics)
+		fields.stability_slip_ceiling_deg = _read_required_float(handling["drift"], "stability_assist_max_slip_deg", "handling.drift.stability_assist_max_slip_deg", 50.0, 75.0, unknown_paths, diagnostics)
 
 
 static func _read_acceleration_curve(

@@ -75,6 +75,16 @@ const BOUND_TOLERANCE := 1e-9
 @export var reverse_hold_time_s := DESIGN_REVERSE_HOLD_TIME_MIN_S
 @export var reverse_acceleration_m_s2 := 0.0
 @export var reverse_top_speed_m_s := 0.0
+## J07 opt-in friction model. Legacy definitions keep both limits infinite.
+## Finite limits must be supplied together; units are m/s^2.
+@export var lateral_accel_grip_m_s2 := INF
+@export var lateral_accel_drift_m_s2 := INF
+@export var understeer_scrub_m_s2 := 0.0
+@export var drift_rotation_base := 1.0
+@export var drift_rotation_steer_gain := 0.0
+@export var drift_rotation_throttle_gain := 0.0
+@export var drift_rotation_min := 1.0
+@export var stability_slip_ceiling_deg := 180.0
 
 
 func validate_handling() -> Array[String]:
@@ -95,6 +105,7 @@ func validate_handling() -> Array[String]:
 		diagnostics
 	)
 	_validate_reverse_bounds(diagnostics)
+	_validate_friction_model(diagnostics)
 	return diagnostics
 
 
@@ -165,6 +176,14 @@ func to_motor_tuning_fields() -> Dictionary:
 		"reverse_hold_time_s": reverse_hold_time_s,
 		"reverse_acceleration_m_s2": reverse_acceleration_m_s2,
 		"reverse_top_speed_m_s": reverse_top_speed_m_s,
+		"lateral_accel_grip_m_s2": lateral_accel_grip_m_s2,
+		"lateral_accel_drift_m_s2": lateral_accel_drift_m_s2,
+		"understeer_scrub_m_s2": understeer_scrub_m_s2,
+		"drift_rotation_base": drift_rotation_base,
+		"drift_rotation_steer_gain": drift_rotation_steer_gain,
+		"drift_rotation_throttle_gain": drift_rotation_throttle_gain,
+		"drift_rotation_min": drift_rotation_min,
+		"stability_slip_ceiling_deg": stability_slip_ceiling_deg,
 	}
 
 
@@ -224,6 +243,43 @@ func _validate_max_yaw_rate(diagnostics: Array[String]) -> void:
 		diagnostics.append(
 			"%s: non-positive %s; expected a positive cap or INF" % [FIELD, str(max_yaw_rate_rad_s)]
 		)
+
+
+func _validate_friction_model(diagnostics: Array[String]) -> void:
+	if is_inf(lateral_accel_grip_m_s2) and is_inf(lateral_accel_drift_m_s2):
+		if lateral_accel_grip_m_s2 < 0.0 or lateral_accel_drift_m_s2 < 0.0:
+			diagnostics.append("handling.lateral_grip: negative infinity is not a valid limit")
+	elif is_inf(lateral_accel_grip_m_s2) != is_inf(lateral_accel_drift_m_s2):
+		diagnostics.append("handling.lateral_grip: grip and drift limits must both be finite or both unlimited")
+	else:
+		if not _finite(lateral_accel_grip_m_s2) or lateral_accel_grip_m_s2 <= 0.0:
+			diagnostics.append("handling.lateral_grip.grip_m_s2: expected a positive finite limit")
+		if not _finite(lateral_accel_drift_m_s2) or lateral_accel_drift_m_s2 <= 0.0:
+			diagnostics.append("handling.lateral_grip.drift_m_s2: expected a positive finite limit")
+		if _finite(lateral_accel_drift_m_s2) and _finite(lateral_accel_grip_m_s2):
+			if lateral_accel_drift_m_s2 > lateral_accel_grip_m_s2:
+				diagnostics.append("handling.lateral_grip.drift_m_s2: drift limit must not exceed grip limit")
+			if lateral_accel_grip_m_s2 < 10.0 or lateral_accel_grip_m_s2 > 18.0:
+				diagnostics.append("handling.lateral_grip.grip_m_s2: J25 candidate bound is [10, 18]")
+			if lateral_accel_drift_m_s2 < 8.0:
+				diagnostics.append("handling.lateral_grip.drift_m_s2: J25 candidate minimum is 8")
+			if understeer_scrub_m_s2 > 8.0:
+				diagnostics.append("handling.lateral_grip.understeer_scrub_m_s2: J25 candidate maximum is 8")
+			if yaw_gain_grip < 0.06 or yaw_gain_grip > 0.20 or yaw_gain_drift < 0.06 or yaw_gain_drift > 0.20:
+				diagnostics.append("handling.yaw_gain: J25 curvature bounds are [0.06, 0.20] rad/m")
+			if lateral_damping_drift_per_s < 1.5:
+				diagnostics.append("handling.lateral_damping.drift_per_s: J25 candidate minimum is 1.5 s^-1")
+			if stability_slip_ceiling_deg < 50.0 + rad_to_deg(max_yaw_rate_rad_s * (1.0 / 60.0)) - BOUND_TOLERANCE:
+				diagnostics.append("handling.drift.stability_assist_max_slip_deg: ceiling is below the J07 one-tick stability lag bound")
+	_validate_non_negative("handling.lateral_grip.understeer_scrub_m_s2", understeer_scrub_m_s2, diagnostics)
+	_validate_non_negative("handling.drift.rotation.steer_gain", drift_rotation_steer_gain, diagnostics)
+	_validate_non_negative("handling.drift.rotation.throttle_gain", drift_rotation_throttle_gain, diagnostics)
+	if not _finite(drift_rotation_base) or drift_rotation_base < 0.0 or drift_rotation_base > 1.0:
+		diagnostics.append("handling.drift.rotation.base: expected [0, 1]")
+	if not _finite(drift_rotation_min) or drift_rotation_min <= 0.0 or drift_rotation_min > 1.0:
+		diagnostics.append("handling.drift.rotation.min: expected (0, 1]")
+	if not _finite(stability_slip_ceiling_deg) or stability_slip_ceiling_deg <= 0.0 or stability_slip_ceiling_deg > 180.0:
+		diagnostics.append("handling.drift.stability_assist_max_slip_deg: expected (0, 180]")
 
 
 func _validate_reverse_bounds(diagnostics: Array[String]) -> void:

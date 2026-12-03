@@ -193,11 +193,11 @@
         "visual_recipe_sha256": "d641e7b874e038565288775423c0f7f4d6dbfd2598ac0d1e996e07adee899b8f",
         "handling_recipe": {
           "path": "content/cars/starter/comet.json",
-          "sha256": "cd7460f7dd961d6ad5c580508054e828f81e3eaeb6f56773e8c8073b39fc2423"
+          "sha256": "246e4e654dff288b1d6ffb23862c559d55262e8e8db09cb152037ce8b571c6ec"
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "a2ac2de0c260838a0cdecca6884833ea0b10158f7e5ff32ae80ad393df74c6b9"
+          "sha256": "d49784d864278d2216c38e2a044ef84770315933b733efc6533ce0a0e055dea3"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -327,11 +327,11 @@
         "visual_recipe_sha256": "1fa5aa2608694df906187240db37c1d9deb0cf67a1d088e0162d6d6a3df7f748",
         "handling_recipe": {
           "path": "content/cars/starter/slidewinder.json",
-          "sha256": "3178c71dd8d0caa7549d9ea1bf1d221d3cfc454879339741cac0257da4c1121b"
+          "sha256": "9514f98515a94369a9fb8a90a73c15a2aaf120f8035788d1c5ca550f5ea87a82"
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "a2ac2de0c260838a0cdecca6884833ea0b10158f7e5ff32ae80ad393df74c6b9"
+          "sha256": "d49784d864278d2216c38e2a044ef84770315933b733efc6533ce0a0e055dea3"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -461,11 +461,11 @@
         "visual_recipe_sha256": "43cf683c6f4069a0d6d19e08ebd5062510f4b2c43a7ef82ecc6746a849da7c68",
         "handling_recipe": {
           "path": "content/cars/starter/sparrow.json",
-          "sha256": "a41edc143a5468a1e27509e1cae15a2b785ba9bd1442f054f42040ee4fd29d60"
+          "sha256": "8c00042afad609e95d52bd651ef77f0de59da165767d31f2f550866bc9bb879e"
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "a2ac2de0c260838a0cdecca6884833ea0b10158f7e5ff32ae80ad393df74c6b9"
+          "sha256": "d49784d864278d2216c38e2a044ef84770315933b733efc6533ce0a0e055dea3"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"

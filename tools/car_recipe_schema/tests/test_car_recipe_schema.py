@@ -54,6 +54,12 @@ EXPECTED_DIFF_PATHS = {
     "/properties/handling/allOf",
     "/properties/handling/properties/drag/properties/aerodynamic/description",
     "/properties/handling/properties/drag/properties/aerodynamic/maximum",
+    "/properties/handling/properties/lateral_grip",
+    "/properties/handling/properties/yaw_gain/properties/grip/description",
+    "/properties/handling/properties/yaw_gain/properties/drift/description",
+    "/properties/handling/properties/lateral_damping/properties/drift_per_s/description",
+    "/properties/handling/properties/drift/properties/stability_assist_max_slip_deg/description",
+    "/properties/handling/properties/drift/properties/rotation",
 } | {f"/properties/handling/properties/{field}" for field in FIVE}
 
 
@@ -717,6 +723,232 @@ class FiveFieldTests(unittest.TestCase):
             d["handling"]["reverse_acceleration_m_s2"] = 0.0
             d["handling"]["reverse_top_speed_m_s"] = 0.0
         self.assertEqual(findings_for(mutate(accel_zero_top_zero)), [])
+
+
+# The optional J25 friction group (schema 1.1.0): values inside the J25
+# candidate band so the group is engine-plausible, mirroring the committed
+# starter recipes.
+FRICTION_GROUP_LIMITS = {
+    "grip_m_s2": 14.0,
+    "drift_m_s2": 12.0,
+    "understeer_scrub_m_s2": 4.0,
+}
+FRICTION_GROUP_ROTATION = {
+    "base": 0.55,
+    "steer_gain": 0.35,
+    "throttle_gain": 0.1,
+    "min": 0.15,
+}
+
+
+def add_friction_group(d: dict[str, Any]) -> None:
+    """Supply the full friction group, with a finite stability ceiling.
+
+    The base fixture keeps ``stability_assist_max_slip_deg`` null with an
+    unknowns entry; a finite ceiling must drop that entry or the document
+    would report a resolved-but-unknown contradiction.
+    """
+    d["handling"]["lateral_grip"] = copy.deepcopy(FRICTION_GROUP_LIMITS)
+    d["handling"]["drift"]["rotation"] = copy.deepcopy(FRICTION_GROUP_ROTATION)
+    d["handling"]["yaw_gain"] = {"grip": 0.12, "drift": 0.12}
+    d["handling"]["drift"]["stability_assist_max_slip_deg"] = 65.0
+    drop_unknown_entry(d, "handling.drift.stability_assist_max_slip_deg")
+
+
+class FrictionGroupTests(unittest.TestCase):
+    """Authoring and motor-ready bounds for the optional J25 friction group."""
+
+    def test_v1_0_0_rejects_both_new_members(self) -> None:
+        document = mutate(add_friction_group, version="1.0.0")
+        findings = pairs(findings_for(document))
+        self.assertIn(("unknown-member", "handling.lateral_grip"), findings)
+        self.assertIn(("unknown-member", "handling.drift.rotation"), findings)
+
+    def test_v1_1_0_without_the_group_stays_valid(self) -> None:
+        for mode in ("schema", "motor-ready"):
+            with self.subTest(mode=mode):
+                self.assertEqual(findings_for(base_document(), mode=mode), [])
+
+    def test_valid_group_passes_schema_and_motor_ready(self) -> None:
+        document = mutate(add_friction_group)
+        self.assertEqual(findings_for(document), [])
+        self.assertEqual(findings_for(document, mode="motor-ready"), [])
+
+    def test_schema_bounds_do_not_encode_engine_candidate_bounds(self) -> None:
+        def out_of_candidate_band(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["lateral_grip"]["grip_m_s2"] = 5.0
+            d["handling"]["lateral_grip"]["drift_m_s2"] = 4.0
+        document = mutate(out_of_candidate_band)
+        self.assertEqual(findings_for(document), [])
+        findings = pairs(findings_for(document, mode="motor-ready"))
+        self.assertIn(("bad-number", "handling.lateral_grip.grip_m_s2"), findings)
+        self.assertIn(("bad-number", "handling.lateral_grip.drift_m_s2"), findings)
+
+    def test_group_bounds_are_enforced(self) -> None:
+        cases = [
+            ("lateral_grip", "grip_m_s2", 0, "handling.lateral_grip.grip_m_s2"),
+            ("lateral_grip", "drift_m_s2", 0, "handling.lateral_grip.drift_m_s2"),
+            ("lateral_grip", "understeer_scrub_m_s2", 8.5, "handling.lateral_grip.understeer_scrub_m_s2"),
+            ("lateral_grip", "understeer_scrub_m_s2", -0.5, "handling.lateral_grip.understeer_scrub_m_s2"),
+            ("rotation", "base", 1.5, "handling.drift.rotation.base"),
+            ("rotation", "base", -0.1, "handling.drift.rotation.base"),
+            ("rotation", "steer_gain", -1.0, "handling.drift.rotation.steer_gain"),
+            ("rotation", "throttle_gain", -0.5, "handling.drift.rotation.throttle_gain"),
+            ("rotation", "min", 0, "handling.drift.rotation.min"),
+            ("rotation", "min", 1.5, "handling.drift.rotation.min"),
+        ]
+        for group, key, value, path in cases:
+            with self.subTest(group=group, key=key, value=value):
+                def inject(d: dict[str, Any], group: str = group, key: str = key, value: Any = value) -> None:
+                    add_friction_group(d)
+                    target = d["handling"][group] if group == "lateral_grip" else d["handling"]["drift"][group]
+                    target[key] = value
+                self.assertIn(("bad-number", path), pairs(findings_for(mutate(inject))))
+
+    def test_group_boundary_values_pass(self) -> None:
+        def boundaries(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["lateral_grip"]["understeer_scrub_m_s2"] = 8.0
+            d["handling"]["drift"]["rotation"]["base"] = 1.0
+            d["handling"]["drift"]["rotation"]["steer_gain"] = 0.0
+            d["handling"]["drift"]["rotation"]["throttle_gain"] = 0.0
+            d["handling"]["drift"]["rotation"]["min"] = 1.0
+        document = mutate(boundaries)
+        self.assertEqual(findings_for(document), [])
+        self.assertEqual(findings_for(document, mode="motor-ready"), [])
+
+    def test_decimal_bound_comparisons_are_exact(self) -> None:
+        def just_above_scrub_maximum(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["lateral_grip"]["understeer_scrub_m_s2"] = Decimal("8.0000000001")
+        document = mutate(just_above_scrub_maximum)
+        self.assertIn(
+            ("bad-number", "handling.lateral_grip.understeer_scrub_m_s2"),
+            pairs(findings_for(document)),
+        )
+
+    def test_precision_losing_literal_is_refused_at_its_path(self) -> None:
+        document = base_document()
+        add_friction_group(document)
+        document["handling"]["lateral_grip"]["grip_m_s2"] = Decimal("1e-400")
+        findings = pairs(findings_for(document))
+        self.assertIn(("number-not-representable", "handling.lateral_grip.grip_m_s2"), findings)
+
+    def test_closed_shapes_and_required_members(self) -> None:
+        def extra_member(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["lateral_grip"]["scrub"] = 1.0
+        self.assertIn(
+            ("unknown-member", "handling.lateral_grip.scrub"),
+            pairs(findings_for(mutate(extra_member))),
+        )
+
+        def missing_member(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["lateral_grip"].pop("drift_m_s2")
+        self.assertIn(
+            ("missing-field", "handling.lateral_grip.drift_m_s2"),
+            pairs(findings_for(mutate(missing_member))),
+        )
+
+        def extra_rotation_member(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["drift"]["rotation"]["max"] = 1.0
+        self.assertIn(
+            ("unknown-member", "handling.drift.rotation.max"),
+            pairs(findings_for(mutate(extra_rotation_member))),
+        )
+
+    def test_container_and_member_types(self) -> None:
+        for group, path, value in (
+            ("lateral_grip", "handling.lateral_grip", [14.0]),
+            ("rotation", "handling.drift.rotation", 1.5),
+        ):
+            with self.subTest(group=group):
+                def wrong_container(d: dict[str, Any], group: str = group, value: Any = value) -> None:
+                    add_friction_group(d)
+                    if group == "lateral_grip":
+                        d["handling"][group] = value
+                    else:
+                        d["handling"]["drift"][group] = value
+                self.assertIn(("bad-object", path), pairs(findings_for(mutate(wrong_container))))
+
+        def boolean_member(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["lateral_grip"]["grip_m_s2"] = True
+        self.assertIn(
+            ("bad-number", "handling.lateral_grip.grip_m_s2"),
+            pairs(findings_for(mutate(boolean_member))),
+        )
+
+        def string_member(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["drift"]["rotation"]["base"] = "0.55"
+        self.assertIn(
+            ("bad-number", "handling.drift.rotation.base"),
+            pairs(findings_for(mutate(string_member))),
+        )
+
+    def test_null_members_follow_the_unknowns_honesty_rule(self) -> None:
+        def null_without_entry(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["lateral_grip"]["grip_m_s2"] = None
+        self.assertIn(
+            ("unlisted-null", "handling.lateral_grip.grip_m_s2"),
+            pairs(findings_for(mutate(null_without_entry))),
+        )
+
+        def null_with_entry(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["drift"]["rotation"]["steer_gain"] = None
+            d["unknowns"].append(
+                {"path": "handling.drift.rotation.steer_gain", "reason": "not measured"}
+            )
+        document = mutate(null_with_entry)
+        self.assertEqual(findings_for(document), [])
+        self.assertIn(
+            ("bad-number", "handling.drift.rotation.steer_gain"),
+            pairs(findings_for(document, mode="motor-ready")),
+        )
+
+    def test_null_group_with_unknowns_entry_is_schema_valid(self) -> None:
+        def null_group(d: dict[str, Any]) -> None:
+            d["handling"]["lateral_grip"] = None
+            d["unknowns"].append({"path": "handling.lateral_grip", "reason": "not authored"})
+        document = mutate(null_group)
+        self.assertEqual(findings_for(document), [])
+        # A null half of the pair is still a half group: the mapper refuses
+        # it, and so does motor-ready mode.
+        findings = pairs(findings_for(document, mode="motor-ready"))
+        self.assertIn(("missing-friction-group", "handling.lateral_grip"), findings)
+        self.assertIn(("missing-friction-group", "handling.drift.rotation"), findings)
+
+    def test_half_group_is_schema_valid_but_not_motor_ready(self) -> None:
+        for which in ("lateral_grip", "rotation"):
+            with self.subTest(which=which):
+                def inject(d: dict[str, Any], which: str = which) -> None:
+                    add_friction_group(d)
+                    if which == "lateral_grip":
+                        d["handling"].pop("lateral_grip")
+                    else:
+                        d["handling"]["drift"].pop("rotation")
+                document = mutate(inject)
+                self.assertEqual(findings_for(document), [])
+                findings = pairs(findings_for(document, mode="motor-ready"))
+                self.assertIn(("missing-friction-group", "handling.lateral_grip"), findings)
+                self.assertIn(("missing-friction-group", "handling.drift.rotation"), findings)
+
+    def test_supplied_group_must_not_be_null_in_motor_ready(self) -> None:
+        def null_limits_with_rotation(d: dict[str, Any]) -> None:
+            add_friction_group(d)
+            d["handling"]["lateral_grip"] = None
+            d["unknowns"].append({"path": "handling.lateral_grip", "reason": "not authored"})
+        document = mutate(null_limits_with_rotation)
+        self.assertEqual(findings_for(document), [])
+        findings = pairs(findings_for(document, mode="motor-ready"))
+        self.assertIn(("bad-object", "handling.lateral_grip"), findings)
+        self.assertNotIn(("missing-friction-group", "handling.lateral_grip"), findings)
 
 
 class StructuralTests(unittest.TestCase):

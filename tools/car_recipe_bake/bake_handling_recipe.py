@@ -100,13 +100,35 @@ NUMERIC_SCALAR_PATHS = (
     "handling.drag.aerodynamic",
     "handling.drag.rolling",
     "handling.yaw_gain.grip",
+    "handling.yaw_gain.drift",
     "handling.max_yaw_rate_rad_s",
     "handling.lateral_damping.grip_per_s",
+    "handling.lateral_damping.drift_per_s",
     "handling.reverse_trigger_speed_m_s",
     "handling.reverse_hold_time_s",
     "handling.reverse_acceleration_m_s2",
     "handling.reverse_top_speed_m_s",
 )
+## Optional J25 friction-group source paths (schema 1.1.0) and the typed
+## values ``HandlingRecipeMapper`` keeps when the group is omitted: the
+## committed mapper consumes the group only when ``handling.lateral_grip``
+## and ``handling.drift.rotation`` are supplied together, and reads
+## ``handling.drift.stability_assist_max_slip_deg`` as a group member then.
+## When the pair is omitted the typed defaults apply: both lateral limits
+## unlimited, zero scrub, neutral rotation modulation and the 180 degree
+## stability ceiling (the ``HandlingDefinition`` script defaults). The bit
+## gate verifies these too, so a legacy bake cannot silently lose the inert
+## legacy behavior the contract promises.
+FRICTION_GROUP_DEFAULTS = {
+    "handling.lateral_grip.grip_m_s2": math.inf,
+    "handling.lateral_grip.drift_m_s2": math.inf,
+    "handling.lateral_grip.understeer_scrub_m_s2": 0.0,
+    "handling.drift.rotation.base": 1.0,
+    "handling.drift.rotation.steer_gain": 0.0,
+    "handling.drift.rotation.throttle_gain": 0.0,
+    "handling.drift.rotation.min": 1.0,
+    "handling.drift.stability_assist_max_slip_deg": 180.0,
+}
 UNLIMITED_YAW_PATH = "handling.max_yaw_rate_rad_s"
 BINARY64_HEX_LENGTH = 16
 BINARY64_HEX_RE = re.compile(r"[0-9a-f]{%d}" % BINARY64_HEX_LENGTH)
@@ -352,8 +374,10 @@ def _expected_numeric_bits(document: dict[str, Any]) -> dict[str, str]:
 
     Paths mirror the committed mapper's source contract. Acceleration-curve
     entries carry both array members; ``{"unlimited": true}`` yaw is binary64
-    positive infinity. The result is compared bit-for-bit with the pinned
-    engine's report before anything is published.
+    positive infinity. The optional J25 friction group contributes its source
+    values when supplied and the mapper's typed defaults when omitted (see
+    ``_expected_friction_group_bits``). The result is compared bit-for-bit
+    with the pinned engine's report before anything is published.
     """
     handling = document.get("handling")
     if not isinstance(handling, dict):
@@ -385,6 +409,61 @@ def _expected_numeric_bits(document: dict[str, Any]) -> dict[str, str]:
         else:
             value = float(node)
         bits[dotted] = _binary64_hex(value)
+    bits.update(_expected_friction_group_bits(handling))
+    return bits
+
+
+def _expected_friction_group_bits(handling: dict[str, Any]) -> dict[str, str]:
+    """Derive the friction-group bits the mapper must publish.
+
+    The group is optional as a pair: when both objects are supplied, every
+    member is a required, non-null input of the mapped definition; when both
+    are omitted, the mapper keeps the typed defaults recorded in
+    ``FRICTION_GROUP_DEFAULTS``, and those are verified too so a legacy bake
+    cannot silently change behavior. A half group never reaches this point
+    through the CLI (the checker's motor-ready pair rule refuses it first);
+    deriving bits for one anyway would be ambiguous, so it is refused here as
+    well, mirroring the mapper's refusal.
+    """
+    drift = handling.get("drift")
+    has_limits = "lateral_grip" in handling
+    has_rotation = isinstance(drift, dict) and "rotation" in drift
+    if has_limits != has_rotation:
+        raise BakeError(
+            "handling.lateral_grip: the friction group must be supplied as a "
+            "pair: lateral_grip and drift.rotation together or neither"
+        )
+    if not has_limits:
+        return {
+            path: _binary64_hex(value)
+            for path, value in FRICTION_GROUP_DEFAULTS.items()
+        }
+    limits = handling["lateral_grip"]
+    rotation = drift["rotation"]
+    if not isinstance(limits, dict) or not isinstance(rotation, dict):
+        raise BakeError(
+            "handling.lateral_grip: the supplied friction group must contain "
+            "objects, not null; the mapper refuses it"
+        )
+    sources = (
+        ("handling.lateral_grip.grip_m_s2", limits, "grip_m_s2"),
+        ("handling.lateral_grip.drift_m_s2", limits, "drift_m_s2"),
+        ("handling.lateral_grip.understeer_scrub_m_s2", limits, "understeer_scrub_m_s2"),
+        ("handling.drift.rotation.base", rotation, "base"),
+        ("handling.drift.rotation.steer_gain", rotation, "steer_gain"),
+        ("handling.drift.rotation.throttle_gain", rotation, "throttle_gain"),
+        ("handling.drift.rotation.min", rotation, "min"),
+        ("handling.drift.stability_assist_max_slip_deg", drift, "stability_assist_max_slip_deg"),
+    )
+    bits: dict[str, str] = {}
+    for path, container, key in sources:
+        value = container.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise BakeError(
+                f"{path}: friction-group member must be a finite number; the "
+                "mapper refuses null, missing or non-numeric members"
+            )
+        bits[path] = _binary64_hex(float(value))
     return bits
 
 

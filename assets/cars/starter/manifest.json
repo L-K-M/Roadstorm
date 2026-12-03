@@ -17,8 +17,8 @@
       "display_name": "Comet",
       "handling_recipe": {
         "path": "content/cars/starter/comet.json",
-        "revision": "0.1.0",
-        "sha256": "sha256:cd7460f7dd961d6ad5c580508054e828f81e3eaeb6f56773e8c8073b39fc2423"
+        "revision": "0.2.0",
+        "sha256": "sha256:246e4e654dff288b1d6ffb23862c559d55262e8e8db09cb152037ce8b571c6ec"
       },
       "lods": [
         {
@@ -160,8 +160,8 @@
       "display_name": "Slidewinder",
       "handling_recipe": {
         "path": "content/cars/starter/slidewinder.json",
-        "revision": "0.1.0",
-        "sha256": "sha256:3178c71dd8d0caa7549d9ea1bf1d221d3cfc454879339741cac0257da4c1121b"
+        "revision": "0.2.0",
+        "sha256": "sha256:9514f98515a94369a9fb8a90a73c15a2aaf120f8035788d1c5ca550f5ea87a82"
       },
       "lods": [
         {
@@ -303,8 +303,8 @@
       "display_name": "Sparrow",
       "handling_recipe": {
         "path": "content/cars/starter/sparrow.json",
-        "revision": "0.1.0",
-        "sha256": "sha256:a41edc143a5468a1e27509e1cae15a2b785ba9bd1442f054f42040ee4fd29d60"
+        "revision": "0.2.0",
+        "sha256": "sha256:8c00042afad609e95d52bd651ef77f0de59da165767d31f2f550866bc9bb879e"
       },
       "lods": [
         {

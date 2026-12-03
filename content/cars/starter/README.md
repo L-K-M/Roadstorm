@@ -11,7 +11,8 @@ Original version-1.1.0 handling source recipes for the three starters named in
 
 ## Status
 
-Every recipe is `status: "provisional"`, `revision: "0.1.0"`. Mass, dimensions,
+Every recipe is `status: "provisional"`, `revision: "0.2.0"` after the bounded
+J25 candidate pass. Mass, dimensions,
 top speed, acceleration curves and handling coefficients are plausible authored
 placeholders, not measured values, not frozen tuning, and not a production
 freeze. No 5% mixed-course pace spread is claimed or demonstrated. The stock top
@@ -23,6 +24,20 @@ engine acceleration `1 + 0.03L` and top speed `1 + 0.015L`; tires grip damping
 and drift-exit divisor `1 + 0.05L`; chassis yaw gain `1 + 0.04L` and impact-loss
 `1 - 0.05L`. Recorded maxima are 6% acceleration and 3% top speed. These factors
 are transcribed, not empirically validated.
+
+## J25 candidate model
+
+Yaw gain is path curvature in rad/m, not the legacy 2.0-2.8 unit error.
+Lateral damping remains a rad/s velocity-alignment rate. The opt-in
+`lateral_grip` and `drift.rotation` groups activate J07 friction limits through
+the mapper. Sparrow emphasizes steering agility, Comet is balanced, and
+Slidewinder trades some grip/yaw response for a higher drift yaw gain. These
+are distinct provisional candidates, not a final handling freeze. See
+`docs/evidence/wave3-j25-20261203.md` for measurements and integration limits.
+
+The canonical stdlib source checker and baker at `703b90f` do not yet accept
+the new group. Do not treat these candidates as production-baked until the
+coordinator applies the documented checker/baker follow-up.
 
 ## Missing empirical gates
 

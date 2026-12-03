@@ -24,6 +24,7 @@ const Flow := preload("res://src/presentation/game_flow.gd")
 const Rig := preload("res://src/presentation/camera_rig.gd")
 const CarCatalog := preload("res://src/data/car_catalog.gd")
 const HandlingMapper := preload("res://src/data/handling_recipe_mapper.gd")
+const RecipeTuning := preload("res://src/race/race_recipe_tuning.gd")
 const CarMapper := preload("res://src/data/car_recipe_mapper.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
@@ -458,17 +459,8 @@ func _load_selected_car() -> Dictionary:
 	var draft := CarMapper.map_draft(source, mapped.handling)
 	if not draft.is_ok():
 		return _car_failure("recipe-mapper", str(draft.diagnostics))
-	var handling: HandlingDefinition = mapped.handling
-	var curve: Array = []
-	for index in handling.acceleration_curve_speeds_m_s.size():
-		curve.append(Motor.SpeedAccelerationPoint.make(handling.acceleration_curve_speeds_m_s[index], handling.acceleration_curve_accelerations_m_s2[index]))
-	var tuning := Motor.MotorTuning.make(curve, handling.braking_acceleration_m_s2,
-		handling.drag_aerodynamic, handling.drag_rolling, handling.yaw_gain_grip,
-		handling.max_yaw_rate_rad_s, handling.lateral_damping_grip_per_s,
-		handling.reverse_trigger_speed_m_s, handling.reverse_hold_time_s,
-		handling.reverse_acceleration_m_s2, handling.reverse_top_speed_m_s,
-		handling.yaw_gain_drift, handling.lateral_damping_drift_per_s)
-	if not tuning.is_valid():
+	var tuning := RecipeTuning.from_handling(mapped.handling)
+	if tuning == null:
 		return _car_failure("motor-tuning", "mapped recipe produced invalid motor tuning")
 	var result := entry.duplicate(true)
 	result["source"] = source
@@ -552,18 +544,16 @@ func _progress_options(frame_table: RoadFrames.FrameTable) -> Dictionary:
 func _load_tuning() -> Dictionary:
 	var tuning := {}
 	for recipe_name in RECIPES:
-		var recipe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/cars/starter/%s.json" % recipe_name))
-		if typeof(recipe) != TYPE_DICTIONARY or not recipe.has("handling"):
+		var recipe: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://content/cars/starter/%s.json" % recipe_name))
+		if not recipe is Dictionary:
 			return {"ok": false, "error": "invalid recipe " + recipe_name}
-		var h: Dictionary = recipe["handling"]
-		var curve: Array = []
-		for point in h["acceleration_curve"]:
-			curve.append(Motor.SpeedAccelerationPoint.make(float(point["speed_m_s"]), float(point["acceleration_m_s2"])))
-		tuning[recipe_name] = Motor.MotorTuning.make(curve,
-			float(h["braking_acceleration_m_s2"]), float(h["drag"]["aerodynamic"]), float(h["drag"]["rolling"]),
-			float(h["yaw_gain"]["grip"]), float(h["max_yaw_rate_rad_s"]), float(h["lateral_damping"]["grip_per_s"]),
-			float(h["reverse_trigger_speed_m_s"]), float(h["reverse_hold_time_s"]), float(h["reverse_acceleration_m_s2"]),
-			float(h["reverse_top_speed_m_s"]), float(h["yaw_gain"]["drift"]), float(h["lateral_damping"]["drift_per_s"]))
+		var mapped := HandlingMapper.map_handling(recipe)
+		if not mapped.is_ok():
+			return {"ok": false, "error": "%s: %s" % [recipe_name, str(mapped.diagnostics)]}
+		var motor_tuning := RecipeTuning.from_handling(mapped.handling)
+		if motor_tuning == null:
+			return {"ok": false, "error": "invalid motor tuning for " + recipe_name}
+		tuning[recipe_name] = motor_tuning
 	return {"ok": true, "tuning": tuning}
 
 

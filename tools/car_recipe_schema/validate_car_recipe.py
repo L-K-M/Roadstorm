@@ -13,7 +13,14 @@ It validates a complete recipe document: required members, closed objects,
 types, ranges, the null/``unknowns`` honesty rule in both directions, strict
 JSON parsing (duplicate members and ``Infinity``/``NaN`` literals rejected),
 and the canonical ``content_hash``. For ``1.1.0`` it additionally enforces
-the five added motor inputs and their cross-field rule.
+the five added motor inputs and their cross-field rule, and accepts the
+optional J25 friction group: ``handling.lateral_grip`` and
+``handling.drift.rotation`` are optional as a pair, their closed nested
+shapes and numeric bounds are validated exactly as
+``schemas/handling_config_v1_1.schema.json`` and the typed friction model
+declare them, and motor-ready mode refuses a half group just as the
+committed mapper does. A ``1.0.0`` recipe carrying either new member is
+still rejected by its closed shape.
 
 Version dispatch is exact: ``1.0.0`` and ``1.1.0`` are accepted, anything else
 is refused. There is no migration between versions.
@@ -24,7 +31,9 @@ Modes:
   passes even though it cannot supply the five motor inputs.
 * ``motor-ready`` (default) additionally refuses a recipe whose required motor
   inputs are missing, ``null`` or listed in ``unknowns``, naming their dotted
-  paths; requires a version ``1.1.0`` recipe's authored
+  paths; refuses a version ``1.1.0`` recipe that supplies only one of the two
+  optional friction-group objects (the committed mapper refuses such a half
+  group, so a baker would too); requires a version ``1.1.0`` recipe's authored
   ``provenance.source_contract`` to be exactly the versioned contract token
   ``roadstorm.handling_config.1.1.0``, so the future bake manifest's claim
   agrees with the accepted source; and runs the two typed-resource preflight
@@ -208,6 +217,23 @@ DRIFT_MEMBERS = frozenset({
     "entry_min_speed_m_s", "entry_blend_s", "target_slip_deg_min",
     "target_slip_deg_max", "recovery_blend_s", "stability_assist_max_slip_deg",
 })
+# J25 opt-in friction group, accepted by the closed 1.1.0 shapes only.
+# ``lateral_grip`` is an optional ``handling`` member; ``rotation`` is an
+# optional member of ``handling.drift``. Units and bounds mirror the schema
+# and the typed friction model (src/data/handling_definition.gd) exactly:
+# the three lateral limits are m/s^2, the rotation coefficients are
+# dimensionless, and the two acceleration caps must be strictly positive.
+LATERAL_GRIP_MEMBERS = frozenset({
+    "grip_m_s2", "drift_m_s2", "understeer_scrub_m_s2",
+})
+DRIFT_ROTATION_MEMBERS = frozenset({
+    "base", "steer_gain", "throttle_gain", "min",
+})
+# ``rotation`` joins the closed drift member set only in 1.1.0: a 1.0.0
+# recipe that carries either new member is still rejected as unknown.
+DRIFT_V1_1_0_MEMBERS = frozenset(DRIFT_MEMBERS) | {"rotation"}
+# Optional handling members of the 1.1.0 contract, beyond its required ones.
+HANDLING_V1_1_0_OPTIONAL = frozenset({"lateral_grip"})
 SURGE_MEMBERS = frozenset({
     "candidate_deltas_m_s", "duration_s", "cooldown_s", "stackable",
     "selected_delta_m_s",
@@ -1142,6 +1168,77 @@ def _validate_two_member_numbers(
             )
 
 
+def _validate_lateral_grip(value: Any, findings: list[Finding]) -> None:
+    """Validate the optional 1.1.0 ``handling.lateral_grip`` friction limits.
+
+    Units are m/s^2, not 1/s: the two members are lateral acceleration caps
+    and the scrub is an understeer deceleration. Bounds mirror the schema and
+    the typed friction model exactly: both caps are strictly positive and the
+    scrub is capped at the J25 candidate maximum of 8. ``null`` members mean
+    undetermined and are covered by the null/``unknowns`` honesty rule.
+    """
+    if value is None:
+        return
+    if not isinstance(value, dict):
+        findings.append(
+            Finding(
+                "handling.lateral_grip",
+                "bad-object",
+                f"must be an object or null, got {type(value).__name__}",
+            )
+        )
+        return
+    _check_closed(
+        value, "handling.lateral_grip", LATERAL_GRIP_MEMBERS, findings, RECIPE_SCHEMA_V1_1_0
+    )
+    for key, kwargs in (
+        ("grip_m_s2", {"exclusive_minimum": 0.0}),
+        ("drift_m_s2", {"exclusive_minimum": 0.0}),
+        ("understeer_scrub_m_s2", {"minimum": 0.0, "maximum": 8.0}),
+    ):
+        path = _child("handling.lateral_grip", key)
+        if key not in value:
+            findings.append(Finding(path, "missing-field", "required member is absent"))
+            continue
+        _check_number(value[key], path, findings, nullable=True, **kwargs)
+
+
+def _validate_drift_rotation(value: Any, findings: list[Finding]) -> None:
+    """Validate the optional 1.1.0 ``handling.drift.rotation`` modulation.
+
+    The coefficients are dimensionless: the motor computes
+    ``m = clamp(base + steer_gain*steer_into_turn + throttle_gain*throttle,
+    min, 1)``. ``base`` is bounded to [0, 1], both gains are non-negative and
+    ``min`` lies in (0, 1] so the modulation floor stays positive, exactly as
+    the schema and the typed friction model declare them.
+    """
+    if value is None:
+        return
+    if not isinstance(value, dict):
+        findings.append(
+            Finding(
+                "handling.drift.rotation",
+                "bad-object",
+                f"must be an object or null, got {type(value).__name__}",
+            )
+        )
+        return
+    _check_closed(
+        value, "handling.drift.rotation", DRIFT_ROTATION_MEMBERS, findings, RECIPE_SCHEMA_V1_1_0
+    )
+    for key, kwargs in (
+        ("base", {"minimum": 0.0, "maximum": 1.0}),
+        ("steer_gain", {"minimum": 0.0}),
+        ("throttle_gain", {"minimum": 0.0}),
+        ("min", {"exclusive_minimum": 0.0, "maximum": 1.0}),
+    ):
+        path = _child("handling.drift.rotation", key)
+        if key not in value:
+            findings.append(Finding(path, "missing-field", "required member is absent"))
+            continue
+        _check_number(value[key], path, findings, nullable=True, **kwargs)
+
+
 def _validate_handling_common(
     handling: Mapping[str, Any], version: str, findings: list[Finding]
 ) -> None:
@@ -1179,7 +1276,15 @@ def _validate_handling_common(
     if not isinstance(drift, dict):
         findings.append(Finding("handling.drift", "bad-object", "handling.drift must be an object"))
     else:
-        _check_closed(drift, "handling.drift", DRIFT_MEMBERS, findings, RECIPE_SCHEMA_V1_0_0)
+        # ``rotation`` is a closed drift member only in 1.1.0; the contract
+        # named in an unknown-member finding must match the recipe's version.
+        if version == "1.1.0":
+            drift_members: frozenset = DRIFT_V1_1_0_MEMBERS
+            drift_contract = RECIPE_SCHEMA_V1_1_0
+        else:
+            drift_members = DRIFT_MEMBERS
+            drift_contract = RECIPE_SCHEMA_V1_0_0
+        _check_closed(drift, "handling.drift", drift_members, findings, drift_contract)
         for key in (
             "entry_min_speed_m_s",
             "entry_blend_s",
@@ -1207,6 +1312,8 @@ def _validate_handling_common(
                 minimum=0.0,
                 nullable=True,
             )
+        if version == "1.1.0" and "rotation" in drift:
+            _validate_drift_rotation(drift["rotation"], findings)
 
     surge = handling.get("surge")
     if not isinstance(surge, dict):
@@ -1387,7 +1494,7 @@ def _validate_handling(
 
     if version == "1.1.0":
         required = HANDLING_V1_1_0_REQUIRED
-        allowed = frozenset(HANDLING_V1_1_0_REQUIRED)
+        allowed = frozenset(HANDLING_V1_1_0_REQUIRED) | HANDLING_V1_1_0_OPTIONAL
         contract = RECIPE_SCHEMA_V1_1_0
     else:
         required = HANDLING_V1_0_0_REQUIRED
@@ -1403,6 +1510,10 @@ def _validate_handling(
 
     if version != "1.1.0":
         return
+
+    # J25 optional friction group: ``lateral_grip`` is validated here and
+    # ``rotation`` with the drift subtree above; both stay optional in 1.1.0.
+    _validate_lateral_grip(handling.get("lateral_grip"), findings)
 
     # Five added motor inputs.
     for field in FIVE_FIELDS:
@@ -1801,6 +1912,85 @@ def _validate_presentation(document: Mapping[str, Any], findings: list[Finding])
 # ---------------------------------------------------------------------------
 
 
+def _validate_friction_group(document: Mapping[str, Any], findings: list[Finding]) -> None:
+    """Motor-ready gate: the 1.1.0 friction group is optional as a pair.
+
+    ``handling.lateral_grip`` and ``handling.drift.rotation`` are either both
+    supplied or both omitted: the committed mapper refuses a half group
+    because a mixture of friction-limited and legacy unlimited handling is
+    never a valid bake, and this preflight refuses the same recipes a baker
+    would. When both are supplied they must be objects, not ``null``: the
+    mapper reads them as required containers and refuses a null half of the
+    pair the same way. Schema mode deliberately leaves the historical
+    optional meaning alone, exactly as it does for the five motor inputs.
+    """
+    if document.get("schema_version") != "1.1.0":
+        return
+    handling = document.get("handling")
+    if not isinstance(handling, dict):
+        return  # bad-handling already reports the structural defect
+    drift = handling.get("drift")
+    has_limits = "lateral_grip" in handling
+    has_rotation = isinstance(drift, dict) and "rotation" in drift
+    if has_limits != has_rotation:
+        for path in ("handling.lateral_grip", "handling.drift.rotation"):
+            findings.append(
+                Finding(
+                    path,
+                    "missing-friction-group",
+                    "lateral_grip and drift.rotation are optional as a pair; "
+                    "supply both or omit both (HandlingRecipeMapper refuses a half group)",
+                )
+            )
+        return
+    ceiling_path = "handling.drift.stability_assist_max_slip_deg"
+    if not has_limits:
+        if isinstance(drift, dict) and drift.get("stability_assist_max_slip_deg") is not None:
+            findings.append(Finding(ceiling_path, "missing-friction-group", "a finite stability ceiling requires the friction group"))
+        return
+    for path, value in (
+        ("handling.lateral_grip", handling["lateral_grip"]),
+        ("handling.drift.rotation", drift["rotation"]),
+    ):
+        if not isinstance(value, dict):
+            findings.append(
+                Finding(
+                    path,
+                    "bad-object",
+                    "the supplied friction group must be an object, not null; "
+                    "a baker refuses it rather than substituting typed defaults",
+                )
+            )
+    grip_path = "handling.lateral_grip.grip_m_s2"
+    drift_path = "handling.lateral_grip.drift_m_s2"
+    bounds: tuple[tuple[str, float, float | None], ...] = (
+        (grip_path, 10.0, 18.0),
+        (drift_path, 8.0, None),
+        ("handling.lateral_grip.understeer_scrub_m_s2", 0.0, 8.0),
+        ("handling.drift.rotation.base", 0.0, 1.0),
+        ("handling.drift.rotation.steer_gain", 0.0, None),
+        ("handling.drift.rotation.throttle_gain", 0.0, None),
+        ("handling.drift.rotation.min", 0.0, 1.0),
+        (ceiling_path, 50.0, 75.0),
+        ("handling.yaw_gain.grip", 0.06, 0.20),
+        ("handling.yaw_gain.drift", 0.06, 0.20),
+        ("handling.lateral_damping.drift_per_s", 1.5, None),
+    )
+    numbers: dict[str, float] = {}
+    for path, minimum, maximum in bounds:
+        value, _found = _resolve_path(document, path)
+        if _check_number(value, path, findings, minimum=minimum, maximum=maximum):
+            numbers[path] = float(value)
+    if grip_path in numbers and drift_path in numbers and numbers[drift_path] > numbers[grip_path]:
+        findings.append(Finding(drift_path, "bad-number", "drift limit must not exceed grip limit"))
+    yaw, _found = _resolve_path(document, "handling.max_yaw_rate_rad_s")
+    yaw_rate = _finite_float(yaw)
+    if yaw_rate is not None and ceiling_path in numbers:
+        stability_floor = 50.0 + math.degrees(yaw_rate / 60.0) - 1e-9
+        if numbers[ceiling_path] < stability_floor:
+            findings.append(Finding(ceiling_path, "bad-number", "ceiling is below the one-tick stability lag bound"))
+
+
 def _validate_motor_ready(document: Mapping[str, Any], findings: list[Finding]) -> None:
     unknown_paths = set(_unknown_paths(document))
     for path in MOTOR_INPUTS:
@@ -1859,6 +2049,7 @@ def _validate_motor_ready(document: Mapping[str, Any], findings: list[Finding]) 
                 )
             previous_speed = speed
 
+    _validate_friction_group(document, findings)
     _validate_motor_ready_source_contract(document, findings)
 
 

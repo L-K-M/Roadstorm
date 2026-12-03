@@ -7,6 +7,13 @@ Godot build under an exclusive portable lock (BSD ``lockf`` or util-linux
 
 * positive finite-yaw source fixture;
 * positive unlimited-yaw source fixture;
+* positive J25 friction-group fixture, proving the eight new typed exports
+  (both lateral limits, scrub, the four rotation coefficients and the
+  stability ceiling) bake from their source values and round-trip bit-exact,
+  while the legacy fixtures keep the mapper's inert defaults under the same
+  gate;
+* negative half friction-group fixture (checker motor-ready pair-rule
+  refusal: `lateral_grip` without `drift.rotation`);
 * negative null motor input (checker refusal);
 * negative historical 1.0.0 recipe (motor-ready dispatch refusal);
 * negative stale canonical content hash (the intentional failure control,
@@ -238,7 +245,7 @@ def _valid_report_payload(
             "curve_points": curve_points,
             "max_yaw_rate_rad_s": "finite",
         },
-        "round_trip": {"ok": True, "validated": True, "fields_compared": 18},
+        "round_trip": {"ok": True, "validated": True, "fields_compared": 28},
         "diagnostics": [],
         "numeric_source_bits": numeric_bits,
     }
@@ -351,7 +358,7 @@ def _check_positive(
         )
         _require(
             isinstance(round_trip.get("fields_compared"), int)
-            and round_trip["fields_compared"] >= 18,
+            and round_trip["fields_compared"] >= 28,
             f"round-trip field count is {round_trip.get('fields_compared')!r}",
         )
 
@@ -467,18 +474,19 @@ def _check_corrupt_numeric_bit_control(runner: Runner) -> None:
         _require(bool(expected), "finite fixture produced no expected numeric bits")
         path = sorted(expected)[0]
 
-        def expect_refusal(report: dict[str, Any], needle: str) -> None:
+        def expect_refusal(report: dict[str, Any], *needles: str) -> None:
             try:
                 module._verify_numeric_fidelity(report, expected)
             except module.BakeError as exc:
                 message = str(exc)
-                _require(
-                    needle in message,
-                    f"refusal {message!r} does not mention {needle!r}",
-                )
+                for needle in needles:
+                    _require(
+                        needle in message,
+                        f"refusal {message!r} does not mention {needle!r}",
+                    )
             else:
                 raise CaseFailure(
-                    f"control was accepted; wanted a refusal mentioning {needle!r}"
+                    f"control was accepted; wanted a refusal mentioning {needles!r}"
                 )
 
         corrupted = dict(expected)
@@ -497,6 +505,26 @@ def _check_corrupt_numeric_bit_control(runner: Runner) -> None:
         malformed[path] = "not-hex"
         expect_refusal(
             {"numeric_source_bits": malformed}, "malformed numeric bit encoding"
+        )
+
+        # The J25 friction-group bits are part of the same gate: a corrupted
+        # or missing group value must be refused at its exact source path,
+        # including the typed defaults a legacy recipe bakes with.
+        friction_path = "handling.lateral_grip.grip_m_s2"
+        corrupted_friction = dict(expected)
+        corrupted_friction[friction_path] = _flip_hex_digit(
+            corrupted_friction[friction_path]
+        )
+        expect_refusal(
+            {"numeric_source_bits": corrupted_friction},
+            "numeric-conversion-mismatch",
+            friction_path,
+        )
+
+        missing_friction = dict(expected)
+        missing_friction.pop(friction_path)
+        expect_refusal(
+            {"numeric_source_bits": missing_friction}, "missing fields", friction_path
         )
 
     runner.run("control: deliberately wrong numeric report bit is refused", body)
@@ -1156,11 +1184,26 @@ def main(argv: Sequence[str] | None = None) -> int:
             {"curve_points": 3, "max_yaw_rate_rad_s": "INF"},
             "unlimited source bakes and round-trips",
         )
+        _check_positive(
+            runner,
+            "friction_group.json",
+            "car.bake_probe_friction.handling",
+            "0.1.0",
+            "example",
+            {"curve_points": 2, "max_yaw_rate_rad_s": "finite"},
+            "friction-group source bakes and round-trips its authored values",
+        )
         _check_negative(
             runner,
             "null_motor_input.json",
             "null motor input is refused",
             "motor-input-unresolved",
+        )
+        _check_negative(
+            runner,
+            "half_friction_group.json",
+            "half friction group is refused",
+            "missing-friction-group",
         )
         _check_negative(
             runner,

@@ -1103,3 +1103,10 @@ conflict that cannot be retried. Promotion evidence preservation is
 integrated. Backup-selected interruption and resumable explicit selection
 have separate repairs in progress. The review pair and disposition are in
 `docs/evidence/checkpoint-61cdd1c-decision-20261203.md`.
+
+J25 starter candidates now reach the shared race motor through the same
+typed adapter for humans and Classic rivals. The twelve-car menu-to-race lab
+passed 808 checks, including seven refusal controls. The canonical recipe
+checker passed 114 tests, the baker passed 24 and the starter radius lab
+passed 99. The starter values remain provisional for J39 and production
+Jolt validation.

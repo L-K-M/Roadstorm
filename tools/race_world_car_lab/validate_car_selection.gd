@@ -82,7 +82,7 @@ func _run() -> void:
 	summary["negative_controls"] = []
 	if failures.is_empty():
 		await _negative("unknown-car", "car.does_not_exist", "unknown-id")
-		await _negative("missing-selection", "", "missing-selection")
+		await _negative("missing-selection", "", "car_id must be a car.* catalog id")
 		await _negative("stale-hash", "car.sparrow", "stale-hash", _stale_hash)
 		await _negative("missing-source", "car.sparrow", "source-missing", _missing_source)
 		await _negative("provisional-release-included", "car.sparrow", "release-included", _provisional_release)
@@ -148,7 +148,7 @@ func _positive_selection(index: int, entry: Dictionary) -> bool:
 	if expected_kind == "dimension_graybox":
 		var size: Vector3 = (human.mesh as BoxMesh).size
 		var dims: Dictionary = source["dimensions"]
-		_check(is_equal_approx(size.x, float(dims["length_m"])) and is_equal_approx(size.y, float(dims["height_m"])) and is_equal_approx(size.z, float(dims["width_m"])), car_id + ": BoxMesh dimensions match recipe")
+		_check(size.is_equal_approx(Vector3(float(dims["width_m"]), float(dims["height_m"]), float(dims["length_m"]))), car_id + ": BoxMesh dimensions match recipe")
 		_check(str(human.get_meta(&"graybox_label", "")).contains("NOT FINAL ART"), car_id + ": graybox explicitly not final art")
 	else:
 		var record: Dictionary = _manifest_record(car_id)
@@ -197,6 +197,31 @@ func _check_tuning(world: RaceWorldScript, source: Dictionary, car_id: String) -
 	_check(tuning.max_yaw_rate_rad_s == float(h["max_yaw_rate_rad_s"]), car_id + ": real recipe yaw cap")
 	_check(tuning.lateral_damping_grip_per_s == float(h["lateral_damping"]["grip_per_s"]), car_id + ": real recipe grip damping")
 	_check(tuning.lateral_damping_drift_per_s == float(h["lateral_damping"]["drift_per_s"]), car_id + ": real recipe drift damping")
+	if h.has("lateral_grip"):
+		var limits: Dictionary = h["lateral_grip"]
+		var rotation: Dictionary = h["drift"]["rotation"]
+		_check(tuning.lateral_accel_grip_m_s2 == float(limits["grip_m_s2"]), car_id + ": real recipe lateral grip limit")
+		_check(tuning.lateral_accel_drift_m_s2 == float(limits["drift_m_s2"]), car_id + ": real recipe lateral drift limit")
+		_check(tuning.understeer_scrub_m_s2 == float(limits["understeer_scrub_m_s2"]), car_id + ": real recipe scrub force")
+		_check(tuning.drift_rotation_base == float(rotation["base"]), car_id + ": real recipe base drift rotation")
+		_check(tuning.drift_rotation_steer_gain == float(rotation["steer_gain"]), car_id + ": real recipe steering gain in drift")
+		_check(tuning.drift_rotation_throttle_gain == float(rotation["throttle_gain"]), car_id + ": real recipe throttle gain in drift")
+		_check(tuning.drift_rotation_min == float(rotation["min"]), car_id + ": real recipe minimum drift rotation")
+		_check(tuning.stability_slip_ceiling_deg == float(h["drift"]["stability_assist_max_slip_deg"]), car_id + ": real recipe stability ceiling")
+		var recipe_key: String = world._recipe_for_id[world.HUMAN_ID]
+		for rival_id in world._recipe_for_id:
+			if rival_id == world.HUMAN_ID or world._recipe_for_id[rival_id] != recipe_key:
+				continue
+			var rival: Motor.MotorTuning = world.simulation.tuning_by_id[rival_id]
+			var fields := [
+				"lateral_accel_grip_m_s2", "lateral_accel_drift_m_s2", "understeer_scrub_m_s2",
+				"drift_rotation_base", "drift_rotation_steer_gain", "drift_rotation_throttle_gain",
+				"drift_rotation_min", "stability_slip_ceiling_deg",
+			]
+			var equal := true
+			for field in fields:
+				equal = equal and tuning.get(field) == rival.get(field)
+			_check(equal, car_id + ": same starter friction tuning for rival " + str(rival_id))
 	_check(tuning.reverse_trigger_speed_m_s == float(h["reverse_trigger_speed_m_s"]), car_id + ": real recipe reverse trigger")
 	_check(tuning.reverse_hold_time_s == float(h["reverse_hold_time_s"]), car_id + ": real recipe reverse hold")
 	_check(tuning.reverse_acceleration_m_s2 == float(h["reverse_acceleration_m_s2"]), car_id + ": real recipe reverse acceleration")
@@ -235,9 +260,8 @@ func _drive(world: RaceWorldScript, full_lap: bool) -> Dictionary:
 	world.set_lab_driver(true)
 	var sim := world.simulation
 	var options: Dictionary = sim.initial_state()["options"]
-	var deadline_s := float(options["standard_deadline_seconds"])
-	var tick_rate := float(options["tick_rate_hz"])
-	var limit := int(ceil(deadline_s * tick_rate)) + 1 if full_lap else MIN_RUNNING_TICKS
+	var deadline_s := float(options["standard_finish_deadline_seconds"])
+	var limit := sim.state.safety_cap_tick + 1 if full_lap else MIN_RUNNING_TICKS
 	var running_ticks := 0
 	var countdown_ticks := 0
 	var start_distance := -1.0
@@ -285,7 +309,8 @@ func _drive(world: RaceWorldScript, full_lap: bool) -> Dictionary:
 		"lap_length_m": sim.progress.lap_length_m,
 		"human_status": str(human.get("status", "missing")), "finish_time_s": human.get("finish_time_s"),
 		"place": human.get("place"), "recoveries": human_runtime.recovery_count,
-		"standard_deadline_s": deadline_s, "step_error": step_error,
+		"standard_deadline_s": deadline_s, "deadline_tick": sim.state.deadline_tick,
+		"finish_tick": int(human.get("finish_tick", -1)), "step_error": step_error,
 	}
 
 
@@ -303,7 +328,7 @@ func _gate_failures(drive: Dictionary, full_lap: bool) -> Array[String]:
 		return found
 	if drive["human_status"] != "finished":
 		found.append("lap-not-finished")
-	elif float(drive["finish_time_s"]) > float(drive["standard_deadline_s"]):
+	elif int(drive["deadline_tick"]) >= 0 and int(drive["finish_tick"]) > int(drive["deadline_tick"]):
 		found.append("finish-after-standard-deadline")
 	return found
 

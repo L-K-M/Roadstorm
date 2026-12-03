@@ -2,14 +2,13 @@
 
 This note documents `schemas/handling_config_v1_1.schema.json`, a standalone
 JSON Schema draft 2020-12 source-recipe contract. It is derived from
-`schemas/handling_config.schema.json` (contract `1.0.0`) and changes exactly
-these things: `properties.schema_version.const` and the document's own
-top-level `schema_version` metadata both become `1.1.0`; five added
-`handling` required entries; five added `handling` properties; and one
-`handling.allOf` cross-field rule. The metadata and the constant must stay
-equal; the deep-diff test requires that difference. Everything else in the document is structurally identical,
-including the root and `handling` `additionalProperties: false` closed shapes
-and the relative `$ref`s to `common.schema.json`.
+`schemas/handling_config.schema.json` (contract `1.0.0`): both version tokens
+become `1.1.0`, five required handling properties and one reverse cross-field
+rule were added by M0.2, and J25 adds the optional closed `lateral_grip` and
+`drift.rotation` objects plus unit annotations. Existing numeric bounds stay
+open so historical 1.0.0/1.1.0 fixtures keep their original meaning. Root and
+`handling` remain closed and relative `$ref`s still resolve to
+`common.schema.json`.
 
 This file is a contract note, not runtime code. It does not implement an
 importer or baker, and it does not complete M0.2.
@@ -82,8 +81,8 @@ top speed `0` and `null`. The rule lives in two places on purpose:
 ## Closed shapes
 
 The root object and the `handling` object keep `additionalProperties: false`.
-Undeclared members are rejected rather than ignored. No field beyond the five
-is added, and no measured constant or production car content is invented here.
+Undeclared members are rejected rather than ignored. The original five-field M0.2 contract is preserved. J25's optional friction
+group is documented below; no production freeze is asserted.
 
 ## Version dispatch
 
@@ -106,6 +105,30 @@ overriding a null or contradictory token. The rule is deliberately
 version-`1.1.0`-only: a `1.0.0` recipe is already refused for its five missing
 inputs, and `--mode schema` keeps the historical optional design/benchmark
 document meaning, including honest null drafts.
+
+## J25 opt-in friction group
+
+J25 corrects `yaw_gain` to curvature per unit steer in rad/m (starter bounds
+0.06-0.20; full-lock sub-limit radius `1 / yaw_gain`). `lateral_damping` values
+remain angular velocity-alignment rates in rad/s, not exponential constants.
+J25 starters use drift damping >= 1.5 rad/s so the friction term governs above
+the 12 m/s drift entry speed.
+
+`handling.lateral_grip` and `handling.drift.rotation` are optional as a pair.
+Omitting both preserves the J15 motor's inert legacy behavior. Supplying only
+one is refused by `HandlingRecipeMapper`; supplying both also requires a finite
+`drift.stability_assist_max_slip_deg` in 50–75 degrees, subject to the required
+one-tick yaw margin above 50 degrees. All three lateral
+limits are m/s^2. The authored bounds for this group are grip 10-18, drift 8 to
+grip, and scrub 0-8. Rotation coefficients are dimensionless; `min` is in
+(0, 1]. These are candidate calibration bounds, not a freeze.
+
+The source schema retains legacy bounds on existing scalar fields.
+Motor-ready validation applies the candidate bounds when the friction group
+is supplied. The canonical baker compares the binary64 values of the group,
+both yaw gains and both lateral damping coefficients after saving and loading
+the typed resource. The bounded J25 lab validates the full group and resource round trip
+without modifying those unowned tools.
 
 ## Typed resource version stays 1.0.0
 

@@ -176,6 +176,9 @@ func _compare_round_trip(
 		"yaw_gain_grip", original.yaw_gain_grip, reloaded.yaw_gain_grip, diagnostics
 	)
 	compared += _compare_float(
+		"yaw_gain_drift", original.yaw_gain_drift, reloaded.yaw_gain_drift, diagnostics
+	)
+	compared += _compare_float(
 		"max_yaw_rate_rad_s",
 		original.max_yaw_rate_rad_s,
 		reloaded.max_yaw_rate_rad_s,
@@ -185,6 +188,12 @@ func _compare_round_trip(
 		"lateral_damping_grip_per_s",
 		original.lateral_damping_grip_per_s,
 		reloaded.lateral_damping_grip_per_s,
+		diagnostics,
+	)
+	compared += _compare_float(
+		"lateral_damping_drift_per_s",
+		original.lateral_damping_drift_per_s,
+		reloaded.lateral_damping_drift_per_s,
 		diagnostics,
 	)
 	compared += _compare_float(
@@ -209,6 +218,54 @@ func _compare_round_trip(
 		"reverse_top_speed_m_s",
 		original.reverse_top_speed_m_s,
 		reloaded.reverse_top_speed_m_s,
+		diagnostics,
+	)
+	compared += _compare_float(
+		"lateral_accel_grip_m_s2",
+		original.lateral_accel_grip_m_s2,
+		reloaded.lateral_accel_grip_m_s2,
+		diagnostics,
+	)
+	compared += _compare_float(
+		"lateral_accel_drift_m_s2",
+		original.lateral_accel_drift_m_s2,
+		reloaded.lateral_accel_drift_m_s2,
+		diagnostics,
+	)
+	compared += _compare_float(
+		"understeer_scrub_m_s2",
+		original.understeer_scrub_m_s2,
+		reloaded.understeer_scrub_m_s2,
+		diagnostics,
+	)
+	compared += _compare_float(
+		"drift_rotation_base",
+		original.drift_rotation_base,
+		reloaded.drift_rotation_base,
+		diagnostics,
+	)
+	compared += _compare_float(
+		"drift_rotation_steer_gain",
+		original.drift_rotation_steer_gain,
+		reloaded.drift_rotation_steer_gain,
+		diagnostics,
+	)
+	compared += _compare_float(
+		"drift_rotation_throttle_gain",
+		original.drift_rotation_throttle_gain,
+		reloaded.drift_rotation_throttle_gain,
+		diagnostics,
+	)
+	compared += _compare_float(
+		"drift_rotation_min",
+		original.drift_rotation_min,
+		reloaded.drift_rotation_min,
+		diagnostics,
+	)
+	compared += _compare_float(
+		"stability_slip_ceiling_deg",
+		original.stability_slip_ceiling_deg,
+		reloaded.stability_slip_ceiling_deg,
 		diagnostics,
 	)
 
@@ -285,6 +342,11 @@ func _compare_float_array(
 ## with the committed checker's parsing policy and refuses any difference
 ## before publication. Raw bits, not JSON decimal text, so a silently rounded,
 ## collapsed or sign-flipped value cannot pass.
+##
+## The J25 friction group is always reported: a supplied group contributes
+## its authored values, and an omitted one the mapper's typed defaults
+## (infinite limits, zero scrub, neutral modulation, 180 degree ceiling), so
+## a legacy bake cannot silently lose the inert legacy behavior either.
 func _numeric_source_bits(published: HandlingDefinition) -> Dictionary:
 	var bits := {}
 	for index in range(published.acceleration_curve_speeds_m_s.size()):
@@ -300,9 +362,13 @@ func _numeric_source_bits(published: HandlingDefinition) -> Dictionary:
 	bits["handling.drag.aerodynamic"] = _binary64_hex(published.drag_aerodynamic)
 	bits["handling.drag.rolling"] = _binary64_hex(published.drag_rolling)
 	bits["handling.yaw_gain.grip"] = _binary64_hex(published.yaw_gain_grip)
+	bits["handling.yaw_gain.drift"] = _binary64_hex(published.yaw_gain_drift)
 	bits["handling.max_yaw_rate_rad_s"] = _binary64_hex(published.max_yaw_rate_rad_s)
 	bits["handling.lateral_damping.grip_per_s"] = _binary64_hex(
 		published.lateral_damping_grip_per_s
+	)
+	bits["handling.lateral_damping.drift_per_s"] = _binary64_hex(
+		published.lateral_damping_drift_per_s
 	)
 	bits["handling.reverse_trigger_speed_m_s"] = _binary64_hex(
 		published.reverse_trigger_speed_m_s
@@ -313,6 +379,30 @@ func _numeric_source_bits(published: HandlingDefinition) -> Dictionary:
 	)
 	bits["handling.reverse_top_speed_m_s"] = _binary64_hex(
 		published.reverse_top_speed_m_s
+	)
+	bits["handling.lateral_grip.grip_m_s2"] = _binary64_hex(
+		published.lateral_accel_grip_m_s2
+	)
+	bits["handling.lateral_grip.drift_m_s2"] = _binary64_hex(
+		published.lateral_accel_drift_m_s2
+	)
+	bits["handling.lateral_grip.understeer_scrub_m_s2"] = _binary64_hex(
+		published.understeer_scrub_m_s2
+	)
+	bits["handling.drift.rotation.base"] = _binary64_hex(
+		published.drift_rotation_base
+	)
+	bits["handling.drift.rotation.steer_gain"] = _binary64_hex(
+		published.drift_rotation_steer_gain
+	)
+	bits["handling.drift.rotation.throttle_gain"] = _binary64_hex(
+		published.drift_rotation_throttle_gain
+	)
+	bits["handling.drift.rotation.min"] = _binary64_hex(
+		published.drift_rotation_min
+	)
+	bits["handling.drift.stability_assist_max_slip_deg"] = _binary64_hex(
+		published.stability_slip_ceiling_deg
 	)
 	return bits
 

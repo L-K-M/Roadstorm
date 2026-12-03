@@ -2,7 +2,7 @@
   "schema_version": "1.1.0",
   "car_id": "car.slidewinder",
   "display_name": "Slidewinder",
-  "revision": "0.1.0",
+  "revision": "0.2.0",
   "status": "provisional",
   "units": {
     "length": "m",
@@ -55,12 +55,12 @@
       "rolling": 0.015
     },
     "yaw_gain": {
-      "grip": 2.0,
-      "drift": 1.8
+      "grip": 0.11,
+      "drift": 0.13
     },
     "lateral_damping": {
-      "grip_per_s": 5.0,
-      "drift_per_s": 0.28
+      "grip_per_s": 6.5,
+      "drift_per_s": 2.8
     },
     "drift": {
       "entry_min_speed_m_s": 12.0,
@@ -68,7 +68,13 @@
       "target_slip_deg_min": 12.0,
       "target_slip_deg_max": 40.0,
       "recovery_blend_s": 0.35,
-      "stability_assist_max_slip_deg": null
+      "stability_assist_max_slip_deg": 65.0,
+      "rotation": {
+        "base": 0.5,
+        "steer_gain": 0.32,
+        "throttle_gain": 0.08,
+        "min": 0.15
+      }
     },
     "surge": {
       "candidate_deltas_m_s": [
@@ -106,7 +112,12 @@
     "reverse_trigger_speed_m_s": 1.0,
     "reverse_hold_time_s": 0.3,
     "reverse_acceleration_m_s2": 2.0,
-    "reverse_top_speed_m_s": 6.0
+    "reverse_top_speed_m_s": 6.0,
+    "lateral_grip": {
+      "grip_m_s2": 13.5,
+      "drift_m_s2": 12.5,
+      "understeer_scrub_m_s2": 1.5
+    }
   },
   "upgrades": {
     "levels": [
@@ -162,10 +173,6 @@
       "reason": "Engine/handling curve duplication is unresolved in the 1.1.0 slice; only handling.acceleration_curve carries the provisional authored curve."
     },
     {
-      "path": "handling.drift.stability_assist_max_slip_deg",
-      "reason": "Not measured; stability-assist tuning awaits the M1 handling benchmark."
-    },
-    {
       "path": "handling.surge.selected_delta_m_s",
       "reason": "M1 compares the 0.5/1.0/1.5 m/s candidates and records one selection."
     },
@@ -191,8 +198,8 @@
     "author": "starter-car-recipes-longcat-20261128",
     "model": "longcat/LongCat-2.5",
     "provider": "longcat",
-    "date_utc": "2026-11-28",
-    "note": "Authored preliminary coefficients for the starter-car-recipes job; aerodynamic drag derived from the declared 230 km/h top speed and the authored acceleration curve under the real motor's drag_rolling + drag_aerodynamic*v^2 model (docs/evidence/m17-drag-reconciliation-20261128.md); drift lateral damping tuned 2026-11-30 to v/R = 0.28 rad/s so a sustained 20 degree slip follows the authored 120 m sweeper at 33.6 m/s and 30 m hairpin at 8.4 m/s under the comparison slip schedule; other coefficients remain unmeasured and unfrozen."
+    "date_utc": "2026-12-03",
+    "note": "J25 bounded candidates fitted through the J07 friction model at fixed 60 Hz; yaw gains are curvature in rad/m and drift damping is a rad/s velocity-alignment rate. Calibration and limit-seeking evidence: docs/evidence/wave3-j25-20261203.md. Provisional, not frozen."
   },
-  "content_hash": "sha256:cb14912cd47f938435c6046cb072719d8cd64f0757c89b2f539d183ff96005a4"
+  "content_hash": "sha256:5fd209e916fbf0bce98a3c654aecfd44a7f219ed9c6a753b55029a754164a8ec"
 }

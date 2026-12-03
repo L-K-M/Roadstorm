@@ -61,8 +61,9 @@ exposed it. Two gates now do:
   its timeout. Each car must run at least 600 running ticks, exceed 150 km/h on
   Riviera's opening straight (section `riviera.01_start`, ending at station
   350 m, resolved from the course source), and finish the one-lap race with a
-  finish time inside the standard deadline (180 s). The drive stops when the
-  human finishes, or once the deadline has passed. Every car's measurements are
+  finish before the active standard deadline. The 45-second countdown starts
+  at the first finisher. The drive stops when the human finishes, retires or
+  reaches the event safety cap. Every car's measurements are
   under `sanity_drive` in `summary.json`. The `drag-unit-regression` control
   restores Longshot's former 0.42 in the stage, re-pins only its staged catalog
   hash, and requires both the schema maximum and the driven gate to refuse it.

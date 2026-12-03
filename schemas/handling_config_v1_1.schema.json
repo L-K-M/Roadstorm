@@ -285,19 +285,26 @@
           ],
           "properties": {
             "grip": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0
+              "type": ["number", "null"],
+              "minimum": 0,
+              "description": "J25 starters author path curvature in rad/m (0.06-0.20); full-lock kinematic radius is 1/value. The open lower bound preserves legacy source validity."
             },
             "drift": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0
+              "type": ["number", "null"],
+              "minimum": 0,
+              "description": "J25 starters author full-drift path curvature in rad/m (0.06-0.20)."
             }
+          }
+        },
+        "lateral_grip": {
+          "type": ["object", "null"],
+          "description": "J07 opt-in friction group; omit in legacy recipes, or supply with drift.rotation and a finite stability ceiling. Limits are m/s^2, not 1/s.",
+          "additionalProperties": false,
+          "required": ["grip_m_s2", "drift_m_s2", "understeer_scrub_m_s2"],
+          "properties": {
+            "grip_m_s2": {"type": ["number", "null"], "exclusiveMinimum": 0},
+            "drift_m_s2": {"type": ["number", "null"], "exclusiveMinimum": 0},
+            "understeer_scrub_m_s2": {"type": ["number", "null"], "minimum": 0, "maximum": 8}
           }
         },
         "lateral_damping": {
@@ -316,11 +323,9 @@
               "minimum": 0
             },
             "drift_per_s": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0
+              "type": ["number", "null"],
+              "minimum": 0,
+              "description": "Maximum tire velocity-alignment rate at full drift, rad/s; J25 starters use >=1.5 so friction governs above 12 m/s."
             }
           }
         },
@@ -357,11 +362,21 @@
               "minimum": 0
             },
             "stability_assist_max_slip_deg": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0
+              "type": ["number", "null"],
+              "minimum": 0,
+              "description": "J25 starters use 55-75 degrees; null preserves legacy unresolved drafts."
+            },
+            "rotation": {
+              "type": ["object", "null"],
+              "description": "J07 drift modulation, supplied with lateral_grip; m = clamp(base + steer_gain*steer_into_turn + throttle_gain*throttle, min, 1).",
+              "additionalProperties": false,
+              "required": ["base", "steer_gain", "throttle_gain", "min"],
+              "properties": {
+                "base": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+                "steer_gain": {"type": ["number", "null"], "minimum": 0},
+                "throttle_gain": {"type": ["number", "null"], "minimum": 0},
+                "min": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1}
+              }
             }
           }
         },
