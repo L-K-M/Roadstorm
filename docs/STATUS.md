@@ -1236,3 +1236,23 @@ Jolt validation.
   The ZIP and report live in
   `work/agents/continuation-20261203/9415859-native/output/`.
   Windows and Linux were cross-exports in this run.
+- Two independent reviews passed the changed gameplay and save paths
+  at exact `9415859`. The reviewers exercised real Career, Arcade Rush
+  and fixed-step drift checks, inspected record binding and verified
+  save capacity. Minor findings on UI difficulty visibility, defensive
+  refusal paths and timing-catalog parsing remain deferred. The reviews
+  leave hardware, audible review and complete milestone acceptance open.
+  [GLM 5.3 report](../review/implementation/playable-9415859-glm-5-3.md).
+  [Mistral Large 4 report](../review/implementation/playable-9415859-mistral-large-4.md).
+  [Hosted CI](https://github.com/L-K-M/Roadstorm/actions/runs/47228256027).
+- `7fcd4ac` applies Engine upgrades to the saved AI entrants in
+  Highlands. The real Career validator passed 73 checks over two
+  Coastal and two Highlands rounds, with the Meridian award kept on
+  reload. Skyline can unlock and shows the unavailable Tires and
+  Chassis physics. [Engine and Highlands evidence](evidence/j54-highlands-engine-20261204.md).
+- `3388708` resolves Riviera's marina, village and tunnel lintel into
+  the actual race scene. The focused lab passed 22 checks including
+  geometry envelopes and unchanged collision, gates and grid. All three
+  views were captured in the Compatibility renderer. Broader scenery
+  and lighting still need a full race review.
+  [Riviera landmark evidence](evidence/j51-riviera-landmarks-20261204.md).

@@ -40,3 +40,21 @@ The summary SHA-256 is
 `46a7a48aec0358debb4007063a75b997be8a103bb14822b4447ceed072a6fe8e`.
 The 21,756-sample parity report SHA-256 is
 `85c69c5f558b777dab295b85e02b59de46827c1836c97f46b3b5e71e6795e0fb`.
+
+## Post-drift and Engine source regression
+
+The coordinator ran the frozen check-only route on exact
+`7fcd4acd101373c1c7746a856b1a381a1cf05cb1` with eight decisions and
+no optimizer. The 54-row midpoint matrix completed in 74.923777 s.
+The run took 92.690661 s overall and returned `dry_run_passed`.
+It verifies the current implementation path after the playable
+drift and Engine changes. The independent reviews above concern
+`7dcc76e`. The 512-decision probe, performance gate and training
+authorization remain open.
+
+- Source archive SHA-256
+  `55270156d122d595224b06f6bf9d524b1b6913b2c75ccd1537f63f954c9100c7`.
+- Matrix SHA-256
+  `8db26291df4a42c3834c2834f581d0e8e80a203c93a5a31daf35ffd034c3ee55`.
+- Logs and ledger under
+  `work/agents/continuation-20261203/7fcd4ac-frozen-dry/run/`.
