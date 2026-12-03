@@ -18,17 +18,20 @@ exactly what it did and refuses to claim anything it did not run.
 | Launch the macOS package on this host (headless by default; `--launch-probe full` adds a bounded windowed run) | Claim a notarized or Developer-ID-signed release; signature/launch/screenshot claims are printed only when the launch test observed them |
 | Checksum **every** produced package component, including the `.pck` (sidecar for Windows/Linux, embedded in the `.app` for macOS) and, for macOS, every file inside the bundle | Verify the code signature chain, notarization, or Developer ID identity |
 | Re-read the `res://` tree inside each produced `.pck` and prove that no development-only path is packaged and that every required runtime resource still is | Verify that the package launches on its target OS (only macOS is launched, and only as this tool launches it) |
-| Verify every pack entry's MD-5 against the bytes stored for it, and that the pack's own file table is self-consistent | Verify gameplay, final M0 content, or the M9 release notices (`licenses/` and `provenance/` are not packed today: Godot packs only recognised resource types) |
+| Verify every pack entry's MD-5 against the bytes stored for it, and that the pack's own file table is self-consistent | Verify gameplay, final M0 content, target launch, signing, notarization, or M8.6/M9 acceptance |
+| Stage and verify 26 selected external notices per platform, including project Unlicense/CC0 and the engine inventory | Put notice texts inside Godot's `.pck`; the distribution boundary includes sibling notice files |
+| Fail closed when a `review.release_inclusion=false` asset output or its imported payload is packaged | Approve or relabel any candidate asset |
 | Record the candidate digest and every artifact's SHA-256 | Claim that the excluded development tooling still works |
 
 ## Files
 
 | Path | Purpose |
 | --- | --- |
-| `run_export_smoke.sh` | Entry point: frozen snapshot → export requested platforms → package inventory/checksum check → (macOS) launch → report, per-platform inventories and `SHA256SUMS.txt`. |
+| `run_export_smoke.sh` | Entry point: frozen snapshot → export requested platforms into `package-<platform>/` → deterministic external notice staging → package inventory/checksum/candidate checks → (macOS) launch → report, per-platform inventories and `SHA256SUMS.txt`. |
 | `launch_macos_app.sh` | Reusable macOS launch test for an exported `.app`/`.zip`: checks the code signature, runs a bounded headless launch and — unless `--skip-windowed` — a bounded windowed launch with a screenshot, then terminates what it launched. It prints bare `WINDOWED=`/`SCREENSHOT=`/`SIGNATURE=`/`VERDICT=` evidence lines; the verdict requires the observed signature and, for a full probe, an observed windowed run plus a non-empty screenshot. |
 | `lib/pack_inventory.py` | Package inventory and checksum tool. `list` prints and verifies a `.pck`; `check` enumerates and checksums every component of a produced package, parses and MD-5-verifies the pack's `res://` tree, applies the E4 content policy, and writes a report, JSON and `SHA256SUMS` lines. |
 | `lib/common.sh` | Shared helpers: Godot discovery, pinned-version read, portable bounded-run, sha256, and the frozen-snapshot builder. |
+| `../export_notices/select.py` | Deterministic per-platform notice manifest generation, create-only staging and package verification. |
 
 ## Usage
 
@@ -114,10 +117,26 @@ each exported package it:
    packaged source file cannot differ from the candidate it claims to come
    from.
 
+Each exported artifact and sidecar `.pck` now lives in
+`package-<platform>/`. After export, `select.py stage` copies the 26 selected
+notices into that directory without changing their bytes and writes
+`NOTICE_SELECTION.json`. `pack_inventory.py check` verifies the selection with
+`--package-root` and `--notice-manifest`, reports missing/extra/corrupt/
+wrong-platform/provenance controls separately, and adds the notice components
+to the inventory and checksum list. Godot cannot express this selection as a
+resource filter because these text files are not imported resources; the exact
+boundary is the exported artifact(s) plus sibling `LICENSE`, `licenses/`, and
+`NOTICE_SELECTION.json`.
+
+The registry at `<snapshot>/assets/manifest.json` is also enforced. Any output
+of an entry with `review.release_inclusion=false` fails the package gate,
+including its `.import` metadata and conservative `.godot/imported/<stem>-*`
+payload match. Candidates remain unapproved.
+
 Outputs per platform: `package-inventory-<platform>.txt` (human-readable, with
-the full `res://` tree and the explicit "what this verifies / does NOT verify"
-list), `package-inventory-<platform>.json` (machine-readable), and
-`SHA256SUMS.txt`. Note that the macOS `.app` component paths in `SHA256SUMS.txt`
+the full `res://` tree, notice and candidate results, and the explicit "what
+this verifies / does NOT verify" list), `package-inventory-<platform>.json`
+(machine-readable), `notice-stage-<platform>.log`, and `SHA256SUMS.txt`. Note that the macOS `.app` component paths in `SHA256SUMS.txt`
 are relative to the extracted bundle, so `shasum -c SHA256SUMS.txt` only
 verifies the top-level artifacts.
 
@@ -224,4 +243,5 @@ closed on every identity change it can observe.
 6. **Package content is checked, not assumed.** The exclude filter lives in the
    presets, but `lib/pack_inventory.py` re-reads what actually landed in each
    `.pck`; a package with development-only content, a missing runtime resource,
-   an unverified pack entry or an empty component fails the run.
+   an unverified pack entry, an empty component, a release-excluded candidate,
+   or a missing/corrupt/extra/wrong-platform notice fails the run.

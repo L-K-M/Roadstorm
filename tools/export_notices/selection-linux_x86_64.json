@@ -1,0 +1,305 @@
+{
+  "godot_version": "4.7.2.stable",
+  "limitations": [
+    "Selection covers the committed notice index, not a linker-symbol proof of engine contents.",
+    "Identical license bytes from different platform directories are indistinguishable after copying; package paths and staged provenance bind the selected platform.",
+    "Notice staging is outside Godot's resource pack and does not verify target launch, signing or notarization."
+  ],
+  "notice_count": 26,
+  "notice_index": "licenses/notices/index.json",
+  "notice_index_sha256": "d64f653b9375f89c668179878fb18efa26fac6a5c306f7ee649ad9d513634e28",
+  "notices": [
+    {
+      "kind": "project",
+      "license": "Unlicense",
+      "package_path": "LICENSE",
+      "record_ids": [
+        "project.unlicense"
+      ],
+      "selection_basis": "Original project code",
+      "sha256": "6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e",
+      "source": "LICENSE"
+    },
+    {
+      "kind": "project",
+      "license": "CC0-1.0",
+      "package_path": "licenses/CC0-1.0-legalcode.txt",
+      "record_ids": [
+        "project.cc0"
+      ],
+      "selection_basis": "Original project art/audio dedication",
+      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+      "source": "licenses/CC0-1.0-legalcode.txt"
+    },
+    {
+      "kind": "engine-shared",
+      "license": "Expat",
+      "package_path": "licenses/GODOT-LICENSE-MIT.txt",
+      "record_ids": [
+        "component.godot",
+        "component.jolt",
+        "component.brotli",
+        "component.directx_headers"
+      ],
+      "selection_basis": "Shared engine notice for the four Expat inventory records",
+      "sha256": "b0435e3b3e4e55238f05f4b306f30524a1b2e20147810d436eaa554fa6855c80",
+      "source": "licenses/GODOT-LICENSE-MIT.txt"
+    },
+    {
+      "kind": "component",
+      "license": "BSD-3-clause",
+      "package_path": "licenses/notices/linux_x86_64/component-angle-bsd-3-clause.txt",
+      "record_ids": [
+        "component.angle"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2",
+      "source": "licenses/notices/linux_x86_64/component-angle-bsd-3-clause.txt"
+    },
+    {
+      "kind": "component",
+      "license": "Apache-2.0",
+      "package_path": "licenses/notices/linux_x86_64/component-astcenc-apache-2-0.txt",
+      "record_ids": [
+        "component.astcenc"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18",
+      "source": "licenses/notices/linux_x86_64/component-astcenc-apache-2-0.txt"
+    },
+    {
+      "kind": "component",
+      "license": "Apache-2.0",
+      "package_path": "licenses/notices/linux_x86_64/component-basis_universal-apache-2-0.txt",
+      "record_ids": [
+        "component.basis_universal"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18",
+      "source": "licenses/notices/linux_x86_64/component-basis_universal-apache-2-0.txt"
+    },
+    {
+      "kind": "component",
+      "license": "Unlicense or MIT-0",
+      "package_path": "licenses/notices/linux_x86_64/component-dr_libs-unlicense-or-mit-0.txt",
+      "record_ids": [
+        "component.dr_libs"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "0c1bc24edc005e50f1239499aec8948e6c87ed77d7e574c2d944eab45e882084",
+      "source": "licenses/notices/linux_x86_64/component-dr_libs-unlicense-or-mit-0.txt"
+    },
+    {
+      "kind": "component",
+      "license": "Apache-2.0",
+      "package_path": "licenses/notices/linux_x86_64/component-droid_sans-apache-2-0.txt",
+      "record_ids": [
+        "component.droid_sans"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18",
+      "source": "licenses/notices/linux_x86_64/component-droid_sans-apache-2-0.txt"
+    },
+    {
+      "kind": "component",
+      "license": "FTL",
+      "package_path": "licenses/notices/linux_x86_64/component-freetype-ftl.txt",
+      "record_ids": [
+        "component.freetype"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "614828b7d6ed60c34975490d4bb5921fa3e419f45a6035c7622dd30c84863484",
+      "source": "licenses/notices/linux_x86_64/component-freetype-ftl.txt"
+    },
+    {
+      "kind": "component",
+      "license": "HarfBuzz",
+      "package_path": "licenses/notices/linux_x86_64/component-harfbuzz-harfbuzz.txt",
+      "record_ids": [
+        "component.harfbuzz"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "08672098aa3a33d97193a9dbe75720f5b5abbaa62393a68f3c9e4e0543df2aa9",
+      "source": "licenses/notices/linux_x86_64/component-harfbuzz-harfbuzz.txt"
+    },
+    {
+      "kind": "component",
+      "license": "Unicode",
+      "package_path": "licenses/notices/linux_x86_64/component-icu4c-unicode.txt",
+      "record_ids": [
+        "component.icu4c"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "2c84b6c9f89e85358682ae5b7c6a5d253ee725a747f3555d6769d2f9dc3b725d",
+      "source": "licenses/notices/linux_x86_64/component-icu4c-unicode.txt"
+    },
+    {
+      "kind": "component",
+      "license": "OFL-1.1",
+      "package_path": "licenses/notices/linux_x86_64/component-inter-ofl-1-1.txt",
+      "record_ids": [
+        "component.inter"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a",
+      "source": "licenses/notices/linux_x86_64/component-inter-ofl-1-1.txt"
+    },
+    {
+      "kind": "component",
+      "license": "OFL-1.1",
+      "package_path": "licenses/notices/linux_x86_64/component-jetbrains_mono-ofl-1-1.txt",
+      "record_ids": [
+        "component.jetbrains_mono"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a",
+      "source": "licenses/notices/linux_x86_64/component-jetbrains_mono-ofl-1-1.txt"
+    },
+    {
+      "kind": "component",
+      "license": "BSD-3-clause and IJG",
+      "package_path": "licenses/notices/linux_x86_64/component-libjpeg_turbo-bsd-3-clause-and-ijg.txt",
+      "record_ids": [
+        "component.libjpeg_turbo"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "92a1ce67ed897c5bc39ed9f2d15ceb03a8b3f1eff92c0b863acc9f239cd873b6",
+      "source": "licenses/notices/linux_x86_64/component-libjpeg_turbo-bsd-3-clause-and-ijg.txt"
+    },
+    {
+      "kind": "component",
+      "license": "BSD-3-clause",
+      "package_path": "licenses/notices/linux_x86_64/component-libogg-bsd-3-clause.txt",
+      "record_ids": [
+        "component.libogg"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2",
+      "source": "licenses/notices/linux_x86_64/component-libogg-bsd-3-clause.txt"
+    },
+    {
+      "kind": "component",
+      "license": "Zlib",
+      "package_path": "licenses/notices/linux_x86_64/component-libpng-zlib.txt",
+      "record_ids": [
+        "component.libpng"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d680969ff112a7921512a2de4e268461e41130d23456c5cbdd1a3a97d339af83",
+      "source": "licenses/notices/linux_x86_64/component-libpng-zlib.txt"
+    },
+    {
+      "kind": "component",
+      "license": "BSD-3-clause",
+      "package_path": "licenses/notices/linux_x86_64/component-libtheora-bsd-3-clause.txt",
+      "record_ids": [
+        "component.libtheora"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2",
+      "source": "licenses/notices/linux_x86_64/component-libtheora-bsd-3-clause.txt"
+    },
+    {
+      "kind": "component",
+      "license": "BSD-3-clause",
+      "package_path": "licenses/notices/linux_x86_64/component-libvorbis-bsd-3-clause.txt",
+      "record_ids": [
+        "component.libvorbis"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2",
+      "source": "licenses/notices/linux_x86_64/component-libvorbis-bsd-3-clause.txt"
+    },
+    {
+      "kind": "component",
+      "license": "BSD-3-clause",
+      "package_path": "licenses/notices/linux_x86_64/component-libwebp-bsd-3-clause.txt",
+      "record_ids": [
+        "component.libwebp"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2",
+      "source": "licenses/notices/linux_x86_64/component-libwebp-bsd-3-clause.txt"
+    },
+    {
+      "kind": "component",
+      "license": "OFL-1.1",
+      "package_path": "licenses/notices/linux_x86_64/component-noto_sans-ofl-1-1.txt",
+      "record_ids": [
+        "component.noto_sans"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a",
+      "source": "licenses/notices/linux_x86_64/component-noto_sans-ofl-1-1.txt"
+    },
+    {
+      "kind": "component",
+      "license": "OFL-1.1",
+      "package_path": "licenses/notices/linux_x86_64/component-open_sans-ofl-1-1.txt",
+      "record_ids": [
+        "component.open_sans"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a",
+      "source": "licenses/notices/linux_x86_64/component-open_sans-ofl-1-1.txt"
+    },
+    {
+      "kind": "component",
+      "license": "BSD-3-clause",
+      "package_path": "licenses/notices/linux_x86_64/component-tinyexr-bsd-3-clause.txt",
+      "record_ids": [
+        "component.tinyexr"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2",
+      "source": "licenses/notices/linux_x86_64/component-tinyexr-bsd-3-clause.txt"
+    },
+    {
+      "kind": "component",
+      "license": "OFL-1.1",
+      "package_path": "licenses/notices/linux_x86_64/component-vazirmatn-ofl-1-1.txt",
+      "record_ids": [
+        "component.vazirmatn"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a",
+      "source": "licenses/notices/linux_x86_64/component-vazirmatn-ofl-1-1.txt"
+    },
+    {
+      "kind": "component",
+      "license": "Apache-2.0",
+      "package_path": "licenses/notices/linux_x86_64/component-vulkan-apache-2-0.txt",
+      "record_ids": [
+        "component.vulkan"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18",
+      "source": "licenses/notices/linux_x86_64/component-vulkan-apache-2-0.txt"
+    },
+    {
+      "kind": "font-mark",
+      "license": "CC-BY-4.0",
+      "package_path": "licenses/notices/linux_x86_64/font-mark-godot_logo-cc-by-4-0.txt",
+      "record_ids": [
+        "font-mark.godot_logo"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "82948b0051b5ad27ebaf3e125fe506525fcee1940dc9c307d661a851c7e681bc",
+      "source": "licenses/notices/linux_x86_64/font-mark-godot_logo-cc-by-4-0.txt"
+    },
+    {
+      "kind": "font-mark",
+      "license": "OFL-1.1",
+      "package_path": "licenses/notices/linux_x86_64/font-mark-open_sans_semibold-ofl-1-1.txt",
+      "record_ids": [
+        "font-mark.open_sans_semibold"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a",
+      "source": "licenses/notices/linux_x86_64/font-mark-open_sans_semibold-ofl-1-1.txt"
+    }
+  ],
+  "platform": "linux_x86_64",
+  "schema_version": 1,
+  "selection_policy": "All committed notices for this platform, shared engine Expat, project Unlicense and CC0"
+}

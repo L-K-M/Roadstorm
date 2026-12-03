@@ -11,12 +11,14 @@ Inputs are read from these checkout-relative paths:
   `linux_release.x86_64`
 - `licenses/GODOT-COPYRIGHT-INVENTORY.txt` and `licenses/`
 
-Outputs are `macos.md`, `windows_x86_64.md`, `linux_x86_64.md`, and
-`summary.json`. Regenerate with:
+Reconciliation outputs are `macos.md`, `windows_x86_64.md`,
+`linux_x86_64.md`, and `summary.json`. Regenerate with:
 
 ```sh
 python3 tools/export_notices/reconcile.py --write
 python3 tools/export_notices/reconcile.py --check
+python3 tools/export_notices/select.py --root . write
+python3 tools/export_notices/select.py --root . check
 python3 -m unittest discover -s tools/export_notices -p 'test_*.py' -v
 ```
 
@@ -44,12 +46,39 @@ python3 tools/export_notices/reconcile.py --probe-missing CC-BY-4.0
 The font/mark reconciliation has seven inventory candidates. On each of the
 three desktop templates, Open Sans SemiBold and the Godot logo are embedded,
 while Droid Sans, Inter, JetBrains Mono, Noto Sans and Vazirmatn are
-`not_observed`. Each platform therefore has two missing and five not-applicable
+`not_observed`. Each platform therefore has two present and five not-applicable
 font/mark notice rows. `not_observed` is unresolved, not a finding of absence.
-Both embedded assets lack separate notice copies under `licenses/`; the
-reconciler records the required copy path and, for the mark, attribution text.
-See [`../docs/evidence/engine-font-mark-notices-20261201.md`](../docs/evidence/engine-font-mark-notices-20261201.md)
-for evidence and closure conditions.
+The separate copies and their registered hashes are in
+`licenses/notices/index.json`.
+
+## Deterministic package notice selection
+
+`select.py` reads `licenses/notices/index.json` and produces
+`selection-macos.json`, `selection-windows_x86_64.json`, and
+`selection-linux_x86_64.json`. Each selects all 23 committed index records for
+that platform, the shared engine Expat notice, and the project Unlicense/CC0
+texts: 26 files per platform. Every entry records its source, package path,
+license and SHA-256. No license text is rewritten.
+
+```sh
+python3 tools/export_notices/select.py --root . check
+python3 tools/export_notices/select.py --root . stage \
+  --platform linux_x86_64 \
+  --manifest tools/export_notices/selection-linux_x86_64.json \
+  --output /fresh/package-root
+python3 tools/export_notices/select.py --root . verify \
+  --platform linux_x86_64 \
+  --manifest tools/export_notices/selection-linux_x86_64.json \
+  --package-root /fresh/package-root
+```
+
+The distribution boundary is the exported artifact(s) plus sibling `LICENSE`,
+`licenses/`, and `NOTICE_SELECTION.json`. Godot's `.pck` is not changed. Staging
+uses create-only writes and refuses overwrites. Verification reports missing,
+extra, corrupt, wrong-platform and provenance failures separately. Identical
+license bytes from different platform directories cannot be distinguished by
+hash alone; canonical package paths and the staged selection manifest bind the
+platform. This is packaging verification, not M8.6/M9 acceptance.
 
 ## Status meanings
 

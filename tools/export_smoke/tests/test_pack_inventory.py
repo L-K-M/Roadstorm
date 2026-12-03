@@ -358,5 +358,81 @@ class InventoryOutputReservationTests(unittest.TestCase):
         self.assertIn("\n", sums_text[len("pre-existing-line\n"):])
 
 
+class ReleaseCandidateTests(unittest.TestCase):
+    def test_external_notice_selection_is_verified_by_package_check(self):
+        root = os.path.abspath(os.path.join(TESTS_DIR, "..", "..", ".."))
+        selector = os.path.join(root, "tools", "export_notices", "select.py")
+        manifest = os.path.join(root, "tools", "export_notices", "selection-linux_x86_64.json")
+        with tempfile.TemporaryDirectory(prefix="pack-notices.") as work:
+            main = os.path.join(work, "main.bin")
+            with open(main, "wb") as fh:
+                fh.write(b"main\n")
+            entries = [(name.encode(), ("payload:" + name).encode())
+                       for name in PackPathValidationTests.LEGIT]
+            pck = os.path.join(work, "game.pck")
+            with open(pck, "wb") as fh:
+                fh.write(build_pck(entries))
+            staged = subprocess.run(
+                [sys.executable, selector, "--root", root, "stage", "--platform",
+                 "linux_x86_64", "--manifest", manifest, "--output", work],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.assertEqual(staged.returncode, 0, staged.stderr)
+            command = [sys.executable, PACK_INVENTORY, "check", "--platform", "Linux",
+                       "--main", main, "--pck", pck, "--package-root", work,
+                       "--notice-manifest", manifest]
+            passed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.assertEqual(passed.returncode, 0, passed.stderr)
+            selected = json.loads(open(manifest, encoding="utf-8").read())["notices"][0]
+            os.unlink(os.path.join(work, selected["package_path"]))
+            failed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.assertEqual(failed.returncode, 1, failed.stderr)
+            self.assertIn("notice missing", failed.stderr)
+
+    def test_release_excluded_candidate_output_fails_closed(self):
+        with tempfile.TemporaryDirectory(prefix="pack-candidates.") as work:
+            registry = os.path.join(work, "assets.json")
+            with open(registry, "w", encoding="utf-8") as fh:
+                json.dump({"assets": [{
+                    "id": "font.candidate",
+                    "review": {"release_inclusion": False},
+                    "identity": {"output_paths": ["assets/fonts/candidate.ttf"]},
+                }]}, fh)
+            result = _module["check_release_candidates"](
+                registry, {"assets/fonts/candidate.ttf"})
+            self.assertEqual(result["verdict"], "FAIL")
+            self.assertEqual(result["present"][0]["asset_id"], "font.candidate")
+            imported = _module["check_release_candidates"](
+                registry, {".godot/imported/candidate-abcd.fontdata"})
+            self.assertEqual(imported["verdict"], "FAIL")
+            absent = _module["check_release_candidates"](registry, {"project.binary"})
+            self.assertEqual(absent["verdict"], "PASS")
+
+    def test_package_check_reports_candidate_asset(self):
+        with tempfile.TemporaryDirectory(prefix="pack-candidate-cli.") as work:
+            main = os.path.join(work, "main.bin")
+            with open(main, "wb") as fh:
+                fh.write(b"main\n")
+            entries = [(name.encode(), ("payload:" + name).encode())
+                       for name in PackPathValidationTests.LEGIT]
+            entries.append((b"assets/fonts/candidate.ttf", b"candidate"))
+            pck = os.path.join(work, "game.pck")
+            with open(pck, "wb") as fh:
+                fh.write(build_pck(entries))
+            registry = os.path.join(work, "assets.json")
+            with open(registry, "w", encoding="utf-8") as fh:
+                json.dump({"assets": [{
+                    "id": "font.candidate",
+                    "review": {"release_inclusion": False},
+                    "identity": {"output_paths": ["assets/fonts/candidate.ttf"]},
+                }]}, fh)
+            result = subprocess.run(
+                [sys.executable, PACK_INVENTORY, "check", "--platform", "Linux",
+                 "--main", main, "--pck", pck, "--asset-registry", registry],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("release-excluded candidate asset(s) packaged", result.stderr)
+            self.assertIn("font.candidate", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

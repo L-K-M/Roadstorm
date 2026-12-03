@@ -39,9 +39,10 @@
 #     bounded windowed probe when that is asked for);
 #   * the code signature, notarization or Developer ID identity: the macOS
 #     package is ad-hoc signed and UNNOTARIZED (no credentials exist);
-#   * gameplay, final M0 content, or release notices (Unlicense, CC0, engine and
-#     dependency notices are M9 packaging work - Godot only packs recognised
-#     resource types, so licenses/ and provenance/ are not in the pack today);
+#   * gameplay, final M0 content, target launch, signing or notarization;
+#   * release approval: candidate registry outputs fail closed when present,
+#     and external notice selection is checked only when a manifest/package
+#     root is supplied;
 #   * that the excluded development tooling still works, or that the game's
 #     logic is correct. It checks package CONTENT, not behaviour.
 #
@@ -65,6 +66,8 @@ import struct
 import sys
 import tempfile
 import zipfile
+import importlib.util
+from pathlib import Path, PurePosixPath
 
 PCK_MAGIC = b"GDPC"
 # Godot 4.7 PCK header: magic, format version, engine major/minor/patch,
@@ -128,9 +131,9 @@ NOT_VERIFIED = (
     "  only the macOS package is launched, by tools/export_smoke/launch_macos_app.sh)",
     "the code signature chain, notarization or Developer ID identity (the macOS",
     "  package is ad-hoc signed and UNNOTARIZED - no credentials exist)",
-    "gameplay, final M0 content, or release notices (Unlicense, CC0, engine and",
-    "  dependency notices are M9 work; Godot packs only recognised resource types,",
-    "  so licenses/ and provenance/ are not inside the pack today)",
+    "gameplay, final M0 content, target launch, signing or notarization",
+    "release approval: candidate outputs fail closed; notice selection is checked",
+    "  only inside the supplied package root and never inside the Godot .pck",
     "that the excluded development tooling still works, or that the game logic is",
     "  correct: this checks package CONTENT, not behaviour",
 )
@@ -470,6 +473,53 @@ def check_pack_contents(pck, snapshot):
     }
 
 
+def load_notice_selection():
+    """Load the sibling stdlib selector without executing its CLI."""
+    path = Path(__file__).resolve().parents[2] / "export_notices" / "select.py"
+    spec = importlib.util.spec_from_file_location("roadstorm_export_notice_selection", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load notice selector: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_notice_package(source_root, platform, package_root, manifest_path):
+    selector = load_notice_selection()
+    platform_key = {"macOS": "macos", "Windows": "windows_x86_64", "Linux": "linux_x86_64"}[platform]
+    return selector.verify(Path(source_root), platform_key, Path(package_root), Path(manifest_path))
+
+
+def check_release_candidates(registry_path, pack_paths):
+    """Fail closed on every registered output whose review excludes release."""
+    registry = json.loads(Path(registry_path).read_text(encoding="utf-8"))
+    present = []
+    checked = 0
+    for asset in registry.get("assets", []):
+        if asset.get("review", {}).get("release_inclusion") is not False:
+            continue
+        checked += 1
+        for output in asset.get("identity", {}).get("output_paths", []):
+            matched = []
+            if output in pack_paths:
+                matched.append(output)
+            import_metadata = output + ".import"
+            if import_metadata in pack_paths:
+                matched.append(import_metadata)
+            # Godot commonly omits the source bytes and ships only the
+            # imported payload under .godot/imported/<stem>-<hash>.<type>.
+            # Match conservatively by stem; a collision fails closed.
+            stem = PurePosixPath(output).stem
+            for pack_path in sorted(pack_paths):
+                name = PurePosixPath(pack_path).name
+                if pack_path.startswith(".godot/imported/") and name.startswith(stem + "-"):
+                    matched.append(pack_path)
+            for path in matched:
+                present.append({"asset_id": asset.get("id"), "path": path})
+    return {"registry": str(registry_path), "excluded_assets_checked": checked,
+            "present": present, "verdict": "FAIL" if present else "PASS"}
+
+
 def _shorten(items, limit=8):
     """Render a path list for a one-line problem message, truncated."""
     if len(items) <= limit:
@@ -503,6 +553,15 @@ def verdict_for(base_used, verified, failures, policy):
             len(policy["source_match"]["absent"]),
             "y is" if len(policy["source_match"]["absent"]) == 1 else "ies are",
             _shorten(policy["source_match"]["absent"])))
+    notices = policy.get("notices")
+    if notices and notices.get("verdict") != "PASS":
+        for field in ("missing", "extra", "corrupt", "wrong_platform", "provenance"):
+            if notices.get(field):
+                problems.append("notice %s: %s" % (field, _shorten(notices[field])))
+    candidates = policy.get("release_candidates")
+    if candidates and candidates.get("verdict") != "PASS":
+        problems.append("release-excluded candidate asset(s) packaged: %s" % _shorten(
+            ["%s (%s)" % (item["asset_id"], item["path"]) for item in candidates["present"]]))
     return problems
 
 
@@ -593,7 +652,28 @@ def build_lines(platform, main_path, components, pck_info, policy, problems, bas
             add("frozen_candidate_entries_different=%d" % len(match["mismatched"]))
             for path in match["mismatched"]:
                 add("frozen_candidate_different_path=%s" % path)
-        add("")
+        notices = policy.get("notices")
+        if notices:
+            add("## External notice selection")
+            add("notice_platform=%s" % notices["platform"])
+            add("notice_verdict=%s" % notices["verdict"])
+            add("notice_expected=%d" % notices["expected_count"])
+            add("notice_present=%d" % notices["present_count"])
+            for field in ("missing", "extra", "corrupt", "wrong_platform", "provenance"):
+                add("notice_%s=%d" % (field, len(notices[field])))
+                for item in notices[field]:
+                    add("notice_%s_path=%s" % (field, item))
+            add("")
+        candidates = policy.get("release_candidates")
+        if candidates:
+            add("## Release-excluded asset candidates")
+            add("candidate_registry=%s" % candidates["registry"])
+            add("candidate_excluded_assets_checked=%d" % candidates["excluded_assets_checked"])
+            add("candidate_present=%d" % len(candidates["present"]))
+            add("candidate_verdict=%s" % candidates["verdict"])
+            for item in candidates["present"]:
+                add("candidate_packaged=%s (%s)" % (item["asset_id"], item["path"]))
+            add("")
     add("## What this verifies")
     add("every produced package component is present, non-empty and checksummed")
     add("(SHA-256, size), including the .pck - embedded or sidecar")
@@ -604,6 +684,8 @@ def build_lines(platform, main_path, components, pck_info, policy, problems, bas
     add("is inside the package")
     add("the required runtime resources are still inside the package, so the")
     add("exclude filter did not drop a runtime dependency")
+    add("when requested, external notice selection hashes and platform identity")
+    add("when requested, release_inclusion=false registry outputs are absent")
     add("")
     add("## What this does NOT verify")
     for line in NOT_VERIFIED:
@@ -738,6 +820,32 @@ def cmd_check(args):
             "failures": failures,
         }
         policy = check_pack_contents(pck, args.snapshot)
+        pack_paths = {entry["path"] for entry in pck["entries"]}
+        if bool(args.notice_manifest) != bool(args.package_root):
+            die(2, "--notice-manifest and --package-root must be supplied together")
+        if args.notice_manifest:
+            source_root = args.snapshot or str(Path(__file__).resolve().parents[3])
+            try:
+                policy["notices"] = check_notice_package(
+                    source_root, platform, args.package_root, args.notice_manifest)
+                components.extend(policy["notices"]["components"])
+            except (OSError, ValueError, RuntimeError) as exc:
+                policy["notices"] = {"platform": platform, "expected_count": 0,
+                    "present_count": 0, "missing": [], "extra": [], "corrupt": [],
+                    "wrong_platform": [], "provenance": [], "components": [],
+                    "verdict": "FAIL", "error": str(exc)}
+                problems.append("notice selection could not be verified: %s" % exc)
+        registry = args.asset_registry
+        if registry is None and args.snapshot:
+            registry = os.path.join(args.snapshot, "assets", "manifest.json")
+        if registry:
+            try:
+                policy["release_candidates"] = check_release_candidates(registry, pack_paths)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                policy["release_candidates"] = {"registry": registry,
+                    "excluded_assets_checked": 0, "present": [], "verdict": "FAIL",
+                    "error": str(exc)}
+                problems.append("candidate release exclusion could not be verified: %s" % exc)
         problems.extend(verdict_for(base_used, verified, failures, policy))
     if pck_info is None:
         policy = {"dev_only": [], "required_missing": [], "invalid_paths": [],
@@ -796,6 +904,8 @@ def cmd_check(args):
                     "required_missing": policy["required_missing"],
                     "invalid_paths": policy.get("invalid_paths", []),
                     "source_match": policy["source_match"],
+                    "notices": policy.get("notices"),
+                    "release_candidates": policy.get("release_candidates"),
                 },
                 "template": template,
                 "problems": problems,
@@ -849,6 +959,9 @@ def main(argv):
     p_check.add_argument("--main", required=True, help="the produced package (zip/exe/binary)")
     p_check.add_argument("--pck", help="sidecar .pck (default: <main-without-ext>.pck)")
     p_check.add_argument("--snapshot", help="frozen candidate dir, to compare pack entries against")
+    p_check.add_argument("--notice-manifest", help="selected notice manifest to verify in the package root")
+    p_check.add_argument("--package-root", help="distribution root containing the main artifact and external notices")
+    p_check.add_argument("--asset-registry", help="asset registry for release_inclusion=false enforcement (default: <snapshot>/assets/manifest.json)")
     p_check.add_argument("--report", help="create-only human-readable report (fails if the path exists)")
     p_check.add_argument("--sums", help="append SHA256SUMS lines here (separate append contract; "
                                          "unlike --report/--json this may target an existing file)")

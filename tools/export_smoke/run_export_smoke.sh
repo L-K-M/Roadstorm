@@ -33,11 +33,11 @@
 #        packaged, if a required runtime resource is missing, or if any pack
 #        entry's MD-5 does not match the bytes stored for it. The exclusion is
 #        therefore VERIFIED, not assumed.
-#   What packaging does NOT verify: that the package launches on its target OS
-#   (only macOS is launched, and only as this tool launches it), the code
-#   signature/notarization chain, gameplay or final M0 content, and the M9
-#   release notices (licenses/ and provenance/ are not packed today because
-#   Godot packs only recognised resource types).
+#   Selected notices are staged outside the .pck in each package-<platform>/
+#   distribution root and hash/platform verified. Release-excluded candidate
+#   assets fail closed. Packaging does NOT verify target launch beyond the
+#   recorded macOS probe, signature/notarization, gameplay, M8.6/M9 acceptance
+#   or release readiness.
 #
 # Usage:
 #   run_export_smoke.sh [--out <dir>] [--platform macOS|Windows|Linux]...
@@ -79,8 +79,9 @@
 #       left running.
 #
 # Outputs (in --out): export-<platform>.log, export-smoke-report.txt,
-#   package-inventory-<platform>.txt and .json (every component's SHA-256 and
-#   the full res:// tree of the pack), SHA256SUMS.txt (every component; macOS
+#   package-<platform>/ (artifact(s), selected external notices and selection
+#   manifest), package-inventory-<platform>.txt and .json (every component's
+#   SHA-256 and the full res:// tree), SHA256SUMS.txt (every component; macOS
 #   .app paths are relative to the extracted bundle, so `shasum -c` only checks
 #   top-level artifacts), and the macOS launch logs. Exclusive files are opened
 #   once with O_CREAT|O_EXCL and written through that descriptor; no output is
@@ -110,6 +111,7 @@ LAUNCH_PROBE="headless"
 EXPORT_TIMEOUT=120
 LAUNCH_TIMEOUT=120
 PACK_INVENTORY="$SCRIPT_DIR/lib/pack_inventory.py"
+NOTICE_SELECTOR="$SCRIPT_DIR/../export_notices/select.py"
 
 log()  { printf '[export-smoke] %s
 ' "$*"; }
@@ -347,6 +349,13 @@ outfile_for() {
 	Linux) printf '%s\n' "Roadstorm-Linux-x86_64" ;;
 	esac
 }
+notice_key_for() {
+	case "$1" in
+	macOS) printf '%s\n' "macos" ;;
+	Windows) printf '%s\n' "windows_x86_64" ;;
+	Linux) printf '%s\n' "linux_x86_64" ;;
+	esac
+}
 
 FAILED=0
 
@@ -375,7 +384,10 @@ es_check_package() {
 		FAILED=1
 		return 0
 	fi
+	_notice_manifest="$SNAP/tools/export_notices/selection-$(notice_key_for "$_plat").json"
+	_package_root="$(dirname "$_main")"
 	_summary="$(python3 "$PACK_INVENTORY" check --platform "$_plat" --main "$_main" \
+		--package-root "$_package_root" --notice-manifest "$_notice_manifest" \
 		--snapshot "$SNAP" --report "$_inv" --json "$_json" --sums "$SUMS" --quiet 2>>"$OUT_DIR/package-inventory-$_plat.log")"
 	_pstatus=$?
 	if [ -n "$_summary" ]; then
@@ -423,7 +435,11 @@ unset _p
 for plat in $PLATFORMS; do
 	preset="$(preset_for "$plat")"
 	outname="$(outfile_for "$plat")"
-	out="$OUT_DIR/$outname"
+	package_dir="$OUT_DIR/package-$plat"
+	if ! mkdir "$package_dir" 2>/dev/null; then
+		die 2 "cannot reserve per-platform package directory: $package_dir"
+	fi
+	out="$package_dir/$outname"
 	elog="$OUT_DIR/export-$plat.log"
 
 	log "export $plat: preset '$preset' -> $outname"
@@ -454,7 +470,24 @@ Re-run with --diagnostic-enable-etc2-astc to prove the preset otherwise works."
 
 	if [ "$status" = "EXPORTED" ]; then
 		EXPORTED_OK="$EXPORTED_OK $plat"
-		# E3/E4: checksum every produced component and policy-check the pack.
+		# Godot packs recognised resources only. Stage selected notices beside
+		# the exported artifact, then verify that external distribution root.
+		notice_key="$(notice_key_for "$plat")"
+		notice_manifest="$SNAP/tools/export_notices/selection-$notice_key.json"
+		if ! _es_create_exclusive "$OUT_DIR/notice-stage-$plat.log" ""; then
+			warn "cannot create notice staging log exclusively for $plat"
+			FAILED=1
+		elif ! python3 "$NOTICE_SELECTOR" --root "$SNAP" stage \
+			--platform "$notice_key" --manifest "$notice_manifest" --output "$package_dir" \
+			>>"$OUT_DIR/notice-stage-$plat.log" 2>&1; then
+			warn "notice staging/verification failed for $plat"
+			printf '  notice_selection=FAIL\n' >>"$REPORT"
+			FAILED=1
+		else
+			printf '  notice_selection=PASS\n' >>"$REPORT"
+			log "notice selection staged and verified for $plat"
+		fi
+		# E3/E4 plus external notices and release-candidate exclusion.
 		es_check_package "$plat" "$out"
 	else
 		FAILED=1
@@ -553,8 +586,8 @@ done
 		printf 'all_package_components_checksummed=NOT_VERIFIED  # exports %s/%s requested platforms\n' "$_exp_n" "$_req_n"
 	fi
 	printf 'packaging_checks_complete=%s\n' "$packaging_complete"
-	printf 'packaging_verifies=component checksums, pack MD-5s, no dev-only content, required runtime resources (when complete)\n'
-	printf 'packaging_does_not_verify=target-OS launch (only what the recorded probe observed), signature/notarization, gameplay, M9 notices\n'
+	printf 'packaging_verifies=component checksums, pack MD-5s, no dev-only content, required runtime resources, external notice hashes/platform selection, release-excluded candidate absence (when complete)\n'
+	printf 'packaging_does_not_verify=target-OS launch (only what the recorded probe observed), signature/notarization, gameplay, M8.6/M9 acceptance or release readiness\n'
 } >>"$REPORT"
 
 log "report: $REPORT"
