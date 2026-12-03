@@ -23,6 +23,9 @@ const DEFAULT_CAR_ID := "car.sparrow"
 @onready var _practice_button: Button = %PracticeButton
 @onready var _race_graybox_button: Button = %RaceGrayboxButton
 @onready var _time_attack_button: Button = %TimeAttackButton
+@onready var _quick_race_laps: OptionButton = %QuickRaceLaps
+@onready var _quick_race_difficulty: OptionButton = %QuickRaceDifficulty
+@onready var _credits: Label = %Credits
 @onready var _join_button: Button = %JoinButton
 @onready var _tutorial_button: Button = %TutorialButton
 @onready var _licenses_button: Button = %LicensesButton
@@ -67,6 +70,10 @@ func _ready() -> void:
 		font.allow_system_fallback = false
 	_units_option.add_item("Metric")
 	_units_option.add_item("Imperial")
+	for laps: int in EventConfig.LAP_OPTIONS:
+		_quick_race_laps.add_item("1 lap" if laps == 1 else "%d laps" % laps, laps)
+	for difficulty: String in EventConfig.DIFFICULTIES:
+		_quick_race_difficulty.add_item(difficulty.capitalize())
 	_load_course_catalog()
 	_load_car_catalog()
 	_apply_profile(_default_profile())
@@ -282,6 +289,7 @@ func _apply_profile(profile: Dictionary) -> void:
 	_music_slider.set_value_no_signal(float(profile["settings"]["music_volume"]))
 	_effects_slider.set_value_no_signal(float(profile["settings"]["effects_volume"]))
 	_units_option.select(0 if profile["settings"]["units"] == "metric" else 1)
+	_credits.text = "%d credits" % int(profile.get("credits", 0))
 
 
 func _on_save_pressed() -> void:
@@ -371,8 +379,6 @@ func _on_join_pressed() -> void:
 
 
 func _on_race_graybox_pressed() -> void:
-	# RaceWorld owns its return-to-menu transition. This entry is a kinematic
-	# graybox and deliberately does not write progress or change profile state.
 	var course_id := _selected_course_id()
 	var car_id := _selected_car_id()
 	if not course_id.is_empty() and car_id.is_empty():
@@ -382,10 +388,19 @@ func _on_race_graybox_pressed() -> void:
 		_course_status.visible = true
 		_course_status.text = "Race refused: " + (_course_catalog_error if not _course_catalog_error.is_empty() else "no valid course selected")
 		return
+	if not _profile.get("unlocked_car_ids", []).has(car_id):
+		_car_status.visible = true
+		_car_status.text = "Quick Race uses the cars in your garage."
+		return
 	FlowSceneScript.tutorial_enabled = false
 	FlowSceneScript.selected_course_id = course_id
 	FlowSceneScript.selected_car_id = car_id
-	get_tree().change_scene_to_file(RACE_SCENE_PATH)
+	var configuration := EventConfig.default_config()
+	configuration.course_id = course_id
+	configuration.car_id = car_id
+	configuration.laps = _quick_race_laps.get_selected_id()
+	configuration.difficulty = EventConfig.DIFFICULTIES[_quick_race_difficulty.selected]
+	_open_solo_race(configuration)
 
 
 func _on_time_attack_pressed() -> void:
@@ -405,16 +420,20 @@ func _on_time_attack_pressed() -> void:
 	configuration.car_id = car_id
 	configuration.participant_count = 1
 	configuration.seeded_grid = false
+	_open_solo_race(configuration)
+
+
+func _open_solo_race(configuration: EventConfig.Config) -> void:
 	var packed := load(RACE_SCENE_PATH) as PackedScene
 	var world := packed.instantiate() as RaceWorld
 	world.event_config = configuration
 	if not _profile_write_refused and not _profile_load_refused:
-		world.bind_time_attack_profile(_session, _profile)
+		world.bind_solo_profile(_session, _profile)
 	var changed := get_tree().change_scene_to_node(world)
 	if changed != OK:
 		world.free()
 		_course_status.visible = true
-		_course_status.text = "Could not start Time Attack. " + error_string(changed)
+		_course_status.text = "Could not start the race. " + error_string(changed)
 
 
 func _practice_car_id() -> String:

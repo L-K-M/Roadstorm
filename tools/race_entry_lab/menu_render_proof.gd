@@ -138,7 +138,7 @@ func _check_race_entry(menu: Control, spec: Dictionary) -> void:
 		return
 	if not button.is_visible_in_tree():
 		_fail("race_entry_hidden", str(spec))
-	if button.text != "Race Graybox (kinematic)":
+	if button.text != "Quick Race":
 		_fail("race_entry_label", button.text)
 	var rect := button.get_global_rect()
 	if rect.position.x < 0 or rect.position.y < 0 or rect.end.x > PROOF_SIZE.x or rect.end.y > PROOF_SIZE.y:

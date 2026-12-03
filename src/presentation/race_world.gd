@@ -91,8 +91,8 @@ var _participant_for_slot: Dictionary = {}
 var _slot_for_participant: Dictionary = {}
 var _local_notice := ""
 var _time_attack: TimeAttackRace = null
-var _time_attack_profile_session: ProfileSession = null
-var _time_attack_profile: Dictionary = {}
+var _solo_profile_session: ProfileSession = null
+var _solo_profile: Dictionary = {}
 
 var _car_nodes: Dictionary = {}
 var _previous_poses: Dictionary = {}
@@ -1184,7 +1184,10 @@ func _submit_results() -> void:
 	if not bool(submitted.get("ok", false)):
 		last_step_error = "result submission refused: " + str(submitted.get("error", ""))
 		return
-	_show_finish_results(entries, human)
+	var payout := ""
+	if bool(flow.accepted_result().get("reward_eligible", false)):
+		payout = _award_solo_finish(flow.accepted_result())
+	_show_finish_results(entries, human, payout)
 
 
 func _time_attack_identity() -> Dictionary:
@@ -1196,25 +1199,50 @@ func _time_attack_identity() -> Dictionary:
 	}
 
 
-func bind_time_attack_profile(session: ProfileSession, profile: Dictionary) -> void:
+func bind_solo_profile(session: ProfileSession, profile: Dictionary) -> void:
 	var sealed := ProfileStore.serialize_profile(profile)
 	if sealed.ok:
-		_time_attack_profile_session = session
-		_time_attack_profile = sealed.profile
+		_solo_profile_session = session
+		_solo_profile = sealed.profile
+
+
+func _solo_event_id() -> String:
+	return "event-%012d" % int(_solo_profile["next_event_sequence"])
+
+
+func _publish_solo_profile(candidate: Dictionary) -> ProfileSession.Result:
+	var saved := _solo_profile_session.save(candidate)
+	if saved.ok:
+		_solo_profile = saved.profile
+		Presentation.profile_snapshot = saved.profile.duplicate(true)
+	return saved
+
+
+func _award_solo_finish(result: Dictionary) -> String:
+	if _solo_profile_session == null:
+		return "Credits could not be saved for this profile."
+	var lap_times := simulation.state.participant(HUMAN_ID).lap_times_us
+	var best_lap_us := int(lap_times.min()) if not lap_times.is_empty() else 0
+	var payout := RaceProgress.complete(_solo_profile, result, _solo_event_id(), _active_event.laps, best_lap_us, 0.0)
+	if not bool(payout["ok"]):
+		return str(payout["message"])
+	if not payout.has("profile"):
+		return "Race credits already saved."
+	var saved := _publish_solo_profile(payout["profile"])
+	if not saved.ok:
+		return "Credit save refused. " + saved.message
+	return "%d credits earned" % int(payout["credits"])
 
 
 func _save_time_attack_record(timed: Dictionary) -> String:
-	if _time_attack_profile_session == null:
+	if _solo_profile_session == null:
 		return "Profile unavailable. Personal best not saved."
-	var event_id := "event-%012d" % int(_time_attack_profile["next_event_sequence"])
-	var candidate := TimeAttackRecords.record_attempt(_time_attack_profile, timed, event_id)
+	var candidate := TimeAttackRecords.record_attempt(_solo_profile, timed, _solo_event_id())
 	if not bool(candidate["ok"]) or not candidate.has("profile"):
 		return str(candidate["message"])
-	var saved := _time_attack_profile_session.save(candidate["profile"])
+	var saved := _publish_solo_profile(candidate["profile"])
 	if not saved.ok:
 		return "Record save refused. " + saved.message
-	_time_attack_profile = saved.profile
-	Presentation.profile_snapshot = saved.profile.duplicate(true)
 	return str(candidate["message"])
 
 
@@ -1253,12 +1281,14 @@ func _restart_time_attack() -> void:
 			rematch()
 
 
-func _show_finish_results(entries: Array, human: Dictionary = {}) -> void:
+func _show_finish_results(entries: Array, human: Dictionary = {}, payout: String = "") -> void:
 	var lines: Array[String] = ["%s - RESULTS" % _course_display_name.to_upper()]
 	if local_config == null and not human.is_empty() and str(human.get("status", "")) != STATUS_FINISHED:
 		lines.append("You: %s - no completion awarded" % _result_time_text(human))
 	for entry in entries:
 		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), _result_time_text(entry)])
+	if not payout.is_empty():
+		lines.append(payout)
 	_results.text = "\n".join(lines)
 	_results.visible = true
 	_rebuild_buttons(ButtonSet.RESULTS)

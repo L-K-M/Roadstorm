@@ -63,6 +63,18 @@ func _play_race(course_id: String, car_id: String) -> bool:
 	var label := "%s %s" % [course_id, car_id]
 	var image_name := "%s-%s" % [course_id.get_slice(".", 1), car_id.get_slice(".", 1)]
 	var menu := current_scene
+	var track_profile := ProfileSchemaV2.default_profile()
+	track_profile["cups"]["cup.coastal"] = {"completed_event_ids": ["cadence-fixture-riviera"], "points": 10, "roster": []}
+	track_profile["unlocked_car_ids"].append("car.longshot")
+	track_profile["upgrades"]["car.longshot"] = track_profile["upgrades"]["car.sparrow"].duplicate(true)
+	var preload_profile := ProfileSchemaV2.seal(track_profile)
+	_check(preload_profile.ok, label + " test profile has a valid Longshot award")
+	if not preload_profile.ok:
+		return false
+	menu._apply_profile(preload_profile.profile)
+	menu._publish_profile_snapshot(false)
+	# This race-cadence lab does not award progression for a synthetic driver.
+	menu._profile_write_refused = true
 	if not _select(_course_options(menu), course_id):
 		_check(false, label + " course menu selection")
 		return false

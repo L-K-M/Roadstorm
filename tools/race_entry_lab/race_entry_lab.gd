@@ -101,10 +101,10 @@ func _accepts_race_scene(path: String) -> bool:
 func _check_menu(menu: Node) -> void:
 	_check(menu.scene_file_path == MENU_PATH, "entry scene is real main menu")
 	var button := menu.get_node_or_null("Center/Panel/RaceGrayboxButton") as Button
-	_check(button != null, "Race Graybox button exists")
+	_check(button != null, "Quick Race button exists")
 	if button == null:
 		return
-	_check(button.text == "Race Graybox (kinematic)", "button explicitly labeled kinematic graybox")
+	_check(button.text == "Quick Race", "button identifies the Quick Race mode")
 	_check(button.pressed.get_connections().size() == 1, "race button has one pressed handler")
 	for node_name in ["SaveButton", "LicensesButton", "PracticeButton", "TutorialButton", "QuitButton"]:
 		_check(menu.get_node_or_null("Center/Panel/" + node_name) != null, "preserved menu control: " + node_name)

@@ -47,13 +47,6 @@ theme_override_font_sizes/font_size = 24
 text = "Roadstorm Racer!"
 horizontal_alignment = 1
 
-[node name="Status" type="Label" parent="Center/Panel"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "Playable graybox Practice vertical slice - not full M5.3/M5 acceptance."
-horizontal_alignment = 1
-autowrap_mode = 3
-
 [node name="Content" type="HBoxContainer" parent="Center/Panel"]
 layout_mode = 2
 
@@ -134,6 +127,11 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="Credits" type="Label" parent="Center/Panel/Content/Settings"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0 credits"
+
 [node name="RaceCourses" type="VBoxContainer" parent="Center/Panel/Content"]
 custom_minimum_size = Vector2(260, 0)
 layout_mode = 2
@@ -152,13 +150,27 @@ layout_mode = 2
 
 [node name="CarLabel" type="Label" parent="Center/Panel/Content/RaceCourses"]
 layout_mode = 2
-text = "Human car (provisional graybox)"
+text = "Car"
 horizontal_alignment = 1
 
 [node name="Car" type="OptionButton" parent="Center/Panel/Content/RaceCourses"]
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "Reward cars without committed meshes use labeled dimension grayboxes, not final art."
+
+[node name="QuickRaceOptions" type="HBoxContainer" parent="Center/Panel/Content/RaceCourses"]
+layout_mode = 2
+
+[node name="QuickRaceLaps" type="OptionButton" parent="Center/Panel/Content/RaceCourses/QuickRaceOptions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Quick Race lap count"
+
+[node name="QuickRaceDifficulty" type="OptionButton" parent="Center/Panel/Content/RaceCourses/QuickRaceOptions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Quick Race rival difficulty"
 
 [node name="CarStatus" type="Label" parent="Center/Panel/Content/RaceCourses"]
 unique_name_in_owner = true
@@ -196,8 +208,7 @@ text = "Join / Practice"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
-text = "Race Graybox (kinematic)"
-tooltip_text = "Enter the kinematic RaceWorld graybox. Not a finished race mode."
+text = "Quick Race"
 
 [node name="TimeAttackButton" type="Button" parent="Center/Panel"]
 unique_name_in_owner = true
