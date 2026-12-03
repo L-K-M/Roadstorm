@@ -501,6 +501,16 @@ func _notification(what: int) -> void:
 		_clear_held_input()
 
 
+func _exit_tree() -> void:
+	if is_instance_valid(camera_rig):
+		camera_rig.clear_target()
+		# The rig is parented to the viewport, so scene teardown cannot
+		# synchronously remove it while the tree is changing. Queue its own
+		# free and let Godot detach it safely at the end of the frame.
+		camera_rig.queue_free()
+		camera_rig = null
+
+
 func _clear_held_input() -> void:
 	_held = DriverCommand.create()
 	for action in ["race_left", "race_right", "race_throttle", "race_brake", "race_handbrake"]:

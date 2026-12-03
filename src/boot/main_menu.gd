@@ -1,8 +1,9 @@
 class_name MainMenuPlaceholder
 extends Control
-## Main menu with the graybox practice entry and bounded profile settings.
+## Main menu with the kinematic race graybox and graybox practice entry.
 
 const GAME_SCENE_PATH := "res://scenes/game.tscn"
+const RACE_SCENE_PATH := "res://scenes/race.tscn"
 const JOIN_SCENE_PATH := "res://scenes/join.tscn"
 const LICENSES_SCENE_PATH := "res://scenes/licenses.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
@@ -13,6 +14,7 @@ const DEFAULT_MUSIC := 0.75
 const DEFAULT_EFFECTS := 0.5
 
 @onready var _practice_button: Button = %PracticeButton
+@onready var _race_graybox_button: Button = %RaceGrayboxButton
 @onready var _join_button: Button = %JoinButton
 @onready var _tutorial_button: Button = %TutorialButton
 @onready var _licenses_button: Button = %LicensesButton
@@ -47,6 +49,7 @@ func _ready() -> void:
 	_apply_profile(_default_profile())
 	_publish_profile_snapshot(false)
 	_load_profile()
+	_race_graybox_button.pressed.connect(_on_race_graybox_pressed)
 	_practice_button.pressed.connect(_on_practice_pressed)
 	_join_button.pressed.connect(_on_join_pressed)
 	_tutorial_button.pressed.connect(_on_tutorial_pressed)
@@ -136,6 +139,12 @@ func _on_join_pressed() -> void:
 		_profile_status.text = "Refused: " + String(decision.error)
 		return
 	get_tree().change_scene_to_file(JOIN_SCENE_PATH)
+
+
+func _on_race_graybox_pressed() -> void:
+	# RaceWorld owns its return-to-menu transition. This entry is a kinematic
+	# graybox and deliberately does not write progress or change profile state.
+	get_tree().change_scene_to_file(RACE_SCENE_PATH)
 
 
 func _on_practice_pressed() -> void:

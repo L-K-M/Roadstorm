@@ -38,12 +38,12 @@ grow_vertical = 2
 [node name="Panel" type="VBoxContainer" parent="Center"]
 custom_minimum_size = Vector2(540, 0)
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 0
 alignment = 1
 
 [node name="Title" type="Label" parent="Center/Panel"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Roadstorm Racer!"
 horizontal_alignment = 1
 
@@ -151,6 +151,13 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
 text = "Join / Practice"
+
+[node name="RaceGrayboxButton" type="Button" parent="Center/Panel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Race Graybox (kinematic)"
+tooltip_text = "Enter the kinematic RaceWorld graybox. Not a finished race mode."
 
 [node name="PracticeButton" type="Button" parent="Center/Panel"]
 unique_name_in_owner = true
