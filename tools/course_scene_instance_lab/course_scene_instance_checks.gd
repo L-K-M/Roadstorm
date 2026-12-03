@@ -50,6 +50,7 @@ func run_all() -> Dictionary:
 		case_results.append(_determinism(scene))
 		case_results.append(_refusals(scene))
 		case_results.append(_look_application(scene))
+		case_results.append(_scenery_multimeshes(scene))
 	for result in case_results:
 		results.append(result)
 		total_checks += int(result["checks"])
@@ -337,6 +338,139 @@ func _look_application(p_scene: CourseSceneBaker.SceneDescription) -> Dictionary
 		"collision_shapes": looked_shapes.size(),
 		"look_digest": loaded["look"].digest,
 	}
+	return c.result()
+
+func _scenery_multimeshes(p_scene: CourseSceneBaker.SceneDescription) -> Dictionary:
+	var c := Case.new()
+	c.name = "scenery_multimeshes"
+	var built := CourseSceneInstance.instantiate_with_scenery_multimeshes(p_scene)
+	c.check(bool(built["ok"]), "scenery instantiation succeeds: %s" % built.get("error", ""))
+	if not bool(built["ok"]):
+		return c.result()
+	var plain := CourseSceneInstance.instantiate(p_scene)
+	c.check(bool(plain["ok"]), "legacy instantiation still succeeds")
+	var root: Node3D = built["root"]
+	var report: Dictionary = built["summary"]["scenery_multimeshes"]
+	c.check(int(report["multimesh_count"]) > 0, "actual repeated scenery uses MultiMesh")
+	c.check(int(report["individual_fallback_count"]) == 0, "identity baked scenery needs no fallback")
+	c.equal(built["summary"]["collision_shape_count"], plain["summary"]["collision_shape_count"], "collision shape count unchanged")
+	c.equal(built["summary"]["collision_bodies_by_owner"], plain["summary"]["collision_bodies_by_owner"], "native collision ownership unchanged")
+	var by_name := {}
+	for node in p_scene.nodes:
+		by_name[node.name] = node
+	var validated_instances := 0
+	var near_count := 0
+	var far_count := 0
+	var max_origin_error := 0.0
+	var roundtrip_cells := 0
+	var camera := Vector3.ZERO
+	for described in p_scene.nodes:
+		if CourseSceneInstance._is_repeated_scenery(described):
+			camera = _descriptor_transform(described.instances[0]).origin
+			break
+	var groups: Array = report["groups"]
+	c.equal(groups.size(), int(report["multimesh_count"]), "every MultiMesh reported once")
+	for group in groups:
+		var described: CourseSceneBaker.SceneNode = by_name[group["description_name"]]
+		var node: Node3D = _described_nodes(root)[described.name]
+		var found: MultiMeshInstance3D = null
+		for child in node.get_node("LOD_%d" % int(group["lod_level"])).get_children():
+			if child is MultiMeshInstance3D and (child as MultiMeshInstance3D).get_meta(&"course_scenery_cell") == Vector3i(group["cell"][0], group["cell"][1], group["cell"][2]):
+				found = child
+		c.check(found != null, "reported spatial cell exists")
+		if found == null:
+			continue
+		var multi := found.multimesh
+		c.equal(multi.instance_count, group["count"], "spatial cell instance count")
+		c.check(multi.mesh != null and multi.mesh.get_surface_count() == 1, "one baked surface per MultiMesh")
+		c.check(found.get_meta(&"course_lod_level") == int(group["lod_level"]), "LOD level recorded on MultiMesh")
+		c.equal(found.get_parent().visible, int(group["lod_level"]) == 0, "only descriptor LOD 0 visible")
+		c.check(is_equal_approx(float(found.visibility_range_end), float(group["max_draw_distance_m"])), "baked draw distance reused, not invented")
+		var cell_size := float(group["cell_size_m"])
+		for local_index in range(multi.instance_count):
+			var descriptor_index: int = group["indices"][local_index]
+			var expected := _descriptor_transform(described.instances[descriptor_index])
+			if multi.buffer.is_empty():
+				var retained: Transform3D = found.get_meta(&"course_instance_transforms")[local_index]
+				max_origin_error = maxf(max_origin_error, retained.origin.distance_to(expected.origin))
+				c.check(_transforms_close(retained, expected), "retained MultiMesh input transform preserves descriptor order")
+			else:
+				roundtrip_cells += 1
+				c.check(_transforms_close(multi.get_instance_transform(local_index), expected), "MultiMesh transform round-trip preserves descriptor order")
+			c.equal(found.get_meta(&"course_instance_variations")[local_index], described.instances[descriptor_index]["variation"], "variation retained")
+			var distance := expected.origin.distance_to(camera)
+			if distance <= cell_size:
+				near_count += 1
+			else:
+				far_count += 1
+			validated_instances += 1
+	c.equal(validated_instances, int(report["instance_count"]), "all grouped instances validated")
+	var expected_total := 0
+	for described in p_scene.nodes:
+		if CourseSceneInstance._is_repeated_scenery(described):
+			expected_total += described.instances.size() * int(described.lod.get("lod_count", 0))
+	c.equal(validated_instances, expected_total, "all and only repeated tree/post/sign instances grouped")
+	var loaded := CourseLook.load_look("course.riviera_run")
+	c.check(bool(loaded["ok"]), "Riviera look loads for grouped scenery")
+	if bool(loaded["ok"]):
+		var looked := CourseSceneInstance.instantiate_with_scenery_multimeshes(p_scene, loaded["look"])
+		c.check(bool(looked["ok"]), "looked grouped instantiation succeeds")
+		if bool(looked["ok"]):
+			c.equal(looked["summary"]["scenery_multimeshes"], report, "look does not change grouping or distance records")
+			var plain_nodes := _described_nodes(root)
+			var looked_nodes := _described_nodes(looked["root"])
+			var compared := 0
+			for group in groups:
+				var described: CourseSceneBaker.SceneNode = by_name[group["description_name"]]
+				var lod_name := "LOD_%d" % int(group["lod_level"])
+				var plain_lod: Node3D = plain_nodes[described.name].get_node(lod_name)
+				var looked_lod: Node3D = looked_nodes[described.name].get_node(lod_name)
+				for child in looked_lod.get_children():
+					if child is not MultiMeshInstance3D:
+						continue
+					var mesh_instance := child as MultiMeshInstance3D
+					var cell: Vector3i = mesh_instance.get_meta(&"course_scenery_cell")
+					if [cell.x, cell.y, cell.z] != group["cell"]:
+						continue
+					c.check(mesh_instance.material_override != null, "look material assigned to MultiMeshInstance3D")
+					var matching: MultiMeshInstance3D = null
+					for candidate in plain_lod.get_children():
+						if candidate is MultiMeshInstance3D and (candidate as MultiMeshInstance3D).get_meta(&"course_scenery_cell") == mesh_instance.get_meta(&"course_scenery_cell"):
+							matching = candidate
+					c.check(matching != null, "look keeps spatial cell identity")
+					if matching != null:
+						var a: Array = matching.multimesh.mesh.surface_get_arrays(0)
+						var b: Array = mesh_instance.multimesh.mesh.surface_get_arrays(0)
+						for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_INDEX]:
+							c.check(a[slot] == b[slot], "look keeps grouped geometry array %d" % slot)
+						c.check((b[Mesh.ARRAY_COLOR] as PackedColorArray).size() == (b[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), "look keeps one vertex colour per grouped vertex")
+						compared += 1
+			c.equal(compared, groups.size(), "every grouped cell compared under look")
+			(looked["root"] as Node).free()
+	var legacy_multimeshes := _children_of_class(plain["root"], "MultiMeshInstance3D")
+	c.equal(legacy_multimeshes.size(), 0, "legacy callers retain individual instances")
+	var unchanged := CourseSceneInstance.instantiate_with_scenery_multimeshes(p_scene)
+	c.equal(unchanged["summary"]["digest"], built["summary"]["digest"], "grouping and digest deterministic")
+	(unchanged["root"] as Node).free()
+	var invalid := CourseSceneInstance.instantiate_with_scenery_multimeshes(p_scene, null, {"cell_size_m": 0})
+	c.equal(invalid["code_name"], "bad_scenery_options", "invalid cell size has stable refusal")
+	var nonnumeric := CourseSceneInstance.instantiate_with_scenery_multimeshes(p_scene, null, {"cell_size_m": "32"})
+	c.equal(nonnumeric["code_name"], "bad_scenery_options", "cell size must be numeric")
+	var scene_nodes: Array[CourseSceneBaker.SceneNode] = []
+	for described in p_scene.nodes:
+		if described.name == "Scenery/Trees":
+			described = CourseSceneBaker.SceneNode.make(described.name, described.parent, described.node_kind, described.transform, described.mesh_ref, {}, described.instances, described.collision, described.surface_ids, described.metadata)
+		scene_nodes.append(described)
+	var missing := CourseSceneBaker.SceneDescription.make(p_scene.course_id, p_scene.revision, p_scene.closed, p_scene.source, scene_nodes, p_scene.to_dictionary()["collision"], p_scene.markers, p_scene.bounds, p_scene.elements, p_scene.shapes, p_scene.strip_bake, p_scene.progress, p_scene.generator_results, p_scene.to_dictionary()["policies"])
+	var refused := CourseSceneInstance.instantiate_with_scenery_multimeshes(missing)
+	c.equal(refused["code_name"], "bad_mesh_reference", "missing LOD descriptor refuses instead of inventing distance")
+	c.equal(refused["root"], null, "missing LOD refusal leaks no root")
+	if DisplayServer.get_name() != "headless":
+		c.equal(roundtrip_cells, validated_instances, "renderer reads back every instance transform")
+	c.measurements = {"groups": groups.size(), "instances": validated_instances, "near_count": near_count, "far_count": far_count, "camera": [camera.x, camera.y, camera.z], "near_distance_m": 1024.0, "max_retained_origin_error": max_origin_error,
+		"renderer": DisplayServer.get_name(), "multimesh_transform_readbacks": roundtrip_cells}
+	root.free()
+	(plain["root"] as Node).free()
 	return c.result()
 
 func _mesh_instances(p_root: Node) -> Array[Node]:

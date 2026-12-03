@@ -44,6 +44,8 @@ const OWNER_META := &"course_collision_owner"
 const LOD_LEVEL_META := &"course_lod_level"
 const LOOK_PALETTE_META := &"course_look_palette_id"
 const LOOK_DIGEST_META := &"course_look_digest"
+const SCENERY_GENERATORS := ["tree", "barrier", "sign"]
+const SCENERY_CELL_SIZE_M := 64.0
 
 enum Refusal {
 	NONE = 0,
@@ -53,6 +55,7 @@ enum Refusal {
 	BAD_COLLISION_REFERENCE,
 	BAD_LOOK,
 	LOOK_REFUSED,
+	BAD_SCENERY_OPTIONS,
 }
 
 const REFUSAL_NAMES := {
@@ -63,6 +66,7 @@ const REFUSAL_NAMES := {
 	Refusal.BAD_COLLISION_REFERENCE: "bad_collision_reference",
 	Refusal.BAD_LOOK: "bad_look",
 	Refusal.LOOK_REFUSED: "look_refused",
+	Refusal.BAD_SCENERY_OPTIONS: "bad_scenery_options",
 }
 
 ## Returns {ok, code, code_name, error, diagnostic, root, summary, look}.
@@ -71,6 +75,32 @@ const REFUSAL_NAMES := {
 ## the binding report when a look was applied and {} otherwise. The summary,
 ## including its digest, never depends on the look.
 static func instantiate(p_description: Variant, p_look: Variant = null) -> Dictionary:
+	return _instantiate(p_description, p_look, false, {})
+
+
+## Opt-in rendering path. `cell_size_m` spatially bounds deterministic
+## MultiMeshes for repeated tree, barrier-post and sign generator elements.
+## Other nodes keep the exact individual-instance representation. This never
+## selects an LOD by camera distance: only descriptor LOD 0 is visible.
+static func instantiate_with_scenery_multimeshes(
+	p_description: Variant, p_look: Variant = null, p_options: Variant = {}
+) -> Dictionary:
+	if typeof(p_options) != TYPE_DICTIONARY:
+		return _refuse(Refusal.BAD_SCENERY_OPTIONS, "scenery options must be a Dictionary", {})
+	if not p_options.keys().all(func(key: Variant) -> bool: return key == "cell_size_m"):
+		return _refuse(Refusal.BAD_SCENERY_OPTIONS, "unknown scenery option", {"allowed": ["cell_size_m"]})
+	var raw_size: Variant = p_options.get("cell_size_m", SCENERY_CELL_SIZE_M)
+	if not raw_size is float and not raw_size is int:
+		return _refuse(Refusal.BAD_SCENERY_OPTIONS, "cell_size_m must be numeric", {})
+	var cell_size := float(raw_size)
+	if not is_finite(cell_size) or cell_size < 1.0:
+		return _refuse(Refusal.BAD_SCENERY_OPTIONS, "cell_size_m must be finite and at least 1", {"cell_size_m": cell_size})
+	return _instantiate(p_description, p_look, true, {"cell_size_m": cell_size})
+
+
+static func _instantiate(
+	p_description: Variant, p_look: Variant, p_scenery_multimeshes: bool, p_options: Dictionary
+) -> Dictionary:
 	if typeof(p_description) != TYPE_OBJECT or not (
 		p_description is CourseSceneBaker.SceneDescription
 	):
@@ -110,6 +140,7 @@ static func instantiate(p_description: Variant, p_look: Variant = null) -> Dicti
 	var allocated_nodes: Array[Node3D] = []
 	var mesh_nodes := 0
 	var mesh_instances := 0
+	var scenery_report := {"enabled": p_scenery_multimeshes, "groups": [], "multimesh_count": 0, "instance_count": 0, "individual_fallback_count": 0}
 	var collision_shapes := 0
 	for described in description.nodes:
 		var node := _make_described_node(described)
@@ -126,7 +157,7 @@ static func instantiate(p_description: Variant, p_look: Variant = null) -> Dicti
 		records.append(_node_record(described, node))
 		if described.node_kind == "mesh":
 			mesh_nodes += 1
-			var mesh_result := _attach_meshes(node, described, description, binding)
+			var mesh_result := _attach_meshes(node, described, description, binding, p_scenery_multimeshes, p_options, scenery_report)
 			if not bool(mesh_result["ok"]):
 				_free_nodes(allocated_nodes)
 				return mesh_result
@@ -182,6 +213,14 @@ static func instantiate(p_description: Variant, p_look: Variant = null) -> Dicti
 		"digest": digest,
 		"root_detached": root.get_parent() == null,
 	}
+	if p_scenery_multimeshes:
+		summary["scenery_multimeshes"] = scenery_report
+		digest = CourseSceneBaker.sha256_hex(JSON.stringify({
+			"description_digest": description.digest,
+			"nodes": records,
+			"bounds": CourseSceneBaker.bounds_to_dictionary(bounds),
+			"scenery_multimeshes": scenery_report,
+		}))
 	var look_report := {}
 	if binding != null:
 		look_report = binding.report()
@@ -344,7 +383,10 @@ static func _attach_meshes(
 	p_node: Node3D,
 	p_described: CourseSceneBaker.SceneNode,
 	p_description: CourseSceneBaker.SceneDescription,
-	p_binding: CourseLook.Binding
+	p_binding: CourseLook.Binding,
+	p_scenery_multimeshes: bool = false,
+	p_options: Dictionary = {},
+	p_report: Dictionary = {}
 ) -> Dictionary:
 	var mesh_ref: Dictionary = p_described.mesh_ref
 	if mesh_ref.get("kind") == "strip_chunk":
@@ -389,6 +431,10 @@ static func _attach_meshes(
 			return _collision_or_mesh_refusal(
 				Refusal.BAD_MESH_REFERENCE, p_described, "instance transform disagrees with element"
 			)
+	var multimeshes := p_scenery_multimeshes and _is_repeated_scenery(p_described) \
+		and _finite_transform(p_described.transform) and p_described.transform.is_equal_approx(Transform3D())
+	if p_scenery_multimeshes and _is_repeated_scenery(p_described) and not multimeshes:
+		p_report["individual_fallback_count"] = int(p_report.get("individual_fallback_count", 0)) + 1
 	for level in range(lod_count):
 		var mesh_data: CourseGeneratorMesh = element.lod(level)
 		if mesh_data == null:
@@ -405,6 +451,10 @@ static func _attach_meshes(
 			colors = p_binding.vertex_colors(str(mesh_ref["element_key"]), level)
 			material = p_binding.element_material(str(mesh_ref["element_key"]))
 		var mesh := _array_mesh(mesh_data, colors)
+		if multimeshes:
+			_attach_scenery_multimeshes(lod_node, level, mesh, material, p_described, p_description, p_options, p_report)
+			p_node.add_child(lod_node)
+			continue
 		for index in range(element.instance_count):
 			var descriptor: Dictionary = element.instance(index)
 			var instance_node := MeshInstance3D.new()
@@ -418,6 +468,89 @@ static func _attach_meshes(
 			lod_node.add_child(instance_node)
 		p_node.add_child(lod_node)
 	return {"ok": true, "instances": element.instance_count}
+
+
+static func _is_repeated_scenery(p_described: CourseSceneBaker.SceneNode) -> bool:
+	return p_described.instances.size() > 1 \
+		and SCENERY_GENERATORS.has(str(p_described.mesh_ref.get("generator", "")))
+
+
+static func _attach_scenery_multimeshes(
+	p_lod: Node3D,
+	p_level: int,
+	p_mesh: Mesh,
+	p_material: Material,
+	p_described: CourseSceneBaker.SceneNode,
+	p_description: CourseSceneBaker.SceneDescription,
+	p_options: Dictionary,
+	p_report: Dictionary
+) -> void:
+	var cell_size := float(p_options.get("cell_size_m", SCENERY_CELL_SIZE_M))
+	var buckets := {}
+	var transforms: Array[Transform3D] = []
+	var variations: Array[int] = []
+	for index in range(p_described.instances.size()):
+		var transform := _read_transform(p_described.instances[index])
+		transforms.append(transform)
+		variations.append(int(p_described.instances[index].get("variation", 0)))
+		var cell := Vector3i(
+			floori(transform.origin.x / cell_size),
+			floori(transform.origin.y / cell_size),
+			floori(transform.origin.z / cell_size)
+		)
+		var key := "%d,%d,%d" % [cell.x, cell.y, cell.z]
+		if not buckets.has(key):
+			buckets[key] = {"cell": cell, "indices": []}
+		buckets[key]["indices"].append(index)
+	var keys: Array = buckets.keys()
+	keys.sort()
+	var element: CourseSceneBaker.CourseGeneratorElement = p_description.elements[str(p_described.mesh_ref["element_key"])]
+	for key in keys:
+		var bucket: Dictionary = buckets[key]
+		var indices: Array = bucket["indices"]
+		var cell: Vector3i = bucket["cell"]
+		var bounds := AABB()
+		var first := true
+		for index in indices:
+			var transformed := transforms[index] * p_mesh.get_aabb()
+			bounds = transformed if first else bounds.merge(transformed)
+			first = false
+		var cell_variations: Array[int] = []
+		var cell_transforms: Array[Transform3D] = []
+		for index in indices:
+			cell_variations.append(variations[index])
+			cell_transforms.append(transforms[index])
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = p_mesh
+		multi.instance_count = indices.size()
+		multi.visible_instance_count = indices.size()
+		for local_index in range(indices.size()):
+			multi.set_instance_transform(local_index, transforms[indices[local_index]])
+		multi.custom_aabb = bounds
+		var instance := MultiMeshInstance3D.new()
+		instance.visibility_range_end = element.max_draw_distance_m
+		instance.name = "SceneryCell_%d_%d_%d" % [cell.x, cell.y, cell.z]
+		instance.multimesh = multi
+		if p_material != null:
+			instance.material_override = p_material
+		instance.set_meta(&"course_lod_level", p_level)
+		instance.set_meta(&"course_scenery_cell", cell)
+		instance.set_meta(&"course_instance_indices", indices)
+		instance.set_meta(&"course_instance_variations", cell_variations)
+		instance.set_meta(&"course_instance_transforms", cell_transforms)
+		p_lod.add_child(instance)
+		p_report["multimesh_count"] = int(p_report.get("multimesh_count", 0)) + 1
+		p_report["instance_count"] = int(p_report.get("instance_count", 0)) + indices.size()
+		p_report["groups"].append({
+			"description_name": p_described.name, "lod_level": p_level,
+			"cell": [cell.x, cell.y, cell.z], "cell_size_m": cell_size,
+			"count": indices.size(), "indices": indices,
+			"variations": cell_variations,
+			"aabb": CourseSceneBaker.bounds_to_dictionary(bounds),
+			"max_draw_distance_m": element.max_draw_distance_m,
+			"lod_switch_distances_m": element.lod_switch_distances,
+		})
 
 
 static func _attach_collision(
