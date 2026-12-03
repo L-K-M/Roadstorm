@@ -1,0 +1,56 @@
+{
+  "schema": "roadstorm.terms_captures.v1",
+  "note": "Plain HTTPS GET with curl -sS -L --max-time 120 and a generic user agent; no account, cookie or credential was sent. Raw files are the captured artifacts; derived text is a convenience copy.",
+  "captures": [
+    {
+      "file": "terms-of-use.20261203T155618Z.html",
+      "kind": "raw",
+      "url": "https://docs.z.ai/legal-agreement/terms-of-use",
+      "final_url": "https://docs.z.ai/legal-agreement/terms-of-use",
+      "retrieved_utc": "20261203T155618Z",
+      "http_status": 200,
+      "bytes": 228090,
+      "sha256": "347d684d14baf2467581f698db57bf34936158878a08f6d16545a6f7a594c24f",
+      "server_date": "Thu, 03 Dec 2026 15:56:19 GMT",
+      "etag": null,
+      "last_modified": "Thu, 03 Dec 2026 04:44:27 GMT",
+      "content_type": "text/html; charset=utf-8"
+    },
+    {
+      "file": "terms-of-use.20261203T155618Z.txt",
+      "kind": "derived_text",
+      "derived_from": "terms-of-use.20261203T155618Z.html",
+      "tool": "provenance/tools/html_to_text.py",
+      "bytes": 53686,
+      "sha256": "a682966fed29909d0dc6e10980bfb2f02ed30a9b3c14072cf4133663e5701950"
+    },
+    {
+      "file": "terms-of-use.20261203T155619Z.md",
+      "kind": "raw",
+      "url": "https://docs.z.ai/legal-agreement/terms-of-use.md",
+      "final_url": "https://docs.z.ai/legal-agreement/terms-of-use.md",
+      "retrieved_utc": "20261203T155619Z",
+      "http_status": 200,
+      "bytes": 53605,
+      "sha256": "e9cc402e2c76ad318d2732c83a1f3b85d6e5b797e3ebbed51709229cb3dc6a44",
+      "server_date": "Thu, 03 Dec 2026 15:56:19 GMT",
+      "etag": null,
+      "last_modified": "Thu, 03 Dec 2026 05:08:16 GMT",
+      "content_type": "text/markdown; charset=utf-8"
+    },
+    {
+      "file": "subscription-terms.20261203T155619Z.md",
+      "kind": "raw",
+      "url": "https://docs.z.ai/legal-agreement/subscription-terms.md",
+      "final_url": "https://docs.z.ai/legal-agreement/subscription-terms.md",
+      "retrieved_utc": "20261203T155619Z",
+      "http_status": 200,
+      "bytes": 8991,
+      "sha256": "12f47761258d9f95051b4e5259af1c77cc26367e6a13629d014ec94014646c3d",
+      "server_date": "Thu, 03 Dec 2026 15:56:19 GMT",
+      "etag": null,
+      "last_modified": "Thu, 03 Dec 2026 06:02:55 GMT",
+      "content_type": "text/markdown; charset=utf-8"
+    }
+  ]
+}

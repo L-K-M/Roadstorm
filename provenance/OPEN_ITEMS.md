@@ -7,21 +7,27 @@ OI-01 was re-scoped to the plan's actual requirement and OI-11 was added.
 Reconciled 2026-11-27 by job `42e44973-c074-4141-aac7-9e7f0524a9e1` (StepFun 5
 Preview through Pi): OI-07 and OI-09 were sharpened to match committed
 artifacts and policy, and OI-12 was added for reviewer/checkpoint route terms
-and the review-report material-scope question. These items are unresolved and
-must not be treated as closed by agent-authored text or a successful local
-command.
+and the review-report material-scope question. Reconciled 2026-12-03 by job
+J30 (Claude Code, `claude-opus-5-5`, owner's personal Claude account, from
+source `d508477`): OI-04, OI-06, OI-10 and OI-12 residues were brought up to
+date, OI-13 was added for authoring routes without a disposition, and the
+owner decisions these items need are listed as explicit questions in
+[Owner decisions required](#owner-decisions-required). These items are
+unresolved and must not be treated as closed by agent-authored text or a
+successful local command.
 
 | ID | Item | Why open | Blocks | Close condition |
 | --- | --- | --- | --- | --- |
-| OI-01 | Owner/contributor dedication authority basis | The standing basis is now recorded from user-supplied plan/instructions in [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md); the plan requires that standing record, not a signed instrument. Residue: per-route account/ownership and provider-terms compatibility: OI-02/OI-03 are resolved `COMPATIBLE-WITH-CONDITIONS` on 2026-11-28 with recorded conditions and an accepted-revision/account-applicability residue ([evidence record](../docs/evidence/oi-02-03-resolution-20261128.md)); the legal-basis assessment where no copyright arises; external-contributor records; no legal review performed | Shipping affected material while the OI-02/OI-03 conditions fail; M0 acceptance “no dependency or creative input has unknown terms”; T15 public-domain claims for agent-authored output | [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md) remains the standing record; each route's [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) entry reaches VERIFIED / COMPATIBLE-WITH-CONDITIONS; each new external contributor adds their own record |
-| OI-04 | Per-build engine/export-template notice reconciliation | Extracted `GODOT-COPYRIGHT-INVENTORY.txt` covers the source tree at the pinned commit, not the exact component set of each export template/platform | Final third-party notices, offline Licenses screen completeness, T15 package audit | Reconcile actual export contents/templates against inventory; record inclusions/exclusions per platform |
+| OI-01 | Owner/contributor dedication authority basis | The standing basis is now recorded from user-supplied plan/instructions in [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md); the plan requires that standing record, not a signed instrument. Residue: per-route account/ownership and provider-terms compatibility: OI-02/OI-03 are resolved `COMPATIBLE-WITH-CONDITIONS` on 2026-11-28 with recorded conditions and an accepted-revision/account-applicability residue ([evidence record](../docs/evidence/oi-02-03-resolution-20261128.md)); the authoring routes beyond those two, registered 2026-12-03 as UNKNOWN/BLOCKING (OI-13); the legal-basis assessment where no copyright arises; external-contributor records; no legal review performed | Shipping affected material while the OI-02/OI-03 conditions fail; M0 acceptance “no dependency or creative input has unknown terms”; T15 public-domain claims for agent-authored output | [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md) remains the standing record; each route's [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) entry reaches VERIFIED / COMPATIBLE-WITH-CONDITIONS; each new external contributor adds their own record |
+| OI-04 | Per-build engine/export-template notice reconciliation | Progress: verbatim notice copies now exist for all 69 inventory component/font/mark records ([`licenses/notices/`](../licenses/notices/README.md), 2026-12-01), and `tools/export_notices/` selects 26 notice files per platform and stages them beside each export ([evidence](../docs/evidence/export-notice-selection-20261203.md), `ff13b11`, `95b7ad2`). Residue on 2026-12-03: the selection follows the inventory index and does not establish which components each template links; staged notices sit outside the `.pck`, so the Licenses screen would show its documents as missing in an exported build and hosted CI export artifacts carry no notices ([state review](../docs/evidence/state-review-20261203.md)); Windows and Linux packages have never been launched; real export gates fail closed on release-excluded candidates; and `c0048e2`/`ff13b11` have had no independent review | Final third-party notices, offline Licenses screen completeness, T15 package audit | The seven closure conditions in [`export-notices-20261201.md`](../docs/evidence/export-notices-20261201.md): actual M9.1 packages with per-path hashes, exact linked component set per platform, macOS slice, OI-10, a deliberate notice bundle passing `--require-complete`, M8.6/T15 accounting and M9.1 screen verification on exported builds, then a final rerun |
 | OI-05 | Development-tool notice copies | Python/Git/FFmpeg license texts are located by path/hash but not copied into `licenses/`; no relevant tool is currently redistributed | Distribution only if those code/binaries become package inputs | Pin tools and copy required notices when redistribution becomes relevant |
-| OI-06 | Training-stack versions and licenses | Learned-opponent training framework is not adopted/pinned; planning/review material mentions candidate frameworks without a decision | M4B start; any model provenance | Pin versions, record licenses/notices, pin compute budget and data/model provenance |
+| OI-06 | Training-stack versions and licenses | Progress: the stack is adopted for development only and recorded in [`DEPENDENCIES.md`](DEPENDENCIES.md) D8/D11: intended pin `tools/learning_toolchain/pin.json`, hash-locked resolution `tools/learning_pilot/requirements.lock` (25 packages, SHA-256 `e5ad78df…`), isolated install in the ignored `work/learning-venv`, and license expressions plus notice-file hashes in `tools/learning_pilot/artifacts/environment.json` (SHA-256 `ea287b09…`). Since then the Gymnasium environment checker has run ([PPO pilot](../docs/evidence/ppo-pilot-20261201.md), [v2 transport](../docs/evidence/m4b-v2-transport-20261203.md)), bounded BC/PPO pilots have trained, and the M4B v2 plan preregistered two pilot seeds. Residue on 2026-12-03: publisher signatures not verified; the interpreter is CPython 3.11.18, not the pinned 3.11.9; license texts stay in the private venv and are not copied; no three-seed production-training preregistration; the font generator's `fontTools` is only a transitive matplotlib dependency of this lock (D12); and `environment.json` predates the checker runs, so its `oi06_remaining` list is stale | Any accepted M4B training result; distributing model artifacts with dependency notices | Publisher-signature review where available, interpreter decision (3.11.9 or a recorded 3.11.18 amendment), copied notice texts for any distributed artifact, three-seed production preregistration, and a refreshed environment record |
 | OI-07 | External creative inputs | None selected; the baseline must remain original LLM-produced content. Open policy boundary: [`docs/ASSET_PRODUCTION.md`](../docs/ASSET_PRODUCTION.md) states that only verified item-level CC0 is compatible with the creative-asset policy, while these records describe a possible explicit-scope-decision exception; whether any non-CC0 external creative input can ever be admitted (and on what terms) is an unresolved policy decision, not settled here | Release if any external input is proposed without evidence | A recorded policy decision on the CC0-only vs. scope-decision boundary, plus item-level CC0 evidence (or approved exception terms) and manifest lineage before any inclusion |
 | OI-08 | Trademark/privacy/publicity screening | Working title/car/rival names and product marks have not been screened; CC0 does not resolve these rights | M5.8 preliminary screening, M9.6 final confirmation | Recorded jurisdiction/registry searches with date, evidence, limitations; unresolved risks stay visible |
-| OI-10 | Engine-bundled font/mark notices in exports | Inventory shows Apache-2.0/OFL-1.1 fonts and CC-BY-4.0 logo assets; whether they ship in a given export and which notices are required is unresolved | Final offline Licenses screen/package audit | Package contents audit and notice copy step at M8.6/T15 |
+| OI-10 | Engine-bundled font/mark notices in exports | Progress: notice copies for the six engine font components (Apache-2.0 Droid Sans; OFL-1.1 Inter, JetBrains Mono, Noto Sans, Open Sans, Vazirmatn) and both embedded font/mark records (OFL-1.1 Open Sans SemiBold, CC-BY-4.0 Godot logo) exist per platform in `licenses/notices/` and are part of each platform's 26-file selection. Residue on 2026-12-03: which embedded fonts and marks actually ship in each exported configuration is not established from package contents (five font candidates were not observed); macOS slice and icon variants are unreconciled; the Licenses screen cannot show the texts in an exported build; the logo attribution and change statement have not been checked on screen | Final offline Licenses screen/package audit | The five closure conditions in [`engine-font-mark-notices-20261201.md`](../docs/evidence/engine-font-mark-notices-20261201.md), checked against real M8.6/T15 packages |
 | OI-11 | StepFun route notation in [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) | Resolved 2026-11-28: the register row now reads "invoked through Pi with `--provider stepfun --model step-5-preview`" (session evidence for jobs `9390c59e`, `a04dc96f`, `a67680d9`), and the OpenRouter alternative (`openrouter` / `stepfun/step-5-preview`) is kept distinct. No residue. | Nothing directly | Closed 2026-11-28 |
-| OI-12 | Reviewer/checkpoint route terms and review-report material scope | Committed `review/` reports were produced by routes (Devin `swe-2-1-max`, OpenCode `zai-coding-plan/glm-5.4`, Mistral Large 4 via Pi, Claude Opus 5.5 as a Claude Code agent and via provider `venice`, OpenAI Codex `gpt-6.2-sol`, and Codex plan-review agents of unknown model) whose provider/account terms are not captured or verified; each is registered in [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) as UNKNOWN/BLOCKING. Whether review reports count as dedicated "project material" for the register's shipping scope (vs. review evidence) is itself an open policy decision | Treating any affected review output as cleared project material; T15 public-domain claims for that output | Each reviewer route's terms captured and marked VERIFIED / COMPATIBLE-WITH-CONDITIONS, plus an explicit recorded decision on review-report material scope |
+| OI-12 | Reviewer/checkpoint route terms and review-report material scope | The 194 committed `review/` reports (2026-12-03) are attributed by [`tools/check_route_register.py`](tools/check_route_register.py) to 16 registered routes. Reports from `pi-longcat` and `pi-stepfun` fall under their 2026-11-28 conditions; every other reviewer route (Devin, OpenCode GLM and StepFun, Pi GLM, Pi and Vibe Mistral, OpenCode Seaglass and DeepSeek, Claude Code on an unrecorded account and on the owner's personal account, Venice, OpenAI Codex Sol, Codex plan-review agents, and one plan review whose route is unknown) is UNKNOWN/BLOCKING, with public terms captured 2026-12-03 where retrievable ([`PROVIDER_TERMS.md`](PROVIDER_TERMS.md)). Two Seaglass reports decline to name their model and are attributed through the coordinator's decision records. Whether review reports count as dedicated "project material" (vs. review evidence) is still an open policy decision | Treating any affected review output as cleared project material; T15 public-domain claims for that output | An explicit recorded decision on review-report material scope (owner question 8 below); if reports are project material, each reviewer route reaches VERIFIED / COMPATIBLE-WITH-CONDITIONS |
+| OI-13 | Authoring routes without a disposition | Committed code, records or assets were also authored through routes other than `pi-longcat`/`pi-stepfun`: `opencode-deepseek` (engine-family loops asset), `devin-cli` (implementation workers), `devin-github-pr` (PR #1 entry points and workflows), `pi-zai-glm` (DriveLab wall policy `73ea89b`, OPEN strip baker `9f9ef37`), `opencode-particle` (road strip lab in `9f9ef37`), `codex-coordinator` and `codex-longcat` (coordinator records and repairs), and `claude-code-owner-personal` (coordinator, workers and this reconciliation from 2026-12-03). All are registered UNKNOWN/BLOCKING with public terms captured where retrievable; account type, plan and accepted revision are unknown. Some jobs in `docs/STATUS.md` name no route, so not all material can be attributed yet | Shipping or dedicating affected material; M0 acceptance "no creative input has unknown terms" (engine loops); T15 public-domain claims for affected code | Owner disposition per route (accept with recorded conditions, as for OI-02/OI-03, or replace through a dispositioned route), a path-to-route map for affected material, and register rows updated accordingly |
 
 On 2026-11-27 the owner directed continued use of LongCat and StepFun for the
 public-domain-intended project despite the recorded public-term restrictions,
@@ -57,8 +63,57 @@ Conditions, all of which must hold:
 4. (d) Affected material is replaced through an eligible route if the
    conditions fail.
 
-The register rows, this file, and the evidence record agree. OI-01, OI-12, and
-the other rows above remain open.
+The register rows, this file, and the evidence record agree. OI-01, OI-12,
+OI-13 and the other rows above remain open.
+
+## Owner decisions required
+
+These are open questions for the repository owner. No agent can answer them,
+and nothing in this file presumes the answer. Each names the open item it
+would help resolve.
+
+1. **DeepSeek through OpenCode (OI-13).** The engine-family loops were
+   authored through `opencode/deepseek-v4.1-flash-free`. Was that an unpaid or
+   paid OpenCode account? Should the route be accepted for the CC0 dedication
+   intent with recorded conditions, or should the loops be re-authored through
+   a dispositioned route?
+2. **Same providers, other harnesses (OI-13, OI-12).** Do the 2026-11-27
+   direction and the 2026-11-28 `COMPATIBLE-WITH-CONDITIONS` disposition for
+   LongCat and StepFun extend to `codex-longcat` (coordinator, 2026-11-28 to
+   2026-11-30), `opencode-stepfun`, and the StepFun fast tier of
+   `gha-zai-code-review`? Were those the same accounts?
+3. **Claude Code on the personal account (OI-13).** Which plan tier and
+   region does the account have? The captured Consumer Terms are the
+   EEA/Switzerland version and contain a "Non-commercial use only" clause; the
+   Claude Code legal page says advertised plan limits "assume ordinary,
+   individual usage". Does the owner accept this route for authoring project
+   material, and on what conditions?
+4. **Z.ai (OI-13, OI-12).** Which account type and terms variant applied to
+   Pi `zai`, OpenCode `zai-coding-plan`, Codex CLI on Z.ai and the GitHub PR
+   reviewer? Should the GLM 5.4-authored code in `73ea89b` and `9f9ef37` be
+   accepted or replaced? Do the Z.ai AI-labeling clauses need anything beyond
+   the README disclosure?
+5. **Devin (OI-13).** Which account and plan did the Devin CLI workers and the
+   PR #1 integration use? Accept or replace Devin-authored code and the
+   repository entry points?
+6. **OpenCode Particle-1 (OI-13).** The road strip lab in `9f9ef37` came from
+   a free model whose exact ID and maker are not recorded. Accept or replace?
+7. **Codex coordinator sessions (OI-13).** Which model and account did
+   coordinator runs `1e3d39cf` and `e3a36bbc` use? Accept their status,
+   evidence and repair contributions?
+8. **Review reports as project material (OI-12).** Do committed review
+   reports count as dedicated project material? This includes the two
+   Seaglass reports that decline to name their model and plan review
+   `82923d41`, whose route is unknown.
+9. **OpenAI subagent deviation (OI-12).** Confirm the coordinator's handling
+   of the 2026-12-03 GPT-6.2 Sol review (kept as review evidence; no further
+   OpenAI subagent reviews).
+10. **Venice reports (OI-12).** Confirm that the 13 Venice-route reports from
+    2026-11-26 to 2026-11-28 stay as review evidence after the 2026-11-28
+    note closing that route for Anthropic models.
+11. **Mistral (OI-12).** Which account type did the Pi and Vibe Mistral
+    sessions use? This matters only if question 8 makes review reports project
+    material.
 
 ## Not open
 

@@ -99,6 +99,8 @@ licenses/                    scope, CC0 notice, third-party notices
 provenance/
   OWNER_AUTHORITY.md         standing dedication authority record
   PROVIDER_TERMS.md          provider/service/account terms register
+  routes.json                machine-readable route attribution rules
+  tools/                     route-register cross-check and capture helpers
   DEPENDENCIES.md            dev/runtime dependency inventory
   MANIFEST_CONTRACT.md       this file
   OPEN_ITEMS.md              consolidated open/unverified items

@@ -14,14 +14,23 @@ reviewer/checkpoint routes are registered with terms open; the empty asset
 manifest and the existing toolchain pin are presented accurately; and
 historical hashes are kept distinct from re-recorded current hashes. See
 [`TASK_M0.3_RIGHTS.md`](TASK_M0.3_RIGHTS.md) for the full reconciliation.
+Reconciled again 2026-12-03 by job J30 (Claude Code, `claude-opus-5-5`,
+owner's personal Claude account): every observed authoring, reviewer and
+coordinator route is registered, public terms were captured where
+retrievable, the learning toolchain and font tooling were added to the
+dependency inventory, and OI-04/06/10/12 were updated with OI-13 and explicit
+owner questions added. Evidence:
+[`docs/evidence/wave1-j30-20261203.md`](../docs/evidence/wave1-j30-20261203.md).
 
 ## Record index
 
 | Record | Purpose | Status |
 | --- | --- | --- |
 | [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md) | Standing owner/contributor dedication authority record | **RECORDED** — standing basis recorded; per-route provider/account evidence open (OI-02/OI-03) |
-| [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) | Provider/service/account terms intake for all LLM-authored material | **OPEN** — every registered route (authoring and reviewer/checkpoint) unverified |
-| [`DEPENDENCIES.md`](DEPENDENCIES.md) | Development/runtime dependency inventory with notices | **PARTIAL** — Godot notices extracted; tool/training gaps open |
+| [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) | Provider/service/account terms intake for all LLM-authored material | **OPEN** — 22 routes registered; `pi-longcat`/`pi-stepfun` `COMPATIBLE-WITH-CONDITIONS`, all others UNKNOWN/BLOCKING (OI-12, OI-13) |
+| [`routes.json`](routes.json) | Machine-readable route register: attribution rules for the same routes | Must agree with `PROVIDER_TERMS.md` |
+| [`tools/check_route_register.py`](tools/check_route_register.py) | Cross-checks manifest authoring fields, review reports, evidence filenames, route identifiers and capture hashes against the register | Run `python3 provenance/tools/check_route_register.py`; tests in `tools/test_check_route_register.py` |
+| [`DEPENDENCIES.md`](DEPENDENCIES.md) | Development/runtime dependency inventory with notices | **PARTIAL** — Godot notices extracted; learning toolchain (D11) and font tooling (D12) recorded; signature, notice-copy and pin gaps open |
 | [`MANIFEST_CONTRACT.md`](MANIFEST_CONTRACT.md) | Required provenance fields, classes, and storage conventions | Active initial contract |
 | [`TASK_M0.3_RIGHTS.md`](TASK_M0.3_RIGHTS.md) | Task record for this M0.3 inventory job | Complete as an initial inventory, not M0 acceptance |
 | [`OPEN_ITEMS.md`](OPEN_ITEMS.md) | Consolidated unresolved blockers/gaps | Open |

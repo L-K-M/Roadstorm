@@ -1,0 +1,94 @@
+{
+  "schema": "roadstorm.terms_captures.v1",
+  "note": "Plain HTTPS GET with curl -sS -L --max-time 120 and a generic user agent; no account, cookie or credential was sent. Raw files are the captured artifacts; derived text is a convenience copy.",
+  "captures": [
+    {
+      "file": "commercial-terms-of-service.20261203T155619Z.html",
+      "kind": "raw",
+      "url": "https://legal.mistral.ai/terms/commercial-terms-of-service",
+      "final_url": "https://legal.mistral.ai/terms/commercial-terms-of-service/",
+      "retrieved_utc": "20261203T155619Z",
+      "http_status": 200,
+      "bytes": 240521,
+      "sha256": "23e242769e8bc1cfe2cfbe6b482455794194065c9603bfdd48f58d8fe7ea621c",
+      "server_date": "Thu, 03 Dec 2026 15:56:19 GMT",
+      "etag": "\"117aad626b7a56294a7c5a119a345292-ssl\"",
+      "last_modified": null,
+      "content_type": "text/html; charset=UTF-8"
+    },
+    {
+      "file": "commercial-terms-of-service.20261203T155619Z.txt",
+      "kind": "derived_text",
+      "derived_from": "commercial-terms-of-service.20261203T155619Z.html",
+      "tool": "provenance/tools/html_to_text.py",
+      "bytes": 44331,
+      "sha256": "e6a51854c0b8fac896aa118aa2feadb91f3d1025544198f85994d737d070a8dc"
+    },
+    {
+      "file": "eu-consumers-terms-of-service.20261203T155619Z.html",
+      "kind": "raw",
+      "url": "https://legal.mistral.ai/terms/eu-consumers-terms-of-service",
+      "final_url": "https://legal.mistral.ai/terms/eu-consumers-terms-of-service/",
+      "retrieved_utc": "20261203T155619Z",
+      "http_status": 200,
+      "bytes": 1537678,
+      "sha256": "b7ac423c4ad7825722704d0f2ee6872440362a9638767db36652b07a911628eb",
+      "server_date": "Thu, 03 Dec 2026 15:56:20 GMT",
+      "etag": "\"2e5cfb7bf32511447ef5fa5f28f71ae8-ssl\"",
+      "last_modified": null,
+      "content_type": "text/html; charset=UTF-8"
+    },
+    {
+      "file": "eu-consumers-terms-of-service.20261203T155619Z.txt",
+      "kind": "derived_text",
+      "derived_from": "eu-consumers-terms-of-service.20261203T155619Z.html",
+      "tool": "provenance/tools/html_to_text.py",
+      "bytes": 48541,
+      "sha256": "bf7c6483470e86ce2b21068dcda000093c192916c0c834c940ee458d211e5649"
+    },
+    {
+      "file": "row-consumer-terms.20261203T155620Z.html",
+      "kind": "raw",
+      "url": "https://legal.mistral.ai/terms/row-consumer-terms",
+      "final_url": "https://legal.mistral.ai/terms/row-consumer-terms/",
+      "retrieved_utc": "20261203T155620Z",
+      "http_status": 200,
+      "bytes": 247330,
+      "sha256": "b3cd464ceb6b5400dc4d493207b6cf078e84f6637b4dbf788adf1c062e01891e",
+      "server_date": "Thu, 03 Dec 2026 15:56:20 GMT",
+      "etag": "\"c0e4ec280553c509cb8affe8ac5f483c-ssl\"",
+      "last_modified": null,
+      "content_type": "text/html; charset=UTF-8"
+    },
+    {
+      "file": "row-consumer-terms.20261203T155620Z.txt",
+      "kind": "derived_text",
+      "derived_from": "row-consumer-terms.20261203T155620Z.html",
+      "tool": "provenance/tools/html_to_text.py",
+      "bytes": 43519,
+      "sha256": "b2b295e142e173594760946e7337753d4d1827a73e33c199754b04c8ab8f548a"
+    },
+    {
+      "file": "usage-policy.20261203T155621Z.html",
+      "kind": "raw",
+      "url": "https://legal.mistral.ai/terms/usage-policy",
+      "final_url": "https://legal.mistral.ai/terms/usage-policy/",
+      "retrieved_utc": "20261203T155621Z",
+      "http_status": 200,
+      "bytes": 383257,
+      "sha256": "8065398196f3ccc00a8da2f15a1f38f17734ec92cb43675232dd725285473565",
+      "server_date": "Thu, 03 Dec 2026 15:56:21 GMT",
+      "etag": "\"4fa0e63f2feb4079034155b7b9dc2837-ssl\"",
+      "last_modified": null,
+      "content_type": "text/html; charset=UTF-8"
+    },
+    {
+      "file": "usage-policy.20261203T155621Z.txt",
+      "kind": "derived_text",
+      "derived_from": "usage-policy.20261203T155621Z.html",
+      "tool": "provenance/tools/html_to_text.py",
+      "bytes": 7516,
+      "sha256": "be43cd43fd5a24a1306e5206d1b3fc1d0b954a7a36a7edbef7cd2608b1e3e724"
+    }
+  ]
+}

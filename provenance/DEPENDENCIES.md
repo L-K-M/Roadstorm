@@ -9,7 +9,12 @@ M0.1, which was still in progress at preparation time. Reconciled 2026-11-27 by
 job `42e44973-c074-4141-aac7-9e7f0524a9e1` (StepFun 5 Preview through Pi):
 tracked project scripts and a committed toolchain pin now exist, so the tool
 inventory, the FFmpeg role, and OI-09 below are updated to match; a pin record
-exists and formal M0.1 sign-off of it remains open.
+exists and formal M0.1 sign-off of it remains open. Reconciled 2026-12-03 by
+job J30 (Claude Code, `claude-opus-5-5`, owner's personal Claude account, from
+source `d508477`): the learning toolchain (D11) and the font tooling (D12)
+are now recorded as adopted development-only stacks, D8 points to D11, and
+the stale OI-09 gap below is corrected to match
+[`OPEN_ITEMS.md`](OPEN_ITEMS.md).
 
 Creative assets/models are tracked separately: the baseline has no external
 creative inputs yet. An empty initial `assets/manifest.json` registry exists
@@ -81,9 +86,91 @@ code/binary is redistributed.
 
 | ID | Component | Status |
 | --- | --- | --- |
-| D8 | Learned-opponent training stack (for example PyTorch, Stable Baselines3, Gymnasium mentioned in planning/review material) | **Not adopted or pinned.** No version, license record, compute budget approval, or model provenance exists yet. M4B must pin versions/licenses before use. |
+| D8 | Learned-opponent training stack | **Adopted for development only since 2026-12-01; see D11.** The entry that said "not adopted or pinned" is superseded. Compute caps and preregistration live in `docs/OPPONENT_AI.md` and the M4B plans; OI-06 stays open. |
 | D9 | Blender or other optional content tools | **Not adopted.** TECHNICAL_DESIGN permits an original scripted Blender tool only if it solves a measured production problem; its version/license would then enter this inventory. |
 | D10 | External creative packs/fonts/samples/datasets (Kenney, Poly Haven, Freesound are candidate examples only) | **None selected or downloaded.** Baseline policy accepts only verified item-level CC0 creative input; whether any non-CC0 external input can ever be admitted via an explicit scope decision is an unresolved policy question (OI-07), not settled here. Any future input needs provenance and rights records before inclusion. |
+
+## Adopted development-only Python stacks
+
+Neither stack is a game, CI or export dependency, and no package code or
+binary is redistributed. Learned weights and generated fonts are project
+outputs; they do not embed these libraries.
+
+### D11: Learning toolchain (M4B)
+
+| Record | Content | SHA-256 |
+| --- | --- | --- |
+| `tools/learning_toolchain/pin.json` | Intended pin (`intended_development_only_not_installed`): Python 3.11.9 (PSF-2.0), PyTorch 2.5.1 (BSD-3-Clause), Stable Baselines3 2.4.0 (MIT), Gymnasium 0.29.1 (MIT), NumPy 1.26.4 (BSD-3-Clause), with upstream and license URLs | `7ef18e02f8748e73a17aa7303f24333e45df002af70098d407c176e766f69607` |
+| `tools/learning_pilot/requirements.in` | The four direct package pins from `pin.json` | `60d86dc4a0e33e188dfa1ed65718561317bf738f7f8a853880ba450db4c1c13f` |
+| `tools/learning_pilot/requirements.lock` | `uv pip compile --generate-hashes` resolution: 25 packages with artifact SHA-256 values | `e5ad78df6135c4191d419ba8dfc5d9392516e994eb5c5a1a0dcce1919c199464` |
+| `tools/learning_pilot/artifacts/environment.json` | Installed versions, official artifact URLs and SHA-256 values, wheel tags, license expressions, bundled license-file hashes; interpreter CPython 3.11.18 on macOS 27.0.1 arm64; index `https://pypi.org/simple` | `ea287b09b2e4cac03552cd2f857d887662ff01d4869200c8b460559db10e1f24` |
+
+Install location: the ignored `work/learning-venv`, created on 2026-12-01 with
+`uv` from a `uv`-managed CPython 3.11.18 ([evidence](../docs/evidence/learning-pilot-20261201.md)).
+On 2026-12-03 the venv's installed distributions (read with
+`importlib.metadata`, without importing the packages) matched the 25 entries
+of `environment.json` exactly. The host `uv` is 0.13.7 (Homebrew) on
+2026-12-03; the `uv` version used for the 2026-12-01 install is not recorded.
+
+Resolved packages and the license expressions recorded in `environment.json`
+(entries marked "text" carry a full license text in that file instead of an
+expression):
+
+| Package | Version | Recorded license | Role |
+| --- | --- | --- | --- |
+| torch | 2.5.1 | BSD-3-Clause | direct |
+| stable_baselines3 | 2.4.0 | MIT | direct |
+| gymnasium | 0.29.1 | MIT License | direct |
+| numpy | 1.26.4 | text | direct |
+| cloudpickle | 3.1.3 | BSD-3-Clause | transitive |
+| contourpy | 1.3.3 | text | transitive |
+| cycler | 0.12.1 | text | transitive |
+| Farama-Notifications | 0.0.6 | see bundled license files | transitive |
+| filelock | 4.3.2 | MIT | transitive |
+| fonttools | 4.69.1 | MIT | transitive (via matplotlib); also used directly by D12 |
+| fsspec | 2026.9.0 | BSD-3-Clause | transitive |
+| Jinja2 | 3.1.6 | see bundled license files | transitive |
+| kiwisolver | 1.5.1 | text | transitive |
+| MarkupSafe | 3.0.4 | BSD-3-Clause | transitive |
+| matplotlib | 3.11.2 | text | transitive |
+| mpmath | 1.3.0 | BSD | transitive |
+| networkx | 3.6.1 | BSD-3-Clause | transitive |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause | transitive |
+| pandas | 3.0.6 | text | transitive |
+| pillow | 13.0.0 | MIT-CMU | transitive (via matplotlib); also used directly by D12 |
+| pyparsing | 3.3.3 | MIT | transitive |
+| python-dateutil | 4.0.0 | BSD-3-Clause | transitive |
+| sympy | 1.13.1 | BSD | transitive |
+| typing_extensions | 4.16.0 | PSF-2.0 | transitive |
+| tzdata | 2026.6 | Apache-2.0 | transitive |
+
+These are the packages' own metadata as recorded, not a license review. The
+license texts remain inside the private venv; none is copied into
+`licenses/`. Open items for this stack are OI-06 in
+[`OPEN_ITEMS.md`](OPEN_ITEMS.md): unverified publisher signatures, the
+3.11.18 versus 3.11.9 interpreter difference, uncopied notices, and no
+three-seed production preregistration.
+
+### D12: Font tooling (M5 UI font)
+
+`tools/font_lab/generate_font.py`, `validate_coverage.py` and
+`render_proof.py` import **fontTools 4.69.1** (MIT; wheel
+`fonttools-4.69.1-cp311-cp311-macosx_10_9_universal2.whl`, SHA-256
+`1b7a214d39cd38e9904c4302ef3f3987c72c1a36577d91c04efa718cb61252b2`; bundled
+`LICENSE` SHA-256 `6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383`
+and `LICENSE.external` SHA-256
+`94a83aaee0729a0f302d34acc4acecbd9d58366f262429075fe557e4a54b2e69`, all from
+`environment.json`). `render_proof.py` also imports **Pillow 13.0.0**
+(MIT-CMU). The font lab README names `work/learning-venv/bin/python` with
+`fontTools==4.69.1` as the default interpreter, and the asset manifest
+records `fonttools: 4.69.1` for `font.roadstorm_geometric_ui_regular`.
+
+Gap: neither package is pinned for the font lab itself. Both arrive only as
+transitive matplotlib dependencies of the learning lock (D11), so a change to
+the learning stack could silently change the font toolchain. A dedicated pin
+or lock for the font tooling is a follow-up for the font-lab owner. The
+generated TTF contains glyph outlines and tables written by fontTools, not
+fontTools code.
 
 ## Engine-bundled fonts/data
 
@@ -100,20 +187,22 @@ per-build reconciliation item below.
 
 ## Open gaps
 
-- **OI-09:** A pinned-runtime record now exists — canonical editor/template/
-  checksum URLs and observed SHA-256 digests are recorded in
-  `tools/toolchain/pin/engine.txt` and `checksums.txt` (`upstream_verified=yes`;
-  see `docs/TOOLCHAIN.md` and
-  `docs/evidence/godot-4.7.2-archive-verification.md`). What remains open is
-  formal M0.1 milestone sign-off approving that record as the project pin, not
-  the absence of a pin record.
+- **OI-09 (closed):** the pinned-runtime record in
+  `tools/toolchain/pin/engine.txt` and `checksums.txt` was approved by the
+  owner-authorized `PLAN.md` M0.1 pin and the coordinator's dated
+  [scoped technical decision](../docs/evidence/m01-pin-decision-20261127.md);
+  see [`OPEN_ITEMS.md`](OPEN_ITEMS.md). The earlier statement here that formal
+  M0.1 sign-off remained open was stale.
 - **OI-04:** Exact third-party component list per exported template/platform is
   not reconciled against `GODOT-COPYRIGHT-INVENTORY.txt`. Source-tree inventory
   can include platform-specific components not present in a given build.
 - **OI-05:** Development-tool notice texts are recorded by location/hash but not
   copied into `licenses/` because none of those tools is currently being
   redistributed. Copy them if redistribution becomes relevant.
-- **OI-06:** Training-stack versions and licenses are unpinned.
+- **OI-06:** The training stack is pinned and hash-locked for development
+  (D11), but publisher signatures, the interpreter difference, copied notices
+  and production preregistration remain open. D12 has no font-lab pin of its
+  own.
 - **No external creative input** has been accepted, so no creative-input terms
   are currently unknown. That changes if any external input is proposed; intake
   must happen before inclusion.

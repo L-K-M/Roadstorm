@@ -65,7 +65,13 @@ project environment. Observed to have produced project material: `pi-longcat`
 [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) and marked
 `COMPATIBLE-WITH-CONDITIONS` on 2026-11-28 (OI-02/OI-03). Any other configured route needs its
 own register entry there before first use; this standing record covers the
-configured agent routes as a class. Separately, the independent checkpoint and
+configured agent routes as a class. The 2026-12-03 reconciliation (job J30)
+found further routes that authored committed material (OpenCode DeepSeek and
+Particle-1, Devin CLI and the Devin PR integration, GLM through Pi, the Codex
+and Codex/LongCat coordinator sessions, and Claude Code on the owner's
+personal account); they are registered UNKNOWN/BLOCKING and await the owner
+decisions listed in [`OPEN_ITEMS.md`](OPEN_ITEMS.md) (OI-13). This record does
+not extend the 2026-11-28 disposition to them. Separately, the independent checkpoint and
 plan reviewers' routes (Devin `swe-2-1-max`, OpenCode `zai-coding-plan/glm-5.4`,
 Mistral Large 4 via Pi, Claude Opus 5.5 as a Claude Code agent and via provider
 `venice`, and OpenAI Codex `gpt-6.2-sol`) have also authored committed review
