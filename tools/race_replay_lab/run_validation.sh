@@ -28,15 +28,24 @@ case "$TIMEOUT" in '' | *[!0-9]*) echo "--timeout must be a positive integer" >&
 [ "$TIMEOUT" -ge 1 ] 2>/dev/null || { echo "--timeout must be a positive integer" >&2; exit 2; }
 [ -f "$PROJECT/project.godot" ] || { echo "not a project root" >&2; exit 2; }
 [ -d "$(dirname -- "$LOCK_FILE")" ] || { echo "missing lock directory" >&2; exit 2; }
-SHA=$(git -C "$PROJECT" rev-parse HEAD) || exit 2
+REPO_ROOT=$(git -C "$PROJECT" rev-parse --show-toplevel) || exit 2
+SHA=$(git -C "$REPO_ROOT" rev-parse HEAD) || exit 2
 mkdir -p "$STAGE_ROOT" || exit 2
+STAGE_ROOT=$(CDPATH= cd -- "$STAGE_ROOT" && pwd -P) || exit 2
 stage=$(mktemp -d "$STAGE_ROOT/race-replay-lab.XXXXXX") || exit 2
 cleanup() {
 	if [ "$KEEP_SCRATCH" -eq 0 ]; then rm -rf "$stage"; fi
 }
 trap cleanup EXIT HUP INT TERM
 mkdir -p "$stage/home" "$stage/tmp" "$stage/xdg-cache" "$stage/xdg-config" "$stage/xdg-data" || exit 2
-git -C "$PROJECT" archive --format=tar "$SHA" | tar -x -C "$stage" || exit 2
+ARCHIVE=$stage/source.tar
+git -C "$REPO_ROOT" archive --format=tar "$SHA" >"$ARCHIVE" || exit 2
+tar -xf "$ARCHIVE" -C "$stage" || exit 2
+rm -f "$ARCHIVE"
+[ -f "$stage/project.godot" ] || {
+	echo "frozen source archive is empty or not a Roadstorm project: $SHA" >&2
+	exit 2
+}
 mkdir -p "$stage/src/race" "$stage/tools" || exit 2
 cp "$PROJECT/src/race/race_replay.gd" "$stage/src/race/" || exit 2
 rm -rf "$stage/tools/race_replay_lab"
