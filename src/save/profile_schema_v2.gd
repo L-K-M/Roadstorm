@@ -40,11 +40,31 @@ const CUP_REQUIRES := {
 	"cup.skyline": ["cup.highlands"],
 	"cup.storm_tour": ["cup.coastal", "cup.highlands", "cup.skyline"],
 }
+## Scheduled rounds per cup, mirroring content/progression/cups.json. A proper
+## `completed` track must hold exactly this many classified results; the
+## career_cup_lab cross-checks these constants against the loaded catalog.
+const CUP_SCHEDULED_EVENTS := {"cup.coastal": 2, "cup.highlands": 2, "cup.skyline": 2, "cup.storm_tour": 6}
+## Car awards by threshold tier (GAME_DESIGN "Career and rewards"). A
+## `completed` track earns a tier only when its derived `award_place` is at
+## most AWARD_MAX_PLACE[tier]; `CUP_AWARD_CARS` stays the flattened closure
+## that historical rows without standings keep.
+const CUP_AWARD_TIERS := {
+	"cup.coastal": {"completion": "car.trailbox", "podium": "car.longshot"},
+	"cup.highlands": {"completion": "car.meridian", "podium": "car.rook"},
+	"cup.skyline": {"completion": "car.sandhammer", "podium": "car.prism"},
+	"cup.storm_tour": {"completion": "car.vortex", "podium": "car.arrowhead", "victory": "car.thunderbrick"},
+}
+## Worst final cup place that still earns each tier (CupCatalog thresholds).
+const AWARD_MAX_PLACE := {"completion": 8, "podium": 3, "victory": 1}
+const LAST_PLACE := MAX_CUP_PARTICIPANTS
+const CUP_STATUSES := ["active", "completed", "legacy_completed"]
 const CUP_KEYS := ["completed_event_ids", "points", "roster"]
+const CUP_TRACK_KEYS := ["completed_event_ids", "points", "roster", "status", "human_id", "difficulty", "seed", "event_results", "pending_token", "schedule_revision", "award_place"]
 const RECORD_KEYS := ["car_id", "configuration_hash", "assists", "course_revision", "handling_revision", "timer_rule_revision", "style_rule_revision", "time_ms", "event_sequence"]
 const GHOST_KEYS := ["path", "course_id", "car_id", "configuration_hash", "assists", "duration_ms"]
 const BindingPresetScript := preload("res://src/input/binding_preset.gd")
 const PlayerRosterScript := preload("res://src/input/player_roster.gd")
+const CupStandingsScript := preload("res://src/progression/cup_standings.gd")
 
 class Result extends RefCounted:
 	var ok := false
@@ -204,16 +224,31 @@ static func _valid_cars(value: Variant, cups: Dictionary) -> bool:
 	# Only cup-earned nonstarters may exist; unknown/unearned cars are not
 	# synthesized from credits or accepted as a "purchase".
 	for car_id in seen:
-		if not STARTER_CAR_IDS.has(car_id):
-			var awarded := false
-			for cup_id: String in cups:
-				if (cups[cup_id]["completed_event_ids"] as Array).is_empty():
-					continue
-				if (CUP_AWARD_CARS[cup_id] as Array).has(car_id):
-					awarded = true
-			if not awarded:
-				return false
+		if not STARTER_CAR_IDS.has(car_id) and not _car_earned(car_id, cups):
+			return false
 	return true
+
+
+## Whether a completed cup justifies one nonstarter car. Historical rows (no
+## status, or legacy_completed) have no standings, so their completion keeps
+## the whole award closure. A proper completed track earns a tier only when
+## its derived award place meets that tier's threshold. Active partial tracks
+## earn nothing.
+static func _car_earned(car_id: String, cups: Dictionary) -> bool:
+	for cup_id: String in cups:
+		var entry: Dictionary = cups[cup_id]
+		var legacy: bool = not entry.has("status") or entry["status"] == "legacy_completed"
+		if legacy:
+			if not (entry["completed_event_ids"] as Array).is_empty() and (CUP_AWARD_CARS[cup_id] as Array).has(car_id):
+				return true
+			continue
+		if entry["status"] != "completed":
+			continue
+		var tiers: Dictionary = CUP_AWARD_TIERS[cup_id]
+		for tier: String in tiers:
+			if tiers[tier] == car_id and entry["award_place"] <= AWARD_MAX_PLACE[tier]:
+				return true
+	return false
 
 
 static func _valid_upgrades(value: Variant, unlocked: Array) -> bool:
@@ -247,11 +282,21 @@ static func _valid_cups(value: Variant) -> bool:
 		if not cup_id is String or not CUP_REQUIRES.has(cup_id) or not value[cup_id] is Dictionary:
 			return false
 		var entry: Dictionary = value[cup_id]
-		if entry.size() != CUP_KEYS.size():
+		# Historical standard/legacy entries retain their exact shape and seals.
+		var tracked := entry.size() == CUP_TRACK_KEYS.size()
+		if not tracked and entry.size() != CUP_KEYS.size():
 			return false
 		for key in CUP_KEYS:
 			if not entry.has(key):
 				return false
+		if tracked:
+			for key in CUP_TRACK_KEYS:
+				if not entry.has(key):
+					return false
+			if not entry["status"] in CUP_STATUSES:
+				return false
+		# Containers and element shapes are verified before any metadata check
+		# indexes them, so malformed input is refused instead of aborting.
 		if not entry["completed_event_ids"] is Array or entry["completed_event_ids"].size() > MAX_CUP_EVENTS:
 			return false
 		var events := {}
@@ -259,16 +304,38 @@ static func _valid_cups(value: Variant) -> bool:
 			if not _bounded_text(event_id, 96) or events.has(event_id):
 				return false
 			events[event_id] = true
-		if not entry["completed_event_ids"].is_empty():
-			completed[cup_id] = true
 		if not _is_int(entry["points"]) or entry["points"] < 0 or entry["points"] > MAX_SAFE_INT:
 			return false
 		if not entry["roster"] is Array or entry["roster"].size() > MAX_CUP_PARTICIPANTS:
 			return false
+		if tracked and (not entry["event_results"] is Array or entry["event_results"].size() > MAX_CUP_EVENTS):
+			return false
+		if tracked and entry["status"] != "legacy_completed" and entry["roster"].size() != MAX_CUP_PARTICIPANTS:
+			return false
 		var roster_seen := {}
 		for participant: Variant in entry["roster"]:
-			if not participant is Dictionary or participant.size() != 3 or not participant.has("participant_id") or not participant.has("car_id") or not participant.has("points"):
+			if not participant is Dictionary or (participant.size() != 3 and participant.size() != 7):
 				return false
+			if not participant.has("participant_id") or not participant.has("car_id") or not participant.has("points"):
+				return false
+			if tracked:
+				if participant.size() != 7 and not (entry["status"] == "legacy_completed" and participant.size() == 3):
+					return false
+				for key in ["ai_recipe", "personality", "family", "ai_upgrades"]:
+					if not participant.has(key):
+						if entry["status"] == "legacy_completed" and participant.size() == 3:
+							continue
+						return false
+				if participant.size() == 7:
+					for key in ["ai_recipe", "personality", "family"]:
+						if not _bounded_text(participant[key], 64):
+							return false
+					var upgrades: Variant = participant["ai_upgrades"]
+					if not upgrades is Dictionary or upgrades.size() != 3:
+						return false
+					for category in UPGRADE_CATEGORIES:
+						if not upgrades.has(category) or not _is_int(upgrades[category]) or upgrades[category] < 0 or upgrades[category] > 2:
+							return false
 			if not _bounded_text(participant["participant_id"], 32) or roster_seen.has(participant["participant_id"]):
 				return false
 			if not participant["car_id"] is String or not CAR_IDS.has(participant["car_id"]):
@@ -276,11 +343,116 @@ static func _valid_cups(value: Variant) -> bool:
 			if not _is_int(participant["points"]) or participant["points"] < 0 or participant["points"] > MAX_SAFE_INT:
 				return false
 			roster_seen[participant["participant_id"]] = true
+		if tracked and not _valid_track_metadata(entry, cup_id):
+			return false
+		# A partial active track is neither a completion nor a prerequisite.
+		if tracked and entry["status"] == "active":
+			continue
+		if not entry["completed_event_ids"].is_empty():
+			completed[cup_id] = true
 	for cup_id: String in completed:
 		for required: String in CUP_REQUIRES[cup_id]:
 			if not completed.has(required):
 				return false
 	return true
+
+
+## Career track metadata for one 11-field entry. Callers have already verified
+## the roster, completed IDs, result containers and element shapes.
+static func _valid_track_metadata(entry: Dictionary, cup_id: String) -> bool:
+	if not _bounded_text(entry["human_id"], 32) or not _bounded_text(entry["difficulty"], 32):
+		return false
+	if not _is_int(entry["seed"]) or entry["seed"] < 0 or entry["seed"] > MAX_SAFE_INT:
+		return false
+	if not _bounded_text(entry["schedule_revision"], 96):
+		return false
+	if not _is_int(entry["award_place"]) or entry["award_place"] < 1 or entry["award_place"] > MAX_CUP_PARTICIPANTS:
+		return false
+	if not _bounded_text(entry["pending_token"], 160):
+		return false
+	var completed: Array = entry["completed_event_ids"]
+	var results: Array = entry["event_results"]
+	# A legacy completion keeps historical IDs without inventing results.
+	if entry["status"] != "legacy_completed" and completed.size() != results.size():
+		return false
+	var ids := {}
+	var points_by_id := {}
+	for participant: Dictionary in entry["roster"]:
+		ids[participant["participant_id"]] = true
+		points_by_id[participant["participant_id"]] = 0
+	if not ids.has(entry["human_id"]) and not (entry["status"] == "legacy_completed" and ids.is_empty()):
+		return false
+	for event_index in results.size():
+		var event_result: Variant = results[event_index]
+		if not event_result is Dictionary or event_result.size() != 2 or not event_result.has("event_id") or not event_result.has("classification"):
+			return false
+		if not _bounded_text(event_result["event_id"], 96):
+			return false
+		if completed[event_index] != event_result["event_id"]:
+			return false
+		var classification: Variant = event_result["classification"]
+		if not classification is Dictionary or classification.size() != 2 or not classification.has("finish_order") or not classification.has("dnf"):
+			return false
+		var seen := {}
+		for group in ["finish_order", "dnf"]:
+			if not classification[group] is Array:
+				return false
+			var place := 0
+			for pid: Variant in classification[group]:
+				place += 1
+				if not ids.has(pid) or seen.has(pid):
+					return false
+				seen[pid] = true
+				if group == "finish_order" and place <= CupStandingsScript.POINTS_BY_PLACE.size():
+					points_by_id[pid] += CupStandingsScript.POINTS_BY_PLACE[place - 1]
+		# Every roster participant is classified exactly once across both
+		# groups; AI DNFs are valid and earn zero.
+		if seen.size() != ids.size():
+			return false
+		if classification["dnf"].has(entry["human_id"]):
+			return false
+	if entry["status"] != "legacy_completed" and entry["points"] != points_by_id.get(entry["human_id"], entry["points"]):
+		return false
+	var scheduled: int = CUP_SCHEDULED_EVENTS[cup_id]
+	match entry["status"]:
+		"legacy_completed":
+			return results.is_empty() and entry["pending_token"] == "legacy-no-placements" and entry["award_place"] == LAST_PLACE
+		"completed":
+			if results.size() != scheduled or entry["pending_token"] != "complete":
+				return false
+			return _derived_place(entry) == entry["award_place"]
+		_:
+			# Active: rounds remain and nothing is earned yet.
+			if results.size() >= scheduled or entry["award_place"] != LAST_PLACE:
+				return false
+			return _is_pending_token(entry["pending_token"], cup_id, results.size())
+	return false
+
+
+## `cup_id:event-NNNNNNNNNNNN:round` bound to this cup's pending round.
+static func _is_pending_token(token: String, cup_id: String, round_index: int) -> bool:
+	var parts := token.split(":")
+	if parts.size() != 3 or parts[0] != cup_id or parts[2] != str(round_index):
+		return false
+	return RegEx.create_from_string("^event-[0-9]{12}$").search(parts[1]) != null
+
+
+## Human's final shared cup place from the stored classified results, or 0
+## when the standings cannot be derived.
+static func _derived_place(entry: Dictionary) -> int:
+	var ids: Array = []
+	var classifications: Array = []
+	for participant: Dictionary in entry["roster"]:
+		ids.append(participant["participant_id"])
+	for event_result: Dictionary in entry["event_results"]:
+		classifications.append(event_result["classification"])
+	var standings := CupStandingsScript.compute(ids, classifications)
+	if not standings["ok"]:
+		return 0
+	for row: Dictionary in standings["rows"]:
+		if row["participant_id"] == entry["human_id"]:
+			return int(row["cup_place"])
+	return 0
 
 
 static func _valid_records(value: Variant) -> bool:
