@@ -3880,7 +3880,7 @@ EOF
 #!/bin/sh
 case " \$* " in
 	*" --version "*) printf '4.7.2.stable.official.ed1daf0bf\n'; exit 0 ;;
-	*" --import "*) exit 0 ;;
+	*" --import "*) exec "$_e2e_bin" "\$@" ;;
 	*" --export-"*) rm -f "\$FAKE_DELETE_REPORT" 2>/dev/null; exit 99 ;;
 esac
 exit 0
@@ -3916,7 +3916,7 @@ EOF
 #!/bin/sh
 case " \$* " in
 	*" --version "*) printf '4.7.2.stable.official.ed1daf0bf\n'; exit 0 ;;
-	*" --import "*) exit 0 ;;
+	*" --import "*) exec "$_e2e_bin" "\$@" ;;
 	*" --export-"*)
 		rm -f "\$FAKE_REPLACE_REPORT" 2>/dev/null
 		printf 'attempt-id: rp1\ncommand: foreign\n' >"\$FAKE_REPLACE_REPORT" 2>/dev/null

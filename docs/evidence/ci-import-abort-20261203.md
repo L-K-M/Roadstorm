@@ -18,3 +18,9 @@ abort, a repeated abort, an early abort, a script error and a clean
 first import. The full pinned runtime-error lab also passed its six
 cases in an isolated local archive with the change. Hosted follow-up
 is tracked separately.
+
+The first complete hosted run with the retry passed the main CI job. Its
+export self-test exposed two old mock exporters that reported a successful
+import without creating a cache. Those fixtures now call the verified
+editor for import, then retain their simulated report-deletion/replacement
+failure. The runtime importer keeps its cache check.
