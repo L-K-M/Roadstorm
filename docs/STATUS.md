@@ -1074,3 +1074,9 @@ commit interface. The isolated lab passed 58 checks, and the resource scan
 passed. RaceSimulation still uses its kinematic path. Production adoption
 needs branch-continuous progress and gates, shared pair resolution, and the
 comparison with the frozen Riviera baseline.
+
+J40 adds a profile recovery and writer-lock component. The real-filesystem
+lab passes 135 checks, including a stale-reclaim regression that blocks a
+third writer. The runtime menu still uses the J28 profile store. Applying
+the lease and recovery protocol to its writes, exactly-once progression and
+native interruption checks remain open.
