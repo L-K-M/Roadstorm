@@ -83,7 +83,9 @@ func _case_curvature(case: Dictionary) -> void:
 	var runtime: RaceSimulation.CarRuntime = sim.cars.values()[0]
 	runtime.station_m = 352.0
 	var observation := sim._observation(sim.state.participants[0], runtime)
-	_check(case, absf(observation.road_curvature_50m - _expected_curvature(sim, 402.0)) < 1.0e-9, "planner observation samples 50m ahead, not current station")
+	var expected_curvature_per_m := _expected_curvature(sim, 402.0) / 100.0
+	_check(case, absf(observation.road_curvature_50m - expected_curvature_per_m) < 1.0e-9,
+		"planner observation samples 50m ahead in inverse metres")
 
 
 func _expected_curvature(p_sim: Simulation, p_station: float) -> float:

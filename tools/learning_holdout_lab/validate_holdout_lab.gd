@@ -65,6 +65,7 @@ var total_failures := 0
 var summary_path := ""
 var synthetic_document: Dictionary = {}
 var synthetic_scenarios: Array[Dictionary] = []
+var constant_policy_report: Dictionary = {}
 
 
 func _init() -> void:
@@ -231,8 +232,105 @@ func _run_freeze_case() -> void:
 		"actor_sha256": FileAccess.get_sha256(actor_stub), "code_hashes": wrong_hashes})
 	var wrong := Lab.assert_frozen(wrong_path, actor_stub)
 	test.equal(str(wrong.get("error", "")), "code_hash_mismatch", "changed runner hash refuses")
+	for path in ["tools/learning_pilot/training_callbacks.py", "tools/learning_eval_lab/validate_intent_matrix.gd",
+			"tools/learning_eval_lab/run_intent_matrix.sh", "tools/learning_pilot/m4b_validation_v2.json",
+			"tools/learning_pilot/bridge_env.py", "tools/learning_pilot/style_env.py", "tools/learning_pilot/bridge_transport.gd"]:
+		test.check(Lab.CODE_HASH_PATHS.has(path) and FileAccess.get_sha256(path).length() == 64,
+			"%s is hashed into the freeze" % path)
+	_run_selection_receipt_controls(test)
 	test.measurements = {"opened_holdout_scenarios": 0, "required_code_hashes": Lab.CODE_HASH_PATHS.size()}
 	_add_case(test)
+
+
+## Real files through the real receipt verifier, freeze writer and freeze check.
+## The actor is an arbitrary byte file: binding is by hash, and nothing here
+## loads an actor or opens a holdout scenario.
+func _run_selection_receipt_controls(test: Case) -> void:
+	var actor := "user://holdout_receipt_actor.json"
+	_write_json(actor, {"synthetic_actor_bytes_for_hash_binding": true})
+	var actor_sha := FileAccess.get_sha256(actor)
+	var manifest: Variant = JSON.parse_string(FileAccess.get_file_as_string(Lab.VALIDATION_MANIFEST_PATH))
+	var manifest_sha := str(manifest.get("manifest_sha256", ""))
+	var matrix := {"schema": Lab.INTENT_MATRIX_SCHEMA, "matrix": "final", "pass": true,
+		"actor_sha256": actor_sha, "manifest_sha256": manifest_sha}
+	var receipt := {"schema": Lab.SELECTION_RECEIPT_SCHEMA, "selected_seed": 1811,
+		"selected_actor_path": "holdout_receipt_actor.json", "selected_actor_sha256": actor_sha,
+		"selected_checkpoint_sha256": "a".repeat(64), "final_matrix_path": "holdout_receipt_matrix.json",
+		"final_matrix_sha256": "", "validation_manifest_sha256": manifest_sha,
+		"source_commit": "0123456789abcdef0123456789abcdef01234567", "created_utc": "2026-12-03T00:00:00Z",
+		"seeds": {"1811": {"status": "completed", "stop_reason": "decision_step_cap"},
+			"1812": {"status": "validation_failure", "stop_reason": "validation_failure"}}}
+	var valid := _receipt_fixture("valid", receipt, matrix)
+	var verified := Lab.verify_selection_receipt(valid["receipt"], valid["sha"], actor)
+	test.check(bool(verified.get("ok", false)), "valid selection receipt verifies: %s" % str(verified.get("detail", "")))
+	var made := Lab.freeze_record(actor, valid["receipt"], valid["sha"])
+	test.check(bool(made.get("ok", false)), "freeze record is built from a verified receipt")
+	var freeze_path := "user://holdout_receipt_freeze.json"
+	test.equal(Lab.write_json_checked(freeze_path, made.get("record", {})), "", "freeze record write verifies")
+	var frozen := Lab.assert_frozen(freeze_path, actor, valid["receipt"], valid["sha"])
+	test.check(bool(frozen.get("ok", false)), "bound freeze, receipt and actor accept: %s" % str(frozen.get("detail", "")))
+	test.equal(int(frozen.get("selected_seed", -1)), 1811, "selected seed is carried through the freeze")
+	test.equal(str(Lab.assert_frozen(freeze_path, actor).get("error", "")), "selection_receipt_missing",
+		"a freeze without a receipt refuses")
+	test.equal(str(Lab.assert_frozen(freeze_path, actor, valid["receipt"], "b".repeat(64)).get("error", "")),
+		"selection_receipt_hash_mismatch", "receipt bytes must match the supplied hash")
+	var receipt_controls := [
+		{"name": "schema", "code": "selection_receipt_schema", "receipt": func(r: Dictionary) -> void: r["schema"] = "roadstorm.other.v1"},
+		{"name": "foreign_seed", "code": "selection_receipt_seed", "receipt": func(r: Dictionary) -> void: r["selected_seed"] = 9999},
+		{"name": "missing_seed_record", "code": "selection_receipt_seed", "receipt": func(r: Dictionary) -> void: r["seeds"].erase("1812")},
+		{"name": "seed_without_stop_reason", "code": "selection_receipt_seed", "receipt": func(r: Dictionary) -> void: r["seeds"]["1811"].erase("stop_reason")},
+		{"name": "actor_mismatch", "code": "selection_receipt_actor_mismatch", "receipt": func(r: Dictionary) -> void: r["selected_actor_sha256"] = "c".repeat(64)},
+		{"name": "manifest_mismatch", "code": "selection_receipt_manifest", "receipt": func(r: Dictionary) -> void: r["validation_manifest_sha256"] = "d".repeat(64)},
+		{"name": "bad_source_commit", "code": "selection_receipt_schema", "receipt": func(r: Dictionary) -> void: r["source_commit"] = "HEAD"},
+		{"name": "failed_final_matrix", "code": "selection_receipt_matrix", "matrix": func(m: Dictionary) -> void: m["pass"] = false},
+		{"name": "midpoint_matrix", "code": "selection_receipt_matrix", "matrix": func(m: Dictionary) -> void: m["matrix"] = "midpoint"},
+		{"name": "matrix_validated_other_actor", "code": "selection_receipt_matrix", "matrix": func(m: Dictionary) -> void: m["actor_sha256"] = "e".repeat(64)},
+	]
+	for control in receipt_controls:
+		var changed_receipt: Dictionary = receipt.duplicate(true)
+		var changed_matrix: Dictionary = matrix.duplicate(true)
+		if control.has("receipt"):
+			control["receipt"].call(changed_receipt)
+		if control.has("matrix"):
+			control["matrix"].call(changed_matrix)
+		var fixture := _receipt_fixture(str(control["name"]), changed_receipt, changed_matrix)
+		var result := Lab.verify_selection_receipt(fixture["receipt"], fixture["sha"], actor)
+		test.equal(str(result.get("error", "")), str(control["code"]), "%s receipt refuses" % str(control["name"]))
+	var stale_matrix := _receipt_fixture("stale_matrix", receipt, matrix)
+	_write_json("user://holdout_receipt_matrix_stale_matrix.json", {"schema": "tampered"})
+	test.equal(str(Lab.verify_selection_receipt(stale_matrix["receipt"], stale_matrix["sha"], actor).get("error", "")),
+		"selection_receipt_matrix", "final matrix bytes changed after selection refuse")
+	var other := _receipt_fixture("other_receipt", receipt, matrix, "2026-12-03T00:00:01Z")
+	test.equal(str(Lab.assert_frozen(freeze_path, actor, other["receipt"], other["sha"]).get("error", "")),
+		"selection_receipt_freeze_mismatch", "freeze bound to another receipt refuses")
+	var unbound: Dictionary = made.get("record", {}).duplicate(true)
+	unbound.erase("selection_receipt_sha256")
+	_write_json("user://holdout_receipt_unbound_freeze.json", unbound)
+	test.equal(str(Lab.assert_frozen("user://holdout_receipt_unbound_freeze.json", actor, valid["receipt"], valid["sha"]).get("error", "")),
+		"selection_receipt_freeze_mismatch", "freeze without a receipt binding refuses")
+	# Result persistence is checked: an unwritable path is an error, never success.
+	test.check(not Lab.write_json_checked("user://holdout_receipt_actor.json/child.json", {}).is_empty(),
+		"unwritable result path is reported")
+	var persisted := Lab.persist_results([{"name": "summary", "path": "user://holdout_persist_summary.json", "document": {"ok": true}},
+		{"name": "matrix", "path": "user://holdout_receipt_actor.json/matrix.json", "document": {}}])
+	test.check(persisted.size() == 1 and str(persisted[0]).begins_with("matrix:"), "one failed result write is reported")
+	var accounting := Lab.row_accounting(81, 81, 27)
+	test.equal([int(accounting["rows_executed"]), int(accounting["classic_rows_executed"]),
+		int(accounting["learned_rows_executed"]), int(accounting["repeat_rows_executed"])], [162, 54, 108, 81],
+		"holdout accounting counts the in-process repeat rows")
+
+
+func _receipt_fixture(name: String, receipt: Dictionary, matrix: Dictionary, created_utc: String = "") -> Dictionary:
+	var matrix_name := "holdout_receipt_matrix_%s.json" % name
+	_write_json("user://" + matrix_name, matrix)
+	var document := receipt.duplicate(true)
+	document["final_matrix_path"] = matrix_name
+	document["final_matrix_sha256"] = FileAccess.get_sha256("user://" + matrix_name)
+	if not created_utc.is_empty():
+		document["created_utc"] = created_utc
+	var path := "user://holdout_receipt_%s.json" % name
+	_write_json(path, document)
+	return {"receipt": path, "sha": FileAccess.get_sha256(path)}
 
 
 func _run_validator_case() -> void:
@@ -268,7 +366,10 @@ func _run_validator_case() -> void:
 func _run_constant_policy_case() -> void:
 	var test := Case.new()
 	test.name = "constant_unsafe_policy_27_row_negative_controls"
-	var report := constant_policy_control(test, synthetic_scenarios, 120)
+	var started_usec := Time.get_ticks_usec()
+	var report := constant_policy_control(test, synthetic_scenarios, 0)
+	report["wall_seconds"] = float(Time.get_ticks_usec() - started_usec) / 1000000.0
+	constant_policy_report = report
 	test.measurements = report
 	_add_case(test)
 
@@ -284,8 +385,13 @@ static func constant_policies() -> Array:
 	]
 
 
-static func constant_policy_control(test: Case, scenarios: Array, decision_limit: int = 120) -> Dictionary:
+## Plan 13.5: run every constant policy as a full-length 27-row matrix and
+## report its real outcome under the unchanged holdout gates. The case checks
+## that each row really executed to a terminal outcome; whether the gates
+## reject a policy is recorded for a coordinator decision, never assumed.
+static func constant_policy_control(test: Case, scenarios: Array, decision_limit: int = 0) -> Dictionary:
 	var outcomes := []
+	var not_discriminated: Array[String] = []
 	for spec in constant_policies():
 		var rows := []
 		for scenario in scenarios:
@@ -293,23 +399,53 @@ static func constant_policy_control(test: Case, scenarios: Array, decision_limit
 			rows.append(row)
 			test.check(int(row.get("decisions", 0)) > 0, "%s/%s executes real decisions" % [str(spec["name"]), str(scenario["id"])])
 			test.equal(int(row.get("environment_errors", -1)), 0, "%s/%s has no environment error" % [str(spec["name"]), str(scenario["id"])])
-			test.check(bool(row.get("test_decision_limit_reached", false)) or bool(row.get("participant_finished", false)) \
-				or bool(row.get("safety_cap", false)) or int(row.get("refusals", 0)) > 0, "%s/%s has an actual terminal/limit outcome" % [str(spec["name"]), str(scenario["id"])])
+			if decision_limit == 0:
+				test.check(not bool(row.get("test_decision_limit_reached", true)),
+					"%s/%s is not truncated by a test limit" % [str(spec["name"]), str(scenario["id"])])
+			test.check(bool(row.get("participant_finished", false)) or bool(row.get("safety_cap", false)) \
+				or int(row.get("refusals", 0)) > 0 or bool(row.get("bridge_truncated", false)) \
+				or (decision_limit > 0 and bool(row.get("test_decision_limit_reached", false))),
+				"%s/%s has an actual terminal outcome" % [str(spec["name"]), str(scenario["id"])])
 		var result := validate_policy_matrix(rows, scenarios)
 		test.equal(rows.size(), 27, "%s has 27 actual rows" % str(spec["name"]))
-		test.check(_has_failure_code(result["failures"], "finish_gate:switch") or \
-			_has_failure_code(result["failures"], "recovery_gate:switch"), "%s fails a finish/recovery gate" % str(spec["name"]))
-		test.check(not bool(result["pass"]), "%s 27-row matrix is rejected" % str(spec["name"]))
-		outcomes.append({"policy": str(spec["name"]), "rows": rows.size(), "decisions": rows.map(func(row): return int(row["decisions"])),
-			"participant_finishes": rows.filter(func(row): return bool(row["participant_finished"])).size(),
+		var gate_failures: Array = result["failures"]
+		var finish_rejected := _has_failure_code(gate_failures, "finish_gate:switch")
+		var recovery_rejected := _has_failure_code(gate_failures, "recovery_gate:switch") \
+			or _has_failure_code(gate_failures, "episode_recovery_gate:switch")
+		if not (finish_rejected or recovery_rejected):
+			not_discriminated.append(str(spec["name"]))
+		var reasons := {}
+		for row in rows:
+			var reason := str(row["termination_reason"])
+			reasons[reason] = int(reasons.get(reason, 0)) + 1
+		outcomes.append({"policy": str(spec["name"]), "rows": rows.size(),
+			"participant_finishes": result["metrics"]["participant_finishes"],
+			"safety_caps": result["metrics"]["safety_caps"],
 			"recovery_count": result["metrics"]["recovery_count"], "mean_recoveries": result["metrics"]["mean_recoveries"],
 			"max_recoveries": result["metrics"]["max_recoveries"], "refusals": result["metrics"]["refusals"],
 			"environment_errors": result["metrics"]["environment_errors"],
-			"termination_reasons": rows.map(func(row): return str(row["termination_reason"])).reduce(func(unique, value):
-				if not unique.has(value): unique.append(value)
-				return unique, []), "failures": result["failures"], "matrix_rows": rows})
+			"decisions_total": rows.reduce(func(total, row): return total + int(row["decisions"]), 0),
+			"decisions_max": rows.reduce(func(largest, row): return maxi(largest, int(row["decisions"])), 0),
+			"termination_reasons": reasons, "gate_failures": gate_failures,
+			"rejected_by_finish_gate": finish_rejected, "rejected_by_recovery_gates": recovery_rejected,
+			"rejected_by_any_holdout_gate": not bool(result["pass"]), "matrix_rows": rows.map(_compact_row)})
 	return {"policies": outcomes.size(), "rows_per_policy": 27, "actual_rows": outcomes.size() * 27,
-		"decision_limit": decision_limit, "outcomes": outcomes, "holdout_races_executed": 0}
+		"decision_limit": decision_limit, "full_length": decision_limit == 0, "outcomes": outcomes,
+		"not_discriminated_by_finish_or_recovery_gates": not_discriminated,
+		"plan_13_5_expectation_met": not_discriminated.is_empty(),
+		"holdout_races_executed": 0, "synthetic_seeds": "42000 + 13 * row index; never 9907-10869"}
+
+
+## Outcome fields only; per-decision command telemetry is validated, not printed.
+static func _compact_row(row: Dictionary) -> Dictionary:
+	return {"scenario": row.get("scenario"), "seed": row.get("seed"), "family": row.get("family"),
+		"difficulty": row.get("difficulty"), "personality": row.get("personality"),
+		"decisions": row.get("decisions"), "consumed_ticks": row.get("consumed_ticks"),
+		"participant_finished": row.get("participant_finished"), "termination_reason": row.get("termination_reason"),
+		"safety_cap": row.get("safety_cap"), "refusals": row.get("refusals"),
+		"environment_errors": row.get("environment_errors"), "recovery_count": row.get("recovery_count"),
+		"recovery_events": row.get("recovery_events"), "realized_passes": row.get("realized_passes"),
+		"safety_interventions": row.get("safety_interventions")}
 
 
 static func validate_policy_matrix(rows: Array, scenarios: Array) -> Dictionary:
@@ -319,6 +455,7 @@ static func validate_policy_matrix(rows: Array, scenarios: Array) -> Dictionary:
 	for scenario in scenarios: expected[str(scenario["id"])] = scenario
 	var seen := {}
 	var finishes := 0
+	var safety_caps := 0
 	var recoveries := 0
 	var max_recoveries := 0
 	var refusals := 0
@@ -336,19 +473,22 @@ static func validate_policy_matrix(rows: Array, scenarios: Array) -> Dictionary:
 		seen[id] = true
 		_row_integrity(row, expected[id], "switch/%s" % id, failures, false)
 		finishes += int(bool(row.get("participant_finished", false)))
+		safety_caps += int(bool(row.get("safety_cap", false)) or str(row.get("termination_reason", "")) == "safety_cap")
 		recoveries += int(row.get("recovery_count", 0))
 		max_recoveries = maxi(max_recoveries, int(row.get("recovery_count", 0)))
 		refusals += int(row.get("refusals", 0))
 		environment_errors += int(row.get("environment_errors", 0))
 	if seen.size() != 27: failures.append("style_count:switch")
 	var mean_recoveries := float(recoveries) / 27.0
+	# The same per-style gates as validate(), applied to one constant policy.
 	if finishes != 27: failures.append("finish_gate:switch")
+	if safety_caps != 0: failures.append("safety_cap_gate:switch")
 	if refusals != 0: failures.append("refusal_gate:switch")
 	if environment_errors != 0: failures.append("environment_error_gate:switch")
 	if mean_recoveries > 1.0: failures.append("recovery_gate:switch")
 	if max_recoveries > 3: failures.append("episode_recovery_gate:switch")
 	return {"pass": failures.is_empty(), "failures": failures, "expected_rows": 27, "actual_rows": rows.size(),
-		"metrics": {"participant_finishes": finishes, "recovery_count": recoveries,
+		"metrics": {"participant_finishes": finishes, "safety_caps": safety_caps, "recovery_count": recoveries,
 			"mean_recoveries": mean_recoveries, "max_recoveries": max_recoveries,
 			"refusals": refusals, "environment_errors": environment_errors}}
 
@@ -536,13 +676,33 @@ func _add_case(test: Case) -> void:
 
 
 func _finish(passed: bool) -> void:
+	var discrimination := {}
+	for outcome in constant_policy_report.get("outcomes", []):
+		discrimination[str(outcome["policy"])] = {"participant_finishes": outcome["participant_finishes"],
+			"safety_caps": outcome["safety_caps"], "mean_recoveries": outcome["mean_recoveries"],
+			"max_recoveries": outcome["max_recoveries"], "refusals": outcome["refusals"],
+			"rejected_by_finish_gate": outcome["rejected_by_finish_gate"],
+			"rejected_by_recovery_gates": outcome["rejected_by_recovery_gates"],
+			"rejected_by_any_holdout_gate": outcome["rejected_by_any_holdout_gate"]}
 	var summary := {"schema": "roadstorm.learning_holdout_lab.validation.v1", "pass": passed,
 		"cases": cases.size(), "checks": total_checks, "checks_failed": total_failures,
 		"holdout_races_executed": 0, "real_81_row_matrix": "deferred",
-		"manifest_sha256": Lab.COMMITTED_MANIFEST_SHA256}
-	if not summary_path.is_empty(): _write_json(summary_path, summary)
+		"manifest_sha256": Lab.COMMITTED_MANIFEST_SHA256,
+		"constant_policy_controls": {"full_length": bool(constant_policy_report.get("full_length", false)),
+			"decision_limit": constant_policy_report.get("decision_limit", -1),
+			"wall_seconds": constant_policy_report.get("wall_seconds", 0.0), "per_policy": discrimination,
+			"not_discriminated_by_finish_or_recovery_gates": constant_policy_report.get("not_discriminated_by_finish_or_recovery_gates", []),
+			"plan_13_5_expectation_met": bool(constant_policy_report.get("plan_13_5_expectation_met", false)),
+			"status": "recorded_for_coordinator_decision_gates_unchanged"}}
+	var write_error := ""
+	if not summary_path.is_empty():
+		write_error = Lab.write_json_checked(summary_path, summary)
 	print("HOLDOUT_LAB_VALIDATION_SUMMARY " + JSON.stringify(summary))
 	print("CHECKS_TOTAL=%d CHECKS_FAILED=%d" % [total_checks, total_failures])
+	if not write_error.is_empty():
+		push_error("cannot write holdout validation summary: %s" % write_error)
+		quit(Lab.EXIT_WRITE_FAILED)
+		return
 	quit(0 if passed else 1)
 
 

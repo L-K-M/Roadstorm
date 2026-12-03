@@ -24,6 +24,18 @@ const NORMALIZATION_REVISION_V2 := "ai_shared_v2_norm"
 const REWARD_REVISION_V2 := "roadstorm.reward.m4b3_conditioned.v1"
 const REWARD_COMPONENTS_V2 := ["progress", "clean_pass", "recovery", "off_road_decision",
 	"no_progress", "valid_finish", "contact", "heavy_contact", "lane_reversal", "surge_bonus", "switch_bonus"]
+const REWARD_UNAVAILABLE_V2 := ["contact", "heavy_contact", "lane_reversal"]
+## Plan section 7 no-progress window. A qualifying decision ends below 2 m/s
+## with under 0.5 m of valid forward progress, outside the 12-tick
+## post-recovery grace. Each qualifying decision pays -0.02 until ten have been
+## charged in the current contiguous window, then zero, so the window total is
+## capped at -0.20. Only >=0.5 m of valid progress, reset or termination ends
+## the window; grace and non-qualifying stalls neither charge nor reset it.
+const NO_PROGRESS_PENALTY := -0.02
+const NO_PROGRESS_WINDOW_CHARGES := 10
+const NO_PROGRESS_MAX_FINAL_SPEED_M_S := 2.0
+const NO_PROGRESS_MIN_FORWARD_M := 0.5
+const NO_PROGRESS_RECOVERY_GRACE_TICKS := 12
 const ACTION_NAMES := ["steer", "throttle", "brake", "handbrake"]
 const INTENT_ACTION_NAMES := ["lateral_target", "desired_speed_fraction", "commitment", "drift_preference"]
 const TICK_RATE_HZ := 60.0
@@ -172,7 +184,10 @@ func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
 	termination_reason = ""
 	last_error = ""
 	_reset_generation += 1
-	_episode_id = "%s:%d:%s" % [training_id, p_seed, simulation.difficulty] \
+	# The generation makes every v2 episode in one bridge lifetime (one run)
+	# distinct, including repeated resets of the same seed. It stays
+	# deterministic, so fresh bridges built the same way replay equal digests.
+	_episode_id = "%s:%d:%s:%d" % [training_id, p_seed, simulation.difficulty, _reset_generation] \
 		if observation_layout_revision == OBSERVATION_LAYOUT_V2 else "%d:%d" % [p_seed, _reset_generation]
 	_intent.reset()
 	_last_intent_telemetry = {}
@@ -192,11 +207,26 @@ func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
 	_distance_window.append({"tick": simulation.state.race_ticks, "delta": 0.0})
 	_last_reward = {}
 	_last_observation = observation()
-	return {"ok": true, "observation": _last_observation.duplicate(true), "reward": 0.0,
+	var response := {"ok": true, "observation": _last_observation.duplicate(true), "reward": 0.0,
 		"terminated": false, "truncated": false, "elapsed_ticks": 0, "episode_steps": 0,
 		"termination_reason": "", "state_digest": state_digest(), "initial_digest": RaceSimulation.digest(initial_capture),
 		"scenario_family": "", "scenario_difficulty": simulation.difficulty,
 		"recovery_events": _recovery_events.duplicate(true) if observation_layout_revision == OBSERVATION_LAYOUT_V2 else []}
+	if reward_revision == REWARD_REVISION_V2:
+		response["reward_details"] = reset_reward_details()
+		response["reward_revision"] = reward_revision
+		response["episode_id"] = _episode_id
+	return response
+
+
+## Zero-valued v2 reward contract for reset responses: the exact preregistered
+## component key set and revision, so consumers validate one shape everywhere.
+func reset_reward_details() -> Dictionary:
+	var components := {}
+	for name in REWARD_COMPONENTS_V2:
+		components[name] = 0.0
+	return {"total": 0.0, "components": components, "revision": REWARD_REVISION_V2,
+		"unavailable": REWARD_UNAVAILABLE_V2.duplicate(), "episode_id": _episode_id}
 
 
 ## Applies one continuous four-value command for exactly twelve logical ticks,
@@ -274,7 +304,6 @@ func _step_command(command: DriverCommand, executed_steer: float) -> Dictionary:
 	var cap := int(simulation.max_ticks)
 	var consumed := 0
 	var tick_failure := ""
-	var recovery_event_position: Dictionary = {}
 	var participant: RaceState.RaceParticipant = simulation.state.participant(training_id)
 	while simulation._logical_ticks() < target_ticks:
 		if participant.status == RaceState.ParticipantStatus.FINISHED or simulation.state.is_finished or simulation._logical_ticks() >= cap:
@@ -303,15 +332,15 @@ func _step_command(command: DriverCommand, executed_steer: float) -> Dictionary:
 			_last_recovery_tick = simulation.state.race_ticks
 			if observation_layout_revision == OBSERVATION_LAYOUT_V2:
 				var runtime: RaceSimulation.CarRuntime = simulation.cars[training_id]
-				recovery_event_position = {"lap_index": simulation.state.participant(training_id).lap_index,
-					"station_m": runtime.station_m}
+				# Open-table grids can sit behind station zero. Recovery bins cover the route.
+				var event_station_m := clampf(runtime.station_m, 0.0, progress.lap_length_m)
 				for recovery_index in range(new_recoveries):
 					_recovery_events.append({"episode_id": _episode_id, "participant_id": training_id,
 						"recovery_count": _history_recovery_count - new_recoveries + recovery_index + 1,
 						"tick": simulation._logical_ticks(),
-						"lap_index": recovery_event_position["lap_index"],
-						"station_m": recovery_event_position["station_m"],
-						"route_bin": int(floor(float(recovery_event_position["station_m"]) / 100.0)),
+						"lap_index": participant.lap_index,
+						"station_m": event_station_m,
+						"route_bin": int(floor(event_station_m / 100.0)),
 						"course_revision": progress.revision, "difficulty": simulation.difficulty})
 	# One executed normalized target per decision, not per physics tick.
 	_executed_history.append({"tick": simulation.state.race_ticks, "steer": executed_steer})
@@ -334,6 +363,10 @@ func _step_command(command: DriverCommand, executed_steer: float) -> Dictionary:
 		termination_reason = "tick_limit"
 	else:
 		termination_reason = ""
+	if terminal and reward_revision == REWARD_REVISION_V2:
+		# Termination closes the no-progress window after the ending decision
+		# has been charged under the ordinary rule.
+		_no_progress_decisions = 0
 	var response := _response()
 	response["consumed_ticks"] = consumed
 	if not tick_failure.is_empty():
@@ -454,7 +487,7 @@ func observation() -> Dictionary:
 		"19": float(simulation._frame_at(runtime.station_m + 50.0)["width_m"]),
 		"24": float(simulation._frame_at(runtime.station_m + 100.0)["width_m"]),
 	}
-	return {
+	var result := {
 		"schema_version": OBSERVATION_SCHEMA, "observation_layout_revision": observation_layout_revision,
 		"feature_count": 64, "observation_id": "%s.t%06d" % [training_id, sampled_tick],
 		"participant_id": training_id, "difficulty": simulation.difficulty, "style": style,
@@ -473,6 +506,11 @@ func observation() -> Dictionary:
 		"fallback": {"active": false},
 		"occupancy_encounter_gap_m": null,
 	}
+	if observation_layout_revision == OBSERVATION_LAYOUT_V2:
+		# The v2 contract carries the style one-hot in the nested observation at
+		# reset and at every step, mirroring feature slots 60/61 exactly.
+		result["style_inputs"] = [features[60], features[61]]
+	return result
 
 
 func reward_for(p_ticks: Array, p_before: Dictionary) -> Dictionary:
@@ -565,18 +603,15 @@ func reward_for_v2(p_ticks: Array, p_before: Dictionary, p_components: Array = [
 		var final_cars: Dictionary = p_ticks.back().get("cars", {})
 		if final_cars.has(training_id):
 			final_speed = float(final_cars[training_id].get("speed_m_s", final_speed))
-	if final_speed < 2.0 and valid_forward < 0.5:
-		if simulation.state.race_ticks - _last_recovery_tick < 12:
-			# Grace suppresses the charge without discarding the pre-recovery window.
-			components["no_progress"] = 0.0
-		else:
-			_no_progress_decisions += 1
-			components["no_progress"] = -0.02 * float(mini(_no_progress_decisions, 10))
-	elif valid_forward >= 0.5:
+	# _no_progress_decisions counts decisions charged in the current window.
+	# Each charge is the incremental -0.02, never the running window total.
+	var in_grace := simulation.state.race_ticks - _last_recovery_tick < NO_PROGRESS_RECOVERY_GRACE_TICKS
+	if valid_forward >= NO_PROGRESS_MIN_FORWARD_M:
 		_no_progress_decisions = 0
-		components["no_progress"] = 0.0
-	else:
-		components["no_progress"] = -0.02 * float(_no_progress_decisions)
+	elif final_speed < NO_PROGRESS_MAX_FINAL_SPEED_M_S and not in_grace \
+			and _no_progress_decisions < NO_PROGRESS_WINDOW_CHARGES:
+		_no_progress_decisions += 1
+		components["no_progress"] = NO_PROGRESS_PENALTY
 	for crossing in crossing_states:
 		if not _clean_crossing(crossing):
 			continue
@@ -598,7 +633,7 @@ func reward_for_v2(p_ticks: Array, p_before: Dictionary, p_components: Array = [
 	for value in components.values():
 		total += float(value)
 	return {"total": total, "components": components, "revision": REWARD_REVISION_V2,
-		"unavailable": ["contact", "heavy_contact", "lane_reversal"], "episode_id": _episode_id}
+		"unavailable": REWARD_UNAVAILABLE_V2.duplicate(), "episode_id": _episode_id}
 
 
 func state_digest() -> String:

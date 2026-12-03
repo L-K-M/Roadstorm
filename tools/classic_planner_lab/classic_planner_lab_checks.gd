@@ -77,6 +77,7 @@ var case_results: Array[Dictionary] = []
 func run_all() -> Dictionary:
 	var calls := [
 		Callable(self, "_case_observation_decoding_from_record"),
+		Callable(self, "_case_curvature_units_feature_path"),
 		Callable(self, "_case_follow_racing_line_decision"),
 		Callable(self, "_case_overtake_left_right_and_reaction"),
 		Callable(self, "_case_slower_leader_follow_reaction"),
@@ -359,7 +360,8 @@ func _case_observation_decoding_from_record() -> Dictionary:
 		11: 1.0,
 		14: 0.6,
 		16: 0.4,
-		17: 0.0001,
+		# Signed curvature x 100 m: 1.0 is a 100 m radius, decoded as 0.01 1/m.
+		17: 1.0,
 		18: 0.5,
 		27: 0.5,
 		28: -0.3,
@@ -429,6 +431,32 @@ func _case_observation_decoding_from_record() -> Dictionary:
 	var bad_obs := ClassicPlanner.ClassicObservation.from_record(bad_record, context)
 	case.check(not bad_obs.is_valid(), "nonfinite feature is refused by is_valid")
 	case.measurements["decoded_neighbours"] = obs.neighbors.size()
+	return case.result()
+
+
+## Feature 17 is signed curvature x 100 m; the planner consumes 1/m. A 100 m
+## radius therefore decodes to 0.01 and reaches the corner-pace floor, while a
+## 1 km sweeper decodes to 0.001 and keeps 95% of the straight-line pace.
+func _case_curvature_units_feature_path() -> Dictionary:
+	var case := Case.new()
+	case.name = "curvature_units_feature_path"
+	var context := make_context()
+	var straight_pace := 0.85 * ClassicPlanner.PersonalityProfile.preset(ClassicPlanner.Personality.BALANCED).pace_scale
+	var paces := {}
+	for radius_m in [100.0, 1000.0]:
+		var feature: float = 100.0 / radius_m
+		var record := make_record(context, {17: feature})
+		var obs := ClassicPlanner.ClassicObservation.from_record(record, context)
+		case.close(obs.road_curvature_50m, 1.0 / radius_m, FLOAT_TOLERANCE, "%d m radius decodes to 1/m" % int(radius_m))
+		var result := ClassicPlanner.new().plan(obs, ClassicPlanner.Personality.BALANCED)
+		case.check(result.accepted, "%d m radius plan accepted" % int(radius_m))
+		case.equal(result.decision, "follow_line", "%d m radius follows the line" % int(radius_m))
+		paces[radius_m] = float(result.telemetry.get("proposed", {}).get("pace_norm", -1.0))
+	case.close(paces[100.0], straight_pace * ClassicPlanner.CORNER_PACE_MIN, FLOAT_TOLERANCE, "100 m radius reaches CORNER_PACE_MIN")
+	case.close(paces[1000.0], straight_pace * 0.95, FLOAT_TOLERANCE, "1 km sweeper keeps 95% corner scale")
+	case.check(paces[1000.0] > straight_pace * ClassicPlanner.CORNER_PACE_MIN + 0.1, "1 km sweeper does not hit CORNER_PACE_MIN")
+	case.measurements["pace_100m"] = paces[100.0]
+	case.measurements["pace_1000m"] = paces[1000.0]
 	return case.result()
 
 

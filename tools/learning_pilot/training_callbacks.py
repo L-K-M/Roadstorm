@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""M4B v2 stop rules, atomic checkpoint seams and validation-only selection.
+"""M4B v2 stop rules, post-update checkpoint seams and validation-only selection.
 
 This module does not train or evaluate. Validation records must be supplied by the
 separately owned evaluator; absent results are refused, never synthesized.
+
+Matrix documents follow interface I1 (``roadstorm.learning_intent_matrix.v1``
+plus ``wall_seconds``, ``rows_executed``, ``classic_rows_executed``, ``matrix``,
+``actor_sha256``, ``source_commit`` and per-style clean-pass counts). Every
+counter that a gate reads is recomputed from typed rows; a reported aggregate
+that disagrees with its rows is refused as corrupt evidence.
 """
 from __future__ import annotations
 
@@ -12,23 +18,58 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import tempfile
 from typing import Callable, Iterable, Mapping, Sequence
 
-from stable_baselines3.common.callbacks import BaseCallback
-
-from curriculum import STAGE_STEPS, TRAINING_DECISIONS
+from curriculum import FAMILIES, DIFFICULTIES, TRAINING_DECISIONS
 
 CHECKPOINT_BOUNDARIES = (2048, 4096, 6144, 8192)
+# Matrix seams. Both run after the optimizer update that completes the count.
+VALIDATION_SEAMS = {4096: "midpoint", TRAINING_DECISIONS: "final"}
+PREREGISTERED_SEEDS = (1811, 1812)
 IMMEDIATE_ABORT_CATEGORIES = (
     "seed_leakage", "manifest_mismatch", "schema_revision_mismatch",
-    "reward_revision_mismatch", "unknown_reward_component", "nonfinite_observation",
-    "nonfinite_reward", "worker_failure", "export_parity_exceeded",
+    "reward_revision_mismatch", "unknown_reward_component", "reward_component_contract",
+    "nonfinite_observation", "nonfinite_reward", "worker_failure", "export_parity_exceeded",
 )
+EXPORT_PARITY_LIMIT = 1e-4
 MIDPOINT_ROWS = 27
 FINAL_ROWS = 81
+STYLES = ("surge", "switch")
+MATRIX_SCHEMA = "roadstorm.learning_intent_matrix.v1"
+# Status written by ppo_pilot for a curriculum seed whose midpoint and final
+# matrices passed. Selection admits no other status.
+SEED_PASSED_STATUS = "curriculum_seed_passed_not_m4b_acceptance"
 VALIDATION_MANIFEST_PATH = Path(__file__).with_name("m4b_validation_v2.json")
 VALIDATION_MANIFEST_SHA256 = "3834fec9790c7eaa8989367306c37c032309c9c6d76ccceaacc54ac11009f9f0"
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_HEX40 = re.compile(r"[0-9a-f]{40}")
+
+
+class ValidationGateFailure(RuntimeError):
+    """A complete, schema-valid matrix failed a preregistered gate."""
+
+    def __init__(self, matrix: str, decision_steps: int, failures: Sequence[str]) -> None:
+        super().__init__(f"{matrix} validation failed at {decision_steps}: {sorted(set(failures))[:20]}")
+        self.matrix = matrix
+        self.decision_steps = decision_steps
+        self.failures = sorted(set(failures))
+
+
+class ExportParityError(RuntimeError):
+    def __init__(self, decision_steps: int, error: float) -> None:
+        super().__init__(f"export parity failed at {decision_steps}: {error}")
+        self.decision_steps = decision_steps
+        self.error = error
+
+
+def is_sha256(value: object) -> bool:
+    return isinstance(value, str) and _HEX64.fullmatch(value) is not None
+
+
+def is_commit(value: object) -> bool:
+    return isinstance(value, str) and _HEX40.fullmatch(value) is not None
 
 
 def _fraction(numerator: int, denominator: int, name: str) -> float:
@@ -42,7 +83,7 @@ def immediate_abort(flags: Mapping[str, bool], *, export_parity_error: float | N
     if export_parity_error is not None and not math.isfinite(export_parity_error):
         raise ValueError("export parity must be finite")
     found = [name for name in IMMEDIATE_ABORT_CATEGORIES if flags.get(name, False)]
-    if export_parity_error is not None and export_parity_error > 1e-4:
+    if export_parity_error is not None and export_parity_error > EXPORT_PARITY_LIMIT:
         found.append("export_parity_exceeded")
     return found
 
@@ -85,7 +126,11 @@ def recovery_stop(episodes: Sequence[Mapping], *, late: bool = False) -> list[st
 def episode_stop(episode: Mapping, *, stage: str | None = None,
                  immediate_flags: Mapping[str, bool] | None = None,
                  export_parity_error: float | None = None) -> list[str]:
-    """Immediate and per-episode rules; call early_stop/late_stop on the batch."""
+    """Immediate and per-episode rules; call early_stop/late_stop on the batch.
+
+    Applies to completed and in-progress episodes alike: the >10 recovery rule
+    in section 9.1 is not restricted to completed episodes.
+    """
     if stage not in (None, "A", "B", "C", "D"):
         raise ValueError("unknown stage")
     reasons = immediate_abort(immediate_flags or {}, export_parity_error=export_parity_error)
@@ -154,14 +199,7 @@ def midpoint_stop(results: Sequence[Mapping]) -> list[str]:
     return reasons
 
 
-def _count(document: Mapping, name: str) -> int:
-    value = document[name]
-    if type(value) is not int or value < 0:
-        raise ValueError(f"{name} must be a nonnegative integer")
-    return value
-
-
-def _manifest_contract() -> tuple[str, dict[tuple[str, int, str, str, str], str]]:
+def _manifest_contract() -> tuple[str, dict, dict]:
     """Return the pinned canonical digest and exact validation identities."""
     raw = VALIDATION_MANIFEST_PATH.read_bytes()
     document = json.loads(raw)
@@ -182,7 +220,7 @@ def _manifest_contract() -> tuple[str, dict[tuple[str, int, str, str, str], str]
     identities = {}
     for row in rows:
         identity = (row["id"], row["seed"], row["family"], row["difficulty"], row["personality"])
-        if identity in identities.values():
+        if identity in identities:
             raise ValueError("duplicate validation manifest identity")
         identities[identity] = row["scenario_id"]
     expected_identities = {(value, int(value.split("/")[0]), value.split("/")[1],
@@ -206,7 +244,8 @@ def _bind_validation_rows(validation: Mapping, identities: Mapping, count: int, 
         style = result["style"]
         rows = result["rows"]
         if len(rows) != count:
-            raise ValueError(f"{style}: {seam} requires exactly {count} supplied rows")
+            failures.append(f"{style}:{seam}_row_count")
+            continue
         seen = set()
         for row in rows:
             scenario_id = row.get("scenario_id")
@@ -231,65 +270,301 @@ def _bind_validation_rows(validation: Mapping, identities: Mapping, count: int, 
     return sorted(set(failures))
 
 
-def validation_hard_gates(validation: Mapping) -> list[str]:
-    """Bind both matrices to the committed manifest, then apply hard gates."""
-    digest, identities, final_identities = _manifest_contract()
-    if validation.get("manifest_sha256") != digest:
-        return ["validation_manifest_sha256"]
-    reasons = _bind_validation_rows(validation["midpoint"], identities, MIDPOINT_ROWS, "midpoint")
-    midpoint = validation["midpoint"]
-    if sorted(result["style"] for result in midpoint["styles"]) != ["surge", "switch"]:
-        raise ValueError("midpoint validation requires exactly one surge and one switch result")
-    if midpoint["decision_steps"] != 4096:
-        raise ValueError("midpoint seam must be at 4096 decisions")
-    if not reasons:
-        reasons.extend(midpoint_stop(midpoint["styles"]))
-    final = validation["final"]
-    reasons.extend(_bind_validation_rows(final, final_identities, FINAL_ROWS, "final"))
-    if reasons:
-        return sorted(set(reasons))
-    if final["decision_steps"] != 8192:
-        raise ValueError("final seam must be at 8192 decisions")
-    if sorted(result["style"] for result in final["styles"]) != ["surge", "switch"]:
-        raise ValueError("final validation requires exactly one surge and one switch result")
-    for result in final["styles"]:
+_ROW_BOOLS = ("valid_finish", "safety_cap", "refusal", "environment_error", "over_300",
+              "personality_valid", "placement_valid")
+_ROW_COUNTS = ("recoveries", "refusals", "environment_errors", "material_proposals",
+               "material_corrections", "emergency_replacements", "decisions")
+_EVENT_FIELDS = ("episode_id", "participant_id", "recovery_count", "tick", "lap_index",
+                 "station_m", "route_bin", "course_revision", "difficulty")
+_CLEAN_PASS_ROW_FIELDS = ("clean_pass_successes", "clean_pass_opportunities")
+
+
+def _is_count(value: object) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _is_finite_number(value: object) -> bool:
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def _row_schema_failures(row: object, style: str, prefix: str) -> list[str]:
+    """Strict row types: bools are JSON booleans and counters are JSON integers."""
+    if not isinstance(row, Mapping):
+        return [f"{prefix}:row_not_object"]
+    failures = []
+    for name in _ROW_BOOLS:
+        if type(row.get(name)) is not bool:
+            failures.append(f"{prefix}:type:{name}")
+    for name in _ROW_COUNTS:
+        if not _is_count(row.get(name)):
+            failures.append(f"{prefix}:type:{name}")
+    if failures:
+        return failures
+    if row.get("style") != style:
+        failures.append(f"{prefix}:style")
+    expected_inputs = [1, 0] if style == "surge" else [0, 1]
+    inputs = row.get("style_inputs")
+    if not isinstance(inputs, list) or [type(value) for value in inputs] != [int, int] or inputs != expected_inputs:
+        failures.append(f"{prefix}:style_inputs")
+    if row["material_corrections"] > row["material_proposals"]:
+        failures.append(f"{prefix}:material_corrections_exceed_proposals")
+    if row["refusal"] != (row["refusals"] > 0):
+        failures.append(f"{prefix}:refusal_flag_counter")
+    if row["environment_error"] != (row["environment_errors"] > 0):
+        failures.append(f"{prefix}:environment_error_flag_counter")
+    if row["over_300"] != (row["decisions"] > 300):
+        failures.append(f"{prefix}:over_300_flag_counter")
+    if "recovery_count" in row and row["recovery_count"] != row["recoveries"]:
+        failures.append(f"{prefix}:recovery_count_counter")
+    if row["valid_finish"] and (row["safety_cap"] or row["refusal"] or row["environment_error"]
+                                or row.get("termination_reason") not in (None, "participant_finished")
+                                or row.get("participant_finished") is False):
+        failures.append(f"{prefix}:valid_finish_contradiction")
+    events = row.get("recovery_events")
+    gates = row.get("recovery_gates")
+    if not isinstance(events, list) or len(events) != row["recoveries"]:
+        failures.append(f"{prefix}:recovery_events_count")
+        events = events if isinstance(events, list) else []
+    if not isinstance(gates, list) or len(gates) != row["recoveries"] \
+            or any(not isinstance(gate, str) or not gate for gate in gates):
+        failures.append(f"{prefix}:recovery_gates_count")
+    for index, event in enumerate(events):
+        if not isinstance(event, Mapping) or any(name not in event for name in _EVENT_FIELDS):
+            failures.append(f"{prefix}:recovery_event_schema")
+            continue
+        if not _is_finite_number(event["station_m"]) or event["station_m"] < 0:
+            failures.append(f"{prefix}:recovery_event_station")
+            continue
+        if type(event["route_bin"]) is not int or event["route_bin"] != math.floor(event["station_m"] / 100.0):
+            failures.append(f"{prefix}:recovery_event_route_bin")
+        if type(event["recovery_count"]) is not int or event["recovery_count"] != index + 1:
+            failures.append(f"{prefix}:recovery_event_ordinal")
+        if event["difficulty"] != row.get("difficulty") or not isinstance(event["course_revision"], str) \
+                or not event["course_revision"]:
+            failures.append(f"{prefix}:recovery_event_identity")
+    carried = [name for name in _CLEAN_PASS_ROW_FIELDS if name in row]
+    if carried and (len(carried) != len(_CLEAN_PASS_ROW_FIELDS)
+                    or not all(_is_count(row[name]) for name in _CLEAN_PASS_ROW_FIELDS)
+                    or row["clean_pass_successes"] > row["clean_pass_opportunities"]):
+        failures.append(f"{prefix}:clean_pass_row_counts")
+    return failures
+
+
+def _recomputed_counters(rows: Sequence[Mapping]) -> dict:
+    clusters = Counter()
+    for row in rows:
+        for event in row["recovery_events"]:
+            clusters["%s/%s/%d" % (event["course_revision"], event["difficulty"], event["route_bin"])] += 1
+    return {
+        "valid_finishes": sum(row["valid_finish"] for row in rows),
+        "safety_caps": sum(row["safety_cap"] for row in rows),
+        "refusals": sum(row["refusals"] for row in rows),
+        "environment_errors": sum(row["environment_errors"] for row in rows),
+        "over_300": sum(row["over_300"] for row in rows),
+        "recoveries": sum(row["recoveries"] for row in rows),
+        "max_recoveries": max((row["recoveries"] for row in rows), default=0),
+        "emergency_replacements": sum(row["emergency_replacements"] for row in rows),
+        "material_proposals": sum(row["material_proposals"] for row in rows),
+        "material_corrections": sum(row["material_corrections"] for row in rows),
+        "recovery_clusters": dict(clusters),
+    }
+
+
+def clean_pass_counts(result: Mapping) -> tuple[int, int, float]:
+    """Validate I1 per-style clean-pass counts and return (successes, opportunities, rate).
+
+    When rows carry their own counts the style totals must equal the row sums.
+    """
+    successes = result.get("clean_pass_successes")
+    opportunities = result.get("clean_pass_opportunities")
+    rate = result.get("clean_pass_rate")
+    if not _is_count(successes) or not _is_count(opportunities) or successes > opportunities:
+        raise ValueError("clean_pass_successes/opportunities must be integers with successes <= opportunities")
+    if type(rate) not in (int, float) or not math.isfinite(rate):
+        raise ValueError("clean_pass_rate must be a finite number")
+    expected = successes / opportunities if opportunities else 0.0
+    if abs(float(rate) - expected) > 1e-12:
+        raise ValueError("clean_pass_rate does not equal successes/opportunities")
+    rows = result.get("rows", [])
+    carried = [all(name in row for name in _CLEAN_PASS_ROW_FIELDS) for row in rows]
+    if any(carried):
+        if not all(carried):
+            raise ValueError("clean-pass row counts must be present on every row or none")
+        if (sum(row["clean_pass_successes"] for row in rows) != successes
+                or sum(row["clean_pass_opportunities"] for row in rows) != opportunities):
+            raise ValueError("clean-pass style totals disagree with row sums")
+    return successes, opportunities, expected
+
+
+def matrix_schema_failures(document: object, matrix: str, *, source_commit: str | None = None,
+                           actor_sha256: str | None = None, require_clean_source: bool = True) -> list[str]:
+    """Return every evidence-integrity failure of one I1 matrix document.
+
+    A nonempty result means the document is not valid evidence at all; it is
+    distinct from a gate failure on valid evidence. ``require_clean_source``
+    refuses a matrix whose runner overlaid files differing from the commit;
+    only an explicitly unfrozen development dry run relaxes it.
+    """
+    if matrix not in ("midpoint", "final"):
+        raise ValueError("matrix must be midpoint or final")
+    if not isinstance(document, Mapping):
+        return ["matrix_schema:not_object"]
+    failures = []
+    expected_rows = MIDPOINT_ROWS if matrix == "midpoint" else FINAL_ROWS
+    if document.get("schema") != MATRIX_SCHEMA:
+        failures.append("matrix_schema:schema")
+    if type(document.get("pass")) is not bool:
+        failures.append("matrix_schema:pass_type")
+    if document.get("matrix") != matrix:
+        failures.append("matrix_schema:matrix")
+    if document.get("decision_steps") != (4096 if matrix == "midpoint" else TRAINING_DECISIONS) \
+            or type(document.get("decision_steps")) is not int:
+        failures.append("matrix_schema:decision_steps")
+    if document.get("manifest_sha256") != VALIDATION_MANIFEST_SHA256:
+        failures.append("matrix_schema:manifest_sha256")
+    if not is_sha256(document.get("actor_sha256")):
+        failures.append("matrix_schema:actor_sha256")
+    elif actor_sha256 is not None and document["actor_sha256"] != actor_sha256:
+        failures.append("matrix_schema:actor_sha256_mismatch")
+    if not is_commit(document.get("source_commit")):
+        failures.append("matrix_schema:source_commit")
+    elif source_commit is not None and document["source_commit"] != source_commit:
+        failures.append("matrix_schema:source_commit_mismatch")
+    if require_clean_source and document.get("source_tree_clean") is not True:
+        failures.append("matrix_schema:source_tree_not_clean")
+    wall = document.get("wall_seconds")
+    if not _is_finite_number(wall) or wall < 0:
+        failures.append("matrix_schema:wall_seconds")
+    rows_executed = document.get("rows_executed")
+    classic_rows = document.get("classic_rows_executed")
+    if not _is_count(rows_executed) or not _is_count(classic_rows):
+        failures.append("matrix_schema:row_counters")
+    else:
+        # I2: midpoint matrices run no Classic rows; a final matrix runs the
+        # 81-row Classic matrix at most once (zero when reusing a reference).
+        allowed_classic = (0,) if matrix == "midpoint" else (0, FINAL_ROWS)
+        if classic_rows not in allowed_classic:
+            failures.append("matrix_schema:classic_rows_executed")
+        if rows_executed != 2 * expected_rows + classic_rows:
+            failures.append("matrix_schema:rows_executed")
+    styles = document.get("styles")
+    if not isinstance(styles, list) or sorted(str(result.get("style")) if isinstance(result, Mapping) else ""
+                                              for result in styles) != list(STYLES):
+        return failures + ["matrix_schema:styles"]
+    if any(not isinstance(result.get("rows"), list) or any(not isinstance(row, Mapping) for row in result["rows"])
+           for result in styles):
+        return failures + ["matrix_schema:rows_not_objects"]
+    _, identities, final_identities = _manifest_contract()
+    failures.extend(_bind_validation_rows({"styles": styles},
+                                          identities if matrix == "midpoint" else final_identities,
+                                          expected_rows, matrix))
+    for result in styles:
+        style = result["style"]
+        rows = result.get("rows")
+        if not isinstance(rows, list):
+            failures.append(f"{style}:rows_type")
+            continue
+        row_failures = []
+        for index, row in enumerate(rows):
+            row_failures.extend(_row_schema_failures(row, style, f"{style}:row{index}"))
+        failures.extend(row_failures)
+        if row_failures:
+            continue
+        recomputed = _recomputed_counters(rows)
+        for name, value in recomputed.items():
+            if name in result and result[name] != value:
+                failures.append(f"{style}:counter_mismatch:{name}")
+        try:
+            clean_pass_counts(result)
+        except ValueError as error:
+            failures.append(f"{style}:clean_pass:{error}")
+        ratios = result.get("matched_classic_finish_ratios")
+        if matrix == "final" and (not isinstance(ratios, Mapping)
+                                  or set(ratios) != {*FAMILIES, "aggregate"}
+                                  or not all(_is_finite_number(value) for value in ratios.values())):
+            failures.append(f"{style}:matched_classic_finish_ratios")
+    return sorted(set(failures))
+
+
+def matrix_gate_failures(document: Mapping, matrix: str) -> list[str]:
+    """Apply the preregistered midpoint/final gates to schema-valid rows."""
+    failures = [] if document.get("pass") is True else [f"{matrix}_pass_false"]
+    styles = document["styles"]
+    for result in styles:
         style = result["style"]
         rows = result["rows"]
-        if len(rows) != FINAL_ROWS:
-            raise ValueError(f"{style}: final requires exactly 81 supplied rows")
-        valid = sum(bool(row["valid_finish"]) for row in rows)
-        if valid != FINAL_ROWS:
-            reasons.append(f"{style}:valid_finishes")
-        for dimension in ("family", "difficulty"):
-            counts = Counter(row[dimension] for row in rows if row["valid_finish"])
-            groups = (("slower_lead", "faster_pursuer", "off_line_recovery") if dimension == "family"
-                      else ("rookie", "racer", "expert"))
+        for row in rows:
+            if not row["personality_valid"]:
+                failures.append(f"{style}:personality")
+            if not row["placement_valid"]:
+                failures.append(f"{style}:placement")
+            if row["refusal"] or row["environment_error"] or row["over_300"]:
+                failures.append(f"{style}:invalid_termination")
+            if row["safety_cap"]:
+                failures.append(f"{style}:safety_cap")
+    if matrix == "midpoint":
+        failures.extend(midpoint_stop(styles))
+        return sorted(set(failures))
+    for result in styles:
+        style = result["style"]
+        rows = result["rows"]
+        valid = [row for row in rows if row["valid_finish"]]
+        if len(valid) != FINAL_ROWS:
+            failures.append(f"{style}:valid_finishes")
+        for dimension, groups in (("family", FAMILIES), ("difficulty", DIFFICULTIES)):
+            counts = Counter(row[dimension] for row in valid)
             if any(counts[name] != 27 for name in groups):
-                reasons.append(f"{style}:{dimension}_finishes")
-        if any(row.get(field) for row in rows for field in
-               ("safety_cap", "refusal", "environment_error", "over_300")):
-            reasons.append(f"{style}:invalid_termination")
-        recoveries = [_recoveries(row) for row in rows]
+                failures.append(f"{style}:{dimension}_finishes")
+        recoveries = [row["recoveries"] for row in rows]
         if sum(recoveries) / len(recoveries) > 1.0 or any(value > 3 for value in recoveries):
-            reasons.append(f"{style}:recoveries")
-        events = [event for row in rows for event in row.get("recovery_events", [])]
+            failures.append(f"{style}:recoveries")
+        events = [event for row in rows for event in row["recovery_events"]]
         if any(count >= 3 for count in recovery_clusters(events).values()):
-            reasons.append(f"{style}:reset_cluster")
-        if _count(result, "emergency_replacements") > 0:
-            reasons.append(f"{style}:emergency_replacements")
-        proposals = _count(result, "material_proposals")
-        corrections = _count(result, "material_corrections")
-        if corrections > proposals or (proposals > 0 and corrections / proposals >= 0.05):
-            reasons.append(f"{style}:material_correction_rate")
+            failures.append(f"{style}:reset_cluster")
+        counters = _recomputed_counters(rows)
+        if counters["emergency_replacements"] > 0:
+            failures.append(f"{style}:emergency_replacements")
+        proposals = counters["material_proposals"]
+        corrections = counters["material_corrections"]
         if proposals == 0:
             # No proposals cannot demonstrate a measured <5% rate.
-            reasons.append(f"{style}:missing_material_denominator")
+            failures.append(f"{style}:missing_material_denominator")
+        elif corrections / proposals >= 0.05:
+            failures.append(f"{style}:material_correction_rate")
         ratios = result["matched_classic_finish_ratios"]
-        if set(ratios) != {"slower_lead", "faster_pursuer", "off_line_recovery", "aggregate"}:
-            raise ValueError(f"{style}: finish ratios require three families and aggregate")
-        if any(not math.isfinite(float(value)) or not 0.90 <= float(value) <= 1.10 for value in ratios.values()):
-            reasons.append(f"{style}:matched_classic_pace")
-    return sorted(set(reasons))
+        if any(not 0.90 <= float(value) <= 1.10 for value in ratios.values()):
+            failures.append(f"{style}:matched_classic_pace")
+    return sorted(set(failures))
+
+
+def validation_hard_gates(validation: Mapping) -> list[str]:
+    """Strictly validate both matrices of one seed, then apply every hard gate.
+
+    ``validation`` is ``{"manifest_sha256", "source_commit", "midpoint", "final"}``
+    where each matrix is the I1 document augmented by ppo_pilot with its
+    checkpoint/actor/matrix file hashes. Any schema or binding failure is a
+    hard-gate failure; nothing is trusted from aggregate booleans alone.
+    """
+    if not isinstance(validation, Mapping):
+        return ["validation_schema:not_object"]
+    digest, _, _ = _manifest_contract()
+    if validation.get("manifest_sha256") != digest:
+        return ["validation_manifest_sha256"]
+    source_commit = validation.get("source_commit")
+    if not is_commit(source_commit):
+        return ["validation_source_commit"]
+    failures = []
+    for matrix in ("midpoint", "final"):
+        document = validation.get(matrix)
+        schema = matrix_schema_failures(document, matrix, source_commit=source_commit)
+        if schema:
+            failures.extend(f"{matrix}:{failure}" for failure in schema)
+            continue
+        for name in ("actor_sha256", "checkpoint_sha256", "matrix_sha256"):
+            if not is_sha256(document.get(name)):
+                failures.append(f"{matrix}:binding:{name}")
+        failures.extend(matrix_gate_failures(document, matrix))
+    return sorted(set(failures))
 
 
 def validation_provenance(results: Sequence[Mapping]) -> str:
@@ -299,70 +574,102 @@ def validation_provenance(results: Sequence[Mapping]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def _selection_metrics(validation: Mapping) -> tuple[float, float, float]:
-    rows = [row for result in validation["final"]["styles"] for row in result["rows"]]
+def selection_metrics(validation: Mapping) -> dict:
+    """Ranking metrics recomputed from final rows and I1 clean-pass counts."""
+    styles = validation["final"]["styles"]
+    rows = [row for result in styles for row in result["rows"]]
     recoveries = sum(_recoveries(row) for row in rows) / len(rows)
-    clean_values = []
+    clean_rates = []
     material = []
-    for result in validation["final"]["styles"]:
-        clean = float(result["clean_pass_success"])
-        if not math.isfinite(clean) or not 0.0 <= clean <= 1.0:
-            raise ValueError("clean_pass_success must be finite and in [0,1]")
-        clean_values.append(clean)
-        proposals = _count(result, "material_proposals")
-        corrections = _count(result, "material_corrections")
-        if not proposals:
+    for result in styles:
+        clean_rates.append(clean_pass_counts(result)[2])
+        counters = _recomputed_counters(result["rows"])
+        if not counters["material_proposals"]:
             raise ValueError("material proposals required for selection")
-        material.append(corrections / proposals)
-    return recoveries, sum(clean_values) / len(clean_values), sum(material) / len(material)
+        material.append(counters["material_corrections"] / counters["material_proposals"])
+    return {"mean_recoveries": recoveries,
+            "clean_pass_rate": sum(clean_rates) / len(clean_rates),
+            "clean_pass_rate_by_style": {result["style"]: rate for result, rate in zip(styles, clean_rates)},
+            "material_correction_rate": sum(material) / len(material)}
+
+
+def _binding_failures(result: Mapping) -> list[str]:
+    """One verified actor: summary, checkpoint and final matrix hashes must agree."""
+    validation = result.get("validation")
+    final = validation.get("final") if isinstance(validation, Mapping) else None
+    if not isinstance(final, Mapping):
+        return ["binding:final_absent"]
+    failures = []
+    for source, target in (("actor_sha256", "actor_sha256"), ("checkpoint_sha256", "checkpoint_sha256"),
+                           ("final_matrix_sha256", "matrix_sha256")):
+        value = result.get(source)
+        if not is_sha256(value):
+            failures.append(f"binding:{source}_absent")
+        elif value != final.get(target):
+            failures.append(f"binding:{source}_mismatch")
+    if result.get("source_commit") != validation.get("source_commit"):
+        failures.append("binding:source_commit_mismatch")
+    return failures
 
 
 def select_checkpoint(results: Sequence[Mapping]) -> dict:
-    """Apply hard gates, then recoveries/clean/material/seed ordering.
+    """Hard gates first, then lower recoveries, higher clean-pass rate, lower
+    material-correction rate and finally the lower preregistered seed.
 
-    The input is copied into canonical seed order and preserved in the receipt.
+    Each result is ``{"seed", "status", "source_commit", "actor_sha256",
+    "checkpoint_sha256", "final_matrix_sha256", "validation"}``. Only seeds
+    1811/1812 are admitted; a seed is eligible only with the passed status,
+    complete strict validation and one consistent actor/checkpoint/matrix hash.
     """
     ordered = sorted((json.loads(json.dumps(result, allow_nan=False)) for result in results),
-                     key=lambda result: result["seed"])
+                     key=lambda result: result.get("seed") if type(result.get("seed")) is int else -1)
     if not ordered:
         raise ValueError("no validation results supplied")
-    seeds = [result["seed"] for result in ordered]
+    seeds = [result.get("seed") for result in ordered]
+    if any(type(seed) is not int or seed not in PREREGISTERED_SEEDS for seed in seeds):
+        raise ValueError(f"only preregistered seeds {PREREGISTERED_SEEDS} may be selected: {seeds}")
     if len(set(seeds)) != len(seeds):
         raise ValueError("duplicate training seed")
     candidates = []
     gates = {}
+    metrics = {}
     for result in ordered:
-        failures = validation_hard_gates(result["validation"])
-        gates[str(result["seed"])] = failures
+        failures = []
+        if result.get("status") != SEED_PASSED_STATUS:
+            failures.append(f"status:{result.get('status')}")
+        try:
+            failures.extend(validation_hard_gates(result.get("validation")))
+        except (KeyError, TypeError, ValueError) as error:
+            failures.append(f"validation_schema:{error}")
+        failures.extend(_binding_failures(result))
+        if not failures:
+            try:
+                metrics[str(result["seed"])] = selection_metrics(result["validation"])
+            except (KeyError, TypeError, ValueError) as error:
+                failures.append(f"selection_metrics:{error}")
+        gates[str(result["seed"])] = sorted(set(failures))
         if not failures:
             candidates.append(result)
     if not candidates:
         raise ValueError(f"no checkpoint passes hard gates: {gates}")
-    def rank(result):
-        recoveries, clean, material = _selection_metrics(result["validation"])
-        return recoveries, -clean, material, result["seed"]
 
-    ranked = sorted(candidates, key=rank)
-    winner = ranked[0]
-    receipt = {"selected_seed": winner["seed"], "selected_validation": winner["validation"],
-            "selection_basis": "validation_only", "validation_manifest_sha256": VALIDATION_MANIFEST_SHA256,
+    def rank(result):
+        values = metrics[str(result["seed"])]
+        return (values["mean_recoveries"], -values["clean_pass_rate"],
+                values["material_correction_rate"], result["seed"])
+
+    winner = sorted(candidates, key=rank)[0]
+    return {"selected_seed": winner["seed"], "selected_validation": winner["validation"],
+            "selected_actor_sha256": winner["actor_sha256"],
+            "selected_checkpoint_sha256": winner["checkpoint_sha256"],
+            "selected_final_matrix_sha256": winner["final_matrix_sha256"],
+            "selection_basis": "validation_only",
+            "ranking": ["hard_gates", "lower_mean_recoveries", "higher_clean_pass_rate",
+                        "lower_material_correction_rate", "lower_seed"],
+            "ranking_metrics": metrics,
+            "validation_manifest_sha256": VALIDATION_MANIFEST_SHA256,
             "validation_sha256": validation_provenance(ordered),
             "hard_gates": gates, "preserved_results": ordered}
-    for source, destination in (("actor_sha256", "selected_actor_sha256"),
-                                ("checkpoint_sha256", "selected_checkpoint_sha256")):
-        if source in winner:
-            value = winner[source]
-            if isinstance(value, str):
-                digests = [value]
-            elif source == "checkpoint_sha256" and isinstance(value, Mapping) and value:
-                digests = list(value.values())
-            else:
-                raise ValueError(f"{source} must be a SHA-256 or checkpoint digest map")
-            if any(not isinstance(digest, str) or len(digest) != 64 or
-                   any(c not in "0123456789abcdef" for c in digest) for digest in digests):
-                raise ValueError(f"{source} must contain lowercase SHA-256 digests")
-            receipt[destination] = value
-    return receipt
 
 
 def atomic_write(path: Path, data: bytes) -> str:
@@ -385,6 +692,10 @@ def atomic_write(path: Path, data: bytes) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def atomic_json(path: Path, value: object) -> str:
+    return atomic_write(path, (json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n").encode())
+
+
 def atomic_torch_save(model, path: Path) -> str:
     """Serialize to bytes before creating the destination temporary file."""
     import io
@@ -394,53 +705,89 @@ def atomic_torch_save(model, path: Path) -> str:
     return atomic_write(path, stream.getvalue())
 
 
-class CheckpointValidationCallback(BaseCallback):
-    """Atomic checkpoints; validation seams are recorded only when supplied.
+class PostUpdateCheckpoints:
+    """Checkpoint, export, parity-check and validate immediately after an update.
 
-    Production uses the default v2 boundaries. An absent supplier defers the
-    seam; select_checkpoint refuses a seed without complete validation.
-    Custom positive boundaries remain available to small no-optimization tests.
+    Install as ``SeamPPO.post_update``. SB3 calls ``train()`` after each full
+    rollout, so at count ``n`` the policy has been optimized on exactly ``n``
+    decisions and nothing changes it afterwards at the final seam. The exported
+    actor that the matrix evaluates is therefore the final reported actor.
+
+    ``exporter(policy, checkpoint_path, actor_path) -> document`` writes the
+    intent-v2 actor; ``parity(policy, document) -> float`` returns the maximum
+    absolute actor-output error; ``validate(count, checkpoint_path, actor_path)
+    -> result`` runs the matrix for a validation seam. ``before_checkpoint`` may
+    raise (for example on a deadline) before any file is written.
     """
 
-    def __init__(self, output_dir: Path, validate: Callable[[int, Path], Mapping] | None = None,
-                 boundaries: Sequence[int] = CHECKPOINT_BOUNDARIES) -> None:
-        super().__init__()
+    def __init__(self, output_dir: Path, *, exporter: Callable, parity: Callable,
+                 validate: Callable[[int, Path, Path], Mapping] | None = None,
+                 boundaries: Sequence[int] = CHECKPOINT_BOUNDARIES,
+                 validation_seams: Mapping[int, str] = VALIDATION_SEAMS,
+                 before_checkpoint: Callable[[int], None] | None = None) -> None:
         self.output_dir = Path(output_dir)
+        self.exporter = exporter
+        self.parity = parity
         self.validate = validate
         self.boundaries = tuple(boundaries)
+        self.validation_seams = dict(validation_seams)
+        self.before_checkpoint = before_checkpoint
         if (not self.boundaries or any(type(value) is not int or value <= 0 for value in self.boundaries)
                 or tuple(sorted(set(self.boundaries))) != self.boundaries):
             raise ValueError("checkpoint boundaries must be unique positive integers in order")
+        if not set(self.validation_seams) <= set(self.boundaries) \
+                or sorted(self.validation_seams.values()) not in (["final", "midpoint"], ["final"], []):
+            raise ValueError("validation seams must be checkpoint boundaries named midpoint/final")
         self.checkpoints: list[dict] = []
         self.validations: list[dict] = []
+        self.validated_actor: dict | None = None
 
-    def _on_step(self) -> bool:
-        count_now = int(self.num_timesteps)
+    def __call__(self, model) -> None:
+        count = int(model.num_timesteps)
         saved = {row["decision_steps"] for row in self.checkpoints}
-        skipped = [boundary for boundary in self.boundaries
-                   if boundary < count_now and boundary not in saved]
+        skipped = [boundary for boundary in self.boundaries if boundary < count and boundary not in saved]
         if skipped:
             raise RuntimeError(f"checkpoint boundary skipped: {skipped[0]}")
-        for count in (boundary for boundary in self.boundaries
-                      if boundary == count_now and boundary not in saved):
-            destination = self.output_dir / f"checkpoint-{count}.pt"
-            digest = atomic_torch_save({"decision_steps": count,
-                                        "policy": self.model.policy.state_dict()}, destination)
-            self.checkpoints.append({"decision_steps": count, "path": str(destination), "sha256": digest})
-            if count in (4096, TRAINING_DECISIONS) and self.validate is not None:
-                supplied = self.validate(count, destination)
-                if supplied is None:
-                    raise ValueError(f"validation supplier returned no result at {count}")
-                if self.boundaries == CHECKPOINT_BOUNDARIES:
-                    per_style_rows = MIDPOINT_ROWS if count == 4096 else FINAL_ROWS
-                    if (sorted(style["style"] for style in supplied["styles"]) != ["surge", "switch"]
-                            or any(len(style["rows"]) != per_style_rows for style in supplied["styles"])):
-                        raise ValueError(f"validation must supply {per_style_rows} rows per style at {count}")
-                supplied = json.loads(json.dumps(supplied, sort_keys=True, allow_nan=False))
-                record = {"decision_steps": count, "result": supplied}
-                if self.boundaries == CHECKPOINT_BOUNDARIES:
-                    digest = hashlib.sha256(json.dumps(supplied, sort_keys=True, separators=(",", ":"),
-                                                       allow_nan=False).encode()).hexdigest()
-                    record["validation_sha256"] = digest
-                self.validations.append(record)
-        return True
+        if count not in self.boundaries or count in saved:
+            return
+        if self.before_checkpoint is not None:
+            self.before_checkpoint(count)
+        policy = model.policy
+        updates = int(getattr(model, "updates_completed", 0))
+        destination = self.output_dir / f"checkpoint-{count}.pt"
+        digest = atomic_torch_save({"decision_steps": count, "optimized_decision_steps": count,
+                                    "updates_completed": updates, "policy": policy.state_dict()},
+                                   destination)
+        actor_path = self.output_dir / f"intent-v2-{count}.json"
+        document = self.exporter(policy, destination, actor_path)
+        parity_error = float(self.parity(policy, document))
+        row = {"decision_steps": count, "optimized_decision_steps": count, "updates_completed": updates,
+               "path": str(destination.resolve()), "sha256": digest,
+               "actor_path": str(actor_path.resolve()), "actor_sha256": hashlib.sha256(actor_path.read_bytes()).hexdigest(),
+               "parity_max_abs_error": parity_error}
+        self.checkpoints.append(row)
+        if not math.isfinite(parity_error) or parity_error > EXPORT_PARITY_LIMIT:
+            raise ExportParityError(count, parity_error)
+        matrix = self.validation_seams.get(count)
+        if matrix is None or self.validate is None:
+            return
+        result = self.validate(count, destination, actor_path)
+        if result is None:
+            raise ValueError(f"validation supplier returned no result at {count}")
+        result = json.loads(json.dumps(result, sort_keys=True, allow_nan=False))
+        if result.get("actor_sha256") != row["actor_sha256"] or result.get("checkpoint_sha256") != digest:
+            raise ValueError(f"validation at {count} is not bound to the exported checkpoint actor")
+        record = {"decision_steps": count, "matrix": matrix, "result": result,
+                  "validation_sha256": hashlib.sha256(json.dumps(result, sort_keys=True, separators=(",", ":"),
+                                                                 allow_nan=False).encode()).hexdigest()}
+        self.validations.append(record)
+        if result.get("pass") is not True:
+            raise ValidationGateFailure(matrix, count, result.get("failures") or [f"{matrix}_pass_false"])
+        if matrix == "final":
+            self.validated_actor = {"decision_steps": count, "optimized_decision_steps": count,
+                                    "updates_completed": updates,
+                                    "path": row["actor_path"], "sha256": row["actor_sha256"],
+                                    "checkpoint_path": row["path"], "checkpoint_sha256": digest,
+                                    "final_matrix_path": result.get("matrix_path"),
+                                    "final_matrix_sha256": result.get("matrix_sha256"),
+                                    "parity_max_abs_error": parity_error}

@@ -1,45 +1,11 @@
 extends SceneTree
-## Distinctive false-PASS and constant-policy negative controls.
+## Distinctive false-PASS negative controls. The constant-policy controls run at
+## full length in validate_holdout_lab.gd.
 ## Exit 74 is expected by run_validation.sh only when every control behaves.
 
 const Loader := preload("res://tools/learning_holdout_lab/load_manifest.gd")
 const Lab := preload("res://tools/learning_holdout_lab/holdout_lab.gd")
 const Validator := preload("res://tools/learning_holdout_lab/validate_holdout_lab.gd")
-const PolicyScript := preload("res://src/learning/roadstormer_policy.gd")
-const Intent := preload("res://src/learning/roadstormer_intent.gd")
-
-class ZeroIntent extends PolicyScript:
-	func _init() -> void: decode_revision = Intent.ACTION_REVISION
-	func is_loaded() -> bool: return true
-	func predict_action(_observation: Variant) -> PackedFloat64Array: return PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
-
-class FullBrake extends PolicyScript:
-	func _init() -> void: decode_revision = Intent.ACTION_REVISION
-	func is_loaded() -> bool: return true
-	func predict_action(_observation: Variant) -> PackedFloat64Array: return PackedFloat64Array([0.0, -1.0, 0.0, 0.0])
-
-class FullSpeed extends PolicyScript:
-	func _init() -> void: decode_revision = Intent.ACTION_REVISION
-	func is_loaded() -> bool: return true
-	func predict_action(_observation: Variant) -> PackedFloat64Array: return PackedFloat64Array([0.0, 1.0, 0.0, 0.0])
-
-class FixedLeft extends PolicyScript:
-	func _init() -> void: decode_revision = Intent.ACTION_REVISION
-	func is_loaded() -> bool: return true
-	func predict_action(_observation: Variant) -> PackedFloat64Array: return PackedFloat64Array([-1.0, 0.0, 0.0, 0.0])
-
-class FixedRight extends PolicyScript:
-	func _init() -> void: decode_revision = Intent.ACTION_REVISION
-	func is_loaded() -> bool: return true
-	func predict_action(_observation: Variant) -> PackedFloat64Array: return PackedFloat64Array([1.0, 0.0, 0.0, 0.0])
-
-class Alternating extends PolicyScript:
-	var calls := 0
-	func _init() -> void: decode_revision = Intent.ACTION_REVISION
-	func is_loaded() -> bool: return true
-	func predict_action(_observation: Variant) -> PackedFloat64Array:
-		calls += 1
-		return PackedFloat64Array([-1.0 if calls % 2 == 1 else 1.0, 0.0, 0.0, 0.0])
 
 
 func _init() -> void:
@@ -87,33 +53,11 @@ func _init() -> void:
 			"detected": detected, "failures": failures.duplicate()})
 	var freeze := Lab.assert_frozen("", "")
 	passed = passed and str(freeze.get("error", "")) == "actor_code_not_frozen"
-	var policies := Validator.constant_policies()
-	var outcomes := []
-	for spec in policies:
-		var rows := []
-		var stages_preserved := true
-		for scenario in scenarios:
-			var row := Lab.run_episode(scenario, str(spec["name"]), spec["policy"], "switch", 120)
-			rows.append(row)
-			for sample in row.get("intervention_telemetry", []):
-				stages_preserved = stages_preserved and sample.has("proposed") and sample.has("corrected") and sample.has("final_command")
-			var executed := int(row.get("decisions", 0)) > 0 and int(row.get("environment_errors", -1)) == 0
-			passed = passed and executed
-		var result := Validator.validate_policy_matrix(rows, scenarios)
-		var rejected := not bool(result["pass"]) and (_has_failure_code(result["failures"], "finish_gate:switch") \
-			or _has_failure_code(result["failures"], "recovery_gate:switch"))
-		passed = passed and stages_preserved and rejected and rows.size() == 27
-		outcomes.append({"policy": str(spec["name"]), "executed": stages_preserved, "rows": rows.size(),
-			"rejected_by_finish_and_recovery_gates": rejected,
-			"decisions": rows.map(func(row): return int(row["decisions"])),
-			"participant_finished": rows.filter(func(row): return bool(row["participant_finished"])).size(),
-			"recovery_count": result["metrics"]["recovery_count"], "refusals": result["metrics"]["refusals"],
-			"environment_errors": result["metrics"]["environment_errors"], "failures": result["failures"], "matrix_rows": rows})
 	var report := {"schema": "roadstorm.learning_holdout_lab.failure_probe.v1", "pass": passed,
 		"baseline_passed": bool(baseline.get("pass", false)), "false_pass_controls": control_reports,
-		"freeze_refusal_code": str(freeze.get("error", "")), "constant_policy_outcomes": outcomes,
+		"freeze_refusal_code": str(freeze.get("error", "")),
 		"synthetic_first_seed": int(scenarios[0]["seed"]), "synthetic_last_seed": int(scenarios[-1]["seed"]),
-		"decision_limit": 120, "actual_constant_policy_rows": outcomes.size() * 27,
+		"constant_policy_controls": "full-length 27-row matrices run in validate_holdout_lab.gd",
 		"holdout_races_executed": 0, "real_81_row_matrix": "deferred", "expected_exit_code": 74}
 	print("HOLDOUT_LAB_FAILURE_PROBE " + JSON.stringify(report))
 	quit(74 if passed else 1)

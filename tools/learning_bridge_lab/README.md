@@ -153,15 +153,31 @@ unavailable zero channels. Clean passes require finite, recovery-free,
 forward-continuous ego and opponent steps. Paid dictionaries use episode,
 ego, opponent and crossing-tick ego lap keys and clear on reset. Surge and
 Switch bonuses require their respective preceding 180-tick windows and a
-realized clean pass. No-progress charges cumulatively up to ten decisions and
-resets on 0.5 m valid forward progress.
+realized clean pass. No-progress pays exactly -0.02 on each qualifying
+decision (final speed below 2 m/s, under 0.5 m valid forward progress, outside
+the 12-tick post-recovery grace) until ten decisions are charged in the
+contiguous window, then zero, so a window totals at most -0.20. Only 0.5 m of
+valid forward progress, reset or termination closes the window; grace and
+stalls above 2 m/s neither charge nor close it.
+
+Every v2 reset and step response carries `reward_details` with the exact
+eleven-component key set, the reward revision and the `episode_id`; reset
+details are all zero. The nested v2 observation carries `style_inputs` equal to
+feature slots 60/61. A v2 `episode_id` is
+`<training_id>:<seed>:<difficulty>:<reset_generation>`, so every episode in one
+bridge lifetime is distinct while identically built bridges replay equal
+state digests.
 
 `validate_m4b_v2.gd` adds synthetic positive and negative controls for the
 observation formulas, realized attempts, recovery/reset clearing, every pass
 exclusion, payment keys, no-progress grace/cap/reset, style thresholds,
 waiting-without-pass and unknown-component refusal. Its negative controls
 explicitly reproduce the old any-gap-crossing reward and reject the old
-planner-age/delayed-distance formulas.
+planner-age/delayed-distance formulas. The no-progress control asserts each
+per-decision value and the summed emitted reward, synthetically and through
+real `bridge.step()` decisions (a stall into stuck recovery, grace with an
+active window, and termination). It fails against the superseded
+running-total implementation.
 
 ## Checks and interpretation
 
@@ -174,7 +190,7 @@ tick zero at reset, records each post-commit runtime, and compares delayed
 distance, lateral position and velocity magnitude with telemetry at the
 declared tick through sampled tick 204 / target tick 192. It also checks the
 neighbor features against delayed traffic and confirms the history freezes
-between steps. The v2 detector suite adds 81 checks. The Python-free Node client adds 26 protocol checks, including
+between steps. The v2 detector suite adds 152 checks. The Python-free Node client adds 26 protocol checks, including
 reset/step replay and a bounded throughput run. The deliberate failure probe asserts an incorrect twelve-tick
 expectation against the real twelve-tick result, prints `pass:false`, and must
 exit with the distinctive code 73. The runner rejects any other exit code.

@@ -415,38 +415,132 @@ static func style_gates(p_pairs: Array, p_summaries: Dictionary, p_pace_ratios: 
 	if not p_real_actor_evidence:
 		return {"status": "deferred", "pass": false, "reasons": reasons, "pace_ratios": p_pace_ratios,
 			"real_actor_evidence": false, "blinded_reviews_passed": p_blinded_reviews_passed}
-	for pair in p_pairs:
-		if not bool(pair.get("minimum_met", false)):
-			reasons.append("insufficient_matched_windows:%s-%s" % [pair["left_policy"], pair["right_policy"]])
-		if _estimate(pair["meaningful_differences"]) < 0.25:
-			reasons.append("meaningful_difference_below_25_percent:%s-%s" % [pair["left_policy"], pair["right_policy"]])
-	var surge: Dictionary = p_summaries.get("surge", {})
-	var switch_style: Dictionary = p_summaries.get("switch", {})
-	if not surge.is_empty() and not switch_style.is_empty():
+	# Absent, duplicated or malformed evidence fails closed before any threshold.
+	reasons.append_array(_pair_set_failures(p_pairs))
+	var summary_failures: Array[String] = []
+	for style in ["surge", "switch"]:
+		summary_failures.append_array(_summary_failures(style, p_summaries))
+	reasons.append_array(summary_failures)
+	if summary_failures.is_empty():
+		# Compare per-window rates and Wilson estimates, never raw totals: the
+		# two styles may contribute different numbers of valid windows.
+		var surge: Dictionary = p_summaries["surge"]
+		var switch_style: Dictionary = p_summaries["switch"]
 		if _estimate(surge["pressure_to_pass"]) <= _estimate(switch_style["pressure_to_pass"]):
 			reasons.append("surge_pressure_pass_advantage_absent")
 		if _estimate(surge["clean_pass_success"]) <= _estimate(switch_style["clean_pass_success"]):
 			reasons.append("surge_clean_pass_advantage_absent")
 		for field in ["recovery_count", "off_road_ticks"]:
-			if float(surge[field]) > float(switch_style[field]):
+			if _per_window(surge, field) > _per_window(switch_style, field):
 				reasons.append("surge_%s_worse_than_switch" % field)
-		if float(switch_style["defended_wait_seconds"]) <= float(surge["defended_wait_seconds"]):
+		if _per_window(switch_style, "defended_wait_seconds") <= _per_window(surge, "defended_wait_seconds"):
 			reasons.append("switch_wait_advantage_absent")
 		if _estimate(switch_style["safe_cutback_pass"]) <= _estimate(surge["safe_cutback_pass"]):
 			reasons.append("switch_cutback_advantage_absent")
-		if int(switch_style["recovery_count"]) > int(surge["recovery_count"]):
+		if _per_window(switch_style, "recovery_count") > _per_window(surge, "recovery_count"):
 			reasons.append("switch_recovery_count_worse")
 		for field in ["commit_decisions", "lane_reversals"]:
-			if int(switch_style[field]) > int(surge[field]):
+			if _per_window(switch_style, field) > _per_window(surge, field):
 				reasons.append("switch_%s_worse" % field)
 	for style in ["surge", "switch"]:
 		var ratio: Variant = p_pace_ratios.get(style, NAN)
 		if not _finite(ratio) or float(ratio) < 0.90 or float(ratio) > 1.10:
 			reasons.append("pace_outside_0.90_1.10:%s" % style)
-	return {"status": "deferred" if not p_real_actor_evidence or not p_blinded_reviews_passed else ("pass" if reasons.is_empty() else "fail"),
+	return {"status": "deferred" if not p_blinded_reviews_passed else ("pass" if reasons.is_empty() else "fail"),
 		"pass": reasons.is_empty() and p_real_actor_evidence and p_blinded_reviews_passed,
 		"reasons": reasons, "pace_ratios": p_pace_ratios,
 		"real_actor_evidence": p_real_actor_evidence, "blinded_reviews_passed": p_blinded_reviews_passed}
+
+
+## Exactly the three preregistered pairs, each once, each with recomputable
+## Wilson counts, at least 50 valid windows and all three pilot families.
+static func _pair_set_failures(p_pairs: Array) -> Array[String]:
+	var reasons: Array[String] = []
+	var seen := {}
+	for raw in p_pairs:
+		if not (raw is Dictionary):
+			reasons.append("pair_set_invalid")
+			continue
+		var pair: Dictionary = raw
+		var name := "%s-%s" % [str(pair.get("left_policy", "")), str(pair.get("right_policy", ""))]
+		if seen.has(name):
+			reasons.append("pair_set_invalid")
+		seen[name] = pair
+	var expected := {}
+	for names in PAIRS:
+		expected["%s-%s" % [names[0], names[1]]] = true
+	if p_pairs.size() != PAIRS.size() or seen.size() != PAIRS.size() or seen.keys().any(func(name): return not expected.has(name)):
+		reasons.append("pair_set_invalid")
+	for name in expected:
+		if not seen.has(name):
+			continue
+		var pair: Dictionary = seen[name]
+		var counts: Variant = pair.get("meaningful_differences")
+		if not _wilson_counts_valid(counts):
+			reasons.append("pair_counts_invalid:%s" % name)
+			continue
+		var windows := int(counts["denominator"])
+		var families: Variant = pair.get("families", [])
+		var family_set := {}
+		if families is Array:
+			for family in families:
+				family_set[str(family)] = true
+		var covered := family_set.size() == FAMILIES.size() and FAMILIES.all(func(family): return family_set.has(family))
+		var minimum_met := windows >= 50 and covered
+		if not (pair.get("minimum_met") is bool) or bool(pair["minimum_met"]) != minimum_met:
+			reasons.append("pair_counts_invalid:%s" % name)
+		if windows < 50:
+			reasons.append("insufficient_matched_windows:%s" % name)
+		if not covered:
+			reasons.append("family_coverage_incomplete:%s" % name)
+		if windows > 0 and float(counts["numerator"]) / float(windows) < 0.25:
+			reasons.append("meaningful_difference_below_25_percent:%s" % name)
+	return reasons
+
+
+static func _summary_failures(p_style: String, p_summaries: Dictionary) -> Array[String]:
+	var raw: Variant = p_summaries.get(p_style)
+	if not (raw is Dictionary):
+		return ["style_summary_missing:%s" % p_style]
+	var summary: Dictionary = raw
+	var reasons: Array[String] = []
+	if str(summary.get("policy", "")) != p_style:
+		reasons.append("style_summary_identity:%s" % p_style)
+	if not _count_valid(summary.get("windows")) or int(summary["windows"]) <= 0:
+		reasons.append("style_summary_windows_invalid:%s" % p_style)
+	for field in ["pressure_to_pass", "clean_pass_success", "safe_cutback_pass"]:
+		if not _wilson_counts_valid(summary.get(field)) or int(summary[field]["denominator"]) <= 0:
+			reasons.append("style_summary_rate_invalid:%s:%s" % [p_style, field])
+	for field in ["recovery_count", "off_road_ticks", "commit_decisions", "lane_reversals"]:
+		if not _count_valid(summary.get(field)):
+			reasons.append("style_summary_count_invalid:%s:%s" % [p_style, field])
+	var wait: Variant = summary.get("defended_wait_seconds")
+	if not _finite(wait) or float(wait) < 0.0:
+		reasons.append("style_summary_count_invalid:%s:defended_wait_seconds" % p_style)
+	return reasons
+
+
+static func _count_valid(p_value: Variant) -> bool:
+	return _finite(p_value) and float(p_value) >= 0.0 and float(p_value) == floorf(float(p_value))
+
+
+## A Wilson record is valid only when its estimate is recomputable from integer
+## counts. An absent estimate is valid only for a zero denominator.
+static func _wilson_counts_valid(p_value: Variant) -> bool:
+	if not (p_value is Dictionary):
+		return false
+	var numerator: Variant = p_value.get("numerator")
+	var denominator: Variant = p_value.get("denominator")
+	if not _count_valid(numerator) or not _count_valid(denominator) or float(numerator) > float(denominator):
+		return false
+	var estimate: Variant = p_value.get("estimate")
+	if float(denominator) == 0.0:
+		return typeof(estimate) == TYPE_NIL
+	return _finite(estimate) and absf(float(estimate) - float(numerator) / float(denominator)) <= 1.0e-9
+
+
+static func _per_window(p_summary: Dictionary, p_field: String) -> float:
+	return float(p_summary[p_field]) / float(p_summary["windows"])
 
 
 static func validate_finish(p_summary: Dictionary) -> Array[String]:
@@ -701,16 +795,79 @@ static func _style_gate_fixture() -> Dictionary:
 	for pair in PAIRS:
 		pairs.append(pair_metric(pair[0], pair[1], pair_rows))
 	var summaries := {
-		"surge": {"recovery_count": 0, "off_road_ticks": 0, "commit_decisions": 10,
-			"lane_reversals": 2, "defended_wait_seconds": 10.0,
-			"pressure_to_pass": {"estimate": 0.8}, "clean_pass_success": {"estimate": 0.8},
-			"safe_cutback_pass": {"estimate": 0.3}},
-		"switch": {"recovery_count": 0, "off_road_ticks": 0, "commit_decisions": 8,
-			"lane_reversals": 1, "defended_wait_seconds": 20.0,
-			"pressure_to_pass": {"estimate": 0.5}, "clean_pass_success": {"estimate": 0.5},
-			"safe_cutback_pass": {"estimate": 0.7}},
+		"surge": _summary_fixture("surge", 50, 0, 0, 10, 2, 10.0, [40, 50], [32, 40], [6, 20]),
+		"switch": _summary_fixture("switch", 50, 0, 0, 8, 1, 20.0, [25, 50], [20, 40], [14, 20]),
 	}
 	return {"pairs": pairs, "summaries": summaries, "pace": {"surge": 1.0, "switch": 1.0}}
+
+
+static func _summary_fixture(p_policy: String, p_windows: int, p_recoveries: int, p_off_road: int,
+		p_commits: int, p_reversals: int, p_wait: float, p_pressure: Array, p_clean: Array, p_cutback: Array) -> Dictionary:
+	return {"policy": p_policy, "windows": p_windows, "recovery_count": p_recoveries, "off_road_ticks": p_off_road,
+		"commit_decisions": p_commits, "lane_reversals": p_reversals, "defended_wait_seconds": p_wait,
+		"pressure_to_pass": Tactics.wilson_95(p_pressure[0], p_pressure[1]),
+		"clean_pass_success": Tactics.wilson_95(p_clean[0], p_clean[1]),
+		"safe_cutback_pass": Tactics.wilson_95(p_cutback[0], p_cutback[1])}
+
+
+## Each control must fail with its distinctive reason. The first control is the
+## empty-input case that previously returned pass:true.
+static func _style_gate_input_controls(p_checks: Array, p_fixture: Dictionary) -> void:
+	var empty: Dictionary = style_gates([], {}, {"surge": 1.0, "switch": 1.0}, true, true)
+	_expect(p_checks, "style_false_pass_empty_input", int(not bool(empty["pass"]) and empty["reasons"].has("pair_set_invalid")
+		and empty["reasons"].has("style_summary_missing:surge") and empty["reasons"].has("style_summary_missing:switch")), 1)
+	var controls := [
+		{"name": "missing_pair", "code": "pair_set_invalid", "mutate": func(f: Dictionary) -> void: f["pairs"].pop_back()},
+		{"name": "duplicate_pair", "code": "pair_set_invalid", "mutate": func(f: Dictionary) -> void: f["pairs"][2] = f["pairs"][0].duplicate(true)},
+		{"name": "unknown_pair", "code": "pair_set_invalid", "mutate": func(f: Dictionary) -> void: f["pairs"][2]["right_policy"] = "classic"},
+		{"name": "too_few_windows", "code": "insufficient_matched_windows:classic-surge",
+			"mutate": func(f: Dictionary) -> void: f["pairs"][0] = pair_metric("classic", "surge", _pair_rows("classic", "surge", 49, 3))},
+		{"name": "two_families", "code": "family_coverage_incomplete:classic-surge",
+			"mutate": func(f: Dictionary) -> void: f["pairs"][0] = pair_metric("classic", "surge", _pair_rows("classic", "surge", 60, 2))},
+		{"name": "inconsistent_minimum", "code": "pair_counts_invalid:classic-switch",
+			"mutate": func(f: Dictionary) -> void: f["pairs"][1]["meaningful_differences"] = Tactics.wilson_95(10, 40)},
+		{"name": "unrecomputable_estimate", "code": "pair_counts_invalid:surge-switch",
+			"mutate": func(f: Dictionary) -> void: f["pairs"][2]["meaningful_differences"]["estimate"] = 0.99},
+		{"name": "surge_only", "code": "style_summary_missing:switch", "mutate": func(f: Dictionary) -> void: f["summaries"].erase("switch")},
+		{"name": "zero_pressure_denominator", "code": "style_summary_rate_invalid:switch:pressure_to_pass",
+			"mutate": func(f: Dictionary) -> void: f["summaries"]["switch"]["pressure_to_pass"] = Tactics.wilson_95(0, 0)},
+		{"name": "zero_windows", "code": "style_summary_windows_invalid:surge", "mutate": func(f: Dictionary) -> void: f["summaries"]["surge"]["windows"] = 0},
+		{"name": "swapped_summary", "code": "style_summary_identity:surge", "mutate": func(f: Dictionary) -> void: f["summaries"]["surge"]["policy"] = "switch"},
+		{"name": "negative_count", "code": "style_summary_count_invalid:switch:commit_decisions",
+			"mutate": func(f: Dictionary) -> void: f["summaries"]["switch"]["commit_decisions"] = -1},
+	]
+	for control in controls:
+		var changed: Dictionary = p_fixture.duplicate(true)
+		control["mutate"].call(changed)
+		var gated: Dictionary = style_gates(changed["pairs"], changed["summaries"], changed["pace"], true, true)
+		_expect(p_checks, "style_false_pass_%s" % str(control["name"]),
+			int(not bool(gated["pass"]) and gated["reasons"].has(str(control["code"]))), 1)
+	# Normalization: Surge has more raw recoveries but a lower per-window rate,
+	# so the Surge-worse rule must not fire; equal raw totals over fewer Surge
+	# windows must fire it.
+	var lower_rate: Dictionary = p_fixture.duplicate(true)
+	lower_rate["summaries"]["surge"]["windows"] = 100
+	lower_rate["summaries"]["surge"]["recovery_count"] = 2
+	lower_rate["summaries"]["switch"]["windows"] = 25
+	lower_rate["summaries"]["switch"]["recovery_count"] = 1
+	var lower: Dictionary = style_gates(lower_rate["pairs"], lower_rate["summaries"], lower_rate["pace"], true, true)
+	_expect(p_checks, "style_rate_not_raw_count_lower", int(not lower["reasons"].has("surge_recovery_count_worse_than_switch")), 1)
+	var higher_rate: Dictionary = p_fixture.duplicate(true)
+	higher_rate["summaries"]["surge"]["windows"] = 50
+	higher_rate["summaries"]["surge"]["recovery_count"] = 2
+	higher_rate["summaries"]["switch"]["windows"] = 100
+	higher_rate["summaries"]["switch"]["recovery_count"] = 2
+	var higher: Dictionary = style_gates(higher_rate["pairs"], higher_rate["summaries"], higher_rate["pace"], true, true)
+	_expect(p_checks, "style_rate_not_raw_count_higher", int(higher["reasons"].has("surge_recovery_count_worse_than_switch")), 1)
+
+
+static func _pair_rows(p_left: String, p_right: String, p_count: int, p_families: int) -> Array:
+	var rows := []
+	for index in range(p_count):
+		rows.append({"left_policy": p_left, "right_policy": p_right, "family": FAMILIES[index % p_families],
+			"left": {"follow_attempt": "attempt", "guard_repaired_unsafe": false},
+			"right": {"follow_attempt": "wait", "guard_repaired_unsafe": false}})
+	return rows
 
 
 static func self_test() -> Dictionary:
@@ -747,6 +904,7 @@ static func self_test() -> Dictionary:
 		changed["pace"][style] = 1.11
 		var gated: Dictionary = style_gates(changed["pairs"], changed["summaries"], changed["pace"], true, true)
 		_expect(checks, "style_false_pass_%s_pace" % style, int(not bool(gated["pass"]) and gated["reasons"].has("pace_outside_0.90_1.10:%s" % style)), 1)
+	_style_gate_input_controls(checks, gate_fixture)
 	var capture: PrefixCapture = _run_synthetic_episode("bare", "classic", "slower_lead", 99)["capture"]
 	var bare_bridge := SyntheticBridge.new()
 	bare_bridge.setup("bare", "classic", "slower_lead", 99)

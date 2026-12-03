@@ -25,6 +25,19 @@ INTENT_DECODE_REVISION = "roadstorm.intent_action.v2"
 INTENT_OBSERVATION_LAYOUT = "ai_shared_v2"
 INTENT_NORMALIZATION_REVISION = "ai_shared_v2_norm"
 INTENT_REWARD_REVISION = "roadstorm.reward.m4b3_conditioned.v1"
+# Exact preregistered v2 reward component key set (plan section 7). The bridge
+# emits every key on every v2 reset and step; anything else is refused.
+INTENT_REWARD_COMPONENTS = frozenset({
+    "progress", "clean_pass", "recovery", "off_road_decision", "no_progress", "valid_finish",
+    "contact", "heavy_contact", "lane_reversal", "surge_bonus", "switch_bonus"})
+INTENT_REWARD_UNAVAILABLE = ("contact", "heavy_contact", "lane_reversal")
+INTENT_RECOVERY_PENALTY = -5.0
+REWARD_SUM_TOLERANCE = 1e-6
+# Plan section 8: curriculum scenarios use only these existing train seeds.
+# They are simulation reset seeds, distinct from the PPO RNG seeds 1811/1812.
+TRAINING_SCENARIO_SEEDS = frozenset({1101, 1707, 5505})
+OFF_LINE_EDGE_M = 0.8
+PLACEMENT_TOLERANCE = 1e-6
 
 
 class ActionMode(str, Enum):
@@ -34,6 +47,62 @@ class ActionMode(str, Enum):
 
 class BridgeError(RuntimeError):
     pass
+
+
+def _finite_number(value: object) -> bool:
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def validate_intent_reward(response: dict, *, at_reset: bool = False) -> dict:
+    """Validate one v2 reset/step reward contract and return its components.
+
+    Refuses a revision mismatch, any unknown, missing, non-numeric or
+    nonfinite component, a nonzero unavailable channel, and a component sum
+    or reported total that differs from the scalar reward by more than 1e-6.
+    Reset responses must carry the same shape with every value zero.
+    """
+    kind = "reset" if at_reset else "step"
+    if response.get("reward_revision") != INTENT_REWARD_REVISION:
+        raise BridgeError(f"{kind} reward revision mismatch: {response.get('reward_revision')!r}")
+    details = response.get("reward_details")
+    if not isinstance(details, dict):
+        raise BridgeError(f"{kind} reward details missing")
+    if details.get("revision") != INTENT_REWARD_REVISION:
+        raise BridgeError(f"{kind} reward details revision mismatch: {details.get('revision')!r}")
+    components = details.get("components")
+    if not isinstance(components, dict):
+        raise BridgeError(f"{kind} reward components missing")
+    unknown = sorted(set(components) - INTENT_REWARD_COMPONENTS)
+    if unknown:
+        raise BridgeError(f"unknown reward components: {unknown}")
+    missing = sorted(INTENT_REWARD_COMPONENTS - set(components))
+    if missing:
+        raise BridgeError(f"missing reward components: {missing}")
+    for name in sorted(components):
+        if not _finite_number(components[name]):
+            raise BridgeError(f"nonfinite or non-numeric reward component {name}: {components[name]!r}")
+    for name in INTENT_REWARD_UNAVAILABLE:
+        if components[name] != 0:
+            raise BridgeError(f"unavailable reward component {name} is nonzero")
+    if sorted(details.get("unavailable") or []) != sorted(INTENT_REWARD_UNAVAILABLE):
+        raise BridgeError("reward details unavailable channel list mismatch")
+    reward = response.get("reward")
+    total = details.get("total")
+    if not _finite_number(reward) or not _finite_number(total):
+        raise BridgeError(f"invalid {kind} reward scalar: reward={reward!r} total={total!r}")
+    component_sum = math.fsum(float(value) for value in components.values())
+    if abs(component_sum - reward) > REWARD_SUM_TOLERANCE or abs(total - reward) > REWARD_SUM_TOLERANCE:
+        raise BridgeError(f"reward components sum {component_sum} or total {total} differs from reward {reward}")
+    recovery = float(components["recovery"])
+    events = round(recovery / INTENT_RECOVERY_PENALTY)
+    if recovery > 0 or abs(recovery - events * INTENT_RECOVERY_PENALTY) > REWARD_SUM_TOLERANCE:
+        raise BridgeError(f"invalid recovery reward component: {recovery}")
+    if at_reset and any(value != 0 for value in components.values()):
+        raise BridgeError("reset reward components must all be zero")
+    episode_id = details.get("episode_id")
+    if not isinstance(episode_id, str) or not episode_id:
+        raise BridgeError("reward details lack an episode_id")
+    return dict(components)
 
 
 def stage_source(stage: Path) -> None:
@@ -208,6 +277,8 @@ class RaceBridgeEnv(gym.Env):
         self._episode_active = False
         self._terminal = False
         self._seen_recovery_events = 0
+        self.episode_id = ""
+        self._episode_ids: set[str] = set()
         self.bridge = BridgeProcess(project, godot, timeout)
 
     def _observation(self, response: dict) -> np.ndarray:
@@ -245,14 +316,23 @@ class RaceBridgeEnv(gym.Env):
         del options
         super().reset(seed=seed)
         self.episode_seed = self.episode_seed if seed is None else seed
+        recipe = getattr(self, "recipe", None)
+        if recipe is not None:
+            # Interface I5: the recipe's scenario seed is the simulation reset
+            # seed. The PPO RNG seed is never forwarded as a scenario.
+            scenario_seed = recipe.get("scenario_seed")
+            if type(scenario_seed) is not int or scenario_seed not in TRAINING_SCENARIO_SEEDS:
+                raise BridgeError(f"recipe scenario_seed must be one of {sorted(TRAINING_SCENARIO_SEEDS)}: {scenario_seed!r}")
+            self.episode_seed = scenario_seed
         self.step_count = 0
         self.episode_count += 1
         fields = {"seed": self.episode_seed, "scenario_family": self.scenario_family,
                   "scenario_difficulty": self.scenario_difficulty,
                   "action_mode": getattr(self, "action_mode", ActionMode.RAW).value,
                   "style": self.style, "style_inputs": self.style_inputs}
-        if getattr(self, "recipe", None) is not None:
-            fields["recipe"] = {**self.recipe, "personality_id": ("cautious", "balanced", "assertive").index(self.opponent_personality)}
+        if recipe is not None:
+            fields["recipe"] = {**recipe, "personality_id": ("cautious", "balanced", "assertive").index(self.opponent_personality)}
+        self._terminal = True  # No step may follow a refused reset.
         response = self.bridge.request("reset", **fields)
         if response.get("action_mode") is not None and response.get("action_mode") != self.action_mode.value:
             raise BridgeError("reset action mode mismatch")
@@ -262,12 +342,20 @@ class RaceBridgeEnv(gym.Env):
         expected_reward = INTENT_REWARD_REVISION if mode is ActionMode.INTENT else REWARD_REVISION
         if response.get("reward_revision") is not None and response.get("reward_revision") != expected_reward:
             raise BridgeError("reset reward revision mismatch")
-        if getattr(self, "recipe", None) is not None:
-            from curriculum import assert_realized, EpisodeRecipe
-            from dataclasses import fields
-            values = {field.name: self.recipe[field.name] for field in fields(EpisodeRecipe)}
-            values["style_inputs"] = tuple(self.style_inputs)
-            assert_realized(EpisodeRecipe(**values), response.get("realized_recipe") or {})
+        if recipe is not None:
+            self._assert_realized_recipe(recipe, response.get("realized_recipe"))
+        if mode is ActionMode.INTENT:
+            validate_intent_reward(response, at_reset=True)
+            episode_id = response.get("episode_id")
+            if not isinstance(episode_id, str) or not episode_id:
+                raise BridgeError("intent reset lacks an episode_id")
+            if response["reward_details"]["episode_id"] != episode_id:
+                raise BridgeError("reset reward details belong to another episode")
+            seen_ids = self.__dict__.setdefault("_episode_ids", set())
+            if episode_id in seen_ids:
+                raise BridgeError(f"episode_id is not unique within this run: {episode_id}")
+            seen_ids.add(episode_id)
+            self.episode_id = episode_id
         self._episode_active = True
         self._terminal = False
         self._seen_recovery_events = 0
@@ -277,6 +365,7 @@ class RaceBridgeEnv(gym.Env):
         observation = self._observation(response)
         self._realized_recipe = response.get("realized_recipe")
         info = {"episode_seed": self.episode_seed, "realized_recipe": self._realized_recipe, "state_digest": response.get("state_digest"),
+                "episode_id": getattr(self, "episode_id", ""),
                 "scenario_family": response.get("scenario_family", ""),
                 "scenario_difficulty": response.get("scenario_difficulty", "")}
         self._assert_scenario(info, response)
@@ -308,21 +397,28 @@ class RaceBridgeEnv(gym.Env):
         truncated = response.get("truncated")
         if type(terminated) is not bool or type(truncated) is not bool:
             raise BridgeError("invalid terminal flags")
+        intent_components = None
         if kind == "step_intent":
             self._validate_intent(response)
+            intent_components = validate_intent_reward(response)
+            if response["reward_details"]["episode_id"] != getattr(self, "episode_id", ""):
+                raise BridgeError("step reward details belong to another episode")
         self.step_count += 1
         self._terminal = terminated or truncated
         self._episode_active = False
         if not terminated and not truncated and self.max_episode_steps is not None and self.step_count >= self.max_episode_steps:
             truncated = True
-        details = response.get("reward_details") or {}
-        recovery_component = float((details.get("components") or {}).get("recovery", 0.0))
-        recovery_coefficient = 5.0 if details.get("revision") == "roadstorm.reward.m4b3_conditioned.v1" else 3.0
-        recovery_events = int(round(-recovery_component / recovery_coefficient))
-        if recovery_component > 0 or recovery_events < 0:
-            raise BridgeError("invalid recovery reward component")
+        if intent_components is not None:
+            recovery_events = int(round(intent_components["recovery"] / INTENT_RECOVERY_PENALTY))
+        else:
+            details = response.get("reward_details") or {}
+            recovery_component = float((details.get("components") or {}).get("recovery", 0.0))
+            recovery_events = int(round(-recovery_component / 3.0))
+            if recovery_component > 0 or recovery_events < 0:
+                raise BridgeError("invalid recovery reward component")
         event_rows, new_event_rows = self._validate_recovery_events(response, expected_new=recovery_events)
-        info = {"episode_seed": self.episode_seed, "consumed_ticks": consumed, "ego_recovery_events": recovery_events,
+        info = {"episode_seed": self.episode_seed, "episode_id": getattr(self, "episode_id", ""),
+                "consumed_ticks": consumed, "ego_recovery_events": recovery_events,
                 "recovery_events": event_rows, "new_recovery_events": new_event_rows,
                 "elapsed_ticks": response.get("elapsed_ticks"),
                 "termination_reason": response.get("termination_reason"),
@@ -374,11 +470,63 @@ class RaceBridgeEnv(gym.Env):
             if not all(isinstance(event[field], str) and event[field] for field in
                        ("episode_id", "participant_id", "course_revision")):
                 raise BridgeError(f"invalid recovery event identity at index {index}")
+            if getattr(self, "episode_id", "") and event["episode_id"] != self.episode_id:
+                raise BridgeError(f"recovery event at index {index} belongs to another episode")
         new_rows = rows[seen:]
         if len(new_rows) != expected_new:
             raise BridgeError(f"recovery event count mismatch: expected {expected_new}, got {len(new_rows)}")
         self._seen_recovery_events = len(rows)
         return rows, new_rows
+
+    def _assert_realized_recipe(self, recipe: dict, realized: object) -> None:
+        """Refuse any requested/realized mismatch before the episode is used.
+
+        In-corridor families must realize the requested legal-corridor
+        fraction. off_line_recovery must realize the family's defining
+        placement, exactly 0.8 m beyond the legal edge (plan section 10).
+        """
+        if not isinstance(realized, dict):
+            raise BridgeError("reset lacks a realized recipe")
+        for field in ("seed", "scenario_seed"):
+            if realized.get(field) != recipe["scenario_seed"]:
+                raise BridgeError(f"realized {field} {realized.get(field)!r} != scenario seed {recipe['scenario_seed']}")
+        personality = realized.get("personality")
+        if type(personality) is int and 0 <= personality < 3:
+            personality = ("cautious", "balanced", "assertive")[personality]
+        expected = {"family": self.scenario_family, "difficulty": self.scenario_difficulty,
+                    "personality": self.opponent_personality, "style": self.style,
+                    "style_inputs": list(self.style_inputs or [])}
+        found = {"family": realized.get("family"), "difficulty": realized.get("difficulty"),
+                 "personality": personality, "style": realized.get("style"),
+                 "style_inputs": realized.get("style_inputs")}
+        if recipe.get("family") != self.scenario_family or recipe.get("difficulty") != self.scenario_difficulty:
+            raise BridgeError("recipe family/difficulty differ from the requested scenario")
+        if found != expected:
+            raise BridgeError(f"realized recipe mismatch: {expected} != {found}")
+        for field in ("gap_m", "station_m"):
+            value = realized.get(field)
+            if not _finite_number(value) or abs(value - recipe[field]) > PLACEMENT_TOLERANCE:
+                raise BridgeError(f"realized {field} {value!r} != requested {recipe[field]!r}")
+        half_width = realized.get("legal_half_width_m")
+        lateral = realized.get("ego_lateral_m")
+        if not _finite_number(half_width) or half_width <= 0 or not _finite_number(lateral):
+            raise BridgeError("realized placement lacks a positive legal corridor")
+        if self.scenario_family == "off_line_recovery":
+            edge = realized.get("off_corridor_edge_m")
+            if (realized.get("placement") != "off_corridor_edge" or not _finite_number(edge)
+                    or abs(lateral) <= half_width
+                    or abs(abs(lateral) - half_width - OFF_LINE_EDGE_M) > PLACEMENT_TOLERANCE
+                    or abs(abs(edge) - OFF_LINE_EDGE_M) > PLACEMENT_TOLERANCE):
+                raise BridgeError(f"off_line_recovery ego is not 0.8 m beyond the legal corridor: {realized}")
+            requested_edge = recipe.get("off_corridor_edge_m")
+            if requested_edge is not None and math.copysign(1.0, requested_edge) != math.copysign(1.0, edge):
+                raise BridgeError("off_line_recovery ego is on the wrong side of the corridor")
+            return
+        fraction = realized.get("lateral_fraction")
+        if (realized.get("placement") != "corridor_fraction" or not _finite_number(fraction)
+                or abs(lateral) > half_width
+                or abs(fraction - recipe["lateral_fraction"]) > PLACEMENT_TOLERANCE):
+            raise BridgeError(f"realized lateral placement differs from the recipe: {realized}")
 
     def _validate_intent(self, response: dict) -> None:
         if response.get("action_decode_revision") != INTENT_DECODE_REVISION:

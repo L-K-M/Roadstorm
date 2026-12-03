@@ -13,6 +13,7 @@ from curriculum import (Curriculum, CurriculumError, TRAINING_DECISIONS, assert_
                         exact_stage_histograms, histogram)
 
 STYLE_PATH = Path(__file__).with_name("styles.json")
+V2_REWARD_REVISION = "roadstorm.reward.m4b3_conditioned.v1"
 
 
 def validate_scenario_manifest(training_scenarios: list[tuple[int, str, str]]) -> None:
@@ -87,7 +88,14 @@ class StyleTrainingEnv(gym.Wrapper):
 
 
 class CurriculumTrainingEnv(gym.Wrapper):
-    """Full-episode v2 intent training with exact per-reset recipe verification."""
+    """Full-episode v2 intent training with exact per-reset recipe verification.
+
+    Reset seeds are the recipe's committed training scenario seeds, never the
+    PPO run seed. When the decision cap is reached exactly at an episode end,
+    SB3's vector wrapper still calls reset before the final update; that reset
+    returns the actual terminal observation as an inert placeholder, opens no
+    bridge episode, and any further step is refused.
+    """
 
     def __init__(self, env: RaceBridgeEnv, seed: int, max_episode_steps: int | None = None) -> None:
         super().__init__(env)
@@ -102,6 +110,8 @@ class CurriculumTrainingEnv(gym.Wrapper):
         self.episode_decisions = 0
         self.episode_records: list[dict] = []
         self.decision_events: list[dict] = []
+        self.post_cap_placeholder = False
+        self._last_observation = None
 
     @property
     def realized_recipes(self) -> list[dict]:
@@ -111,13 +121,26 @@ class CurriculumTrainingEnv(gym.Wrapper):
     def completed_episode_records(self) -> list[dict]:
         return [row for row in self.episode_records if row.get("completed")]
 
+    @property
+    def active_episode_record(self) -> dict | None:
+        """The in-progress episode, whose live recovery count stop rules must see."""
+        if self.episode_records and not self.episode_records[-1].get("completed"):
+            return self.episode_records[-1]
+        return None
+
     def reset(self, *, seed=None, options=None):
         if self.curriculum.cumulative_decisions >= TRAINING_DECISIONS:
-            raise CurriculumError("training decision cap reached; no further reset")
+            if self.current_recipe is not None or self._last_observation is None:
+                raise CurriculumError("training decision cap reached; no further reset")
+            # Exact-budget terminal: no new recipe, no bridge reset, no decision.
+            self.post_cap_placeholder = True
+            return np.array(self._last_observation, dtype=np.float32, copy=True), {
+                "decision_cap_reached": True, "placeholder_observation": True,
+                "cumulative_decisions": self.curriculum.cumulative_decisions}
         recipe = self.curriculum.reset()
         realized_count = len(self.curriculum.realized)
         data = recipe.as_dict()
-        self.unwrapped.episode_seed = recipe.seed
+        self.unwrapped.episode_seed = recipe.scenario_seed
         self.unwrapped.style = recipe.style
         self.unwrapped.style_inputs = list(recipe.style_inputs)
         self.unwrapped.scenario_family = recipe.family
@@ -125,7 +148,7 @@ class CurriculumTrainingEnv(gym.Wrapper):
         self.unwrapped.recipe = data
         self.unwrapped.opponent_personality = recipe.personality
         try:
-            observation, info = self.env.reset(seed=recipe.seed, options=options)
+            observation, info = self.env.reset(seed=recipe.scenario_seed, options=options)
             realized = info.get("realized_recipe") or {}
             assert_realized(recipe, realized)
         except Exception:
@@ -147,6 +170,8 @@ class CurriculumTrainingEnv(gym.Wrapper):
         return observation, info
 
     def step(self, action):
+        if self.post_cap_placeholder:
+            raise CurriculumError("training decision cap reached; placeholder observation cannot step")
         if self.current_recipe is None:
             raise BridgeError("reset required before step")
         try:
@@ -158,9 +183,10 @@ class CurriculumTrainingEnv(gym.Wrapper):
             record["error"] = str(error)
             record["immediate_flags"]["worker_failure"] = True
             raise
-        details = info.get("reward_details") or {}
-        if details.get("revision") not in (None, "roadstorm.reward.m4b2_spike.v1", "roadstorm.reward.m4b3_conditioned.v1"):
-            raise BridgeError("unexpected reward revision")
+        details = info.get("reward_details")
+        if not isinstance(details, dict) or details.get("revision") != V2_REWARD_REVISION:
+            revision = details.get("revision") if isinstance(details, dict) else None
+            raise BridgeError(f"reward revision mismatch: v2 curriculum requires {V2_REWARD_REVISION}, got {revision!r}")
         self.episode_decisions += 1
         self.curriculum.advance_decisions()
         event = {"episode_index": self.current_recipe.episode_index, "decision": self.episode_decisions,
@@ -190,6 +216,7 @@ class CurriculumTrainingEnv(gym.Wrapper):
                                           and info.get("termination_reason") == "participant_finished")
             record["safety_cap"] = info.get("termination_reason") == "safety_cap"
             self.current_recipe = None
+        self._last_observation = np.array(observation, dtype=np.float32, copy=True)
         return observation, reward, terminated, truncated, info
 
     def _publish_histograms(self, info: dict) -> None:

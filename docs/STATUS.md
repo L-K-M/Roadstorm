@@ -936,3 +936,68 @@ Coordinator rulings:
 - Course reshapes and race-core defect fixes count as M2/M4 repair, not M7 content expansion.
 
 Active at 15:50 UTC: M4B repair workflow `wf_9c88d773-ac6` (owns `src/learning/**`, `tools/learning_*/**`), and wave-1 workflow `wf_142fc8e8-740` with exclusive owned paths per job: J01 race start/recovery/units (`src/race/race_simulation.gd`, `classic_planner.gd`), J02 reward-car drag, J03 RaceWorld defects (`race_world.gd`, `game_flow.gd`, `controller_map.gd`), J04 course materials, J05 export smoke and packed legal texts (`main_menu.gd` marker, `export_presets.cfg`), J06 Jolt profiling, J07+J15 handling-model record and ArcadeMotor grip/drift/stability, J13 UI font repair (`assets/fonts`, `assets/manifest.json`), J20 session lifecycle, J21 progression rules, J23 car-car resolver laboratory, J30 provenance reconciliation. Next: verify and commit each wave-1 job, decide the race backend from J06/J23 data, then wave 2 (EventConfig-driven RaceWorld, flow identity, CI lab registry, scenery schema, course rhythm validator, music).
+
+## 2026-12-03 Codex continuation
+
+The former Paseo coordinator closed after exhausting its weekly model quota.
+The Codex continuation preserved the former lease and inherited the shared
+`main` checkout at `2b1d73d`, which had passed hosted CI. LongCat 2.5 via
+Pi returned an account usage-limit error. StepFun 5 Preview via Pi is the
+implementation and verification fallback.
+
+Integrated component slices:
+
+- `dfe05ed` adds J23's coordinated car contact resolver. The coordinator
+  reran 56,275 assertions and observed the deliberate altered-digest probe
+  exit 3 on frozen `2b1d73d` plus the exact J23 overlay.
+- `91e77c8` adds the J04 six-course palette and material contract and J31
+  minimap widget. J04's six-course, three-station capture passed all 93
+  gates and refused both unmaterialed controls. After the capture, the
+  only change to an overlay input was removing an unused constant and
+  editing its adjacent comment. The independent J31 stage matches the
+  integrated widget and lab bytes. It passed 930 headless and 699
+  rendered checks, and its injected defect failed 67 checks. The
+  coordinator inspected the Riviera start and 150% minimap captures.
+- `e075af2` adds the J20 roster and interruption lifecycle, verified by
+  StepFun on 875 lifecycle and 399 roster checks with refusal probes.
+  `07c9058` adds J35 scenery recipes, independently verified on 33 Python
+  tests, 334 engine checks and 49 negative controls. The coordinator
+  matched all 28 reviewed files to the integration inputs.
+- `845cc44` adds the J06 Riviera profile and proposes Jolt for J16.
+  The inherited full matrix passed 271 checks and eight probes. A
+  coordinator quick run against `2b1d73d` also passed 133 checks and
+  eight probes, exercising the repaired relative scratch-directory
+  path. The [backend proposal](evidence/race-physics-backend-decision-20261203.md)
+  remains open for two independent reviews and the subsequent integrated
+  performance and bridge-parity checks.
+
+These integrations are component work on the development branch. RaceWorld
+and split-screen still need to consume the interfaces. Provider-route
+disposition for inherited authoring (OI-13), release notices and hardware
+evidence remain open. No release or optimization run was launched.
+
+The J02 reward-car drag correction (`d649c33`) passed 777 selection and
+drive checks. All twelve cars cleared 150 km/h on Riviera's opening and
+finished the lap in 64.17–70.18 seconds. The standard-library checker then
+caught a schema parity gap. `c2a7d02` enforces the new maximum in the
+version-1.1 recipe validator and updates its positive fixtures. All six
+contract suites passed on a private archive plus that correction. J29
+(`f5e434b`) passed 78 synthetic input-router checks and its binding-conflict
+probe. J03 (`b495fc9`) passed 186 RaceWorld, 79 controller, 547 flow,
+125 audio and nine negative-control checks.
+
+The J01 race start and recovery fixes and M4B repair slices were verified
+together. J01's new lab passed 427 checks with 132 failures against the
+exact old base. Its seeded suite passed 86 checks after aligning the
+curvature expectation with inverse metres. The combined source passed
+the bridge, real-bridge Python, and no-optimization dry run. The 512-decision
+probe and constant-control discrimination still refuse pre-training
+readiness. See [M4B integration evidence](evidence/m4b-v2-repair-integration-20261203.md).
+
+Hosted CI revealed a resolver-lab shutdown leak. The coordinator reproduced
+it on `dfe05ed` and on later commits and isolated a clean result when the
+lab was omitted in a scratch control. The targeted repair keeps the
+canonical scan and log gates active. The music regeneration suite passed
+on the inherited J57 files, including deterministic repeats and loudness
+checks. These unintegrated tracks still need an eligible authoring-route
+disposition and a listening review.

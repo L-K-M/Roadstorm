@@ -9,6 +9,30 @@ extends RefCounted
 ## way/stuck/shortcut decisions and recovery. Neighbour proximity is reported
 ## only. There are no collision impulses, force fidelity or rendering claims.
 ## The caller supplies committed recipes already resolved to MotorTuning.
+##
+## Route coordinates. `distance_m` is the signed, continuous race distance from
+## the start line (gate 0) and is never rebased. Grid slots sit behind the line,
+## so every car starts with a negative distance: `slot.station_s -
+## grid_line_station_s + GRID_STATION_OFFSET_M`. `station_m` is the physical
+## course station used for frames and rendering: the distance wrapped into
+## `[0, lap_length)` on a closed loop, and the distance itself on an open table
+## (negative on the off-table grid). The progress committed to RaceState and
+## RaceRules is the in-lap progress `distance - lap_index * lap_length`,
+## clamped to `[0, lap_length]`, so a car behind the line reports 0 until it
+## crosses gate 0. Gate crossings are detected on `distance_m` against
+## `lap_index * lap_length + gate.station_s`.
+##
+## Recovery never moves a car ahead of its committed distance. A stuck car
+## recovers in place, realigned with the route and with its lateral offset kept
+## on the legal road. A shortcut reset returns to the rules' reset anchor in the
+## car's current lap when that anchor is behind the car, otherwise in place.
+##
+## Frames. RaceRules reads car records in the world road plane (x = world +X,
+## y = world -Z). The motor integrates in the route-local tangent frame, so
+## heading, velocity and position are rotated by the route yaw at the car's own
+## station before they reach the rules. ClassicPlanner observations carry road
+## curvature in 1/m; `_curvature_at()` keeps the observation-record unit of
+## signed curvature x 100 m used by feature index 17.
 
 const CourseProgress := preload("res://src/course/course_progress.gd")
 const RaceState := preload("res://src/race/race_state.gd")
@@ -23,6 +47,12 @@ const DEFAULT_MAX_TICKS := 36000
 const GRID_STATION_OFFSET_M := 0.5
 const RECOVERY_SPEED_M_S := 2.0
 const CONTACT_DISTANCE_M := 3.8
+## Observation-record curvature is signed curvature x 100 m (schema
+## `road_curvature_scale_m`); ClassicPlanner consumes 1/m.
+const CURVATURE_SCALE_M := 100.0
+## Half of the 1.8 m planner car width; a recovered lateral keeps the whole car
+## on the road surface.
+const CAR_HALF_WIDTH_M := 0.9
 
 enum Refusal { NONE, BAD_COURSE, BAD_PARTICIPANTS, BAD_TUNING, BAD_OPTIONS, TICK_REFUSED }
 
@@ -98,9 +128,12 @@ static func build(
 		var grid_slot := int(record.get("grid_slot", -1))
 		if grid_slot < 0 or grid_slot >= p_progress.start_grid.slot_count:
 			return _refuse(Refusal.BAD_PARTICIPANTS, "grid_slot outside committed grid")
-		runtime.station_m = p_progress.start_grid.slots[grid_slot].station_s + GRID_STATION_OFFSET_M
-		runtime.distance_m = runtime.station_m
-		runtime.lateral_m = p_progress.start_grid.slots[grid_slot].lateral_m
+		var slot: CourseProgress.GridSlot = p_progress.start_grid.slots[grid_slot]
+		# The grid line is station L on a closed loop and 0 on an open table; both
+		# are gate 0, so the slot's distance from the line is the race origin.
+		runtime.distance_m = slot.station_s - p_progress.start_grid.grid_line_station_s + GRID_STATION_OFFSET_M
+		runtime.station_m = _station_for(p_progress, runtime.distance_m)
+		runtime.lateral_m = slot.lateral_m
 		runtime.car.position_m = Vector2(runtime.lateral_m, runtime.station_m)
 		sim.cars[id] = runtime
 		sim.tuning_by_id[id] = tuning
@@ -275,15 +308,15 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 			var proposal := ArcadeMotor.propose(runtime.car, command, tuning_by_id[id])
 			if proposal == null:
 				return _refuse(Refusal.TICK_REFUSED, "motor refused '%s'" % id)
-			var next_distance := maxf(0.0, runtime.distance_m + proposal.displacement_m.y)
-			var next_station := fmod(next_distance, progress.lap_length_m)
+			var next_distance := runtime.distance_m + proposal.displacement_m.y
+			var next_station := _station_for(progress, next_distance)
 			var next_lateral := runtime.lateral_m + proposal.displacement_m.x
 			var candidate := proposal.state.copy()
 			candidate.position_m = Vector2(next_lateral, next_station)
 			proposed[id] = {"state": candidate, "station": next_station, "lateral": next_lateral, "distance": next_distance, "advance": proposal.displacement_m.y}
-			rules_input[id] = _car_record(participant, candidate, next_lateral)
+			rules_input[id] = _car_record(participant, candidate, next_station, next_lateral)
 		else:
-			rules_input[id] = _car_record(participant, runtime.car, runtime.lateral_m)
+			rules_input[id] = _car_record(participant, runtime.car, runtime.station_m, runtime.lateral_m)
 	var rule_result := rules.advance_tick(state, rules_input)
 	if not bool(rule_result["ok"]):
 		return rule_result
@@ -296,16 +329,18 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		runtime.last_rules = decision.to_dictionary()
 		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck:
 			_recover(participant, runtime, decision)
-			tick_inputs[id] = {"progress_m": runtime.station_m, "gate_indices": []}
+			tick_inputs[id] = {"progress_m": _lap_progress(runtime.distance_m, participant.lap_index), "gate_indices": []}
 			continue
-		var next_station: float = proposed[id]["station"]
-		var old_station := runtime.station_m
-		runtime.station_m = next_station
+		var old_distance := runtime.distance_m
+		runtime.station_m = float(proposed[id]["station"])
 		runtime.lateral_m = float(proposed[id]["lateral"])
 		runtime.distance_m = float(proposed[id]["distance"])
 		runtime.car = proposed[id]["state"]
 		runtime.car.valid_progress_m = runtime.distance_m
-		tick_inputs[id] = {"progress_m": next_station, "gate_indices": _crossed_gates(old_station, next_station, participant.next_gate_index)}
+		tick_inputs[id] = {
+			"progress_m": _lap_progress(runtime.distance_m, participant.lap_index),
+			"gate_indices": _crossed_gates(old_distance, runtime.distance_m, participant),
+		}
 	var advanced := state.advance_tick(tick_inputs)
 	if not bool(advanced["ok"]):
 		return advanced
@@ -313,8 +348,7 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 	# Otherwise the next tick sees the pre-recovery overshoot and resets again.
 	for id in tick_inputs:
 		var participant: RaceState.RaceParticipant = state.participant(id)
-		var runtime: CarRuntime = cars[id]
-		assert(participant.progress_m == runtime.station_m,
+		assert(participant.progress_m == float(tick_inputs[id]["progress_m"]),
 			"participant/runtime progress diverged after tick commit")
 	var tick_record := {
 		"tick": state.race_ticks,
@@ -348,7 +382,7 @@ func _observation(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntim
 	observation.ego_slip_rad = deg_to_rad(p_runtime.car.drift_slip_deg)
 	observation.ego_lane_offset_m = p_runtime.lateral_m
 	observation.ego_grounded = p_runtime.car.grounded
-	observation.road_curvature_50m = _curvature_at(p_runtime.station_m + 50.0)
+	observation.road_curvature_50m = _curvature_at(p_runtime.station_m + 50.0) / CURVATURE_SCALE_M
 	observation.road_width_20m = _frame_at(p_runtime.station_m + 20.0)["width_m"]
 	observation.history_previous_pass_side = p_runtime.planner.state.previous_pass_side
 	observation.history_seconds_since_attempt = float(state.race_ticks - p_runtime.planner.state.last_decision_tick) / state.tick_rate_hz if p_runtime.planner.state.last_decision_tick >= 0 else 0.0
@@ -371,12 +405,19 @@ func _observation(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntim
 	return observation
 
 
-func _car_record(p_participant: RaceState.RaceParticipant, p_car: CarState, p_lateral: float) -> Dictionary:
+## RaceRules consumes the world road plane, so the route-local car is rotated
+## by the route yaw at its own station. `progress_m` stays the committed value;
+## the rules derive their own per-tick delta from it.
+func _car_record(p_participant: RaceState.RaceParticipant, p_car: CarState, p_station: float, p_lateral: float) -> Dictionary:
+	var pose := _route_pose_at(p_station)
+	var forward: Vector2 = pose["forward"]
+	var right := Vector2(forward.y, -forward.x)
+	var velocity := right * p_car.velocity_m_s.x + forward * p_car.velocity_m_s.y
 	return {
 		"participant_id": p_participant.participant_id,
-		"position_m": p_car.position_m,
-		"velocity_m_s": p_car.velocity_m_s,
-		"heading_rad": p_car.heading_rad,
+		"position_m": (pose["position"] as Vector2) + right * p_lateral,
+		"velocity_m_s": velocity,
+		"heading_rad": p_car.heading_rad + atan2(forward.x, forward.y),
 		"grounded": p_car.grounded,
 		"progress_m": p_participant.progress_m,
 		"lap_index": p_participant.lap_index,
@@ -385,25 +426,62 @@ func _car_record(p_participant: RaceState.RaceParticipant, p_car: CarState, p_la
 	}
 
 
-func _crossed_gates(p_old: float, p_new: float, p_next: int) -> Array:
+## The next required gate is crossed when the continuous race distance passes
+## its distance in the participant's current lap. Backward travel never crosses.
+func _crossed_gates(p_old_distance: float, p_new_distance: float, p_participant: RaceState.RaceParticipant) -> Array:
 	var indices: Array = []
-	var gate: CourseProgress.Gate = progress.gate(p_next)
+	var gate: CourseProgress.Gate = progress.gate(p_participant.next_gate_index)
 	if gate == null:
 		return indices
-	if p_old < gate.station_s and (p_new >= gate.station_s or p_new < p_old):
-		indices.append(p_next)
+	var target := float(p_participant.lap_index) * progress.lap_length_m + gate.station_s
+	if p_old_distance < target and p_new_distance >= target:
+		indices.append(p_participant.next_gate_index)
 	return indices
 
 
+## In-lap progress for RaceState/RaceRules, which accept only [0, lap_length].
+## Behind the start line (negative distance) or after reversing over a lap line
+## the car reports 0. On the tick that crosses the finish line RaceState
+## advances the lap with this crossing, so the overshoot past the line is
+## reported as the new lap's progress.
+func _lap_progress(p_distance: float, p_lap_index: int) -> float:
+	if p_distance <= 0.0:
+		return 0.0
+	var in_lap := p_distance - float(p_lap_index) * progress.lap_length_m
+	if in_lap >= progress.lap_length_m:
+		in_lap = fmod(in_lap, progress.lap_length_m)
+	return clampf(in_lap, 0.0, progress.lap_length_m)
+
+
+## Physical course station for a race distance: wrapped on a closed loop, the
+## distance itself on an open table (negative on its off-table grid).
+static func _station_for(p_progress: CourseProgress.Progress, p_distance: float) -> float:
+	if p_progress.closed:
+		return fposmod(p_distance, p_progress.lap_length_m)
+	return p_distance
+
+
+## Recovery never moves a car ahead of its committed distance and never rebases
+## it. A stuck car recovers in place: in this route-locked harness its committed
+## route position is on the road, so the nearest legal position at or behind
+## valid progress is the position itself. A shortcut reset returns to the rules'
+## reset anchor in the current lap when that anchor is behind the car; an
+## anchor at or ahead of the car (none found, or a total-progress anchor lookup
+## beyond the first lap) falls back to the in-place position.
 func _recover(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntime, p_decision: RaceRules.Decision) -> void:
-	var gate_index := maxi(1, p_participant.next_gate_index - 1)
-	var gate: CourseProgress.Gate = progress.gate(gate_index)
-	p_runtime.station_m = maxf(0.5, gate.station_s - 1.0)
-	p_runtime.lateral_m = 0.0
+	var target := p_runtime.distance_m
+	var lateral := _road_lateral(p_runtime.station_m, p_runtime.lateral_m)
+	if p_decision.shortcut_penalty == RaceRules.PENALTY_RESET and p_decision.reset_anchor_index >= 0:
+		var anchor_distance := float(p_participant.lap_index) * progress.lap_length_m + p_decision.reset_anchor_station_s
+		if anchor_distance < target:
+			target = anchor_distance
+			lateral = 0.0
+	p_runtime.distance_m = target
+	p_runtime.station_m = _station_for(progress, target)
+	p_runtime.lateral_m = lateral
 	p_runtime.car.position_m = Vector2(p_runtime.lateral_m, p_runtime.station_m)
 	p_runtime.car.velocity_m_s = Vector2(0.0, RECOVERY_SPEED_M_S)
 	p_runtime.car.heading_rad = 0.0
-	p_runtime.distance_m = float(p_participant.lap_index) * progress.lap_length_m + p_runtime.station_m
 	p_runtime.car.valid_progress_m = p_runtime.distance_m
 	p_runtime.recovery_count += 1
 	p_runtime.planner.reset()
@@ -411,8 +489,46 @@ func _recover(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntime, p
 	rules.note_respawn(p_participant.participant_id)
 
 
+func _road_lateral(p_station: float, p_lateral: float) -> float:
+	var half_width := maxf(0.0, float(_frame_at(p_station)["width_m"]) * 0.5 - CAR_HALF_WIDTH_M)
+	return clampf(p_lateral, -half_width, half_width)
+
+
+## Lookups wrap on a closed loop, so a car near the line sees the road ahead
+## across the seam; an open table clamps to its ends.
+func _lookup_station(p_station: float) -> float:
+	if progress.closed:
+		return fposmod(p_station, progress.lap_length_m)
+	return clampf(p_station, 0.0, progress.lap_length_m)
+
+
+## Interpolated route pose in the world road plane: forward is the projected
+## course tangent `(x, -z)`, position the projected centreline point.
+func _route_pose_at(p_station: float) -> Dictionary:
+	# Indexed access avoids copying the sample array once per car and tick.
+	var count := progress.progress_sample_count
+	var station := _lookup_station(p_station)
+	var lo := 0
+	var hi := count - 1
+	while lo < hi:
+		var mid := (lo + hi + 1) / 2
+		if progress.progress_sample(mid).station_s <= station:
+			lo = mid
+		else:
+			hi = mid - 1
+	var a: CourseProgress.ProgressSample = progress.progress_sample(lo)
+	var b: CourseProgress.ProgressSample = progress.progress_sample(mini(lo + 1, count - 1))
+	var span := b.station_s - a.station_s
+	var weight := clampf((station - a.station_s) / span, 0.0, 1.0) if span > 0.0 else 0.0
+	var tangent := a.forward.lerp(b.forward, weight)
+	var forward := Vector2(tangent.x, -tangent.z)
+	forward = Vector2(0.0, 1.0) if forward.length() <= 1.0e-9 else forward.normalized()
+	var point := a.position.lerp(b.position, weight)
+	return {"forward": forward, "position": Vector2(point.x, -point.z)}
+
+
 func _frame_at(p_station: float) -> Dictionary:
-	var station := clampf(p_station, 0.0, progress.lap_length_m)
+	var station := _lookup_station(p_station)
 	var lo := 0
 	var hi := progress.progress_samples.size() - 1
 	while lo < hi:
@@ -432,7 +548,7 @@ func _curvature_at(p_station: float) -> float:
 	var samples := progress.progress_samples
 	if samples.size() < 2 or not is_finite(p_station):
 		return 0.0
-	var station := clampf(p_station, 0.0, progress.lap_length_m)
+	var station := _lookup_station(p_station)
 	var lo := 0
 	var hi := samples.size() - 1
 	while lo < hi:

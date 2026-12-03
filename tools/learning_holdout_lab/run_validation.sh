@@ -1,13 +1,14 @@
 #!/bin/sh
 # Focused M4B v2 holdout checks. No installs, network, Git mutation or real
-# 9907-10869 race. The real runner is invoked only without a freeze record,
-# which must refuse before opening any scenario.
+# 9907-10869 race. The real runner is invoked only with missing or mismatched
+# freeze/receipt inputs, which must refuse before opening any scenario. The
+# full-length constant-policy controls use synthetic seeds 42000-42338.
 set -u
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT=${ROADSTORM_PROJECT:-$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)}
 GODOT_BIN=${ROADSTORM_GODOT:-godot}
 STAGE_DIR=${ROADSTORM_STAGE_DIR:-$PROJECT/work/tmp}
-TIMEOUT_S=${ROADSTORM_TEST_TIMEOUT:-1200}
+TIMEOUT_S=${ROADSTORM_TEST_TIMEOUT:-3600}
 LOCK_FILE=${ROADSTORM_GODOT_LOCK:-$PROJECT/work/agents/coordinator/godot-test.lock}
 LOG_FILE=""
 usage() { printf '%s\n' 'Usage: run_validation.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE]'; }
@@ -47,7 +48,12 @@ cp "$PROJECT/src/learning/roadstormer_inference.gd" "$stage/src/src/learning/roa
 cp "$PROJECT/src/race/classic_planner.gd" "$stage/src/src/race/classic_planner.gd" || exit 2
 cp "$PROJECT/src/race/race_simulation.gd" "$stage/src/src/race/race_simulation.gd" || exit 2
 cp "$PROJECT/tools/learning_bridge_lab/learning_bridge_fixture.gd" "$stage/src/tools/learning_bridge_lab/learning_bridge_fixture.gd" || exit 2
-cp "$PROJECT/tools/learning_eval_lab/learning_eval_lab.gd" "$stage/src/tools/learning_eval_lab/learning_eval_lab.gd" || exit 2
+for path in tools/learning_eval_lab/learning_eval_lab.gd tools/learning_eval_lab/validate_intent_matrix.gd \
+	tools/learning_eval_lab/run_intent_matrix.sh tools/learning_pilot/training_callbacks.py \
+	tools/learning_pilot/bridge_env.py tools/learning_pilot/style_env.py tools/learning_pilot/bridge_transport.gd \
+	tools/learning_pilot/m4b_validation_v2.json; do
+	cp "$PROJECT/$path" "$stage/src/$path" || exit 2
+done
 cp "$PROJECT/tools/learning_pilot/pilot.py" "$stage/src/tools/learning_pilot/pilot.py" || exit 2
 cp "$PROJECT/tools/learning_pilot/ppo_pilot.py" "$stage/src/tools/learning_pilot/ppo_pilot.py" || exit 2
 cp "$PROJECT/tools/learning_pilot/curriculum.py" "$stage/src/tools/learning_pilot/curriculum.py" || exit 2
@@ -116,11 +122,87 @@ if [ -e "$stage/forbidden-summary.json" ] || [ -e "$stage/forbidden-matrix.json"
 fi
 if grep -nE "$error_re" "$stage/runner-refusal.log"; then status=1; fi
 cat "$stage/runner-refusal.log"
+# Selection-receipt binding through the real CLI. The actor is a byte fixture
+# (binding is by hash), so even a mistaken valid run would refuse at actor load.
+fixtures="$stage/receipt-fixtures"
+mkdir -p "$fixtures" || exit 2
+python3 - "$fixtures" "$stage/src/tools/learning_pilot/m4b_validation_v2.json" <<'FIXTURES' || status=1
+import hashlib, json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+manifest = json.loads(Path(sys.argv[2]).read_text())["manifest_sha256"]
+sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+actor = root / "actor.json"
+actor.write_text('{"synthetic_actor_bytes_for_hash_binding":true}')
+matrix = root / "final-matrix.json"
+matrix.write_text(json.dumps({"schema": "roadstorm.learning_intent_matrix.v1", "matrix": "final", "pass": True,
+                              "actor_sha256": sha(actor), "manifest_sha256": manifest}))
+receipt = {"schema": "roadstorm.m4b3.selection_receipt.v1", "selected_seed": 1811,
+           "selected_actor_path": "actor.json", "selected_actor_sha256": sha(actor),
+           "selected_checkpoint_sha256": "a" * 64, "final_matrix_path": "final-matrix.json",
+           "final_matrix_sha256": sha(matrix), "validation_manifest_sha256": manifest,
+           "source_commit": "0123456789abcdef0123456789abcdef01234567", "created_utc": "2026-12-03T00:00:00Z",
+           "seeds": {"1811": {"status": "completed", "stop_reason": "decision_step_cap"},
+                     "1812": {"status": "completed", "stop_reason": "decision_step_cap"}}}
+(root / "receipt.json").write_text(json.dumps(receipt, sort_keys=True))
+(root / "receipt.sha256").write_text(sha(root / "receipt.json"))
+FIXTURES
+receipt_sha=$(cat "$fixtures/receipt.sha256" 2>/dev/null)
+run_godot "$stage/freeze-writer.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
+	--script res://tools/learning_holdout_lab/holdout_lab.gd -- --write-freeze="$fixtures/freeze.json" \
+	--actor="$fixtures/actor.json" --selection-receipt="$fixtures/receipt.json" \
+	--selection-receipt-sha256="$receipt_sha" >>"$stage/freeze-writer.log" 2>&1
+freeze_rc=$?
+if [ "$freeze_rc" -ne 0 ] || ! grep '^HOLDOUT_LAB_FREEZE ' "$stage/freeze-writer.log" | grep -q '"ok":true' || [ ! -s "$fixtures/freeze.json" ]; then
+	echo "freeze writer did not bind a verified receipt (rc=$freeze_rc)" >&2; status=1
+fi
+if grep -nE "$error_re" "$stage/freeze-writer.log"; then status=1; fi
+run_godot "$stage/freeze-unwritable.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
+	--script res://tools/learning_holdout_lab/holdout_lab.gd -- --write-freeze="$fixtures/actor.json/freeze.json" \
+	--actor="$fixtures/actor.json" --selection-receipt="$fixtures/receipt.json" \
+	--selection-receipt-sha256="$receipt_sha" >>"$stage/freeze-unwritable.log" 2>&1
+unwritable_rc=$?
+[ "$unwritable_rc" -eq 75 ] || { echo "unwritable freeze did not exit 75 (rc=$unwritable_rc)" >&2; status=1; }
+wrong_sha=$(printf '%064d' 0)
+for case_name in missing_receipt wrong_receipt_hash; do
+	if [ "$case_name" = missing_receipt ]; then
+		expected=selection_receipt_missing
+		set -- --actor="$fixtures/actor.json" --freeze-record="$fixtures/freeze.json"
+	else
+		expected=selection_receipt_hash_mismatch
+		set -- --actor="$fixtures/actor.json" --freeze-record="$fixtures/freeze.json" \
+			--selection-receipt="$fixtures/receipt.json" --selection-receipt-sha256="$wrong_sha"
+	fi
+	run_godot "$stage/receipt-$case_name.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
+		--script res://tools/learning_holdout_lab/holdout_lab.gd -- "$@" \
+		--summary-out="$fixtures/forbidden-summary.json" --matrix-out="$fixtures/forbidden-matrix.json" \
+		>>"$stage/receipt-$case_name.log" 2>&1
+	receipt_rc=$?
+	if [ "$receipt_rc" -ne 73 ] || ! grep '^HOLDOUT_LAB_REFUSAL ' "$stage/receipt-$case_name.log" | grep -q "\"error\":\"$expected\""; then
+		echo "runner did not refuse $case_name with $expected (rc=$receipt_rc)" >&2; status=1
+	fi
+	if grep -nE "$error_re" "$stage/receipt-$case_name.log"; then status=1; fi
+	cat "$stage/receipt-$case_name.log"
+done
+if [ -e "$fixtures/forbidden-summary.json" ] || [ -e "$fixtures/forbidden-matrix.json" ]; then
+	echo 'real runner wrote results without a bound selection receipt' >&2; status=1
+fi
+cat "$stage/freeze-writer.log" "$stage/freeze-unwritable.log"
 git -C "$PROJECT" diff --check -- tools/learning_holdout_lab docs/evidence/m4b-v2-holdout-20261203.md || status=1
 if [ -n "$LOG_FILE" ]; then
-	cat "$stage/version.log" "$stage/import.log" "$stage/validate.log" "$stage/probe.log" "$stage/runner-refusal.log" >"$LOG_FILE" || status=1
+	cat "$stage/version.log" "$stage/import.log" "$stage/validate.log" "$stage/probe.log" "$stage/runner-refusal.log" \
+		"$stage/freeze-writer.log" "$stage/freeze-unwritable.log" "$stage/receipt-missing_receipt.log" \
+		"$stage/receipt-wrong_receipt_hash.log" >"$LOG_FILE" || status=1
 fi
-echo "[holdout-lab] cases=$case_lines/$passing_case_lines checks_line=$checks_line failure_probe_rc=$probe_rc runner_refusal_rc=$runner_rc"
+[ ! -s "$summary" ] || python3 - "$summary" <<'CONTROLS'
+import json, sys
+controls = json.load(open(sys.argv[1])).get("constant_policy_controls", {})
+print("[holdout-lab] constant controls full_length=%s plan_13_5_expectation_met=%s not_discriminated=%s"
+      % (controls.get("full_length"), controls.get("plan_13_5_expectation_met"),
+         ",".join(controls.get("not_discriminated_by_finish_or_recovery_gates", [])) or "none"))
+CONTROLS
+if [ -n "${HOLDOUT_SUMMARY_COPY:-}" ] && [ -s "$summary" ]; then cp "$summary" "$HOLDOUT_SUMMARY_COPY" || status=1; fi
+echo "[holdout-lab] cases=$case_lines/$passing_case_lines checks_line=$checks_line failure_probe_rc=$probe_rc runner_refusal_rc=$runner_rc freeze_writer_rc=$freeze_rc unwritable_freeze_rc=$unwritable_rc"
 if [ "$status" -eq 0 ]; then echo '[holdout-lab] PASS'; else echo '[holdout-lab] FAIL' >&2; fi
 [ "${KEEP_SCRATCH:-0}" = 1 ] && echo "scratch: $stage"
 exit "$status"

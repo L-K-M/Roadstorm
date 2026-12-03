@@ -31,6 +31,17 @@ const FULL_EPISODE_DECISION_GUARD := 3001
 const FAMILIES := ["slower_lead", "faster_pursuer", "off_line_recovery"]
 const DIFFICULTIES := ["rookie", "racer", "expert"]
 const PERSONALITIES := ["cautious", "balanced", "assertive"]
+# An opponent 0-25 m ahead in the same ego lap opens a clean-pass opportunity.
+const PASS_OPPORTUNITY_RANGE_M := 25.0
+# The v2 reward pays exactly this amount once per realized clean pass key.
+const CLEAN_PASS_REWARD := 0.5
+const CLEAN_PASS_DETECTOR := "roadstorm.reward.m4b3_conditioned.v1:clean_pass"
+
+## Historical evaluations leave simulation opponents at the fixture default
+## (balanced); the external Classic planner alone uses the scenario personality.
+## The M4B v2 intent matrix applies the scenario personality to every simulation
+## opponent for Classic and learned rows alike.
+enum PersonalityMode { HISTORICAL_DEFAULT, APPLY_SCENARIO }
 
 class Scenario:
 	var seed: int
@@ -231,7 +242,16 @@ static func observation_matches(actual: Dictionary, expected: Dictionary) -> boo
 	return true
 
 
-static func run_episode(scenario: Scenario, policy_name: String, policy: RoadstormerPolicy, decision_limit: int = 0, requested_style: String = "surge") -> Dictionary:
+static func personality_index(name: String) -> int:
+	match name:
+		"cautious": return Planner.Personality.CAUTIOUS
+		"balanced": return Planner.Personality.BALANCED
+		"assertive": return Planner.Personality.ASSERTIVE
+	return -1
+
+
+static func run_episode(scenario: Scenario, policy_name: String, policy: RoadstormerPolicy, decision_limit: int = 0,
+		requested_style: String = "surge", personality_mode: PersonalityMode = PersonalityMode.HISTORICAL_DEFAULT) -> Dictionary:
 	var intent_v2 := policy != null and policy.decode_revision == Intent.ACTION_REVISION
 	if intent_v2 and requested_style not in ["surge", "switch"]:
 		return {"ok": false, "scenario": scenario.id, "policy": policy_name,
@@ -248,11 +268,18 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 	if intent_v2:
 		bridge.action_decode_revision = Intent.ACTION_REVISION
 	var initial_distance := float(bridge.simulation.cars[bridge.training_id].distance_m)
+	var initial_lateral_m := float(bridge.simulation.cars[bridge.training_id].lateral_m)
 	var planner := Planner.new()
 	var personality := Planner.Personality.BALANCED
 	match scenario.personality:
 		"cautious": personality = Planner.Personality.CAUTIOUS
 		"assertive": personality = Planner.Personality.ASSERTIVE
+	if personality_mode == PersonalityMode.APPLY_SCENARIO:
+		var requested_personality := personality_index(scenario.personality)
+		if requested_personality < 0:
+			return {"ok": false, "scenario": scenario.id, "policy": policy_name,
+				"error": "invalid_personality", "detail": "unknown scenario personality: %s" % scenario.personality}
+		bridge.simulation.personality = requested_personality
 	var top_speed := float(bridge.tuning_by_id[bridge.training_id].acceleration_curve.back().speed_m_s)
 	var initial_station := float(bridge.simulation.cars[bridge.training_id].station_m)
 	var initial_progress := float(bridge.simulation.state.participant(bridge.training_id).progress_m)
@@ -275,11 +302,33 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 	var first_instrumentation_sample: Dictionary = {}
 	var consumed_ticks := 0
 	var command_abs_sum := 0.0
+	var material_proposals := 0
+	var material_corrections := 0
+	var emergency_replacements := 0
+	var intervention_events: Array[Dictionary] = []
+	# Clean passes come from the bridge's v2 detector: each newly paid key is one
+	# realized clean pass, cross-checked against the per-decision reward.
+	var clean_pass_reward_total := 0.0
+	var clean_pass_keys: Array[String] = []
+	var opportunity_keys := {}
+	var paid_before: Dictionary = bridge._paid_passes.duplicate()
+	var telemetry_recovery_events: Array[Dictionary] = []
+	var previous_recovery_count := int(bridge.simulation.cars[bridge.training_id].recovery_count)
+	# The one-hot is read back from every observation the actor receives.
+	var style_inputs_realized: Array = []
+	var style_inputs_consistent := intent_v2
 	while not bridge.terminal and decisions < FULL_EPISODE_DECISION_GUARD and (decision_limit == 0 or decisions < decision_limit):
 		var participant := bridge.simulation.state.participant(bridge.training_id)
 		if participant.status == RaceState.ParticipantStatus.FINISHED:
 			break
 		var observation: Dictionary = bridge.observation()
+		if intent_v2:
+			var features: Array = observation.get("feature_vector", [])
+			var observed_inputs: Array = [features[60], features[61]] if features.size() == 64 else []
+			if style_inputs_realized.is_empty() and decisions == 0:
+				style_inputs_realized = observed_inputs
+			elif observed_inputs != style_inputs_realized:
+				style_inputs_consistent = false
 		var decision_tick := bridge.simulation._logical_ticks()
 		var telemetry_start := bridge.simulation.telemetry.size()
 		proposal_count += 1
@@ -334,6 +383,14 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 			telemetry = classic_plan.telemetry
 			safety = telemetry.get("safety", {})
 		var corrections: Array = safety.get("corrections", [])
+		var emergency := bool(safety.get("emergency", {}).get("substituted", false)) \
+			or bool(safety.get("emergency_substituted", false))
+		if intent_v2:
+			material_proposals += 1
+			if bool(telemetry.get("material", false)):
+				material_corrections += 1
+			if emergency or Array(telemetry.get("categories", [])).has("emergency"):
+				emergency_replacements += 1
 		if not corrections.is_empty() or bool(safety.get("emergency", {}).get("substituted", false)):
 			intervention_count += 1
 			last_intervention = str(telemetry.get("category", "unknown"))
@@ -355,6 +412,13 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 			last_proposal = {"command": [command.steer, command.throttle, command.brake, command.handbrake],
 				"kind": "raw_controls_not_intent", "safety_layer_available": false}
 			last_corrected = last_proposal.duplicate(true)
+		var intervened := not corrections.is_empty() or emergency \
+			or (policy_name == "classic" and str(classic_plan.refusal_label) != "none")
+		intervention_events.append({"decision": decisions + 1, "tick": decision_tick,
+			"proposed": last_proposal.duplicate(true), "corrected": last_corrected.duplicate(true),
+			"final_command": [command.steer, command.throttle, command.brake, command.handbrake],
+			"category": str(telemetry.get("category", "none")), "magnitude": float(telemetry.get("magnitude", 0.0)),
+			"intervention": intervened})
 		if first_instrumentation_sample.is_empty():
 			first_instrumentation_sample = {"tick": decision_tick,
 				"proposed": last_proposal.duplicate(true), "corrected": last_corrected.duplicate(true),
@@ -367,11 +431,32 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 		decisions += 1
 		consumed_ticks += int(result.get("consumed_ticks", 0))
 		command_abs_sum += absf(command.steer) + command.throttle + command.brake + command.handbrake
+		if intent_v2:
+			clean_pass_reward_total += float(bridge._last_reward.get("components", {}).get("clean_pass", 0.0))
+			for key in bridge._paid_passes:
+				if not paid_before.has(key):
+					clean_pass_keys.append(str(key))
+			paid_before = bridge._paid_passes.duplicate()
+		# Per-tick car telemetry has no lap field; the decision-end lap is exact for
+		# this one-lap fixture and matches the bridge's payment-key convention.
+		var ego_lap := int(bridge.simulation.state.participant(bridge.training_id).lap_index)
 		for tick in bridge.simulation.telemetry.slice(telemetry_start):
-			var tick_speed := float(tick["cars"][bridge.training_id]["speed_m_s"])
+			var tick_cars: Dictionary = tick["cars"]
+			var ego_tick: Dictionary = tick_cars[bridge.training_id]
+			var tick_speed := float(ego_tick["speed_m_s"])
 			speed_sum += tick_speed
 			peak_speed = maxf(peak_speed, tick_speed)
 			speed_samples += 1
+			_observe_pass_opportunities(tick_cars, bridge.training_id, int(ego_tick.get("lap_index", ego_lap)), opportunity_keys)
+			var tick_recoveries := int(ego_tick.get("recovery_count", previous_recovery_count))
+			while previous_recovery_count < tick_recoveries:
+				previous_recovery_count += 1
+				var recovery_station := float(ego_tick.get("station_m", NAN))
+				telemetry_recovery_events.append({"episode_id": scenario.id, "participant_id": bridge.training_id,
+					"recovery_count": previous_recovery_count, "tick": int(tick.get("tick", -1)),
+					"lap_index": int(ego_tick.get("lap_index", ego_lap)), "station_m": recovery_station,
+					"route_bin": int(floor(recovery_station / 100.0)) if is_finite(recovery_station) else -1,
+					"course_revision": str(bridge.progress.revision), "difficulty": scenario.difficulty})
 		var stepped_runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[bridge.training_id]
 		peak_distance = maxf(peak_distance, stepped_runtime.distance_m)
 	var runtime: RaceSimulation.CarRuntime = bridge.simulation.cars[bridge.training_id]
@@ -383,7 +468,30 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 	var truncated := bridge.truncated
 	var guard_exhausted := decisions >= FULL_EPISODE_DECISION_GUARD and not bridge.terminal
 	var test_limit_reached := decision_limit > 0 and decisions >= decision_limit and not bridge.terminal
+	# Every realized clean pass closes an encounter with an opponent that was just
+	# ahead, so its key always belongs to the opportunity denominator.
+	for key in clean_pass_keys:
+		var suffix := pass_key_opportunity(key)
+		if not suffix.is_empty():
+			opportunity_keys[suffix] = true
+	var opportunity_list: Array = opportunity_keys.keys()
+	opportunity_list.sort()
 	return {
+		"personality_realized": bridge.simulation.personality,
+		"personality_mode": "apply_scenario" if personality_mode == PersonalityMode.APPLY_SCENARIO else "historical_default",
+		"initial_lateral_m": initial_lateral_m,
+		"style_inputs": [] if not intent_v2 else ([1, 0] if requested_style == "surge" else [0, 1]),
+		"style_inputs_realized": style_inputs_realized, "style_inputs_consistent": style_inputs_consistent \
+			and not style_inputs_realized.is_empty(),
+		"recovery_events": bridge._recovery_events.duplicate(true) if intent_v2 else telemetry_recovery_events,
+		"telemetry_recovery_events": telemetry_recovery_events,
+		"material_proposals": material_proposals, "material_corrections": material_corrections,
+		"emergency_replacements": emergency_replacements,
+		"intervention_event_count": intervention_events.size(), "intervention_events": intervention_events,
+		"clean_pass_detector": CLEAN_PASS_DETECTOR if intent_v2 else "unavailable_without_v2_reward",
+		"clean_pass_reward_total": clean_pass_reward_total,
+		"clean_pass_successes": clean_pass_keys.size(), "clean_pass_event_keys": clean_pass_keys,
+		"clean_pass_opportunities": opportunity_list.size(), "clean_pass_opportunity_keys": opportunity_list,
 		"ok": refusal_count == 0 and not guard_exhausted and not test_limit_reached, "scenario": scenario.id, "policy": policy_name,
 		"seed": scenario.seed, "family": scenario.family, "difficulty": scenario.difficulty,
 		"personality": scenario.personality, "style": requested_style if intent_v2 else "none",
@@ -425,6 +533,31 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 			"first_instrumentation_sample": first_instrumentation_sample},
 		"mean_command_magnitude": command_abs_sum / float(maxi(decisions * 4, 1)),
 	}
+
+
+## Records "opponent|ego_lap" for every opponent 0-25 m ahead on this tick.
+static func _observe_pass_opportunities(p_cars: Dictionary, p_ego_id: String, p_ego_lap: int, p_keys: Dictionary) -> void:
+	var ego: Variant = p_cars.get(p_ego_id)
+	if not (ego is Dictionary):
+		return
+	var ego_distance := float(ego.get("distance_m", NAN))
+	if not is_finite(ego_distance):
+		return
+	for id in p_cars:
+		if str(id) == p_ego_id or not (p_cars[id] is Dictionary):
+			continue
+		var gap := float(p_cars[id].get("distance_m", NAN)) - ego_distance
+		if is_finite(gap) and gap >= 0.0 and gap <= PASS_OPPORTUNITY_RANGE_M:
+			p_keys["%s|%d" % [str(id), p_ego_lap]] = true
+
+
+## Maps a bridge payment key "<episode>|<ego>|<opponent>|<lap>" to "opponent|lap".
+## The episode identifier is opaque, so only the two trailing fields are read.
+static func pass_key_opportunity(p_key: String) -> String:
+	var parts := p_key.split("|")
+	if parts.size() < 4 or not parts[parts.size() - 1].is_valid_int():
+		return ""
+	return "%s|%s" % [parts[parts.size() - 2], parts[parts.size() - 1]]
 
 
 static func _correction_magnitude(p_correction: Dictionary) -> float:

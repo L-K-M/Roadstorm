@@ -15,6 +15,14 @@ const PolicyScript := preload("res://src/learning/roadstormer_policy.gd")
 const Intent := preload("res://src/learning/roadstormer_intent.gd")
 
 const FREEZE_SCHEMA := "roadstorm.learning_holdout.freeze.v1"
+const SELECTION_RECEIPT_SCHEMA := "roadstorm.m4b3.selection_receipt.v1"
+const INTENT_MATRIX_SCHEMA := "roadstorm.learning_intent_matrix.v1"
+const VALIDATION_MANIFEST_PATH := "res://tools/learning_pilot/m4b_validation_v2.json"
+const PREREGISTERED_TRAINING_SEEDS := [1811, 1812]
+## Distinct exit codes: 73 refuses before any scenario opens; 75 means a result
+## or freeze record could not be persisted and verified.
+const EXIT_REFUSED := 73
+const EXIT_WRITE_FAILED := 75
 const COMMITTED_MANIFEST_SHA256 := Loader.COMMITTED_SHA256
 const EPISODE_MAX_TICKS := 36000
 const STANDARD_DEADLINE_SECONDS := 1000000000.0
@@ -55,6 +63,13 @@ const CODE_HASH_PATHS := [
 	"tools/learning_pilot/pilot.py",
 	"tools/learning_pilot/ppo_pilot.py",
 	"tools/learning_pilot/curriculum.py",
+	"tools/learning_pilot/training_callbacks.py",
+	"tools/learning_pilot/bridge_env.py",
+	"tools/learning_pilot/style_env.py",
+	"tools/learning_pilot/bridge_transport.gd",
+	"tools/learning_pilot/m4b_validation_v2.json",
+	"tools/learning_eval_lab/validate_intent_matrix.gd",
+	"tools/learning_eval_lab/run_intent_matrix.sh",
 ]
 
 
@@ -157,7 +172,85 @@ static func current_code_hashes() -> Dictionary:
 	return hashes
 
 
-static func assert_frozen(freeze_path: String, actor_path: String) -> Dictionary:
+static func _is_lower_hex(value: String, length: int) -> bool:
+	if value.length() != length:
+		return false
+	for character in value:
+		if not "0123456789abcdef".contains(character):
+			return false
+	return true
+
+
+static func _resolve_beside(base_file: String, path: String) -> String:
+	if path.is_absolute_path():
+		return path
+	return ProjectSettings.globalize_path(base_file).get_base_dir().path_join(path)
+
+
+static func _validation_manifest_sha256() -> String:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(VALIDATION_MANIFEST_PATH))
+	return str(parsed.get("manifest_sha256", "")) if parsed is Dictionary else ""
+
+
+## Verifies the orchestration selection receipt (I3) and binds it to the actor
+## file and to the final validation matrix it names. Nothing here opens a
+## holdout scenario. Relative receipt paths resolve beside the receipt file.
+static func verify_selection_receipt(receipt_path: String, receipt_sha256: String, actor_path: String) -> Dictionary:
+	if receipt_path.is_empty() or receipt_sha256.is_empty():
+		return _error("selection_receipt_missing", "--selection-receipt and --selection-receipt-sha256 are required")
+	if not _is_lower_hex(receipt_sha256, 64):
+		return _error("selection_receipt_hash_mismatch", "receipt SHA-256 must be 64 lowercase hex digits")
+	if not FileAccess.file_exists(receipt_path):
+		return _error("selection_receipt_missing", "selection receipt does not exist")
+	if FileAccess.get_sha256(receipt_path) != receipt_sha256:
+		return _error("selection_receipt_hash_mismatch", "selection receipt bytes do not match the supplied SHA-256")
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(receipt_path))
+	if not (parsed is Dictionary):
+		return _error("selection_receipt_schema", "selection receipt root must be an object")
+	var receipt: Dictionary = parsed
+	if str(receipt.get("schema", "")) != SELECTION_RECEIPT_SCHEMA:
+		return _error("selection_receipt_schema", "unsupported selection receipt schema")
+	for field in ["selected_actor_sha256", "selected_checkpoint_sha256", "final_matrix_sha256", "validation_manifest_sha256"]:
+		if not _is_lower_hex(str(receipt.get(field, "")), 64):
+			return _error("selection_receipt_schema", "%s must be 64 lowercase hex digits" % field)
+	if not _is_lower_hex(str(receipt.get("source_commit", "")), 40):
+		return _error("selection_receipt_schema", "source_commit must be a 40-character lowercase SHA")
+	for field in ["selected_actor_path", "final_matrix_path", "created_utc"]:
+		if not (receipt.get(field) is String) or str(receipt[field]).is_empty():
+			return _error("selection_receipt_schema", "%s must be a non-empty string" % field)
+	var seed: Variant = receipt.get("selected_seed")
+	if not (seed is int or seed is float) or float(seed) != floorf(float(seed)) \
+			or not PREREGISTERED_TRAINING_SEEDS.has(int(seed)):
+		return _error("selection_receipt_seed", "selected_seed must be a preregistered training seed 1811 or 1812")
+	var seeds: Variant = receipt.get("seeds")
+	if not (seeds is Dictionary) or (seeds as Dictionary).size() != PREREGISTERED_TRAINING_SEEDS.size():
+		return _error("selection_receipt_seed", "seeds must preserve exactly the 1811 and 1812 summaries")
+	for expected_seed in PREREGISTERED_TRAINING_SEEDS:
+		var summary: Variant = seeds.get(str(expected_seed))
+		if not (summary is Dictionary) or not summary.has("status") or not summary.has("stop_reason"):
+			return _error("selection_receipt_seed", "seed %d summary must preserve status and stop_reason" % expected_seed)
+	var selected_actor := str(receipt["selected_actor_sha256"])
+	if actor_path.is_empty() or not FileAccess.file_exists(actor_path) or FileAccess.get_sha256(actor_path) != selected_actor:
+		return _error("selection_receipt_actor_mismatch", "actor file SHA-256 does not equal selected_actor_sha256")
+	if str(receipt["validation_manifest_sha256"]) != _validation_manifest_sha256():
+		return _error("selection_receipt_manifest", "receipt validation manifest does not match the committed manifest")
+	var matrix_path := _resolve_beside(receipt_path, str(receipt["final_matrix_path"]))
+	if not FileAccess.file_exists(matrix_path) or FileAccess.get_sha256(matrix_path) != str(receipt["final_matrix_sha256"]):
+		return _error("selection_receipt_matrix", "final matrix is absent or does not match final_matrix_sha256")
+	var matrix: Variant = JSON.parse_string(FileAccess.get_file_as_string(matrix_path))
+	if not (matrix is Dictionary) or str(matrix.get("schema", "")) != INTENT_MATRIX_SCHEMA \
+			or str(matrix.get("matrix", "")) != "final" or not (matrix.get("pass") is bool) or not bool(matrix["pass"]):
+		return _error("selection_receipt_matrix", "selected seed's final matrix is not a passing final intent matrix")
+	if str(matrix.get("actor_sha256", "")) != selected_actor:
+		return _error("selection_receipt_matrix", "final matrix validated a different actor than the selected actor")
+	if str(matrix.get("manifest_sha256", "")) != str(receipt["validation_manifest_sha256"]):
+		return _error("selection_receipt_matrix", "final matrix manifest does not match the receipt")
+	return {"ok": true, "receipt": receipt, "selection_receipt_sha256": receipt_sha256,
+		"selected_seed": int(seed), "selected_actor_sha256": selected_actor}
+
+
+static func assert_frozen(freeze_path: String, actor_path: String, receipt_path: String = "",
+		receipt_sha256: String = "") -> Dictionary:
 	if freeze_path.is_empty() or actor_path.is_empty():
 		return _error("actor_code_not_frozen", "actor and code hashes must be frozen before any holdout scenario opens")
 	if not FileAccess.file_exists(freeze_path):
@@ -187,7 +280,27 @@ static func assert_frozen(freeze_path: String, actor_path: String) -> Dictionary
 		var actual := FileAccess.get_sha256(path)
 		if expected.length() != 64 or expected != actual:
 			return _error("code_hash_mismatch", "code changed after freeze: %s" % path)
-	return {"ok": true, "actor_sha256": actor_hash, "code_hashes": frozen_hashes.duplicate(true)}
+	var selection := verify_selection_receipt(receipt_path, receipt_sha256, actor_path)
+	if not bool(selection.get("ok", false)):
+		return selection
+	if actor_hash != str(selection["selected_actor_sha256"]):
+		return _error("selection_receipt_freeze_mismatch", "freeze actor does not equal the receipt's selected actor")
+	if str(record.get("selection_receipt_sha256", "")) != receipt_sha256:
+		return _error("selection_receipt_freeze_mismatch", "freeze record is not bound to this selection receipt")
+	return {"ok": true, "actor_sha256": actor_hash, "code_hashes": frozen_hashes.duplicate(true),
+		"selection_receipt_sha256": receipt_sha256, "selected_seed": selection["selected_seed"]}
+
+
+## Builds a freeze record for a verified selection. It hashes the current code
+## and opens no scenario; it must be written before the holdout runs.
+static func freeze_record(actor_path: String, receipt_path: String, receipt_sha256: String) -> Dictionary:
+	var selection := verify_selection_receipt(receipt_path, receipt_sha256, actor_path)
+	if not bool(selection.get("ok", false)):
+		return selection
+	return {"ok": true, "record": {"schema": FREEZE_SCHEMA, "manifest_sha256": COMMITTED_MANIFEST_SHA256,
+		"actor_sha256": selection["selected_actor_sha256"], "selection_receipt_sha256": receipt_sha256,
+		"selected_seed": selection["selected_seed"], "code_hashes": current_code_hashes(),
+		"created_utc": Time.get_datetime_string_from_system(true) + "Z"}}
 
 
 static func run_episode(scenario: Dictionary, policy_name: String, policy: Variant,
@@ -364,8 +477,9 @@ static func _run_episode_impl(scenario: Dictionary, policy_name: String, policy:
 		"final_distance_m": runtime.distance_m, "state_digest": bridge.state_digest()}
 
 
-static func run_matrix(actor_path: String, freeze_path: String) -> Dictionary:
-	var frozen := assert_frozen(freeze_path, actor_path)
+static func run_matrix(actor_path: String, freeze_path: String, receipt_path: String, receipt_sha256: String) -> Dictionary:
+	var started_usec := Time.get_ticks_usec()
+	var frozen := assert_frozen(freeze_path, actor_path, receipt_path, receipt_sha256)
 	if not bool(frozen.get("ok", false)):
 		return frozen
 	var loaded := Loader.load(Loader.DEFAULT_PATH, true)
@@ -385,6 +499,8 @@ static func run_matrix(actor_path: String, freeze_path: String) -> Dictionary:
 			first_pass.append(row)
 			if not bool(row.get("ok", false)):
 				failures.append("%s/%s episode incomplete" % [style, str(scenario["id"])])
+	# Plan 13.7 repeats the frozen evaluation in-process. These rows are real
+	# executions and are counted, but they are never result rows.
 	var second_pass: Array[Dictionary] = []
 	for index in first_pass.size():
 		var first: Dictionary = first_pass[index]
@@ -398,11 +514,58 @@ static func run_matrix(actor_path: String, freeze_path: String) -> Dictionary:
 		if not bool(first["repeat_state_digest_match"]):
 			failures.append("repeat digest mismatch: %s/%s" % [style, str(scenario["id"])])
 	return {"ok": failures.is_empty(), "matrix": first_pass, "repeat_rows": second_pass,
-		"manifest_sha256": loaded["sha256"], "freeze": frozen, "failures": failures}
+		"manifest_sha256": loaded["sha256"], "freeze": frozen, "failures": failures,
+		"accounting": row_accounting(first_pass.size(), second_pass.size(), scenarios.size()),
+		"wall_seconds": float(Time.get_ticks_usec() - started_usec) / 1000000.0}
+
+
+## Every executed episode is counted: 81 result rows plus the 81-row in-process
+## determinism repeat, of which 27 + 27 are Classic.
+static func row_accounting(result_rows: int, repeat_rows: int, scenario_count: int) -> Dictionary:
+	var classic_share := scenario_count if result_rows > 0 else 0
+	var classic_repeat := scenario_count if repeat_rows > 0 else 0
+	return {"result_rows": result_rows, "repeat_rows_executed": repeat_rows,
+		"rows_executed": result_rows + repeat_rows, "classic_rows_executed": classic_share + classic_repeat,
+		"learned_rows_executed": result_rows + repeat_rows - classic_share - classic_repeat}
 
 
 static func _error(code: String, detail: String) -> Dictionary:
 	return {"ok": false, "error": code, "detail": detail}
+
+
+## Writes JSON and verifies the persisted bytes. Returns "" or an error.
+static func write_json_checked(path: String, document: Dictionary) -> String:
+	var text := JSON.stringify(document, "  ", true, true)
+	var absolute := ProjectSettings.globalize_path(path)
+	var directory := absolute.get_base_dir()
+	if not DirAccess.dir_exists_absolute(directory):
+		var made := DirAccess.make_dir_recursive_absolute(directory)
+		if made != OK:
+			return "cannot create %s (error %d)" % [directory, made]
+	var file := FileAccess.open(absolute, FileAccess.WRITE)
+	if file == null:
+		return "cannot open %s (error %d)" % [absolute, FileAccess.get_open_error()]
+	var stored := file.store_string(text)
+	var error := file.get_error()
+	file.close()
+	if not stored or error != OK:
+		return "cannot write %s (error %d)" % [absolute, error]
+	var context := HashingContext.new()
+	context.start(HashingContext.HASH_SHA256)
+	context.update(text.to_utf8_buffer())
+	if FileAccess.get_sha256(absolute) != context.finish().hex_encode():
+		return "persisted bytes differ from the intended content: %s" % absolute
+	return ""
+
+
+## Persists every requested result. Any failure is returned, never ignored.
+static func persist_results(outputs: Array) -> Array[String]:
+	var write_failures: Array[String] = []
+	for output in outputs:
+		var error := write_json_checked(str(output["path"]), output["document"])
+		if not error.is_empty():
+			write_failures.append("%s: %s" % [str(output["name"]), error])
+	return write_failures
 
 
 func _init() -> void:
@@ -410,6 +573,9 @@ func _init() -> void:
 	var freeze_path := ""
 	var summary_path := ""
 	var matrix_path := ""
+	var receipt_path := ""
+	var receipt_sha256 := ""
+	var write_freeze_path := ""
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--actor="):
 			actor_path = argument.trim_prefix("--actor=")
@@ -419,17 +585,27 @@ func _init() -> void:
 			summary_path = argument.trim_prefix("--summary-out=")
 		elif argument.begins_with("--matrix-out="):
 			matrix_path = argument.trim_prefix("--matrix-out=")
+		elif argument.begins_with("--selection-receipt="):
+			receipt_path = argument.trim_prefix("--selection-receipt=")
+		elif argument.begins_with("--selection-receipt-sha256="):
+			receipt_sha256 = argument.trim_prefix("--selection-receipt-sha256=")
+		elif argument.begins_with("--write-freeze="):
+			write_freeze_path = argument.trim_prefix("--write-freeze=")
 		else:
 			_refuse("invalid_argument", str(argument))
 			return
+	if not write_freeze_path.is_empty():
+		_write_freeze(write_freeze_path, actor_path, receipt_path, receipt_sha256,
+			not (freeze_path.is_empty() and summary_path.is_empty() and matrix_path.is_empty()))
+		return
 	if summary_path.is_empty() or matrix_path.is_empty():
 		_refuse("invalid_argument", "--summary-out and --matrix-out are required")
 		return
-	var frozen := assert_frozen(freeze_path, actor_path)
+	var frozen := assert_frozen(freeze_path, actor_path, receipt_path, receipt_sha256)
 	if not bool(frozen.get("ok", false)):
 		_refuse(str(frozen.get("error", "actor_code_not_frozen")), str(frozen.get("detail", "")))
 		return
-	var result := run_matrix(actor_path, freeze_path)
+	var result := run_matrix(actor_path, freeze_path, receipt_path, receipt_sha256)
 	if not bool(result.get("ok", false)) and not result.has("matrix"):
 		_refuse(str(result.get("error", "holdout_failed")), str(result.get("detail", "")))
 		return
@@ -440,31 +616,50 @@ func _init() -> void:
 			_refuse("validator_load", "cannot load holdout validator")
 			return
 		validation = validator.validate(result["matrix"], Loader.load(Loader.DEFAULT_PATH, true).get("scenarios", []))
+	var accounting: Dictionary = result.get("accounting", row_accounting(0, 0, 0))
 	var summary := {"schema": "roadstorm.learning_holdout.summary.v1", "ok": bool(result.get("ok", false)) \
 			and bool(validation.get("pass", false)), "manifest_sha256": result.get("manifest_sha256", ""),
 		"actor_sha256": frozen.get("actor_sha256", ""), "code_hashes": frozen.get("code_hashes", {}),
+		"selection_receipt_sha256": frozen.get("selection_receipt_sha256", ""),
+		"selected_seed": frozen.get("selected_seed", -1),
 		"rows": result.get("matrix", []).size(), "repeat_rows": result.get("repeat_rows", []).size(),
+		"result_rows": accounting["result_rows"], "repeat_rows_executed": accounting["repeat_rows_executed"],
+		"rows_executed": accounting["rows_executed"], "classic_rows_executed": accounting["classic_rows_executed"],
+		"learned_rows_executed": accounting["learned_rows_executed"],
+		"wall_seconds": float(result.get("wall_seconds", 0.0)),
 		"failures": result.get("failures", []), "validation": validation,
 		"real_holdout_executed": result.has("matrix")}
-	_write_json(summary_path, summary)
-	_write_json(matrix_path, {"schema": "roadstorm.learning_holdout.matrix.v1", "rows": result.get("matrix", []),
-		"repeat_rows": result.get("repeat_rows", [])})
+	var write_failures := persist_results([
+		{"name": "summary", "path": summary_path, "document": summary},
+		{"name": "matrix", "path": matrix_path, "document": {"schema": "roadstorm.learning_holdout.matrix.v1",
+			"rows": result.get("matrix", []), "repeat_rows": result.get("repeat_rows", [])}}])
+	summary["result_write_failures"] = write_failures
 	print("HOLDOUT_LAB_SUMMARY " + JSON.stringify(summary))
+	if not write_failures.is_empty():
+		push_error("holdout results were not persisted: %s" % "; ".join(write_failures))
+		quit(EXIT_WRITE_FAILED)
+		return
 	quit(0 if bool(summary["ok"]) else 1)
+
+
+func _write_freeze(path: String, actor_path: String, receipt_path: String, receipt_sha256: String,
+		has_run_arguments: bool) -> void:
+	if has_run_arguments:
+		_refuse("invalid_argument", "--write-freeze cannot be combined with run arguments")
+		return
+	var made := freeze_record(actor_path, receipt_path, receipt_sha256)
+	if not bool(made.get("ok", false)):
+		_refuse(str(made.get("error", "selection_receipt_invalid")), str(made.get("detail", "")))
+		return
+	var error := write_json_checked(path, made["record"])
+	print("HOLDOUT_LAB_FREEZE " + JSON.stringify({"ok": error.is_empty(), "path": path, "error": error,
+		"actor_sha256": made["record"]["actor_sha256"],
+		"selection_receipt_sha256": made["record"]["selection_receipt_sha256"],
+		"code_hashes": made["record"]["code_hashes"].size(), "opened_holdout_scenarios": 0}))
+	quit(0 if error.is_empty() else EXIT_WRITE_FAILED)
 
 
 func _refuse(code: String, detail: String) -> void:
 	print("HOLDOUT_LAB_REFUSAL " + JSON.stringify({"ok": false, "error": code, "detail": detail,
 		"opened_holdout_scenarios": 0}))
-	quit(73)
-
-
-func _write_json(path: String, document: Dictionary) -> bool:
-	var absolute := ProjectSettings.globalize_path(path)
-	DirAccess.make_dir_recursive_absolute(absolute.get_base_dir())
-	var file := FileAccess.open(absolute, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(JSON.stringify(document, "  ", true, true))
-	file.close()
-	return true
+	quit(EXIT_REFUSED)

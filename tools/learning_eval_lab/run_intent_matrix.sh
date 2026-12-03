@@ -1,5 +1,11 @@
 #!/bin/sh
 # Private plain-source intent-v2 validation matrix runner. No training or Git mutation.
+#
+# Real matrices require --source-commit. The runner archives exactly that commit,
+# overlays the listed working-tree files and records every overlay path whose
+# bytes differ from the commit. Midpoint matrices run no Classic rows. A final
+# matrix requires exactly one of --classic-out FILE (run Classic once and write
+# it) or --classic-reference FILE --classic-reference-sha256 HEX (reuse it).
 set -u
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT=${ROADSTORM_PROJECT:-$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)}
@@ -11,9 +17,19 @@ LOG_FILE=""
 INTENT_ACTOR=""
 MATRIX="both"
 OUTPUT=""
+SOURCE_COMMIT=""
+CLASSIC_OUT=""
+CLASSIC_REFERENCE=""
+CLASSIC_REFERENCE_SHA256=""
 SELF_TEST=0
+PROBE=0
 NO_LOCK=0
-usage() { printf '%s\n' 'Usage: run_intent_matrix.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE] [--intent-actor FILE] [--matrix both|midpoint|final] [--output FILE] [--self-test] [--no-lock]'; }
+usage() {
+	printf '%s\n' 'Usage: run_intent_matrix.sh [--project DIR] [--godot BIN] [--stage-dir DIR] [--timeout SECONDS] [--log FILE]' \
+		'  [--no-lock] (--self-test | --personality-probe --intent-actor FILE [--output FILE] [--source-commit SHA] |' \
+		'   --intent-actor FILE --source-commit SHA --matrix midpoint|final|both [--output FILE]' \
+		'   [--classic-out FILE | --classic-reference FILE --classic-reference-sha256 HEX])'
+}
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--project) PROJECT=$2; shift 2 ;;
@@ -24,20 +40,57 @@ while [ $# -gt 0 ]; do
 	--intent-actor) INTENT_ACTOR=$2; shift 2 ;;
 	--matrix) MATRIX=$2; shift 2 ;;
 	--output) OUTPUT=$2; shift 2 ;;
+	--source-commit) SOURCE_COMMIT=$2; shift 2 ;;
+	--classic-out) CLASSIC_OUT=$2; shift 2 ;;
+	--classic-reference) CLASSIC_REFERENCE=$2; shift 2 ;;
+	--classic-reference-sha256) CLASSIC_REFERENCE_SHA256=$2; shift 2 ;;
 	--self-test) SELF_TEST=1; shift ;;
+	--personality-probe) PROBE=1; shift ;;
 	--no-lock) NO_LOCK=1; shift ;;
 	-h|--help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
 	esac
 done
 case "$MATRIX" in both|midpoint|final) ;; *) usage >&2; exit 2 ;; esac
+absolute_path() { printf '%s/%s\n' "$(CDPATH= cd -- "$(dirname -- "$1")" && pwd)" "$(basename -- "$1")"; }
+is_hex() { printf '%s' "$1" | grep -Eq "^[0-9a-f]{$2}\$"; }
 [ -f "$PROJECT/project.godot" ] || { echo 'not a project root' >&2; exit 2; }
 [ -f "$PROJECT/src/learning/roadstormer_policy.gd" ] || { echo 'missing policy overlay' >&2; exit 2; }
 [ -f "$PROJECT/tools/learning_pilot/m4b_validation_v2.json" ] || { echo 'missing validation manifest' >&2; exit 2; }
 [ -f "$SCRIPT_DIR/validate_intent_matrix.gd" ] || { echo 'missing intent matrix validator' >&2; exit 2; }
+if [ "$SELF_TEST" -eq 1 ] && [ "$PROBE" -eq 1 ]; then usage >&2; exit 2; fi
 if [ "$SELF_TEST" -eq 0 ]; then
 	[ -f "$INTENT_ACTOR" ] || { echo 'missing intent actor' >&2; exit 2; }
-	INTENT_ACTOR=$(CDPATH= cd -- "$(dirname -- "$INTENT_ACTOR")" && pwd)/$(basename -- "$INTENT_ACTOR")
+	INTENT_ACTOR=$(absolute_path "$INTENT_ACTOR")
+fi
+if [ "$SELF_TEST" -eq 0 ] && [ "$PROBE" -eq 0 ]; then
+	is_hex "$SOURCE_COMMIT" 40 || { echo 'a real matrix requires --source-commit with a 40-character lowercase commit SHA' >&2; exit 2; }
+	if [ "$MATRIX" = midpoint ]; then
+		if [ -n "$CLASSIC_OUT$CLASSIC_REFERENCE$CLASSIC_REFERENCE_SHA256" ]; then
+			echo 'a midpoint matrix runs no Classic rows and accepts no Classic flags' >&2; exit 2
+		fi
+	else
+		if { [ -n "$CLASSIC_OUT" ] && [ -n "$CLASSIC_REFERENCE" ]; } || { [ -z "$CLASSIC_OUT" ] && [ -z "$CLASSIC_REFERENCE" ]; }; then
+			echo 'a final matrix requires exactly one of --classic-out or --classic-reference' >&2; exit 2
+		fi
+		if [ -n "$CLASSIC_REFERENCE" ]; then
+			is_hex "$CLASSIC_REFERENCE_SHA256" 64 || { echo '--classic-reference requires --classic-reference-sha256 HEX' >&2; exit 2; }
+			[ -f "$CLASSIC_REFERENCE" ] || { echo 'missing Classic reference' >&2; exit 2; }
+			CLASSIC_REFERENCE=$(absolute_path "$CLASSIC_REFERENCE")
+			actual=$(shasum -a 256 "$CLASSIC_REFERENCE" | awk '{print $1}')
+			[ "$actual" = "$CLASSIC_REFERENCE_SHA256" ] || { echo "Classic reference SHA-256 mismatch: $actual" >&2; exit 2; }
+		elif [ -n "$CLASSIC_REFERENCE_SHA256" ]; then
+			echo '--classic-reference-sha256 requires --classic-reference' >&2; exit 2
+		else
+			mkdir -p "$(dirname -- "$CLASSIC_OUT")" || exit 2
+			CLASSIC_OUT=$(absolute_path "$CLASSIC_OUT")
+		fi
+	fi
+elif [ -n "$CLASSIC_OUT$CLASSIC_REFERENCE$CLASSIC_REFERENCE_SHA256" ]; then
+	echo 'Classic flags apply only to a final matrix' >&2; exit 2
+fi
+if [ -n "$SOURCE_COMMIT" ]; then
+	is_hex "$SOURCE_COMMIT" 40 || { echo '--source-commit must be a 40-character lowercase commit SHA' >&2; exit 2; }
 fi
 if [ ! -x "$GODOT_BIN" ] && ! command -v "$GODOT_BIN" >/dev/null 2>&1; then
 	echo "Godot not found: $GODOT_BIN" >&2; exit 2
@@ -48,9 +101,28 @@ stage=$(mktemp -d "$STAGE_DIR/intent-matrix-stage.XXXXXX") || exit 2
 cleanup() { [ "${KEEP_SCRATCH:-0}" = 1 ] || rm -rf "$stage"; }
 trap cleanup EXIT HUP INT TERM
 mkdir -p "$stage/src" "$stage/home" "$stage/tmp" "$stage/xdg_cache" "$stage/xdg_data" "$stage/xdg_config" || exit 2
-source_sha=$(git -C "$PROJECT" rev-parse --verify HEAD^{commit}) || exit 2
+# Git is read only. A real matrix archives the requested commit, never HEAD.
+source_ref=${SOURCE_COMMIT:-HEAD}
+source_sha=$(git -C "$PROJECT" rev-parse --verify "$source_ref^{commit}") || exit 2
+if [ -n "$SOURCE_COMMIT" ] && [ "$source_sha" != "$SOURCE_COMMIT" ]; then
+	echo "source commit did not resolve to itself: $source_sha" >&2; exit 2
+fi
 git -C "$PROJECT" archive --format=tar "$source_sha" >"$stage/source.tar" || exit 2
 tar -xf "$stage/source.tar" -C "$stage/src" || exit 2
+# Overlay paths whose working-tree bytes differ from the archived commit are
+# recorded in the result; the matrix never silently mixes revisions.
+dirty=""
+mark_dirty() { dirty=${dirty:+$dirty,}$1; }
+same_file() { [ -f "$1" ] && [ -f "$2" ] && cmp -s "$1" "$2"; }
+for file in $(cd "$SCRIPT_DIR" && find . -type f ! -name '.DS_Store' ! -path '*/__pycache__/*' | sort); do
+	rel=tools/learning_eval_lab/${file#./}
+	same_file "$SCRIPT_DIR/$file" "$stage/src/$rel" || mark_dirty "$rel"
+done
+if [ -d "$stage/src/tools/learning_eval_lab" ]; then
+	for file in $(cd "$stage/src/tools/learning_eval_lab" && find . -type f | sort); do
+		[ -f "$SCRIPT_DIR/$file" ] || mark_dirty "tools/learning_eval_lab/${file#./}"
+	done
+fi
 rm -rf "$stage/src/tools/learning_eval_lab" || exit 2
 cp -R "$SCRIPT_DIR" "$stage/src/tools/learning_eval_lab" || exit 2
 for path in \
@@ -61,38 +133,9 @@ for path in \
 	src/race/race_simulation.gd \
 	src/learning/race_training_bridge.gd \
 	tools/learning_pilot/m4b_validation_v2.json; do
+	same_file "$PROJECT/$path" "$stage/src/$path" || mark_dirty "$path"
 	cp "$PROJECT/$path" "$stage/src/$path" || exit 2
 done
-# The shared evaluator owns episode execution. This private staged overlay only
-# exposes bridge-owned evidence that its historical return schema did not carry.
-python3 - "$stage/src/tools/learning_eval_lab/learning_eval_lab.gd" <<'PY'
-from pathlib import Path
-import sys
-path = Path(sys.argv[1])
-text = path.read_text()
-replacements = [
-    ('\tvar initial_distance := float(bridge.simulation.cars[bridge.training_id].distance_m)\n',
-     '\tvar initial_distance := float(bridge.simulation.cars[bridge.training_id].distance_m)\n\tvar initial_lateral_m := float(bridge.simulation.cars[bridge.training_id].lateral_m)\n'),
-    ('\tvar top_speed := float(bridge.tuning_by_id[bridge.training_id].acceleration_curve.back().speed_m_s)\n',
-     '\tbridge.simulation.personality = ["cautious", "balanced", "assertive"].find(scenario.personality)\n\tvar top_speed := float(bridge.tuning_by_id[bridge.training_id].acceleration_curve.back().speed_m_s)\n'),
-    ('\tvar proposal_count := 0\n',
-     '\tvar proposal_count := 0\n\tvar material_proposals := 0\n\tvar material_corrections := 0\n\tvar emergency_replacements := 0\n\tvar intervention_events: Array[Dictionary] = []\n\tvar clean_pass_reward_total := 0.0\n'),
-    ('\t\tvar corrections: Array = safety.get("corrections", [])\n',
-     '\t\tvar corrections: Array = safety.get("corrections", [])\n\t\tif intent_v2:\n\t\t\tmaterial_proposals += 1\n\t\t\tif bool(telemetry.get("material", false)):\n\t\t\t\tmaterial_corrections += 1\n\t\t\tif bool(safety.get("emergency", {}).get("substituted", false)) or bool(safety.get("emergency_substituted", false)):\n\t\t\t\temergency_replacements += 1\n'),
-    ('\t\tif policy_name == "classic":\n\t\t\tlast_proposal = {"kind": "classic_intent", "intent": classic_plan.intent.duplicate(true),\n',
-     '\t\tvar intervention := not corrections.is_empty() or bool(safety.get("emergency", {}).get("substituted", false)) or bool(safety.get("emergency_substituted", false))\n\t\tif policy_name == "classic" and str(classic_plan.refusal_label) != "none":\n\t\t\tintervention = true\n\t\tintervention_events.append({"decision": decisions + 1, "tick": decision_tick,\n\t\t\t"proposed": last_proposal.duplicate(true), "corrected": last_corrected.duplicate(true),\n\t\t\t"final_command": [command.steer, command.throttle, command.brake, command.handbrake],\n\t\t\t"category": str(telemetry.get("category", "none")), "magnitude": float(telemetry.get("magnitude", 0.0)),\n\t\t\t"intervention": intervention})\n\t\tif policy_name == "classic":\n\t\t\tlast_proposal = {"kind": "classic_intent", "intent": classic_plan.intent.duplicate(true),\n'),
-    ('\t\tdecisions += 1\n\t\tconsumed_ticks += int(result.get("consumed_ticks", 0))\n',
-     '\t\tdecisions += 1\n\t\tclean_pass_reward_total += float(bridge._last_reward.get("components", {}).get("clean_pass", 0.0))\n\t\tconsumed_ticks += int(result.get("consumed_ticks", 0))\n'),
-    ('\t\t"recovery_count": runtime.recovery_count, "refusals": refusal_count,\n',
-     '\t\t"recovery_count": runtime.recovery_count, "refusals": refusal_count,\n\t\t"personality_realized": bridge.simulation.personality, "initial_lateral_m": initial_lateral_m,\n\t\t"style_inputs": ([] if not intent_v2 else ([1, 0] if requested_style == "surge" else [0, 1])),\n\t\t"recovery_events": bridge._recovery_events.duplicate(true) if intent_v2 else [],\n\t\t"material_proposals": material_proposals, "material_corrections": material_corrections,\n\t\t"emergency_replacements": emergency_replacements,\n\t\t"intervention_event_count": intervention_events.size(), "intervention_events": intervention_events,\n\t\t"clean_pass_reward_total": clean_pass_reward_total,\n'),
-]
-for old, new in replacements:
-    if text.count(old) != 1:
-        raise SystemExit(f"learning eval overlay anchor count {text.count(old)} for {old[:60]!r}")
-    text = text.replace(old, new)
-path.write_text(text)
-PY
-[ $? -eq 0 ] || exit 2
 find "$stage/src" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null
 run_godot() {
 	_out=$1; shift
@@ -119,12 +162,12 @@ archive_sha=$(shasum -a 256 "$stage/source.tar" | awk '{print $1}')
 echo "[intent-matrix] engine $version"
 echo "[intent-matrix] frozen source $source_sha"
 echo "[intent-matrix] source archive sha256 $archive_sha"
+echo "[intent-matrix] overlay paths differing from source: ${dirty:-none}"
 run_godot "$stage/import.log" "$GODOT_BIN" --headless --path "$stage/src" --import >>"$stage/import.log" 2>&1 || {
 	echo 'import failed'; tail -n 40 "$stage/import.log" >&2; exit 1; }
 if grep -nE "$error_re" "$stage/import.log"; then echo 'import errors' >&2; exit 1; fi
 status=0
-actor_arg=""
-[ "$SELF_TEST" -eq 1 ] || actor_arg="--intent-actor=$INTENT_ACTOR"
+provenance="--source-archive-sha256=$archive_sha"
 if [ "$SELF_TEST" -eq 1 ]; then
 	run_godot "$stage/self-test.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
 		--script res://tools/learning_eval_lab/validate_intent_matrix.gd -- --self-test >>"$stage/self-test.log" 2>&1
@@ -141,20 +184,50 @@ if [ "$SELF_TEST" -eq 1 ]; then
 fi
 [ -n "$OUTPUT" ] || OUTPUT=$PROJECT/work/intent-matrix-$MATRIX.json
 mkdir -p "$(dirname -- "$OUTPUT")" || exit 2
-OUTPUT=$(CDPATH= cd -- "$(dirname -- "$OUTPUT")" && pwd)/$(basename -- "$OUTPUT")
+OUTPUT=$(absolute_path "$OUTPUT")
+if [ "$PROBE" -eq 1 ]; then
+	set -- --personality-probe "--intent-actor=$INTENT_ACTOR" "--summary-out=$OUTPUT" "$provenance" \
+		"--source-overlay-dirty=$dirty"
+	[ -z "$SOURCE_COMMIT" ] || set -- "$@" "--source-commit=$SOURCE_COMMIT"
+	run_godot "$stage/probe.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
+		--script res://tools/learning_eval_lab/validate_intent_matrix.gd -- "$@" >>"$stage/probe.log" 2>&1
+	rc=$?
+	cat "$stage/probe.log"
+	[ "$rc" -eq 0 ] || status=1
+	grep '^INTENT_MATRIX_SUMMARY ' "$stage/probe.log" | grep -q '"pass":true' || status=1
+	[ -s "$OUTPUT" ] || status=1
+	if grep -nE "$error_re" "$stage/probe.log"; then status=1; fi
+	if [ -n "$LOG_FILE" ]; then cat "$stage/version.log" "$stage/import.log" "$stage/probe.log" >"$LOG_FILE" || status=1; fi
+	echo "[intent-matrix] personality probe rc=$rc output=$OUTPUT"
+	[ "$status" -eq 0 ] && echo '[intent-matrix] PASS' || echo '[intent-matrix] FAIL' >&2
+	[ "${KEEP_SCRATCH:-0}" = 1 ] && echo "scratch: $stage"
+	exit "$status"
+fi
 run_one() {
 	name=$1
 	result=$2
+	set -- "--summary-out=$result" "--matrix=$name" "--intent-actor=$INTENT_ACTOR" \
+		"--source-commit=$SOURCE_COMMIT" "$provenance" "--source-overlay-dirty=$dirty"
+	if [ "$name" = final ]; then
+		if [ -n "$CLASSIC_REFERENCE" ]; then
+			set -- "$@" "--classic-reference=$CLASSIC_REFERENCE" "--classic-reference-sha256=$CLASSIC_REFERENCE_SHA256"
+		else
+			set -- "$@" "--classic-out=$CLASSIC_OUT"
+		fi
+	fi
 	run_godot "$stage/$name.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage/src" \
-		--script res://tools/learning_eval_lab/validate_intent_matrix.gd -- \
-		--summary-out="$result" --matrix="$name" $actor_arg >>"$stage/$name.log" 2>&1
+		--script res://tools/learning_eval_lab/validate_intent_matrix.gd -- "$@" >>"$stage/$name.log" 2>&1
 	rc=$?
 	cat "$stage/$name.log"
+	# 0 is a passing matrix and 1 a completed failing matrix; anything else,
+	# including a timeout, is an incomplete run.
 	[ "$rc" -eq 0 ] || status=1
+	[ "$rc" -le 1 ] || incomplete=1
 	grep '^INTENT_MATRIX_SUMMARY ' "$stage/$name.log" | grep -q '"pass":true' || status=1
 	[ -s "$result" ] || status=1
 	if grep -nE "$error_re" "$stage/$name.log"; then status=1; fi
 }
+incomplete=0
 if [ "$MATRIX" = both ]; then
 	run_one midpoint "$stage/midpoint.json"
 	run_one final "$stage/final.json"
@@ -166,6 +239,9 @@ final = json.loads(Path(sys.argv[2]).read_text())
 combined = {"schema": "roadstorm.learning_intent_matrix_pair.v1",
             "pass": bool(midpoint.get("pass")) and bool(final.get("pass")),
             "midpoint": midpoint, "final": final,
+            "rows_executed": int(midpoint["rows_executed"]) + int(final["rows_executed"]),
+            "classic_rows_executed": int(midpoint["classic_rows_executed"]) + int(final["classic_rows_executed"]),
+            "wall_seconds": float(midpoint["wall_seconds"]) + float(final["wall_seconds"]),
             "m4b_acceptance_claim": False}
 Path(sys.argv[3]).write_text(json.dumps(combined, sort_keys=True, separators=(",", ":"), allow_nan=False))
 PY
@@ -179,7 +255,10 @@ if [ -n "$LOG_FILE" ]; then
 		[ ! -f "$log" ] || cat "$log" >>"$LOG_FILE" || status=1
 	done
 fi
-echo "[intent-matrix] matrix=$MATRIX output=$OUTPUT actor_sha256=$(shasum -a 256 "$INTENT_ACTOR" | awk '{print $1}')"
+echo "[intent-matrix] matrix=$MATRIX output=$OUTPUT actor_sha256=$(shasum -a 256 "$INTENT_ACTOR" | awk '{print $1}') incomplete=$incomplete"
 [ "$status" -eq 0 ] && echo '[intent-matrix] PASS' || echo '[intent-matrix] FAIL' >&2
 [ "${KEEP_SCRATCH:-0}" = 1 ] && echo "scratch: $stage"
+# Exit 3 marks a refused, timed-out or otherwise incomplete matrix; exit 1 is a
+# completed matrix whose gates failed.
+[ "$incomplete" -eq 0 ] || exit 3
 exit "$status"

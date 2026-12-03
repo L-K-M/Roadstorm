@@ -33,7 +33,11 @@ decodes difficulty and personality profiles, and runs the decision pipeline:
 
 - **Follow the racing line.** A clear road targets the authored path centre
   (`lateral_target_norm` 0) with `follow` commitment and a free pace scaled by
-  upcoming curvature and surface grip.
+  upcoming curvature and surface grip. `road_curvature_50m` is in 1/m;
+  `ClassicObservation.from_record` decodes observation feature 17 (signed
+  curvature x 100 m) by dividing by 100. The `curvature_units_feature_path`
+  case pins that a 100 m radius decodes to 0.01 and reaches
+  `CORNER_PACE_MIN`, while a 1 km sweeper decodes to 0.001 and does not.
 - **Overtake left/right.** A slower leader inside the difficulty's pass window
   with a lateral side room and a legal separation produces an
   `overtake_left`/`overtake_right` decision, a `commit_pass` proposal and a

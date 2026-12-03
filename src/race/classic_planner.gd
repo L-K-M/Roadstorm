@@ -257,6 +257,7 @@ class ClassicObservation extends RefCounted:
 	var ego_valid_progress := true
 	var ego_surface_grip := 1.0
 
+	## Signed road curvature 50 m ahead in 1/m (0.01 is a 100 m radius).
 	var road_curvature_50m := 0.0
 	var road_width_20m := 0.0
 	var road_surface_grip_20m := 1.0
@@ -415,7 +416,9 @@ class ClassicObservation extends RefCounted:
 			observation.road_surface_grip_20m = clampf(
 				_as_float(features[16]) * 2.0, 0.0, 1.0
 			)
-			observation.road_curvature_50m = _as_float(features[17]) * 100.0
+			# Feature 17 is signed curvature x 100 m (schema road_curvature_scale_m);
+			# the planner consumes curvature in 1/m.
+			observation.road_curvature_50m = _as_float(features[17]) / 100.0
 			observation.road_grade_50m = _as_float(features[18]) * 0.12
 			observation.occupancy_left = clampf(_as_float(features[62]), 0.0, 1.0)
 			observation.occupancy_right = clampf(_as_float(features[63]), 0.0, 1.0)
