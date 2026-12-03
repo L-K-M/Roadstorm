@@ -1085,3 +1085,9 @@ J24 route projection now keeps a closed-loop station continuous across the
 seam and evaluates ordered, height-bounded gates using accepted travel.
 The lab passed 40 checks including a reverse seam regression and a synthetic
 overpass. The production race still needs to consume these results.
+
+The J24 shared Jolt motion slice passed 442 assertions across ten cases,
+including eight-car wall-chain and cross-pile fixtures. It resolves pair
+contacts before commit and marks correction independently of race travel.
+The app still needs to attach the motor, ground support, route gates and
+shared motion to its authoritative race tick.

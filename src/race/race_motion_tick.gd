@@ -1,0 +1,532 @@
+class_name RaceMotionTick
+extends RefCounted
+## One transactional shared-world motion/contact tick for active race cars.
+##
+## Callers own the motor, support state and commands. They supply an immutable
+## tick-start snapshot plus motor-proposed world transforms and velocities.
+## This component plans every car against the static world from that shared
+## snapshot, calls CarCarResolver once, rechecks resolver motion through the
+## same static-only typed probe, then commits each body once in stable ID order.
+## Resolver travel and positional correction remain separate in the published
+## trajectory so progress consumers can exclude correction and depenetration.
+##
+## The component never integrates velocity. Body velocity is not written;
+## `Result.cars` publishes the authoritative post-contact velocity for the
+## caller to commit to its own state. Engine racer masks must be zero. Static
+## queries and commits use only the explicit RaceWorldPhysics static mask.
+## This is the J24 tick slice, not RaceSimulation/RaceWorld integration.
+
+const SCHEMA := "roadstorm.race_motion_tick.v1"
+const PHASE_TRAVEL := 0
+const PHASE_CORRECTION := 1
+const MAX_SLIDE_LEGS := 2
+
+enum Status {
+	COMMITTED,
+	REFUSED_INVALID_INPUT,
+	REFUSED_STATIC_PLAN,
+	REFUSED_RESOLVER,
+	REFUSED_PROBE,
+	REFUSED_FINAL_PLAN,
+	FAILED_COMMIT,
+}
+
+class CarInput extends RefCounted:
+	## Stable semantic ID. It defines commit and publication order.
+	var id := ""
+	var body: CharacterBody3D
+	var hull_shape: BoxShape3D
+	var tick_start_transform := Transform3D()
+	var proposed_transform := Transform3D()
+	var proposed_velocity_m_s := Vector3.ZERO
+	var mass_kg := 0.0
+	var start_heading_rad := 0.0
+	var proposed_heading_rad := 0.0
+	var active := true
+	var contact_enabled := true
+	## Reset/respawn immunity suppresses every car-car pair, not static motion.
+	var respawn_immune := false
+
+class TravelSegment extends RefCounted:
+	var phase := PHASE_TRAVEL
+	var from_transform := Transform3D()
+	var to_transform := Transform3D()
+	var motion_m := Vector3.ZERO
+	var fraction := 1.0
+	var contact := false
+	var contact_point := Vector3.ZERO
+	var contact_normal := Vector3.ZERO
+	var collider_id := -1
+	var shape_index := -1
+
+class WallWitness extends RefCounted:
+	var car_id := ""
+	var phase := PHASE_TRAVEL
+	var segment_index := -1
+	var point_world := Vector3.ZERO
+	var normal_world := Vector3.ZERO
+	var collider_id := -1
+	var shape_index := -1
+
+class PairWitness extends RefCounted:
+	## Resolver contact in its canonical physical processing order.
+	var contact: CarCarResolver.Contact
+	var start_frame_a := Transform3D()
+	var start_frame_b := Transform3D()
+	var final_frame_a := Transform3D()
+	var final_frame_b := Transform3D()
+	var pre_velocity_a_world_m_s := Vector3.ZERO
+	var pre_velocity_b_world_m_s := Vector3.ZERO
+	var post_velocity_a_world_m_s := Vector3.ZERO
+	var post_velocity_b_world_m_s := Vector3.ZERO
+
+class CarResult extends RefCounted:
+	var id := ""
+	var status: Status = Status.REFUSED_INVALID_INPUT
+	var reason := ""
+	var start_transform := Transform3D()
+	var proposed_transform := Transform3D()
+	var final_transform := Transform3D()
+	var proposed_velocity_m_s := Vector3.ZERO
+	var final_velocity_m_s := Vector3.ZERO
+	var contact_enabled := true
+	var initial_plan: RaceWorldPhysics.Plan
+	var resolver_outcome: CarCarResolver.ParticipantOutcome
+	var travel_plans: Array[RaceWorldPhysics.Plan] = []
+	var correction_plans: Array[RaceWorldPhysics.Plan] = []
+	var ordered_segments: Array[TravelSegment] = []
+	var wall_witnesses: Array[WallWitness] = []
+	var accepted_travel_m := Vector3.ZERO
+	var accepted_correction_m := Vector3.ZERO
+	var accepted_displacement_m := Vector3.ZERO
+	var commit_result: RaceWorldPhysics.CommitResult
+
+class Failure extends RefCounted:
+	var car_id := ""
+	var phase := ""
+	var reason := ""
+
+class Result extends RefCounted:
+	var schema := SCHEMA
+	var tick_index := -1
+	var status: Status = Status.REFUSED_INVALID_INPUT
+	var ok := false
+	var reason := ""
+	var rolled_back := false
+	var inactive_count := 0
+	var cars: Array[CarResult] = []
+	var failures: Array[Failure] = []
+	var pair_witnesses: Array[PairWitness] = []
+	var wall_witnesses: Array[WallWitness] = []
+	var resolver_result: CarCarResolver.Result
+	var probe_calls := 0
+	var probe_faults := 0
+	var prediction_commit_discrepancy_m := 0.0
+
+	func car_for(car_id: String) -> CarResult:
+		for car in cars:
+			if car.id == car_id:
+				return car
+		return null
+
+class _Prepared extends RefCounted:
+	var input: CarInput
+	var initial_plan: RaceWorldPhysics.Plan
+	var participant: CarCarResolver.Participant
+	var car_result: CarResult
+	var travel_plans: Array[RaceWorldPhysics.Plan] = []
+	var correction_plans: Array[RaceWorldPhysics.Plan] = []
+
+var world_config: RaceWorldPhysics.Config
+var resolver_config: CarCarResolver.Config
+var _last_plan_error := ""
+
+func _init(
+	p_world_config: RaceWorldPhysics.Config,
+	p_resolver_config: CarCarResolver.Config = null
+) -> void:
+	world_config = p_world_config
+	if world_config == null:
+		world_config = RaceWorldPhysics.Config.new()
+	resolver_config = p_resolver_config
+	if resolver_config == null:
+		resolver_config = CarCarResolver.Config.new()
+
+func validation_error() -> String:
+	if world_config == null or not world_config.is_valid():
+		return "invalid RaceWorldPhysics.Config"
+	if resolver_config == null:
+		return "invalid CarCarResolver.Config: null"
+	var resolver_error := resolver_config.validation_error()
+	if not resolver_error.is_empty():
+		return "invalid CarCarResolver.Config: " + resolver_error
+	return ""
+
+## Resolve and commit one tick. `cars` may contain inactive records; they are
+## counted and left untouched. Active records are validated and canonicalized
+## before any query. `probe_override` is an explicit backend seam for labs;
+## production callers normally leave it null so RaceMotionProbe uses Jolt.
+func tick(
+	cars: Array[RaceMotionTick.CarInput],
+	tick_index: int,
+	probe_override: CarContactWorldProbe = null
+) -> Result:
+	var result := Result.new()
+	result.tick_index = tick_index
+	var config_error := validation_error()
+	if not config_error.is_empty():
+		return _refuse(result, Status.REFUSED_INVALID_INPUT, config_error)
+	if tick_index < 0:
+		return _refuse(result, Status.REFUSED_INVALID_INPUT, "tick_index must be nonnegative")
+
+	var active: Array[CarInput] = []
+	var seen := {}
+	for raw in cars:
+		if not (raw is CarInput):
+			return _refuse(result, Status.REFUSED_INVALID_INPUT, "cars must contain CarInput records")
+		var car := raw as CarInput
+		if not car.active:
+			result.inactive_count += 1
+			continue
+		var input_error := _input_error(car)
+		if not input_error.is_empty():
+			return _refuse(result, Status.REFUSED_INVALID_INPUT, input_error)
+		if seen.has(car.id):
+			return _refuse(result, Status.REFUSED_INVALID_INPUT, "duplicate active car id " + car.id)
+		seen[car.id] = true
+		active.append(car)
+	if active.size() > CarCarResolver.MAX_PARTICIPANTS:
+		return _refuse(result, Status.REFUSED_INVALID_INPUT, "too many active cars")
+	active.sort_custom(func(left: CarInput, right: CarInput) -> bool: return left.id < right.id)
+
+	var prepared: Array[_Prepared] = []
+	var participants: Array[CarCarResolver.Participant] = []
+	for car in active:
+		var item := _Prepared.new()
+		item.input = car
+		var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
+		item.initial_plan = session.plan(car.proposed_transform)
+		if item.initial_plan.status != RaceWorldPhysics.Status.PLANNED:
+			return _refuse(result, Status.REFUSED_STATIC_PLAN,
+				"%s: %s" % [car.id, item.initial_plan.reason])
+		var participant := CarCarResolver.Participant.new()
+		participant.id = car.id
+		participant.mass_kg = car.mass_kg
+		participant.hull_size_m = car.hull_shape.size
+		participant.start_origin_m = car.tick_start_transform.origin
+		participant.start_heading_rad = car.start_heading_rad
+		participant.proposed_heading_rad = car.proposed_heading_rad
+		participant.proposed_displacement_m = item.initial_plan.accepted_motion_m
+		participant.proposed_velocity_m_s = _wall_limited_velocity(
+			item.initial_plan, car.proposed_velocity_m_s
+		)
+		participant.contact_enabled = car.contact_enabled and not car.respawn_immune
+		item.participant = participant
+		participants.append(participant)
+		prepared.append(item)
+
+	# Exactly one coordinated solve per nonempty tick, from the shared snapshot.
+	if not prepared.is_empty():
+		var probe := probe_override
+		if probe == null:
+			var jolt_probe := RaceMotionProbe.new()
+			jolt_probe.configure(active, world_config)
+			probe = jolt_probe
+		var resolver := CarCarResolver.new(resolver_config)
+		result.resolver_result = resolver.resolve(participants, probe)
+		result.probe_calls = result.resolver_result.probe_calls
+		result.probe_faults = result.resolver_result.probe_faults
+		if not result.resolver_result.ok:
+			return _refuse(result, Status.REFUSED_RESOLVER, result.resolver_result.reason)
+		if result.resolver_result.probe_faults > 0:
+			return _refuse(result, Status.REFUSED_PROBE,
+				"static-world resolver probe failed %d time(s); solve failed closed" % result.resolver_result.probe_faults)
+		for item in prepared:
+			var final_error := _plan_final_phases(item, result.resolver_result)
+			if not final_error.is_empty():
+				return _refuse(result, Status.REFUSED_FINAL_PLAN, final_error)
+	else:
+		result.status = Status.COMMITTED
+		result.ok = true
+		return result
+
+	# No body has moved before this loop. A failed commit rolls every body back
+	# to its captured tick-start transform, including earlier stable-ID commits.
+	for item in prepared:
+		var car := item.input
+		var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
+		var plans: Array[RaceWorldPhysics.Plan] = []
+		plans.append_array(item.travel_plans)
+		plans.append_array(item.correction_plans)
+		var commit := session.commit_plans(plans)
+		item.car_result.commit_result = commit
+		result.prediction_commit_discrepancy_m = maxf(
+			result.prediction_commit_discrepancy_m,
+			commit.prediction_commit_discrepancy_m
+		)
+		if commit.status != RaceWorldPhysics.Status.COMMITTED:
+			_rollback(prepared)
+			result.rolled_back = true
+			return _refuse(result, Status.FAILED_COMMIT,
+				"%s: %s" % [car.id, commit.reason])
+		if not car.body.global_transform.is_equal_approx(item.car_result.final_transform):
+			_rollback(prepared)
+			result.rolled_back = true
+			return _refuse(result, Status.FAILED_COMMIT,
+				"%s: committed body pose differs from published trajectory" % car.id)
+		if car.body.collision_mask != 0:
+			_rollback(prepared)
+			result.rolled_back = true
+			return _refuse(result, Status.FAILED_COMMIT,
+				"%s: engine collision mask was not restored to zero" % car.id)
+
+	for item in prepared:
+		var car_result := item.car_result
+		car_result.status = Status.COMMITTED
+		car_result.final_transform = item.input.body.global_transform
+		car_result.accepted_displacement_m = (
+			car_result.final_transform.origin - car_result.start_transform.origin
+		)
+		result.cars.append(car_result)
+		result.wall_witnesses.append_array(car_result.wall_witnesses)
+	_build_pair_witnesses(result)
+	result.status = Status.COMMITTED
+	result.ok = true
+	return result
+
+func _input_error(car: CarInput) -> String:
+	if car.id.is_empty():
+		return "empty active car id"
+	if car.body == null or not is_instance_valid(car.body):
+		return "%s: missing body" % car.id
+	if car.hull_shape == null:
+		return "%s: missing BoxShape3D hull" % car.id
+	if car.body.get_world_3d() == null:
+		return "%s: body is outside a World3D" % car.id
+	if car.body.collision_mask != 0:
+		return "%s: engine collision_mask must be zero" % car.id
+	if car.body.collision_layer == 0 or (car.body.collision_layer & world_config.static_collision_mask) != 0:
+		return "%s: racer layer must be nonzero and disjoint from the static mask" % car.id
+	if not is_finite(car.mass_kg) or car.mass_kg <= 0.0:
+		return "%s: mass must be finite and positive" % car.id
+	if not _finite3(car.proposed_velocity_m_s):
+		return "%s: nonfinite proposed velocity" % car.id
+	if not _usable_transform(car.tick_start_transform) or not _usable_transform(car.proposed_transform):
+		return "%s: nonfinite or degenerate transform" % car.id
+	if not is_finite(car.start_heading_rad) or not is_finite(car.proposed_heading_rad):
+		return "%s: nonfinite heading" % car.id
+	if not car.tick_start_transform.basis.is_equal_approx(MotorBodyAdapter.basis_from_heading(car.start_heading_rad)):
+		return "%s: tick-start basis does not match start heading" % car.id
+	if not car.proposed_transform.basis.is_equal_approx(MotorBodyAdapter.basis_from_heading(car.proposed_heading_rad)):
+		return "%s: proposed basis does not match proposed heading" % car.id
+	if not car.body.global_transform.is_equal_approx(car.tick_start_transform):
+		return "%s: body pose differs from captured tick-start snapshot" % car.id
+	if car.hull_shape.size.distance_to(world_config.hull_size_m) > 1e-6:
+		return "%s: hull size differs from world config" % car.id
+	return ""
+
+func _plan_final_phases(item: _Prepared, resolved: CarCarResolver.Result) -> String:
+	var car := item.input
+	var outcome := resolved.outcome_for(car.id)
+	if outcome == null:
+		return "%s: resolver published no outcome" % car.id
+	if absf(outcome.final_heading_rad - car.proposed_heading_rad) > 1e-9:
+		return "%s: resolver changed the proposed heading" % car.id
+	var car_result := CarResult.new()
+	car_result.id = car.id
+	car_result.start_transform = car.tick_start_transform
+	car_result.proposed_transform = car.proposed_transform
+	car_result.proposed_velocity_m_s = car.proposed_velocity_m_s
+	car_result.final_velocity_m_s = outcome.final_velocity_m_s
+	car_result.contact_enabled = item.participant.contact_enabled
+	car_result.initial_plan = item.initial_plan
+	_append_initial_wall_witnesses(car_result)
+	car_result.resolver_outcome = outcome
+	item.car_result = car_result
+
+	var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
+	var cursor := car.tick_start_transform
+	var legs := _travel_legs(item, resolved)
+	for leg in legs:
+		var planned := _plan_slide_leg(session, cursor, leg[0], leg[1])
+		if planned.is_empty():
+			return "%s: %s" % [car.id, _last_plan_error]
+		item.travel_plans.append_array(planned)
+		cursor = planned[-1].accepted_transform
+		_append_segments(car_result, planned, PHASE_TRAVEL)
+	var expected_travel := outcome.accepted_displacement_m - outcome.correction_m
+	var planned_travel := cursor.origin - car.tick_start_transform.origin
+	if planned_travel.distance_to(expected_travel) > RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M:
+		return "%s: final travel differs from resolver by %.6f m" % [
+			car.id, planned_travel.distance_to(expected_travel)
+		]
+	car_result.accepted_travel_m = planned_travel
+
+	var final_basis := MotorBodyAdapter.basis_from_heading(outcome.final_heading_rad)
+	var correction := _plan_slide_leg(session, cursor, outcome.correction_m, final_basis)
+	if correction.is_empty():
+		return "%s: %s" % [car.id, _last_plan_error]
+	item.correction_plans.append_array(correction)
+	cursor = correction[-1].accepted_transform
+	_append_segments(car_result, correction, PHASE_CORRECTION)
+	var planned_correction := Vector3.ZERO
+	for plan in correction:
+		planned_correction += plan.accepted_motion_m
+	car_result.accepted_correction_m = planned_correction
+	if planned_correction.distance_to(outcome.correction_m) > RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M:
+		return "%s: final correction differs from resolver by %.6f m" % [
+			car.id, planned_correction.distance_to(outcome.correction_m)
+		]
+	car_result.travel_plans = item.travel_plans
+	car_result.correction_plans = item.correction_plans
+	car_result.final_transform = cursor
+	return ""
+
+## The resolver publishes an authoritative travel endpoint, not its internal
+## piecewise path. Replan a bounded static-safe path to that endpoint so the
+## committed segments describe the trajectory actually written to the body.
+## Correction remains a separate final phase and can never earn travel progress.
+func _travel_legs(item: _Prepared, resolved: CarCarResolver.Result) -> Array:
+	var outcome := resolved.outcome_for(item.input.id)
+	var travel := outcome.accepted_displacement_m - outcome.correction_m
+	if travel == Vector3.ZERO:
+		return []
+	return [[travel, MotorBodyAdapter.basis_from_heading(item.input.start_heading_rad)]]
+
+## One resolver-style bounded slide: sweep, keep the reachable fraction, drop
+## the into-wall component, then sweep the remainder once. No body is moved.
+func _plan_slide_leg(
+	session: RaceWorldPhysics.Session,
+	from: Transform3D,
+	motion_m: Vector3,
+	basis: Basis
+) -> Array[RaceWorldPhysics.Plan]:
+	var plans: Array[RaceWorldPhysics.Plan] = []
+	var cursor := from
+	var target_origin := from.origin + motion_m
+	var desired := motion_m
+	for _attempt in range(MAX_SLIDE_LEGS):
+		var plan := session.plan_from(cursor, Transform3D(basis, cursor.origin + desired))
+		if plan.status != RaceWorldPhysics.Status.PLANNED:
+			_last_plan_error = plan.reason
+			return plans
+		plans.append(plan)
+		var remaining := target_origin - plan.accepted_transform.origin
+		if remaining.length() <= RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M:
+			return plans
+		if not plan.has_wall_contact:
+			_last_plan_error = "unapplied noncontact remainder %.6f m" % remaining.length()
+			return plans
+		var normal := Vector3(plan.wall_contact_normal.x, 0.0, plan.wall_contact_normal.z).normalized()
+		var into := remaining.dot(normal)
+		if into < 0.0:
+			remaining -= into * normal
+		if remaining.length() <= RaceWorldPhysics.MIN_SEGMENT_LENGTH_M:
+			return plans
+		cursor = plan.accepted_transform
+		desired = remaining
+	_last_plan_error = "static slide exceeded %d legs" % MAX_SLIDE_LEGS
+	return plans
+
+func _append_initial_wall_witnesses(car_result: CarResult) -> void:
+	if car_result.initial_plan == null:
+		return
+	for segment in car_result.initial_plan.segments:
+		if not segment.contact or segment.contact_normal.length_squared() <= 1e-12:
+			continue
+		if absf(segment.contact_normal.normalized().dot(Vector3.UP)) > 0.5:
+			continue
+		var witness := WallWitness.new()
+		witness.car_id = car_result.id
+		witness.phase = PHASE_TRAVEL
+		witness.segment_index = -1
+		witness.point_world = segment.contact_point
+		witness.normal_world = segment.contact_normal
+		witness.collider_id = segment.collider_id
+		witness.shape_index = segment.shape_index
+		car_result.wall_witnesses.append(witness)
+
+func _append_segments(
+	car_result: CarResult,
+	plans: Array[RaceWorldPhysics.Plan],
+	phase: int
+) -> void:
+	for plan in plans:
+		for source in plan.segments:
+			var segment := TravelSegment.new()
+			segment.phase = phase
+			segment.from_transform = source.from_transform
+			segment.to_transform = source.to_transform
+			segment.motion_m = source.motion_m
+			segment.fraction = source.fraction
+			segment.contact = source.contact
+			segment.contact_point = source.contact_point
+			segment.contact_normal = source.contact_normal
+			segment.collider_id = source.collider_id
+			segment.shape_index = source.shape_index
+			car_result.ordered_segments.append(segment)
+			if segment.contact and segment.contact_normal.length_squared() > 1e-12 \
+					and absf(segment.contact_normal.normalized().dot(Vector3.UP)) <= 0.5:
+				var witness := WallWitness.new()
+				witness.car_id = car_result.id
+				witness.phase = phase
+				witness.segment_index = car_result.ordered_segments.size() - 1
+				witness.point_world = segment.contact_point
+				witness.normal_world = segment.contact_normal
+				witness.collider_id = segment.collider_id
+				witness.shape_index = segment.shape_index
+				car_result.wall_witnesses.append(witness)
+
+func _build_pair_witnesses(result: Result) -> void:
+	if result.resolver_result == null:
+		return
+	for contact in result.resolver_result.contacts:
+		var a := result.car_for(contact.id_a)
+		var b := result.car_for(contact.id_b)
+		if a == null or b == null:
+			continue
+		var witness := PairWitness.new()
+		witness.contact = contact
+		witness.start_frame_a = a.start_transform
+		witness.start_frame_b = b.start_transform
+		witness.final_frame_a = a.final_transform
+		witness.final_frame_b = b.final_transform
+		witness.pre_velocity_a_world_m_s = a.resolver_outcome.pre_response_velocity_m_s
+		witness.pre_velocity_b_world_m_s = b.resolver_outcome.pre_response_velocity_m_s
+		witness.post_velocity_a_world_m_s = a.final_velocity_m_s
+		witness.post_velocity_b_world_m_s = b.final_velocity_m_s
+		result.pair_witnesses.append(witness)
+
+func _wall_limited_velocity(plan: RaceWorldPhysics.Plan, velocity: Vector3) -> Vector3:
+	var limited := velocity
+	for segment in plan.segments:
+		if not segment.contact or segment.contact_normal.length_squared() <= 1e-12:
+			continue
+		var normal := Vector3(segment.contact_normal.x, 0.0, segment.contact_normal.z)
+		if normal.length_squared() <= 1e-12:
+			continue
+		normal = normal.normalized()
+		var into := limited.dot(normal)
+		if into < 0.0:
+			limited -= into * normal
+	return limited
+
+func _rollback(prepared: Array[_Prepared]) -> void:
+	for item in prepared:
+		if is_instance_valid(item.input.body):
+			item.input.body.global_transform = item.input.tick_start_transform
+			item.input.body.collision_mask = 0
+
+func _refuse(result: Result, status: Status, reason: String) -> Result:
+	result.status = status
+	result.ok = false
+	result.reason = reason
+	return result
+
+static func _finite3(value: Vector3) -> bool:
+	return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+
+static func _usable_transform(value: Transform3D) -> bool:
+	if not _finite3(value.origin):
+		return false
+	return absf(value.basis.determinant()) > 1e-6

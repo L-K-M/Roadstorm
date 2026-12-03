@@ -107,6 +107,9 @@ class CommitResult extends RefCounted:
 	var wall_contact_point := Vector3.ZERO
 	var wall_contact_normal := Vector3.ZERO
 	var has_wall_contact := false
+	## Every contacted committed segment, in movement order. The scalar wall
+	## fields above retain the first wall witness for compatibility.
+	var wall_contacts: Array[PathSegment] = []
 
 class Session extends RefCounted:
 	var status: Status = Status.IDLE
@@ -241,48 +244,96 @@ class Session extends RefCounted:
 	## Duplicate commits and a body moved since `begin` are refused. A commit
 	## discrepancy rolls back to the captured tick-start pose.
 	func commit() -> CommitResult:
+		if status != Status.PLANNED or motion_plan == null:
+			var rejected := CommitResult.new()
+			rejected.start_transform = start_transform
+			rejected.status = Status.REFUSED_STALE_PLAN
+			rejected.reason = "commit requires an unconsumed valid plan"
+			return rejected
+		var planned := motion_plan
+		status = Status.IDLE
+		motion_plan = null
+		return commit_plans([planned])
+
+	## Commit a chain of already validated plans as one authoritative movement.
+	## This additive phase API lets J24 keep resolver travel and positional
+	## correction separate while writing each body only in this single call.
+	## Each plan must start at the preceding plan's accepted transform. A phase
+	## basis is installed at its boundary so a correction planned in the final
+	## hull orientation is checked and committed in that same orientation.
+	## Any invalid chain, stale pose or prediction error publishes no movement.
+	func commit_plans(plans: Array[Plan]) -> CommitResult:
 		var result := CommitResult.new()
 		result.start_transform = start_transform
-		if status != Status.PLANNED or motion_plan == null:
+		if status != Status.IDLE:
 			result.status = Status.REFUSED_STALE_PLAN
-			result.reason = "commit requires an unconsumed valid plan"
+			result.reason = "phase commit requires an idle session"
+			return result
+		if plans.is_empty():
+			result.status = Status.REFUSED_STALE_PLAN
+			result.reason = "phase commit requires at least one plan"
 			return result
 		if not body.global_transform.is_equal_approx(start_transform):
 			result.status = Status.REFUSED_STALE_PLAN
 			result.reason = "body pose changed after plan"
 			return result
+		var expected_start := start_transform
+		var planned_total := Vector3.ZERO
+		var last_plan: Plan = null
+		for plan in plans:
+			if not (plan is Plan) or plan.status != Status.PLANNED:
+				result.status = Status.REFUSED_STALE_PLAN
+				result.reason = "phase commit requires valid planned phases"
+				return result
+			if not plan.start_transform.is_equal_approx(expected_start):
+				result.status = Status.REFUSED_STALE_PLAN
+				result.reason = "phase chain does not start at the preceding accepted pose"
+				return result
+			planned_total += plan.accepted_motion_m
+			expected_start = plan.accepted_transform
+			last_plan = plan
+
 		var old_mask := body.collision_mask
 		body.collision_mask = config.static_collision_mask
 		var accepted := Vector3.ZERO
 		var worst_error := 0.0
-		for segment in motion_plan.segments:
-			var before := body.global_transform.origin
-			var collision := body.move_and_collide(
-				segment.motion_m * segment.fraction, false, 0.0, false, 8
-			)
-			var actual := segment.motion_m * segment.fraction
-			if collision != null:
-				actual = collision.get_travel()
-			var predicted_end := before + segment.motion_m * segment.fraction
-			worst_error = maxf(worst_error, body.global_transform.origin.distance_to(predicted_end))
-			accepted += actual
-			result.substeps += 1
-		body.global_transform = Transform3D(motion_plan.accepted_transform.basis, start_transform.origin + accepted)
+		var first_wall := true
+		for plan in plans:
+			body.global_transform = Transform3D(plan.start_transform.basis, body.global_transform.origin)
+			for segment in plan.segments:
+				var before := body.global_transform.origin
+				var collision := body.move_and_collide(
+					segment.motion_m * segment.fraction, false, 0.0, false, 8
+				)
+				var actual := segment.motion_m * segment.fraction
+				if collision != null:
+					actual = collision.get_travel()
+				var predicted_end := before + segment.motion_m * segment.fraction
+				worst_error = maxf(worst_error, body.global_transform.origin.distance_to(predicted_end))
+				accepted += actual
+				result.substeps += 1
+				if segment.contact:
+					result.contact = true
+					result.wall_contacts.append(segment)
+					if segment.contact_normal.length_squared() > 1e-12 \
+							and absf(segment.contact_normal.normalized().dot(Vector3.UP)) <= 0.5:
+						result.has_wall_contact = true
+						if first_wall:
+							result.wall_contact_point = segment.contact_point
+							result.wall_contact_normal = segment.contact_normal
+							first_wall = false
+		body.global_transform = Transform3D(last_plan.accepted_transform.basis, start_transform.origin + accepted)
 		body.collision_mask = old_mask
 		result.accepted_motion_m = accepted
 		result.prediction_commit_discrepancy_m = worst_error
-		result.prediction_commit_difference_m = accepted - motion_plan.accepted_motion_m
+		result.prediction_commit_difference_m = accepted - planned_total
 		result.committed_transform = body.global_transform
-		result.remainder_m = maxf(0.0, (motion_plan.proposed_transform.origin - result.committed_transform.origin).length())
-		result.contact = motion_plan.contact
-		result.has_wall_contact = motion_plan.has_wall_contact
-		result.wall_contact_point = motion_plan.wall_contact_point
-		result.wall_contact_normal = motion_plan.wall_contact_normal
+		result.remainder_m = maxf(0.0, (last_plan.proposed_transform.origin - result.committed_transform.origin).length())
 		if worst_error > MAX_COMMIT_DISCREPANCY_M:
 			body.global_transform = start_transform
 			result.accepted_motion_m = Vector3.ZERO
 			result.committed_transform = start_transform
-			result.remainder_m = motion_plan.proposed_motion_m.length()
+			result.remainder_m = last_plan.proposed_motion_m.length()
 			result.status = Status.REFUSED_COMMIT_DISCREPANCY
 			result.reason = "prediction/commit discrepancy %.6f m exceeds %.6f m" % [
 				worst_error, MAX_COMMIT_DISCREPANCY_M
@@ -294,18 +345,28 @@ class Session extends RefCounted:
 		return result
 
 	func query(_participant_id: String, from: Transform3D, motion_m: Vector3) -> RaceWorldPhysics.Plan:
-		# One-shot resolver adapter: do not disturb an existing coordinator plan.
-		if status != Status.IDLE or not _usable_transform(from) or not _usable_vector(motion_m):
+		# One-shot resolver adapter: translation preserves the supplied basis.
+		if not _usable_transform(from) or not _usable_vector(motion_m):
 			var rejected := Plan.new()
 			rejected.status = Status.REJECTED_INVALID_INPUT
-			rejected.reason = "resolver query requires an idle session and finite explicit inputs"
+			rejected.reason = "resolver query requires finite explicit inputs"
 			return rejected
-		var proposed := Transform3D(from.basis, from.origin + motion_m)
+		return plan_from(from, Transform3D(from.basis, from.origin + motion_m))
+
+	## Additive explicit-transform phase planner. Like `query()`, it consumes
+	## its one-shot plan and leaves the session idle, but unlike `query()` it
+	## can install a proposed endpoint orientation. J24 uses this for a final
+	## yaw/orientation phase without writing a provisional body pose.
+	func plan_from(from: Transform3D, proposed_transform: Transform3D) -> RaceWorldPhysics.Plan:
+		if status != Status.IDLE:
+			var rejected := Plan.new()
+			rejected.status = Status.REJECTED_INVALID_INPUT
+			rejected.reason = "explicit phase plan requires an idle session"
+			return rejected
 		var coordinator_start := start_transform
 		start_transform = from
-		var result := plan(proposed)
+		var result := plan(proposed_transform)
 		start_transform = coordinator_start
-		# Consume the one-shot plan so a subsequent resolver query is possible.
 		status = Status.IDLE
 		motion_plan = null
 		return result
