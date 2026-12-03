@@ -51,10 +51,12 @@ ENTRY_REQUIRED_KEYS = (
 AUTHORING_KEYS = ("task", "prompt_ref", "agent", "provider", "model", "date", "route")
 OPEN_ITEMS = ("OI-01", "OI-02", "OI-03")
 ENGINE_ENTRY_ID = "audio.engine_family_loops_candidate_01"
+MUSIC_ENTRY_ID = "music.race_theme_candidate_01"
 ENGINE_FAMILIES = ("light_high_rev", "rally_raspy", "muscle_low", "exotic_smooth")
 ENGINE_VARIANTS = ("idle", "load", "coast")
 ENGINE_MANIFEST_PATH = "assets/audio/engines/engine_family_manifest.json"
 ENGINE_EVIDENCE_PATH = "docs/evidence/engine-family-loops-20261203.md"
+MUSIC_MANIFEST_PATH = "assets/audio/race_theme_manifest.json"
 
 
 class Checker:
@@ -177,6 +179,27 @@ class Checker:
         if technical.get("manifest_content_sha256") != family_manifest.get("manifest_content_sha256"):
             self.fail("{}.technical.manifest_content_sha256 disagrees with family manifest".format(where))
 
+    def check_music_candidate(self, entry: dict, where: str) -> None:
+        technical = entry.get("technical", {})
+        try:
+            music_manifest = json.loads((self.root / MUSIC_MANIFEST_PATH).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            self.fail("cannot read race-theme manifest: {}".format(exc))
+            return
+        sources = music_manifest.get("source_hashes", {})
+        if technical.get("source_sha256") != sources:
+            self.fail("{}.technical.source_sha256 disagrees with race-theme manifest".format(where))
+        if MUSIC_MANIFEST_PATH in sources:
+            self.fail("race-theme source_hashes must not contain a self-referential manifest entry")
+        unsigned = dict(music_manifest)
+        recorded_content = unsigned.pop("manifest_content_sha256", None)
+        canonical = (json.dumps(unsigned, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        actual_content = hashlib.sha256(canonical).hexdigest()
+        if recorded_content != actual_content:
+            self.fail("race-theme manifest content hash does not match its bytes")
+        if technical.get("manifest_content_sha256") != recorded_content:
+            self.fail("{}.technical.manifest_content_sha256 disagrees with race-theme manifest".format(where))
+
     def check(self) -> None:
         manifest = self.load_manifest()
         if not manifest:
@@ -218,6 +241,8 @@ class Checker:
             entry_id = entry.get("id")
             if entry_id == ENGINE_ENTRY_ID:
                 self.check_engine_family(entry, where)
+            if entry_id == MUSIC_ENTRY_ID:
+                self.check_music_candidate(entry, where)
             if not isinstance(entry_id, str) or not STABLE_ID_RE.match(entry_id):
                 self.fail("{} has invalid stable ID {!r}".format(where, entry_id))
             elif entry_id in ids:

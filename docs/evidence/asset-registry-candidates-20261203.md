@@ -41,7 +41,7 @@ tools/asset_manifest_lab/run_checks.sh
 Result:
 
 ```text
-checked 7 entries, 21 unique output paths
+checked 8 entries, 34 unique output paths
 candidate registry checks: PASS
 manifest: assets/manifest.json
 root:     .
@@ -63,6 +63,16 @@ python3 tools/asset_manifest/validate_manifest.py --root . assets/manifest.json 
 ```
 
 Result: `PASS (0 error(s), 0 warning(s))`.
+
+## Follow-up review correction
+
+The independent `54e31e2` review found stale recorded music hashes and prose
+that still described the pre-engine seven-entry registry. The race-theme
+`technical.source_sha256` now matches the nested manifest's five source hashes,
+and `technical.manifest_content_sha256` matches the nested content hash
+`3d33a8ac...`. The focused checker recomputes that content hash and rejects
+source/content mismatches; two deliberate in-memory mutations were detected.
+The current registry result is eight entries and 34 unique output paths.
 
 The recorded hashes were checked against the working tree with:
 

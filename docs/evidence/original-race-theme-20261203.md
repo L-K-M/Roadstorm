@@ -27,7 +27,7 @@ candidate title, not a cleared final branding decision.
 | File | SHA-256 |
 | --- | --- |
 | `assets/audio/race_theme_candidate.wav` | `7e8367391e0a8c7f119c0a5789f381d0688e3fa1eddc9534e7e57bbc2925d841` |
-| `assets/audio/race_theme_manifest.json` | `0d5c978909cc16e32b8993de5b45efd5bfe803433242755a7c71838e9a751eca` |
+| `assets/audio/race_theme_manifest.json` | `6a956c4c197483b0f7b2f3a76fec99a3bd3b227d4d4f02af9c03126ab4a35810` |
 | `tools/music_lab/race_theme_score.json` | `da43f5a4984f510342748e5418f3d563213469ac4693323a0ee1cc5ffa1ce0ff` |
 | `tools/music_lab/render_music.py` | `8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde` |
 | `tools/music_lab/check_music.py` | `05280e60ff8a4edc1d4877345105ae26e5c54ed01de21928b043e52e57a8e2be` |
@@ -38,8 +38,10 @@ The WAV is 11,520,064 bytes. The manifest's canonical content hash (excluding
 its self-hash field) is
 `3d33a8ac1c564ac6d074b9c9ab2e8307a3724455f6a3933529eeab1b2568a4a4`.
 `check_music.py` verifies all five source hashes, that content hash and the WAV
-hash before decoding PCM. The manifest records unknown provider/model metadata
-explicitly rather than inventing it.
+hash before decoding PCM. The table also records the manifest file's own byte
+hash; the renderer does not include a self-referential entry in `source_hashes`.
+The manifest records unknown provider/model metadata explicitly rather than
+inventing it.
 
 ## Post-review metadata correction
 

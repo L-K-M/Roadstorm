@@ -22,8 +22,9 @@ Godot import, or M5 acceptance.
   snapshots, metrics and limitations.
 
 No external samples, soundfonts, downloads or generation services were used.
-These files are not registered in `assets/manifest.json`; that file was outside
-this task's owned paths.
+The twelve loops and their manifest are registered as the production candidate
+`audio.engine_family_loops_candidate_01` in `assets/manifest.json`, with
+`release_inclusion: false` and pending review.
 
 ## Commands and results
 

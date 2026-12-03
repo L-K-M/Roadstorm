@@ -694,14 +694,13 @@
           "key": "D major"
         },
         "source_sha256": {
-          "assets/audio/race_theme_manifest.json": "0d5c978909cc16e32b8993de5b45efd5bfe803433242755a7c71838e9a751eca",
           "tools/music_lab/race_theme_score.json": "da43f5a4984f510342748e5418f3d563213469ac4693323a0ee1cc5ffa1ce0ff",
           "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
           "tools/music_lab/check_music.py": "05280e60ff8a4edc1d4877345105ae26e5c54ed01de21928b043e52e57a8e2be",
           "tools/music_lab/run_validation.sh": "707a81986087ea12e89af02e6a2ac8d4f1f5974ed6ce7e16e533c7f295e816ab",
           "tools/music_lab/README.md": "f206583943d61deaf7dac3de1604a8ece0886c5977d14eca6ce957ed48ed66c8"
         },
-        "manifest_content_sha256": "d81ede34f5588229830b06174629b4a153dbaa718da8d3e298d49dfd36e11633",
+        "manifest_content_sha256": "3d33a8ac1c564ac6d074b9c9ab2e8307a3724455f6a3933529eeab1b2568a4a4",
         "evidence": "docs/evidence/original-race-theme-20261203.md",
         "measured_checks": "repeat render byte-identical; technical check pass with bits_per_sample 16; 5/5 deliberate-failure probes detected; pinned-Godot import/loop lab 47 checks, 0 failed"
       },
