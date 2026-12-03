@@ -37,7 +37,8 @@ for tool in git tar shasum awk grep tail head ps cp mkdir mktemp sleep kill rm t
 	command -v "$tool" >/dev/null 2>&1 || { echo "missing tool: $tool" >&2; exit 2; }
 done
 [ -f "$PROJECT/project.godot" ] && [ -d "$PROJECT/.git" ] || exit 2
-[ -f "$PROJECT/src/course/course_scene_instance.gd" ] && [ -d "$PROJECT/tools/course_scene_instance_lab" ] || exit 2
+[ -f "$PROJECT/src/course/course_scene_instance.gd" ] && [ -f "$PROJECT/src/course/course_look.gd" ] \
+	&& [ -d "$PROJECT/content/courses/palettes" ] && [ -d "$PROJECT/tools/course_scene_instance_lab" ] || exit 2
 [ -x "$GODOT_BIN" ] || command -v "$GODOT_BIN" >/dev/null 2>&1 || { echo "Godot not found: $GODOT_BIN" >&2; exit 2; }
 [ -d "$(dirname -- "$LOCK_FILE")" ] || exit 2
 PROJECT_CANON=$(CDPATH= cd -- "$PROJECT" && pwd -P)
@@ -88,12 +89,14 @@ tar -xf "$RUN_DIR/source.tar" -C "$STAGE" || fatal 2 "extract failed"
 [ -f "$STAGE/project.godot" ] && [ ! -e "$STAGE/.git" ] && [ ! -e "$STAGE/.godot" ] || fatal 2 "invalid plain stage"
 {
 	find "$PROJECT/src/course/course_scene_instance.gd" -type f -print
-	find "$PROJECT/tools/course_scene_instance_lab" -type f -print
+	find "$PROJECT/src/course/course_look.gd" -type f -print
+	find "$PROJECT/content/courses/palettes" -type f -name '*.json' -print
+	find "$PROJECT/tools/course_scene_instance_lab" -type f ! -path '*/__pycache__/*' -print
 } >"$RUN_DIR/overlay_paths"
 : >"$RUN_DIR/overlay.sha256"
 while IFS= read -r source; do
 	rel=${source#"$PROJECT/"}
-	case "$rel" in src/course/course_scene_instance.gd|tools/course_scene_instance_lab/*) ;; *) fatal 2 "non-owned overlay: $rel" ;; esac
+	case "$rel" in src/course/course_scene_instance.gd|src/course/course_look.gd|content/courses/palettes/*.json|tools/course_scene_instance_lab/*) ;; *) fatal 2 "non-owned overlay: $rel" ;; esac
 	mkdir -p "$STAGE/$(dirname -- "$rel")" && cp "$source" "$STAGE/$rel" || fatal 2 "overlay failed: $rel"
 	( cd "$PROJECT" && shasum -a 256 "$rel" ) >>"$RUN_DIR/overlay.sha256"
 done <"$RUN_DIR/overlay_paths"

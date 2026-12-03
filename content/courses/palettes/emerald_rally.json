@@ -1,0 +1,87 @@
+{
+  "schema": "roadstorm.course_look.v1",
+  "palette_id": "emerald_rally",
+  "course_id": "course.emerald_rally",
+  "theme": "emerald forest, amber accents and lake blue",
+  "road_luminance_band": [
+    0.1,
+    0.45
+  ],
+  "surfaces": {
+    "road": {
+      "asphalt": "asphalt_charcoal",
+      "concrete": "concrete_road",
+      "gravel": "gravel_tan"
+    },
+    "marking": {
+      "edge": "line_white",
+      "centre": "amber",
+      "band_light": "line_white",
+      "band_dark": "band_black"
+    },
+    "shoulder": {
+      "verge": "sand",
+      "kerb_a": "amber",
+      "kerb_b": "kerb_cream"
+    },
+    "terrain": {
+      "terrain": "emerald"
+    },
+    "tunnel": {
+      "tunnel_interior": "concrete_light",
+      "tunnel_exterior": "pine",
+      "tunnel_springline": "amber",
+      "tunnel_entrance_cap": "gravel_tan",
+      "tunnel_exit_cap": "gravel_tan"
+    },
+    "barrier_wall": {
+      "barrier_top": "amber",
+      "barrier_inner": "kerb_cream",
+      "barrier_outer": "emerald"
+    },
+    "barrier_posts": {
+      "barrier_post": "amber"
+    },
+    "bridge_deck": {
+      "bridge_deck_top": "gravel_tan",
+      "bridge_deck_soffit": "bark",
+      "bridge_deck_side": "bark",
+      "bridge_deck_end": "amber"
+    },
+    "bridge_piers": {
+      "bridge_pier": "bark"
+    },
+    "tree": {
+      "tree_trunk": "bark",
+      "tree_canopy": "pine"
+    },
+    "cliff": {
+      "cliff_face": "slate",
+      "cliff_crest": "emerald"
+    },
+    "sign": {
+      "sign_post": "bark",
+      "sign_panel_text": "amber",
+      "sign_panel_blank": "kerb_cream",
+      "sign_panel_edge": "emerald"
+    }
+  },
+  "environment": {
+    "sky_top": "#2a78b4",
+    "sky_horizon": "#b2dcd2",
+    "ground_horizon": "#6ca488",
+    "ground_bottom": "#1c5444",
+    "ambient_color": "#d4eada",
+    "ambient_energy": 0.42,
+    "fog_color": "#b0d6c4",
+    "fog_density": 0.0016,
+    "fog_sky_affect": 0.3,
+    "sun_color": "#fff2d4",
+    "sun_energy": 1.1,
+    "sun_elevation_deg": 45.0,
+    "sun_azimuth_deg": -60.0,
+    "sun_shadows": true,
+    "tonemap": "agx",
+    "exposure": 1.1
+  }
+}

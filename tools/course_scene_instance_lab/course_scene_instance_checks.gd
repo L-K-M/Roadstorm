@@ -8,6 +8,7 @@ const RoadArcSampler := preload("res://src/course/road_arc_sampler.gd")
 const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 const CourseSceneBaker := preload("res://src/course/course_scene_baker.gd")
 const CourseSceneInstance := preload("res://src/course/course_scene_instance.gd")
+const CourseLook := preload("res://src/course/course_look.gd")
 
 const RIVIERA_PATH := "res://content/courses/riviera_run.json"
 
@@ -48,6 +49,7 @@ func run_all() -> Dictionary:
 		case_results.append(_riviera(scene))
 		case_results.append(_determinism(scene))
 		case_results.append(_refusals(scene))
+		case_results.append(_look_application(scene))
 	for result in case_results:
 		results.append(result)
 		total_checks += int(result["checks"])
@@ -60,7 +62,7 @@ func run_all() -> Dictionary:
 		"cases_passed": case_results.size() - _failed_count(),
 		"checks": total_checks,
 		"checks_failed": total_failures,
-		"inputs": [RIVIERA_PATH],
+		"inputs": [RIVIERA_PATH, CourseLook.PALETTE_DIR],
 		"case_results": case_results.duplicate(),
 	}
 
@@ -233,6 +235,115 @@ func _refusals(p_scene: CourseSceneBaker.SceneDescription) -> Dictionary:
 	c.equal(no_collision.get("code_name", ""), "missing_collision_owner", "no-collision stable code")
 	c.equal(no_collision.get("scene", {}), null, "no-collision has no description")
 	return c.result()
+
+## Applying a CourseLook changes materials and element vertex colours only:
+## same summary digest, same tree, same geometry arrays, same collision.
+func _look_application(p_scene: CourseSceneBaker.SceneDescription) -> Dictionary:
+	var c := Case.new()
+	c.name = "look_application"
+	c.equal(CourseSceneInstance.Refusal.BAD_COLLISION_REFERENCE, 4, "existing refusal codes unchanged")
+	c.equal(CourseSceneInstance.Refusal.BAD_LOOK, 5, "stable bad-look code")
+	c.equal(CourseSceneInstance.Refusal.LOOK_REFUSED, 6, "stable look-refused code")
+	var loaded := CourseLook.load_look("course.riviera_run")
+	c.check(bool(loaded["ok"]), "Riviera look loads: %s" % loaded.get("error", ""))
+	if not bool(loaded["ok"]):
+		return c.result()
+	var plain := CourseSceneInstance.instantiate(p_scene)
+	var looked := CourseSceneInstance.instantiate(p_scene, loaded["look"])
+	c.check(bool(plain["ok"]) and bool(looked["ok"]), "plain and looked instantiation succeed")
+	if not bool(plain["ok"]) or not bool(looked["ok"]):
+		return c.result()
+	c.equal(looked["summary"]["digest"], plain["summary"]["digest"], "summary digest unchanged by the look")
+	c.equal(JSON.stringify(looked["summary"]), JSON.stringify(plain["summary"]), "summary identical")
+	c.equal(plain["look"], {}, "plain result reports no look")
+	c.equal(looked["look"]["palette_id"], "riviera_run", "binding palette id")
+	c.check(int(looked["look"]["base_color_count"]) <= CourseLook.MAX_BASE_COLORS, "at most 32 base colours")
+	c.check(looked.get("environment") == null, "instantiate() itself builds no environment")
+	var plain_meshes := _mesh_instances(plain["root"])
+	var looked_meshes := _mesh_instances(looked["root"])
+	c.equal(looked_meshes.size(), plain_meshes.size(), "same mesh instance count")
+	var compared := {}
+	var materialed := 0
+	var plain_materialed := 0
+	var plain_colored := 0
+	for index in range(mini(plain_meshes.size(), looked_meshes.size())):
+		var a: MeshInstance3D = plain_meshes[index]
+		var b: MeshInstance3D = looked_meshes[index]
+		if a.material_override != null:
+			plain_materialed += 1
+		if b.material_override != null:
+			materialed += 1
+		if not a.transform.is_equal_approx(b.transform) or a.is_visible_in_tree() != b.is_visible_in_tree():
+			c.check(false, "mesh instance transform/visibility differs: %s" % a.get_path())
+		var key := "%d:%d" % [a.mesh.get_instance_id(), b.mesh.get_instance_id()]
+		if compared.has(key):
+			continue
+		compared[key] = true
+		var arrays_a: Array = a.mesh.surface_get_arrays(0)
+		var arrays_b: Array = b.mesh.surface_get_arrays(0)
+		for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_INDEX]:
+			c.check(arrays_a[slot] == arrays_b[slot], "geometry array %d identical" % slot)
+		if arrays_a[Mesh.ARRAY_COLOR] != null:
+			plain_colored += 1
+		var described := str(a.get_parent().get_parent().get_meta(&"course_description_name", ""))
+		if described.begins_with("Road/"):
+			c.check(b.mesh == a.mesh, "road chunk mesh reused under the look")
+		else:
+			c.check(arrays_b[Mesh.ARRAY_COLOR] is PackedColorArray \
+				and (arrays_b[Mesh.ARRAY_COLOR] as PackedColorArray).size() == (arrays_b[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(),
+				"element mesh carries one look colour per vertex")
+	c.equal(plain_materialed, 0, "plain instantiation assigns no material")
+	c.equal(plain_colored, 0, "plain meshes carry no colour array")
+	c.equal(materialed, looked_meshes.size(), "every looked mesh instance has a material")
+	var plain_shapes := _children_of_class(plain["root"], "CollisionShape3D")
+	var looked_shapes := _children_of_class(looked["root"], "CollisionShape3D")
+	c.equal(looked_shapes.size(), plain_shapes.size(), "same collision shape count")
+	var shape_mismatch := 0
+	for index in range(mini(plain_shapes.size(), looked_shapes.size())):
+		var shape_a := (plain_shapes[index] as CollisionShape3D).shape as ConcavePolygonShape3D
+		var shape_b := (looked_shapes[index] as CollisionShape3D).shape as ConcavePolygonShape3D
+		if shape_a != shape_b and shape_a.get_faces() != shape_b.get_faces():
+			shape_mismatch += 1
+	c.equal(shape_mismatch, 0, "collision faces identical")
+	(plain["root"] as Node).free()
+	(looked["root"] as Node).free()
+
+	var fallback := CourseSceneInstance.instantiate_with_look(p_scene)
+	c.check(bool(fallback["ok"]), "instantiate_with_look without a course id succeeds")
+	if bool(fallback["ok"]):
+		c.equal(fallback["look"]["palette_id"], CourseLook.DEFAULT_PALETTE_ID, "default palette without a course id")
+		c.check(fallback["environment"] is WorldEnvironment and (fallback["environment"] as Node).get_parent() == null, "detached WorldEnvironment")
+		c.check(fallback["sun"] is DirectionalLight3D and (fallback["sun"] as Node).get_parent() == null, "detached sun")
+		c.equal(fallback["summary"]["digest"], plain["summary"]["digest"], "fallback digest unchanged")
+		(fallback["root"] as Node).free()
+		(fallback["environment"] as Node).free()
+		(fallback["sun"] as Node).free()
+	var matched := CourseSceneInstance.instantiate_with_look(p_scene, "course.riviera_run")
+	c.check(bool(matched["ok"]), "instantiate_with_look with the matching course id succeeds")
+	if bool(matched["ok"]):
+		c.equal(matched["look"]["palette_id"], "riviera_run", "course palette with a course id")
+		(matched["root"] as Node).free()
+		(matched["environment"] as Node).free()
+		(matched["sun"] as Node).free()
+	var mismatch := CourseSceneInstance.instantiate_with_look(p_scene, "course.alpine_switchback")
+	c.equal(mismatch["code_name"], "look_refused", "mismatched course id refused")
+	c.check(mismatch["root"] == null and mismatch["environment"] == null and mismatch["sun"] == null, "refusal leaks no nodes")
+	var bad := CourseSceneInstance.instantiate(p_scene, "riviera")
+	c.equal(bad["code_name"], "bad_look", "non-look argument refused")
+	c.equal(bad["root"], null, "bad look has no root")
+	c.measurements = {
+		"meshes_compared": compared.size(),
+		"mesh_instances": looked_meshes.size(),
+		"collision_shapes": looked_shapes.size(),
+		"look_digest": loaded["look"].digest,
+	}
+	return c.result()
+
+func _mesh_instances(p_root: Node) -> Array[Node]:
+	return p_root.find_children("*", "MeshInstance3D", true, false)
+
+func _children_of_class(p_root: Node, p_class: String) -> Array[Node]:
+	return p_root.find_children("*", p_class, true, false)
 
 func _load_table_frame() -> Variant:
 	var parsed: Dictionary = RoadSourceDocument.parse_json(FileAccess.get_file_as_string(RIVIERA_PATH))

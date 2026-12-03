@@ -1,0 +1,87 @@
+{
+  "schema": "roadstorm.course_look.v1",
+  "palette_id": "metro_sunset",
+  "course_id": "course.metro_sunset",
+  "theme": "violet dusk, sunset orange and cyan city light",
+  "road_luminance_band": [
+    0.12,
+    0.5
+  ],
+  "surfaces": {
+    "road": {
+      "asphalt": "asphalt_blue",
+      "concrete": "concrete_road",
+      "gravel": "gravel_tan"
+    },
+    "marking": {
+      "edge": "line_white",
+      "centre": "sunset_orange",
+      "band_light": "line_white",
+      "band_dark": "band_black"
+    },
+    "shoulder": {
+      "verge": "snow",
+      "kerb_a": "cyan",
+      "kerb_b": "kerb_cream"
+    },
+    "terrain": {
+      "terrain": "dusk_plum"
+    },
+    "tunnel": {
+      "tunnel_interior": "concrete_light",
+      "tunnel_exterior": "violet",
+      "tunnel_springline": "cyan",
+      "tunnel_entrance_cap": "sunset_orange",
+      "tunnel_exit_cap": "sunset_orange"
+    },
+    "barrier_wall": {
+      "barrier_top": "sunset_orange",
+      "barrier_inner": "concrete_light",
+      "barrier_outer": "violet"
+    },
+    "barrier_posts": {
+      "barrier_post": "cyan"
+    },
+    "bridge_deck": {
+      "bridge_deck_top": "concrete_light",
+      "bridge_deck_soffit": "dusk_plum",
+      "bridge_deck_side": "sunset_orange",
+      "bridge_deck_end": "concrete_light"
+    },
+    "bridge_piers": {
+      "bridge_pier": "sunset_orange"
+    },
+    "tree": {
+      "tree_trunk": "bark",
+      "tree_canopy": "emerald"
+    },
+    "cliff": {
+      "cliff_face": "slate",
+      "cliff_crest": "dusk_plum"
+    },
+    "sign": {
+      "sign_post": "slate",
+      "sign_panel_text": "cyan",
+      "sign_panel_blank": "concrete_light",
+      "sign_panel_edge": "sunset_orange"
+    }
+  },
+  "environment": {
+    "sky_top": "#36296e",
+    "sky_horizon": "#ee9058",
+    "ground_horizon": "#aa6868",
+    "ground_bottom": "#281e3c",
+    "ambient_color": "#dcb6c6",
+    "ambient_energy": 0.6,
+    "fog_color": "#d49688",
+    "fog_density": 0.0011,
+    "fog_sky_affect": 0.3,
+    "sun_color": "#ffae6e",
+    "sun_energy": 1.3,
+    "sun_elevation_deg": 14.0,
+    "sun_azimuth_deg": 70.0,
+    "sun_shadows": true,
+    "tonemap": "agx",
+    "exposure": 1.2
+  }
+}

@@ -2,7 +2,8 @@
 
 Headless validation for `CourseSceneInstance` against the committed Riviera Run
 description. The runner exports a plain frozen `git archive`, overlays only
-`src/course/course_scene_instance.gd` and this directory, imports with private
+`src/course/course_scene_instance.gd`, `src/course/course_look.gd`, the
+`content/courses/palettes/*.json` documents and this directory, imports with private
 cache/home/tmp directories, and runs the validator and deliberate failure probe
 under the shared coordinator lock. It never mutates Git or the live `.godot/`.
 
@@ -19,12 +20,25 @@ with one MeshInstance3D per described instance; only LOD 0 is visible. Instance
 transforms and variation metadata are preserved on those children. Road and
 described concave shapes reuse the baker's resources. The
 barrier post mesh is converted to one shape shared by per-instance collision
-children. LOD selection, materials and physics registration are not implemented.
+children. LOD selection and physics registration are not implemented.
+
+`instantiate(description, look)` applies a `CourseLook` (see
+`tools/course_look_lab/README.md`): it sets `material_override` on every
+MeshInstance3D and adds a per-vertex colour array to generator element meshes,
+and nothing else. `instantiate_with_look(description, course_id)` loads the
+look (the `default` palette for an empty id) and also returns detached
+`environment` and `sun` nodes. Without a look the tree is exactly as before.
 
 The checks cover one actual node per described node, names and roles, explicit
 parents, local transforms, LOD and instance descriptors, road mesh reuse, finite
 summary bounds, collision bodies and shapes for every owner, deterministic tree
 digest/rebuild, copy safety, invalid descriptions, and the no-collision refusal.
+The `look_application` case proves that applying the Riviera look keeps the
+summary digest, tree, transforms, vertex/normal/UV/index arrays and collision
+faces identical, reuses the baker's road meshes, materials every mesh instance,
+leaves plain instantiation unmaterialed and colourless, falls back to the
+default palette without a course id, and refuses a mismatched course id or a
+non-look argument with stable codes (`bad_look` 5, `look_refused` 6).
 
 Run:
 
@@ -42,6 +56,6 @@ is archived read-only. Exit 0 requires all cases/checks to pass, probe rc 3 with
 `pass:false`, and scratch cleanup. Exit 1 is a validation/output/cleanup failure;
 exit 2 is an input, engine, pin or archive failure.
 
-This slice does not claim M2.1 acceptance. Materials, clearance validation,
-physics registration, LOD selection policy and canonical regeneration hashes
-remain separate work.
+This slice does not claim M2.1 acceptance. Clearance validation, physics
+registration, LOD selection policy and canonical regeneration hashes remain
+separate work; the real-renderer material gate lives in `tools/course_look_lab`.

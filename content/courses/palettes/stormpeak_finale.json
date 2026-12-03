@@ -1,0 +1,87 @@
+{
+  "schema": "roadstorm.course_look.v1",
+  "palette_id": "stormpeak_finale",
+  "course_id": "course.stormpeak_finale",
+  "theme": "slate storm, gold light breaking through, saturated blue",
+  "road_luminance_band": [
+    0.1,
+    0.45
+  ],
+  "surfaces": {
+    "road": {
+      "asphalt": "asphalt_charcoal",
+      "concrete": "concrete_road",
+      "gravel": "gravel_tan"
+    },
+    "marking": {
+      "edge": "line_white",
+      "centre": "gold",
+      "band_light": "line_white",
+      "band_dark": "band_black"
+    },
+    "shoulder": {
+      "verge": "pale_stone",
+      "kerb_a": "gold",
+      "kerb_b": "kerb_cream"
+    },
+    "terrain": {
+      "terrain": "slate"
+    },
+    "tunnel": {
+      "tunnel_interior": "concrete_light",
+      "tunnel_exterior": "slate",
+      "tunnel_springline": "gold",
+      "tunnel_entrance_cap": "pale_stone",
+      "tunnel_exit_cap": "pale_stone"
+    },
+    "barrier_wall": {
+      "barrier_top": "gold",
+      "barrier_inner": "pale_stone",
+      "barrier_outer": "storm_blue"
+    },
+    "barrier_posts": {
+      "barrier_post": "gold"
+    },
+    "bridge_deck": {
+      "bridge_deck_top": "concrete_light",
+      "bridge_deck_soffit": "slate",
+      "bridge_deck_side": "storm_blue",
+      "bridge_deck_end": "pale_stone"
+    },
+    "bridge_piers": {
+      "bridge_pier": "pale_stone"
+    },
+    "tree": {
+      "tree_trunk": "bark",
+      "tree_canopy": "pine"
+    },
+    "cliff": {
+      "cliff_face": "slate",
+      "cliff_crest": "snow"
+    },
+    "sign": {
+      "sign_post": "slate",
+      "sign_panel_text": "gold",
+      "sign_panel_blank": "pale_stone",
+      "sign_panel_edge": "storm_blue"
+    }
+  },
+  "environment": {
+    "sky_top": "#202e48",
+    "sky_horizon": "#7a8aa2",
+    "ground_horizon": "#586474",
+    "ground_bottom": "#1c222c",
+    "ambient_color": "#b6c2d6",
+    "ambient_energy": 0.5,
+    "fog_color": "#8c9ab0",
+    "fog_density": 0.002,
+    "fog_sky_affect": 0.45,
+    "sun_color": "#ffd68c",
+    "sun_energy": 1.3,
+    "sun_elevation_deg": 30.0,
+    "sun_azimuth_deg": -110.0,
+    "sun_shadows": true,
+    "tonemap": "agx",
+    "exposure": 1.15
+  }
+}

@@ -16,19 +16,34 @@ extends RefCounted
 ## Every described node is represented once by a Node3D (MeshInstance3D and
 ## StaticBody3D are Node3D subclasses). Mesh nodes are Node3D containers with one
 ## child render group per LOD, containing one MeshInstance3D per described
-## instance. Only LOD 0 is visible; switching and material assignment are
-## deliberately outside this slice. Instance transforms and variation metadata
-## are preserved on the child nodes. Collision owners get a
+## instance. Only LOD 0 is visible; LOD switching is deliberately outside this
+## slice. Instance transforms and variation metadata are preserved on the child
+## nodes. Collision owners get a
 ## StaticBody3D child with the described shape source. Instanced collision uses
 ## one CollisionShape3D per instance, never a regenerated aggregate.
+##
+## Materials. `instantiate(description)` assigns no material, exactly as
+## before. `instantiate(description, look)` builds the identical tree and
+## summary (same digest, same vertex/normal/UV/index arrays and collision) and
+## additionally sets `material_override` on every MeshInstance3D from a
+## `CourseLook.Binding`: road chunks reuse the baker's meshes with the road
+## shader; generator element meshes gain only a per-vertex colour array taken
+## from the look. `instantiate_with_look(description, course_id)` is the
+## one-call integration hook: it loads the course look (the `default` look
+## when `course_id` is empty), instantiates with it and returns detached
+## `environment` (WorldEnvironment) and `sun` (DirectionalLight3D) nodes that
+## the caller adds to its scene and owns.
 
 const CourseSceneBaker := preload("res://src/course/course_scene_baker.gd")
 const CourseGeneratorMesh := preload("res://src/course/generators/course_generator_mesh.gd")
+const CourseLook := preload("res://src/course/course_look.gd")
 
 const DESCRIPTION_NAME_META := &"course_description_name"
 const NODE_KIND_META := &"course_node_kind"
 const OWNER_META := &"course_collision_owner"
 const LOD_LEVEL_META := &"course_lod_level"
+const LOOK_PALETTE_META := &"course_look_palette_id"
+const LOOK_DIGEST_META := &"course_look_digest"
 
 enum Refusal {
 	NONE = 0,
@@ -36,6 +51,8 @@ enum Refusal {
 	INVALID_NODE_TREE,
 	BAD_MESH_REFERENCE,
 	BAD_COLLISION_REFERENCE,
+	BAD_LOOK,
+	LOOK_REFUSED,
 }
 
 const REFUSAL_NAMES := {
@@ -44,11 +61,16 @@ const REFUSAL_NAMES := {
 	Refusal.INVALID_NODE_TREE: "invalid_node_tree",
 	Refusal.BAD_MESH_REFERENCE: "bad_mesh_reference",
 	Refusal.BAD_COLLISION_REFERENCE: "bad_collision_reference",
+	Refusal.BAD_LOOK: "bad_look",
+	Refusal.LOOK_REFUSED: "look_refused",
 }
 
-## Returns {ok, code, code_name, error, diagnostic, root, summary}.
-## Refusals free every partial node and return root:null and summary:{}.
-static func instantiate(p_description: Variant) -> Dictionary:
+## Returns {ok, code, code_name, error, diagnostic, root, summary, look}.
+## Refusals free every partial node and return root:null, summary:{} and
+## look:{}. `p_look` is null (no materials) or a `CourseLook.Look`; `look` is
+## the binding report when a look was applied and {} otherwise. The summary,
+## including its digest, never depends on the look.
+static func instantiate(p_description: Variant, p_look: Variant = null) -> Dictionary:
 	if typeof(p_description) != TYPE_OBJECT or not (
 		p_description is CourseSceneBaker.SceneDescription
 	):
@@ -61,6 +83,22 @@ static func instantiate(p_description: Variant) -> Dictionary:
 	var tree_error := _validate_tree(description)
 	if not str(tree_error["error"]).is_empty():
 		return tree_error
+	var binding: CourseLook.Binding = null
+	if p_look != null:
+		if typeof(p_look) != TYPE_OBJECT or not (p_look is CourseLook.Look):
+			return _refuse(
+				Refusal.BAD_LOOK,
+				"look must be null or a CourseLook.Look",
+				{"received_type": type_string(typeof(p_look))}
+			)
+		var bound := CourseLook.bind(p_look, description)
+		if not bool(bound["ok"]):
+			return _refuse(
+				Refusal.LOOK_REFUSED,
+				"course look could not be bound: %s" % str(bound["error"]),
+				{"look_code": bound["code_name"], "look_diagnostic": bound["diagnostic"]}
+			)
+		binding = bound["binding"]
 
 	var root: Node3D = null
 	var described_nodes: Dictionary = {}
@@ -88,7 +126,7 @@ static func instantiate(p_description: Variant) -> Dictionary:
 		records.append(_node_record(described, node))
 		if described.node_kind == "mesh":
 			mesh_nodes += 1
-			var mesh_result := _attach_meshes(node, described, description)
+			var mesh_result := _attach_meshes(node, described, description, binding)
 			if not bool(mesh_result["ok"]):
 				_free_nodes(allocated_nodes)
 				return mesh_result
@@ -144,6 +182,11 @@ static func instantiate(p_description: Variant) -> Dictionary:
 		"digest": digest,
 		"root_detached": root.get_parent() == null,
 	}
+	var look_report := {}
+	if binding != null:
+		look_report = binding.report()
+		root.set_meta(LOOK_PALETTE_META, look_report["palette_id"])
+		root.set_meta(LOOK_DIGEST_META, look_report["look_digest"])
 	return {
 		"ok": true,
 		"code": Refusal.NONE,
@@ -152,7 +195,50 @@ static func instantiate(p_description: Variant) -> Dictionary:
 		"diagnostic": summary.duplicate(true),
 		"root": root,
 		"summary": summary,
+		"look": look_report,
 	}
+
+
+## One-call integration hook. Loads the look for `p_course_id` (the default
+## look when empty), checks that a non-empty id matches the description's
+## course, instantiates with the look and builds the course environment.
+## Returns the `instantiate()` result plus `environment` (detached
+## WorldEnvironment) and `sun` (detached DirectionalLight3D); the caller owns
+## root, environment and sun. Refusals return all three as null.
+static func instantiate_with_look(p_description: Variant, p_course_id: String = "") -> Dictionary:
+	if typeof(p_description) == TYPE_OBJECT and p_description is CourseSceneBaker.SceneDescription \
+			and not p_course_id.is_empty() \
+			and (p_description as CourseSceneBaker.SceneDescription).course_id != p_course_id:
+		return _with_environment(_refuse(
+			Refusal.LOOK_REFUSED,
+			"requested course id does not match the scene description",
+			{
+				"course_id": p_course_id,
+				"description_course_id": (p_description as CourseSceneBaker.SceneDescription).course_id,
+			}
+		), null)
+	var loaded := CourseLook.load_look(p_course_id)
+	if not bool(loaded["ok"]):
+		return _with_environment(_refuse(
+			Refusal.LOOK_REFUSED,
+			"course look could not be loaded: %s" % str(loaded["error"]),
+			{"look_code": loaded["code_name"], "look_diagnostic": loaded["diagnostic"]}
+		), null)
+	var built := instantiate(p_description, loaded["look"])
+	if not bool(built["ok"]):
+		return _with_environment(built, null)
+	return _with_environment(built, loaded["look"])
+
+
+static func _with_environment(p_result: Dictionary, p_look: CourseLook.Look) -> Dictionary:
+	var result := p_result
+	result["environment"] = null
+	result["sun"] = null
+	if p_look != null and bool(result["ok"]):
+		var nodes := CourseLook.make_environment_nodes(p_look)
+		result["environment"] = nodes["world_environment"]
+		result["sun"] = nodes["sun"]
+	return result
 
 
 static func _free_nodes(p_nodes: Array[Node3D]) -> void:
@@ -257,7 +343,8 @@ static func _make_described_node(p_node: CourseSceneBaker.SceneNode) -> Node3D:
 static func _attach_meshes(
 	p_node: Node3D,
 	p_described: CourseSceneBaker.SceneNode,
-	p_description: CourseSceneBaker.SceneDescription
+	p_description: CourseSceneBaker.SceneDescription,
+	p_binding: CourseLook.Binding
 ) -> Dictionary:
 	var mesh_ref: Dictionary = p_described.mesh_ref
 	if mesh_ref.get("kind") == "strip_chunk":
@@ -274,6 +361,8 @@ static func _attach_meshes(
 		var road := MeshInstance3D.new()
 		road.name = "Instance_0000"
 		road.mesh = chunk.mesh
+		if p_binding != null:
+			road.material_override = p_binding.road_material(chunk_index)
 		lod_node.add_child(road)
 		p_node.add_child(lod_node)
 		return {"ok": true, "instances": 1}
@@ -310,7 +399,12 @@ static func _attach_meshes(
 		lod_node.name = "LOD_%d" % level
 		lod_node.visible = level == 0
 		lod_node.set_meta(LOD_LEVEL_META, level)
-		var mesh := _array_mesh(mesh_data)
+		var colors := PackedColorArray()
+		var material: Material = null
+		if p_binding != null:
+			colors = p_binding.vertex_colors(str(mesh_ref["element_key"]), level)
+			material = p_binding.element_material(str(mesh_ref["element_key"]))
+		var mesh := _array_mesh(mesh_data, colors)
 		for index in range(element.instance_count):
 			var descriptor: Dictionary = element.instance(index)
 			var instance_node := MeshInstance3D.new()
@@ -319,6 +413,8 @@ static func _attach_meshes(
 			instance_node.transform = _read_transform(p_described.instances[index])
 			instance_node.set_meta(&"course_instance_index", index)
 			instance_node.set_meta(&"course_instance_variation", int(descriptor["variation"]))
+			if material != null:
+				instance_node.material_override = material
 			lod_node.add_child(instance_node)
 		p_node.add_child(lod_node)
 	return {"ok": true, "instances": element.instance_count}
@@ -384,12 +480,16 @@ static func _attach_collision(
 	return {"ok": true, "shapes": instance_transforms.size()}
 
 
-static func _array_mesh(p_mesh: CourseGeneratorMesh) -> ArrayMesh:
+## `p_colors` is empty (no colour array, the pre-look mesh) or one colour per
+## vertex from a CourseLook binding. Geometry arrays are identical either way.
+static func _array_mesh(p_mesh: CourseGeneratorMesh, p_colors: PackedColorArray) -> ArrayMesh:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = p_mesh.vertices()
 	arrays[Mesh.ARRAY_NORMAL] = p_mesh.normals()
 	arrays[Mesh.ARRAY_TEX_UV] = p_mesh.uvs()
+	if not p_colors.is_empty():
+		arrays[Mesh.ARRAY_COLOR] = p_colors
 	arrays[Mesh.ARRAY_INDEX] = p_mesh.indices()
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -463,4 +563,5 @@ static func _refuse(p_code: Refusal, p_error: String, p_diagnostic: Dictionary) 
 		"diagnostic": p_diagnostic.duplicate(true),
 		"root": null,
 		"summary": {},
+		"look": {},
 	}
