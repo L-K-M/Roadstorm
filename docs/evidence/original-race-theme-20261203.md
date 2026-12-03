@@ -114,6 +114,87 @@ Five deliberate defects were introduced one at a time in the failure probe:
 specific reasons and the proof reported `"pass": true`. A broken checker that
 fails to detect any probe makes the proof fail and the runner exit nonzero.
 
+## Pinned-Godot isolated import and playback check
+
+Date: 2026-12-03. Scope: a lab-only import of the committed WAV in a private
+staged Godot project, with uncompressed 16-bit PCM and a full-duration forward
+loop. This record does not claim audible output, in-game integration or M5
+acceptance. The WAV and score were not altered; their SHA-256 values remain the
+ones in the artifact table above.
+
+The new lab files are not part of the Python manifest source-hash set:
+
+| File | SHA-256 |
+| --- | --- |
+| `tools/music_lab/verify_godot_import.gd` | `9df6091dc37e3e42087e0d62a3d1949a25a7caad2887defbffb652e0b1deb175` |
+| `tools/music_lab/run_godot_validation.sh` | `ecf83f7d47731a96088410519a59d5823d2f150772861019821f87db85801393` |
+| `tools/music_lab/GODOT_IMPORT.md` | `e398e970903dfc0de1c3ccc33e02ed118aebb5e4248db881a170a488091c8848` |
+
+Exact command, run from the repository root:
+
+```sh
+tools/music_lab/run_godot_validation.sh \
+  --private-dir work/agents/70a0df4b-6f68-406e-bf82-c8fc93311a07/private/godot-final4 \
+  --log work/agents/70a0df4b-6f68-406e-bf82-c8fc93311a07/logs/godot-runner4.log \
+  --timeout 180 --overall-timeout 300
+```
+
+Exit status: 0. The engine was `4.7.2.stable.official.ed1daf0bf`; every Godot
+invocation used the Dummy audio driver and private XDG cache/temporary
+directories. Final result lines:
+
+```text
+CHECKS_TOTAL=47 CHECKS_FAILED=0
+INTENTIONAL_FAILURE_PROOF {..., "pass":false}
+[music-godot] PASS (isolated project: .../private/godot-final4)
+```
+
+The validator imported the real WAV after writing a lab-only `.wav.import`
+sidecar in the private copy that forces `compress/mode=0`, forward loop mode,
+loop begin 0 and loop end 2,880,000. Measurements:
+
+| Measurement | Result | Gate |
+| --- | --- | --- |
+| Resource type | `AudioStreamWAV` | required |
+| Format | 16-bit PCM (`format=1`) | required |
+| Sample rate / layout | 48,000 Hz / stereo | exact |
+| Duration / frames | 60.0 s / 2,880,000 | exact |
+| Decoded samples | 5,760,000 | exact |
+| Nonfinite samples | 0 | required |
+| PCM data bytes | 11,520,000 | exact |
+| Source WAV SHA-256 | `7e8367391e0a8c7f119c0a5789f381d0688e3fa1eddc9534e7e57bbc2925d841` | required |
+| Source data-chunk SHA-256 | `5e1fa810c506f95ec4710c9b5aeb8cfdf2497177095b68088f372d87abb225a7` | required |
+| Imported PCM SHA-256 | `5e1fa810c506f95ec4710c9b5aeb8cfdf2497177095b68088f372d87abb225a7` | matches source |
+| Decoded peak / RMS | -1.500263 dBFS / -18.189532 dBFS | peak <= 1.0 |
+| Imported loop | forward, frames `0..2880000` | exact |
+| Configured interior loop | frames `48000..2832000` | exact |
+| Dummy play/stop flag | observed | dummy driver only |
+
+The imported PCM hash matching the source data-chunk hash shows the
+uncompressed import preserved the committed samples. The loop case also
+reconfigured a duplicate to an interior region and restored the full region.
+The Dummy driver leaves playback objects for process exit and prints a known
+ObjectDB leak warning; playback uses a lab-created equivalent stream so the
+cached import resource is not pinned and no ERROR-level engine diagnostic is
+emitted.
+
+The existing deterministic/technical suite was rerun unchanged in the same
+session:
+
+```sh
+tools/music_lab/run_validation.sh \
+  --private-dir work/agents/70a0df4b-6f68-406e-bf82-c8fc93311a07/private/music-final \
+  --log work/agents/70a0df4b-6f68-406e-bf82-c8fc93311a07/logs/music-final-runner.log \
+  --timeout 120 --overall-timeout 300
+```
+
+Exit status: 0; `CHECKS_TOTAL=1 CHECKS_FAILED=0`;
+`INTENTIONAL_FAILURE_PROOF` reported five of five defects detected with
+`"pass": true`; the repeat WAV was byte-identical. Shell syntax checks passed
+for both runners. Retained logs for this extension are under
+`work/agents/70a0df4b-6f68-406e-bf82-c8fc93311a07/logs/`; the private staged
+projects are under the matching `private/` directory.
+
 ## Retained diagnostics
 
 All paths below are under ignored `work/agents/0de970cd-cd26-44e3-9ded-f478d5f3fe60/`:
@@ -131,8 +212,9 @@ automatically; remove them when no longer needed.
 
 - No capable independent listener or human has heard and approved this file.
   Musical quality, balance, fatigue and audible seam quality remain open.
-- No Godot import, WAV decoder seek/loop test, compressed encoding, runtime
-  voice/bus test or four-player in-game mix was performed.
+- A pinned-Godot lab import and Dummy-driver play/stop check is recorded above.
+  No default compressed-import decoder cost, runtime loop seek or seam
+  audibility, in-game voice/bus test or four-player mix was performed.
 - The technical peak ceiling is sample peak only; true peak is unmeasured.
 - The synthesis is intentionally small: additive oscillators, simple envelopes
   and filtered seeded noise. It is a candidate, not a final production master.
