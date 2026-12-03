@@ -6,6 +6,11 @@ measured handling validation or release readiness. All new recipes remain
 `provisional`, their coefficients are unmeasured, and no final art or release
 inclusion is claimed.
 
+These nine files are extra candidate recipes. They are not the twelve-car
+launch roster from `docs/GAME_DESIGN.md`, which already consists of the three
+starters plus nine reward recipes. The lab's twelve-recipe count means the
+three starters plus these nine candidates.
+
 The shared checkout began at `3306d28`. Concurrent untracked course files and
 the M4B plan were left untouched. No Git mutation, subagent or central
 scene/asset-manifest edit was performed.
