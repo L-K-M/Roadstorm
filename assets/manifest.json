@@ -197,7 +197,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "d49784d864278d2216c38e2a044ef84770315933b733efc6533ce0a0e055dea3"
+          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -331,7 +331,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "d49784d864278d2216c38e2a044ef84770315933b733efc6533ce0a0e055dea3"
+          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -465,7 +465,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "d49784d864278d2216c38e2a044ef84770315933b733efc6533ce0a0e055dea3"
+          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -500,6 +500,282 @@
         "modifications": [
           "MTL files omit Ka ambient terms after hosted strict CI reported Godot import warnings; geometry and proof images are unchanged."
         ],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.trailbox_visual",
+      "display_name": "Trailbox visual mesh",
+      "category": "reward_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "J42 Coastal Cup reward-car visual mesh candidate",
+        "prompt_ref": "docs/evidence/j42-coastal-car-meshes-20261203.md",
+        "agent": "j42-coastal-cars-step",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-03",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/trailbox/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/trailbox/trailbox_lod0.obj",
+          "assets/cars/starter/trailbox/trailbox_lod1.obj",
+          "assets/cars/starter/trailbox/trailbox_lod2.obj",
+          "assets/cars/starter/trailbox/trailbox.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/trailbox/trailbox_lod0.obj": "sha256:6254c73207e64d72fc04ecec05d64c362476353b28a3983071579fe0b69a2803",
+        "assets/cars/starter/trailbox/trailbox_lod1.obj": "sha256:9aae7f0f7d97d2bbbefd5912760a984d3df2d1c45c4c17652e0418a3a796a4ab",
+        "assets/cars/starter/trailbox/trailbox_lod2.obj": "sha256:faa5beb141224bab1a05d32c7e5a3874f10c4f2c75f80a073810617dc9f83c7b",
+        "assets/cars/starter/trailbox/trailbox.mtl": "sha256:c0d45883990c9e7f0c13fb3cd0badcc166fc168ecce9785110411f3688b31aa3"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.1.0",
+        "recipe_path": "assets/cars/starter/trailbox/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "height": 1.52,
+          "length": 4.05,
+          "wheelbase": 2.56,
+          "width": 1.83
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "origin": "ground_projection_of_axle_midpoint",
+          "up": "+Y"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2364,
+            "vertices": 7092,
+            "materials": 4,
+            "bytes": 555068
+          },
+          {
+            "lod": 1,
+            "triangles": 928,
+            "vertices": 2784,
+            "materials": 4,
+            "bytes": 216600
+          },
+          {
+            "lod": 2,
+            "triangles": 300,
+            "vertices": 900,
+            "materials": 4,
+            "bytes": 68786
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "b64b04c7d54a071d08bbfc5fb62f182a00214e80505371640a9289132647ffe9",
+        "handling_recipe": {
+          "path": "content/cars/rewards_a/trailbox.json",
+          "sha256": "510c3f7842d816cfc8b70f0542bbf8b844e1277515577b5ca6ee430872db05b1"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
+        },
+        "evidence": "docs/evidence/j42-coastal-car-meshes-20261203.md",
+        "measured_checks": "Pinned-Godot mesh, regeneration and livery checks recorded in evidence.",
+        "axle_geometry": {
+          "front_axle_z_m": -1.28,
+          "ground_contact_y_m": 0.0,
+          "rear_axle_z_m": 1.28,
+          "wheel_center_y_m": 0.45599999999999996,
+          "wheel_outer_x_m": 0.915
+        }
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/pi-stepfun/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Pinned-Godot mesh, regeneration and body-paint labs passed.",
+        "perceptual_review": "Software contact sheet inspected. Final in-engine visual review pending.",
+        "limitations": [
+          "Visual meshes and body paints for the normal stock race path.",
+          "Textures, detachable parts, damage states and animated parts remain pending.",
+          "Provider terms and upstream dedication authority remain open under OI-01, OI-02 and OI-03."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/rewards_a/trailbox.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.longshot_visual",
+      "display_name": "Longshot visual mesh",
+      "category": "reward_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "J42 Coastal Cup reward-car visual mesh candidate",
+        "prompt_ref": "docs/evidence/j42-coastal-car-meshes-20261203.md",
+        "agent": "j42-coastal-cars-step",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-03",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/longshot/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/longshot/longshot_lod0.obj",
+          "assets/cars/starter/longshot/longshot_lod1.obj",
+          "assets/cars/starter/longshot/longshot_lod2.obj",
+          "assets/cars/starter/longshot/longshot.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/longshot/longshot_lod0.obj": "sha256:533087d6c1eec46ff7f95b2dd97fde25528a15ff580817279b3b4fb9a2777d02",
+        "assets/cars/starter/longshot/longshot_lod1.obj": "sha256:e8bc87ce2eb85650f2041babbdd6e6a948ed04d5ef532f6e3bba6a47b7fb5cae",
+        "assets/cars/starter/longshot/longshot_lod2.obj": "sha256:a51e366e24693178daeb0460dd2343d8f21f9f3a84b443af0705e5271a264f36",
+        "assets/cars/starter/longshot/longshot.mtl": "sha256:988b4bf9cb3f6288e8634818e2e75bf83e333a6279bad3d48db61532a77ad475"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.1.0",
+        "recipe_path": "assets/cars/starter/longshot/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "height": 1.32,
+          "length": 4.62,
+          "wheelbase": 2.76,
+          "width": 1.98
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "origin": "ground_projection_of_axle_midpoint",
+          "up": "+Y"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2376,
+            "vertices": 7128,
+            "materials": 4,
+            "bytes": 558200
+          },
+          {
+            "lod": 1,
+            "triangles": 940,
+            "vertices": 2820,
+            "materials": 4,
+            "bytes": 219471
+          },
+          {
+            "lod": 2,
+            "triangles": 296,
+            "vertices": 888,
+            "materials": 4,
+            "bytes": 67920
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "5a0cf767b1e761386de11b2a67da7bc2d4fccfd776dec4aa8e14d1913397fdd1",
+        "handling_recipe": {
+          "path": "content/cars/rewards_a/longshot.json",
+          "sha256": "bad4517e07406ee2da594744d3c92140c3e246296486b77a6d599d19dd0bad0b"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
+        },
+        "evidence": "docs/evidence/j42-coastal-car-meshes-20261203.md",
+        "measured_checks": "Pinned-Godot mesh, regeneration and livery checks recorded in evidence.",
+        "axle_geometry": {
+          "front_axle_z_m": -1.38,
+          "ground_contact_y_m": 0.0,
+          "rear_axle_z_m": 1.38,
+          "wheel_center_y_m": 0.36960000000000004,
+          "wheel_outer_x_m": 0.99
+        }
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/pi-stepfun/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Pinned-Godot mesh, regeneration and body-paint labs passed.",
+        "perceptual_review": "Software contact sheet inspected. Final in-engine visual review pending.",
+        "limitations": [
+          "Visual meshes and body paints for the normal stock race path.",
+          "Textures, detachable parts, damage states and animated parts remain pending.",
+          "Provider terms and upstream dedication authority remain open under OI-01, OI-02 and OI-03."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/rewards_a/longshot.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [],
         "superseded_outputs": [],
         "depends_on": []
       }
@@ -579,22 +855,163 @@
         "loop_start_seconds": 0.0,
         "loop_end_seconds": 2.0,
         "sample_peak_dbfs": -1.5,
-        "families": ["light_high_rev", "rally_raspy", "muscle_low", "exotic_smooth"],
-        "variants_per_family": ["idle", "load", "coast"],
+        "families": [
+          "light_high_rev",
+          "rally_raspy",
+          "muscle_low",
+          "exotic_smooth"
+        ],
+        "variants_per_family": [
+          "idle",
+          "load",
+          "coast"
+        ],
         "loop_construction": "Integer-cycle oscillators and modulation, circular one-pole filtered seeded noise, DC removal and periodic lowpass; no endpoint fade.",
         "per_loop": [
-          {"family": "light_high_rev", "variant": "idle", "fundamental_hz": 92.0, "rms_dbfs": -10.865169234150327, "dc_offset": 5.95879788634427e-18, "centroid_hz": 575.8, "dominant_hz": 90.8, "crest": 2.94, "seam_step": 0.06876, "seam_second_diff": 0.20908},
-          {"family": "light_high_rev", "variant": "load", "fundamental_hz": 402.0, "rms_dbfs": -11.955524833000537, "dc_offset": -2.988699117881711e-18, "centroid_hz": 2032.6, "dominant_hz": 401.4, "crest": 3.33, "seam_step": -0.07834, "seam_second_diff": 0.24313},
-          {"family": "light_high_rev", "variant": "coast", "fundamental_hz": 193.0, "rms_dbfs": -10.594181999267857, "dc_offset": 1.1729800521469264e-17, "centroid_hz": 637.3, "dominant_hz": 193.4, "crest": 2.85, "seam_step": -0.03439, "seam_second_diff": 0.18219},
-          {"family": "rally_raspy", "variant": "idle", "fundamental_hz": 58.0, "rms_dbfs": -11.7882431834798, "dc_offset": -4.52798820836249e-18, "centroid_hz": 668.2, "dominant_hz": 58.6, "crest": 3.27, "seam_step": 0.10614, "seam_second_diff": 0.15228},
-          {"family": "rally_raspy", "variant": "load", "fundamental_hz": 224.0, "rms_dbfs": -11.721850372387276, "dc_offset": -2.9955469469205285e-18, "centroid_hz": 1057.4, "dominant_hz": 225.6, "crest": 3.24, "seam_step": 0.06360, "seam_second_diff": 0.19461},
-          {"family": "rally_raspy", "variant": "coast", "fundamental_hz": 108.5, "rms_dbfs": -13.636012479949757, "dc_offset": -2.7557021784253346e-18, "centroid_hz": 694.3, "dominant_hz": 108.4, "crest": 4.04, "seam_step": 0.02377, "seam_second_diff": 0.10333},
-          {"family": "muscle_low", "variant": "idle", "fundamental_hz": 36.0, "rms_dbfs": -7.585815437001047, "dc_offset": 6.8963555166610535e-18, "centroid_hz": 52.4, "dominant_hz": 35.2, "crest": 2.02, "seam_step": 0.01337, "seam_second_diff": 0.02411},
-          {"family": "muscle_low", "variant": "load", "fundamental_hz": 85.5, "rms_dbfs": -9.603092289238688, "dc_offset": -9.636797316243722e-18, "centroid_hz": 131.5, "dominant_hz": 85.0, "crest": 2.54, "seam_step": 0.01282, "seam_second_diff": 0.00830},
-          {"family": "muscle_low", "variant": "coast", "fundamental_hz": 52.5, "rms_dbfs": -9.264054602785505, "dc_offset": -8.650869913038827e-19, "centroid_hz": 57.7, "dominant_hz": 52.7, "crest": 2.44, "seam_step": 0.01132, "seam_second_diff": 0.01358},
-          {"family": "exotic_smooth", "variant": "idle", "fundamental_hz": 72.0, "rms_dbfs": -9.194561485473958, "dc_offset": -2.899673273957192e-18, "centroid_hz": 250.0, "dominant_hz": 35.2, "crest": 2.43, "seam_step": 0.05908, "seam_second_diff": 0.00751},
-          {"family": "exotic_smooth", "variant": "load", "fundamental_hz": 233.5, "rms_dbfs": -10.452698096852057, "dc_offset": 4.5485166085317504e-18, "centroid_hz": 313.3, "dominant_hz": 234.4, "crest": 2.80, "seam_step": -0.03650, "seam_second_diff": 0.02997},
-          {"family": "exotic_smooth", "variant": "coast", "fundamental_hz": 138.0, "rms_dbfs": -8.781690260017784, "dc_offset": -5.548408883740715e-18, "centroid_hz": 267.6, "dominant_hz": 70.3, "crest": 2.31, "seam_step": 0.03372, "seam_second_diff": 0.05646}
+          {
+            "family": "light_high_rev",
+            "variant": "idle",
+            "fundamental_hz": 92.0,
+            "rms_dbfs": -10.865169234150327,
+            "dc_offset": 5.95879788634427e-18,
+            "centroid_hz": 575.8,
+            "dominant_hz": 90.8,
+            "crest": 2.94,
+            "seam_step": 0.06876,
+            "seam_second_diff": 0.20908
+          },
+          {
+            "family": "light_high_rev",
+            "variant": "load",
+            "fundamental_hz": 402.0,
+            "rms_dbfs": -11.955524833000537,
+            "dc_offset": -2.988699117881711e-18,
+            "centroid_hz": 2032.6,
+            "dominant_hz": 401.4,
+            "crest": 3.33,
+            "seam_step": -0.07834,
+            "seam_second_diff": 0.24313
+          },
+          {
+            "family": "light_high_rev",
+            "variant": "coast",
+            "fundamental_hz": 193.0,
+            "rms_dbfs": -10.594181999267857,
+            "dc_offset": 1.1729800521469264e-17,
+            "centroid_hz": 637.3,
+            "dominant_hz": 193.4,
+            "crest": 2.85,
+            "seam_step": -0.03439,
+            "seam_second_diff": 0.18219
+          },
+          {
+            "family": "rally_raspy",
+            "variant": "idle",
+            "fundamental_hz": 58.0,
+            "rms_dbfs": -11.7882431834798,
+            "dc_offset": -4.52798820836249e-18,
+            "centroid_hz": 668.2,
+            "dominant_hz": 58.6,
+            "crest": 3.27,
+            "seam_step": 0.10614,
+            "seam_second_diff": 0.15228
+          },
+          {
+            "family": "rally_raspy",
+            "variant": "load",
+            "fundamental_hz": 224.0,
+            "rms_dbfs": -11.721850372387276,
+            "dc_offset": -2.9955469469205285e-18,
+            "centroid_hz": 1057.4,
+            "dominant_hz": 225.6,
+            "crest": 3.24,
+            "seam_step": 0.0636,
+            "seam_second_diff": 0.19461
+          },
+          {
+            "family": "rally_raspy",
+            "variant": "coast",
+            "fundamental_hz": 108.5,
+            "rms_dbfs": -13.636012479949757,
+            "dc_offset": -2.7557021784253346e-18,
+            "centroid_hz": 694.3,
+            "dominant_hz": 108.4,
+            "crest": 4.04,
+            "seam_step": 0.02377,
+            "seam_second_diff": 0.10333
+          },
+          {
+            "family": "muscle_low",
+            "variant": "idle",
+            "fundamental_hz": 36.0,
+            "rms_dbfs": -7.585815437001047,
+            "dc_offset": 6.8963555166610535e-18,
+            "centroid_hz": 52.4,
+            "dominant_hz": 35.2,
+            "crest": 2.02,
+            "seam_step": 0.01337,
+            "seam_second_diff": 0.02411
+          },
+          {
+            "family": "muscle_low",
+            "variant": "load",
+            "fundamental_hz": 85.5,
+            "rms_dbfs": -9.603092289238688,
+            "dc_offset": -9.636797316243722e-18,
+            "centroid_hz": 131.5,
+            "dominant_hz": 85.0,
+            "crest": 2.54,
+            "seam_step": 0.01282,
+            "seam_second_diff": 0.0083
+          },
+          {
+            "family": "muscle_low",
+            "variant": "coast",
+            "fundamental_hz": 52.5,
+            "rms_dbfs": -9.264054602785505,
+            "dc_offset": -8.650869913038827e-19,
+            "centroid_hz": 57.7,
+            "dominant_hz": 52.7,
+            "crest": 2.44,
+            "seam_step": 0.01132,
+            "seam_second_diff": 0.01358
+          },
+          {
+            "family": "exotic_smooth",
+            "variant": "idle",
+            "fundamental_hz": 72.0,
+            "rms_dbfs": -9.194561485473958,
+            "dc_offset": -2.899673273957192e-18,
+            "centroid_hz": 250.0,
+            "dominant_hz": 35.2,
+            "crest": 2.43,
+            "seam_step": 0.05908,
+            "seam_second_diff": 0.00751
+          },
+          {
+            "family": "exotic_smooth",
+            "variant": "load",
+            "fundamental_hz": 233.5,
+            "rms_dbfs": -10.452698096852057,
+            "dc_offset": 4.5485166085317504e-18,
+            "centroid_hz": 313.3,
+            "dominant_hz": 234.4,
+            "crest": 2.8,
+            "seam_step": -0.0365,
+            "seam_second_diff": 0.02997
+          },
+          {
+            "family": "exotic_smooth",
+            "variant": "coast",
+            "fundamental_hz": 138.0,
+            "rms_dbfs": -8.781690260017784,
+            "dc_offset": -5.548408883740715e-18,
+            "centroid_hz": 267.6,
+            "dominant_hz": 70.3,
+            "crest": 2.31,
+            "seam_step": 0.03372,
+            "seam_second_diff": 0.05646
+          }
         ],
         "source_sha256": {
           "tools/engine_audio_lab/README.md": "d0c657e2988d3f44a3ce1bc6adf0933814905d93ee79d90a785ff0a8d8e9efb4",

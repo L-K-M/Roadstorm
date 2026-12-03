@@ -1,7 +1,7 @@
 class_name CarLivery
 extends RefCounted
 
-## Body-only paint application for the three stock starter car meshes.
+## Body-only paint application for imported stock car meshes.
 ##
 ## A painted instance owns a duplicate with its body material replaced.
 ## The original geometry and the glass, tire and trim materials stay intact.
@@ -29,11 +29,23 @@ const PAINTS := {
 		{"name": "spring_leaf", "hex": "#8AE26C"},
 		{"name": "peach_rocket", "hex": "#FDB34B"},
 	],
+	"car.trailbox": [
+		{"name": "rally_apricot", "hex": "#FFC05D"},
+		{"name": "seafoam_rally", "hex": "#51E9AE"},
+		{"name": "coral_dust", "hex": "#FFA0A0"},
+		{"name": "clear_sky", "hex": "#79DDFF"},
+	],
+	"car.longshot": [
+		{"name": "dragstrip_orange", "hex": "#FFAA48"},
+		{"name": "lime_line", "hex": "#C0F759"},
+		{"name": "cherry_pop", "hex": "#F989BE"},
+		{"name": "violet_flare", "hex": "#C8A0FE"},
+	],
 }
 
-## Applies one authored paint to only the `body` surface of a starter mesh.
+## Applies one authored paint to only the `body` surface of an imported car mesh.
 ##
-## The mesh must have exactly the imported starter surface names `body`,
+## The mesh must have exactly the imported surface names `body`,
 ## `glass`, `tire` and `trim`, in any order. Validation completes before the
 ## instance is changed. Success returns `ok=true`; refusal returns `ok=false`
 ## with a stable `code` and leaves the instance untouched.
@@ -45,7 +57,7 @@ static func apply_body_paint(
 	if mesh_instance == null:
 		return _failure("invalid_mesh_instance", "mesh instance is required")
 	if not PAINTS.has(car_id):
-		return _failure("unknown_car_id", "unknown starter car id: " + car_id)
+		return _failure("unknown_car_id", "unknown painted car id: " + car_id)
 	var choices: Array = PAINTS[car_id]
 	if paint_index < 0 or paint_index >= choices.size():
 		return _failure(
@@ -55,13 +67,13 @@ static func apply_body_paint(
 	if mesh_instance.mesh == null:
 		return _failure("missing_mesh", "mesh instance has no mesh")
 	if not mesh_instance.mesh is ArrayMesh:
-		return _failure("non_array_mesh", "starter paint requires an ArrayMesh")
+		return _failure("non_array_mesh", "car paint requires an ArrayMesh")
 
 	var source_mesh := mesh_instance.mesh as ArrayMesh
 	if source_mesh.get_surface_count() != SURFACE_NAMES.size():
 		return _failure(
 			"surface_count_mismatch",
-			"expected %d starter surfaces, got %d"
+			"expected %d car surfaces, got %d"
 			% [SURFACE_NAMES.size(), source_mesh.get_surface_count()],
 		)
 	var names: Array[String] = []
@@ -77,14 +89,14 @@ static func apply_body_paint(
 	if names != expected or body_surface < 0:
 		return _failure(
 			"surface_name_mismatch",
-			"starter surfaces must be exactly body, glass, tire and trim",
+			"car surfaces must be exactly body, glass, tire and trim",
 		)
 
 	if mesh_instance.material_override != null:
 		return _failure("instance_material_override", "a whole-car override hides body paint")
 	var painted_mesh := source_mesh.duplicate() as ArrayMesh
 	if painted_mesh == null:
-		return _failure("mesh_duplicate_failed", "could not duplicate starter mesh")
+		return _failure("mesh_duplicate_failed", "could not duplicate car mesh")
 	var choice: Dictionary = choices[paint_index]
 	var paint := StandardMaterial3D.new()
 	paint.resource_name = "CarLivery_" + str(choice["name"])

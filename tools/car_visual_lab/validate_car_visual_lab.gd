@@ -62,7 +62,7 @@ func _run() -> void:
 	_check(generator.get("sha256", "") == _hash("res://tools/car_visual_lab/generate.py"), "generator source hash")
 
 	var cars: Array = manifest.get("cars", [])
-	_check(cars.size() == 3, "three starter cars")
+	_check(cars.size() == 5, "five starter and Coastal car candidates")
 	var imported_by_car := {}
 	var contact_images: Array[Image] = []
 	var car_order: Array[String] = []
@@ -141,6 +141,7 @@ func _run() -> void:
 		if imported_meshes.size() == 3:
 			imported_by_car[car_id] = imported_meshes
 			_check(triangle_counts[0] > triangle_counts[1] and triangle_counts[1] > triangle_counts[2], display_name + " LOD triangle monotonicity")
+			_check_imported_axles(imported_meshes[0], car, display_name)
 			for view_index in range(VIEWS.size()):
 				var view: Dictionary = VIEWS[view_index]
 				var image := ProofRenderer.render_mesh(imported_meshes[0], material_colors, view["eye"], view["target"], Vector2i(360, 240))
@@ -156,14 +157,14 @@ func _run() -> void:
 	_check(not bool(wrong_winding.get("ok", true)) and wrong_winding.get("code", "") == "inconsistent_winding", "deliberate wrong-winding refusal")
 
 	var proof_ok := true
-	if contact_images.size() == 12:
+	if contact_images.size() == 20:
 		var sheet := ProofRenderer.make_contact_sheet(contact_images, 4, Vector2i(360, 240))
 		var sheet_path := proof_dir.path_join("contact_sheet.png")
 		proof_ok = _write_png(sheet, sheet_path) and proof_ok
 		_check(_image_has_content(sheet), "contact sheet has rendered content")
 		_proof_records.append({"kind": "contact_sheet", "path": sheet_path, "sha256": _hash(sheet_path), "columns": VIEWS, "rows": car_order})
 	else:
-		_check(false, "all twelve contact-sheet views rendered")
+		_check(false, "all twenty contact-sheet views rendered")
 	for car_id in car_order:
 		if not imported_by_car.has(car_id):
 			continue
@@ -195,6 +196,34 @@ func _run() -> void:
 		proof_file.close()
 		_check(FileAccess.file_exists(proof_manifest_path), "proof manifest written")
 	_finish()
+
+
+func _check_imported_axles(mesh: ArrayMesh, car: Dictionary, label: String) -> void:
+	var quadrants := {}
+	for surface in range(mesh.get_surface_count()):
+		if mesh.surface_get_name(surface) != "tire":
+			continue
+		var vertices: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex in vertices:
+			var key := "%d,%d" % [1 if vertex.x > 0.0 else -1, 1 if vertex.z > 0.0 else -1]
+			if not quadrants.has(key):
+				quadrants[key] = {"min": vertex, "max": vertex}
+			var bounds: Dictionary = quadrants[key]
+			bounds["min"] = bounds["min"].min(vertex)
+			bounds["max"] = bounds["max"].max(vertex)
+	_check(quadrants.size() == 4, label + " four imported tire quadrants")
+	var axle: Dictionary = car.get("axle_geometry", {})
+	for key in quadrants:
+		var bounds: Dictionary = quadrants[key]
+		var minimum: Vector3 = bounds["min"]
+		var maximum: Vector3 = bounds["max"]
+		var center := (minimum + maximum) * 0.5
+		var expected_z := float(axle.get("front_axle_z_m", -999.0)) if center.z < 0.0 else float(axle.get("rear_axle_z_m", 999.0))
+		_check(absf(center.z - expected_z) <= 0.001, label + " tire " + key + " axle center Z")
+		_check(absf(center.y - float(axle.get("wheel_center_y_m", -999.0))) <= 0.001, label + " tire " + key + " axle center Y")
+		_check(absf(maximum.y - float(axle.get("wheel_center_y_m", -999.0)) * 2.0) <= 0.001, label + " tire " + key + " diameter")
+		_check(absf(minimum.y) <= 0.001, label + " tire " + key + " ground contact")
+		_check(absf(maxf(absf(minimum.x), absf(maximum.x)) - float(axle.get("wheel_outer_x_m", -999.0))) <= 0.001, label + " tire " + key + " outer X")
 
 
 func _inspect_imported_mesh(mesh: ArrayMesh, label: String) -> Dictionary:

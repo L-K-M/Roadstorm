@@ -50,6 +50,8 @@ The validator checks:
   clockwise winding against outward normals;
 - imported surface/material names and actual triangle counts;
 - XYZ bounds and ground/axle-midpoint origin within 0.01 m;
+- four imported tire quadrants with measured axle centers, diameters, outer X
+  positions and ground contacts against declared geometry;
 - LOD0/LOD1/LOD2 target ranges and strict triangle monotonicity;
 - deliberate missing, corrupt and wrong-winding refusals;
 - nonblank contact-sheet and turntable PNGs written from imported LOD0 meshes.
@@ -71,7 +73,7 @@ work/car_visual_lab/run.*/proof/<car>_turntable_00.png ... _07.png
 ```
 
 The contact sheet has four columns (`front_three_quarter`, `side`,
-`rear_three_quarter`, `top`) and three rows in manifest car order. The turntable
+`rear_three_quarter`, `top`) and five rows in manifest car order. The turntable
 uses eight yaw poses around `+Y` with a fixed front-three-quarter camera.
 
 ## Limits

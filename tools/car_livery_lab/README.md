@@ -1,7 +1,6 @@
 # Car livery lab
 
-The lab imports the nine real starter OBJ meshes (three cars with three LODs
-each). It checks their exact surface names and source hashes, paints multiple
+The lab imports fifteen OBJ meshes across five cars and three LODs. It checks their exact surface names and source hashes, paints multiple
 instances at every LOD, and exercises all four paint choices on each LOD0.
 The body material belongs to the painted mesh instance. Glass, trim, tires
 and the original resource retain their material bindings. Refused requests

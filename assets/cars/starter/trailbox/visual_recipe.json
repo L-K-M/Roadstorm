@@ -1,0 +1,58 @@
+{
+  "schema_version": "roadstorm.starter_car_visual_recipe.v1",
+  "car_id": "car.trailbox",
+  "display_name": "Trailbox",
+  "handling_recipe": "content/cars/rewards_a/trailbox.json",
+  "coordinate_frame": {
+    "forward": "-Z",
+    "up": "+Y",
+    "origin": "ground_projection_of_axle_midpoint"
+  },
+  "dimensions": {
+    "length_m": 4.05,
+    "width_m": 1.83,
+    "height_m": 1.52,
+    "wheelbase_m": 2.56
+  },
+  "materials": [
+    {"name": "body", "color_linear": [0.78, 0.42, 0.065], "shininess": 32},
+    {"name": "glass", "color_linear": [0.055, 0.10, 0.12], "shininess": 64},
+    {"name": "tire", "color_linear": [0.025, 0.027, 0.029], "shininess": 8},
+    {"name": "trim", "color_linear": [0.82, 0.84, 0.78], "shininess": 40}
+  ],
+  "style": {
+    "silhouette": "upright_rally_hatch",
+    "body_width_ratio": 0.92,
+    "body_roundness": 0.055,
+    "light_height_ratio": 0.40,
+    "body_sections": [
+      {"z_ratio": -1.0, "half_width_ratio": 0.88, "bottom_ratio": 0.13, "shoulder_ratio": 0.43, "top_ratio": 0.57},
+      {"z_ratio": -0.78, "half_width_ratio": 0.98, "bottom_ratio": 0.12, "shoulder_ratio": 0.47, "top_ratio": 0.60},
+      {"z_ratio": -0.38, "half_width_ratio": 1.0, "bottom_ratio": 0.12, "shoulder_ratio": 0.49, "top_ratio": 0.61},
+      {"z_ratio": 0.0, "half_width_ratio": 1.0, "bottom_ratio": 0.12, "shoulder_ratio": 0.49, "top_ratio": 0.61},
+      {"z_ratio": 0.40, "half_width_ratio": 1.0, "bottom_ratio": 0.12, "shoulder_ratio": 0.49, "top_ratio": 0.61},
+      {"z_ratio": 0.78, "half_width_ratio": 0.99, "bottom_ratio": 0.13, "shoulder_ratio": 0.47, "top_ratio": 0.59},
+      {"z_ratio": 1.0, "half_width_ratio": 0.94, "bottom_ratio": 0.14, "shoulder_ratio": 0.44, "top_ratio": 0.57}
+    ],
+    "cabin": {
+      "front_z_ratio": -0.36,
+      "rear_z_ratio": 0.49,
+      "bottom_ratio": 0.57,
+      "roof_ratio": 1.0,
+      "half_width_ratio": 0.72,
+      "roof_half_width_ratio": 0.67,
+      "end_taper": 0.96,
+      "roof_lift": 0.0,
+      "boxiness": 1.0
+    },
+    "wheels": {
+      "radius_ratio": 0.30,
+      "width_ratio": 0.17
+    }
+  },
+  "lod": {
+    "0": {"body_station_count": 23, "body_perimeter": 20, "cabin_station_count": 7, "wheel_segments": 24},
+    "1": {"body_station_count": 11, "body_perimeter": 12, "cabin_station_count": 5, "wheel_segments": 12},
+    "2": {"body_station_count": 7, "body_perimeter": 8, "cabin_station_count": 3, "wheel_segments": 6}
+  }
+}
