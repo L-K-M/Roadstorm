@@ -146,7 +146,7 @@ static func command_to_action(command: DriverCommand) -> Array:
 static func make_scenario_bridge(scenario: Scenario, p_style: String = "none", p_layout: String = "ai_shared_v1") -> Dictionary:
 	var options := {"difficulty": scenario.difficulty, "max_ticks": EPISODE_MAX_TICKS,
 		"observation_layout_revision": p_layout,
-		"countdown_seconds": 0.0, "standard_deadline_seconds": STANDARD_DEADLINE_SECONDS,
+		"countdown_seconds": 0.0, "standard_finish_deadline_seconds": STANDARD_DEADLINE_SECONDS,
 		"safety_cap_seconds": SAFETY_CAP_SECONDS}
 	var made := Fixture.make_bridge(1000.0, options)
 	if not bool(made.get("ok", false)):
@@ -501,7 +501,7 @@ static func run_episode(scenario: Scenario, policy_name: String, policy: Roadsto
 		"consumed_ticks": consumed_ticks, "consumed_seconds": consumed_ticks / 60.0,
 		"logical_ticks": bridge.simulation._logical_ticks(),
 		"episode_max_ticks": EPISODE_MAX_TICKS, "decision_guard": FULL_EPISODE_DECISION_GUARD,
-		"standard_deadline_seconds": float(configured_options["standard_deadline_seconds"]),
+		"standard_deadline_seconds": float(configured_options["standard_finish_deadline_seconds"]),
 		"safety_cap_seconds": float(configured_options["safety_cap_seconds"]),
 		"participant_finished": finished, "participant_status": participant.status,
 		"bridge_truncated": truncated, "truncated": truncated, "guard_exhausted": guard_exhausted,

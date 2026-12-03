@@ -329,13 +329,17 @@ func _run_recovery_case(scenarios: Dictionary) -> void:
 		test.check(bool(first.get("ok", false)), "first recovery decision succeeds")
 		test.equal(runtime.recovery_count, 1, "genuine missed gate recovers exactly once")
 		test.equal(participant.progress_m, runtime.station_m, "recovery commits participant/runtime station together")
-		test.check(runtime.station_m >= 99.0 and runtime.station_m < 100.0,
-			"recovery starts at the existing 99 m station, then advances within the decision")
+		var anchor_station := 148.0
+		var reset_tick: Dictionary = bridge.simulation.telemetry[-int(first["consumed_ticks"])]["cars"][bridge.training_id]
+		test.equal(float(reset_tick["station_m"]), anchor_station, "missed gate commits the current fixture anchor without travel")
+		test.equal(float(reset_tick["rules"]["reset_anchor_station_s"]), anchor_station, "rules select the anchor before the missed gate")
+		test.check(runtime.station_m > anchor_station and runtime.station_m < anchor_station + 1.0,
+			"only the following ticks advance within the recovery decision")
 		var second := bridge.step([0.0, 1.0, 0.0, 0.0])
 		test.check(bool(second.get("ok", false)), "second decision succeeds")
 		test.equal(runtime.recovery_count, 1, "second decision does not recover again")
 		test.equal(participant.progress_m, runtime.station_m, "normal advancement keeps progress coherent")
-		test.check(runtime.distance_m > 99.0, "car advances after recovery")
+		test.check(runtime.distance_m > anchor_station, "car advances after recovery")
 		for tick in bridge.simulation.telemetry:
 			for id in tick["cars"]:
 				test.check(is_equal_approx(float(tick["cars"][id]["progress_m"]), float(tick["cars"][id]["station_m"])),
@@ -423,9 +427,9 @@ func _run_deadline_case(scenarios: Dictionary) -> void:
 		return
 	var bridge: RaceTrainingBridge = made["bridge"]
 	var options: Dictionary = bridge.simulation.initial_state()["options"]
-	test.equal(float(options["standard_deadline_seconds"]), 1000000000.0,
+	test.equal(float(options["standard_finish_deadline_seconds"]), 1000000000.0,
 		"standard finish deadline matches seeded mechanical lab")
-	test.check(float(options["standard_deadline_seconds"]) > Lab.EPISODE_MAX_TICKS / 60.0,
+	test.check(float(options["standard_finish_deadline_seconds"]) > Lab.EPISODE_MAX_TICKS / 60.0,
 		"standard finish deadline is beyond the episode cap")
 	test.equal(float(options["safety_cap_seconds"]), 600.0, "safety cap remains enabled")
 	test.equal(int(options["max_ticks"]), Lab.EPISODE_MAX_TICKS, "episode cap remains unchanged")

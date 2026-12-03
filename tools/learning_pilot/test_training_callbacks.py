@@ -36,6 +36,30 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 MANIFEST = json.loads(VALIDATION_MANIFEST_PATH.read_text())
 PERSONALITY_ORDER = MANIFEST["selection_rule"]["personality_order"]
 
+# Captured from validate_intent_matrix.gd _matrix_row -> JSON.stringify under the
+# pinned Godot 4.7.2 engine, not hand-written integer types.
+GODOT_RECEIPT_ROW = json.loads(
+    '{"bridge_truncated":false,"clean_pass_counters_valid":true,'
+    '"clean_pass_detector":"roadstorm.reward.m4b3_conditioned.v1:clean_pass",'
+    '"clean_pass_event_keys":["episode|ego|rival|0"],"clean_pass_opportunities":2.0,'
+    '"clean_pass_reward_total":0.5,"clean_pass_success":true,"clean_pass_successes":1.0,'
+    '"consumed_seconds":20.0,"decisions":100.0,"difficulty":"rookie",'
+    '"emergency_replacements":0.0,"environment_error":false,"environment_errors":0.0,'
+    '"family":"slower_lead","guard_exhausted":false,"id":"1808/slower_lead/rookie/cautious",'
+    '"initial_lateral_m":1.2,"initial_station_m":180.0,"intervention_event_count":0.0,'
+    '"intervention_events":[],"material_corrections":0.0,"material_proposals":100.0,"ok":true,'
+    '"over_300":false,"participant_finished":true,"personality":"cautious",'
+    '"personality_expected":0.0,"personality_realized":0.0,"personality_valid":true,'
+    '"placement":{"initial_lateral_m":1.2,"initial_station_m":180.0,'
+    '"method":"committed_validation_seed_parity","valid":true},"placement_valid":true,'
+    '"policy":"loaded_intent_actor","recoveries":0.0,"recovery_count":0.0,'
+    '"recovery_events":[],"recovery_gates":[],"refusal":false,"refusals":0.0,"safety_cap":false,'
+    '"safety_interventions":0.0,"scenario":"1808/slower_lead/rookie/cautious","seed":1808.0,'
+    '"style":"surge","style_inputs":[1.0,0.0],"style_inputs_consistent":true,'
+    '"style_inputs_expected":[1.0,0.0],"style_inputs_realized":[1.0,0.0],'
+    '"termination_reason":"participant_finished","test_decision_limit_reached":false,'
+    '"valid_finish":true,"zero_recovery_finish":true}')
+
 
 def episodes(count, **fields):
     return [{"decisions": 300, "valid_finish": True, "recoveries": 0, **fields}
@@ -202,6 +226,44 @@ class MatrixSchemaTests(unittest.TestCase):
             self.assertEqual(matrix_schema_failures(document, matrix, source_commit=COMMIT, actor_sha256="a" * 64), [])
             self.assertEqual(matrix_gate_failures(document, matrix), [])
 
+    def test_godot_json_number_transport_is_accepted_without_weakening_binding(self) -> None:
+        """Godot 4.7.2 emits every JSON number as a float, including integers."""
+        def godot_numbers(value):
+            if type(value) is int:
+                return float(value)
+            if isinstance(value, list):
+                return [godot_numbers(item) for item in value]
+            if isinstance(value, dict):
+                return {key: godot_numbers(item) for key, item in value.items()}
+            return value
+
+        document = json.loads(json.dumps(godot_numbers(matrix_document("final"))))
+        document["styles"][0]["rows"][0] = copy.deepcopy(GODOT_RECEIPT_ROW)
+        document["styles"][0]["material_corrections"] = sum(
+            row["material_corrections"] for row in document["styles"][0]["rows"])
+        document["styles"][0]["material_proposals"] = sum(
+            row["material_proposals"] for row in document["styles"][0]["rows"])
+        document["styles"][0]["material_correction_rate"] = (
+            document["styles"][0]["material_corrections"] / document["styles"][0]["material_proposals"])
+        self.assertTrue(all(type(row["valid_finish"]) is bool for style in document["styles"] for row in style["rows"]))
+        self.assertEqual(matrix_schema_failures(document, "final", source_commit=COMMIT, actor_sha256="a" * 64), [])
+        self.assertEqual(matrix_gate_failures(document, "final"), [])
+        changed = copy.deepcopy(document)
+        changed["styles"][0]["rows"][0]["scenario"] = "9907/slower_lead/rookie/cautious"
+        self.assertIn("surge:validation_matrix_identity", matrix_schema_failures(changed, "final"))
+        self.assertIn("matrix_schema:actor_sha256_mismatch",
+                      matrix_schema_failures(document, "final", source_commit=COMMIT, actor_sha256="f" * 64))
+
+    def test_integral_float_counters_reject_ambiguous_or_invalid_values(self) -> None:
+        for counter in ("decisions", "refusals", "environment_errors", "recoveries", "material_proposals",
+                        "material_corrections", "emergency_replacements", "clean_pass_successes",
+                        "clean_pass_opportunities"):
+            for value in (True, False, 1.5, float("inf"), float("nan"), -1.0, float(2 ** 53), "1", None):
+                document = matrix_document("midpoint")
+                document["styles"][0]["rows"][0][counter] = value
+                with self.subTest(counter=counter, value=value):
+                    self.assertTrue(matrix_schema_failures(document, "midpoint"))
+
     def test_sol_string_booleans_tick_limit_and_missing_events_are_refused(self) -> None:
         """Sol's repro: valid_finish "false", truncation, one recovery and no event rows."""
         document = matrix_document("final")
@@ -249,8 +311,8 @@ class MatrixSchemaTests(unittest.TestCase):
                      "valid_finish_contradiction": {"safety_cap": True},
                      "material_corrections_exceed_proposals": {"material_corrections": 121},
                      "recovery_events_count": {"recoveries": 1, "recovery_count": 1, "recovery_gates": ["g"]},
-                     "style_inputs": {"style_inputs": [1.0, 0.0]},
-                     "type:recoveries": {"recoveries": 0.0}}
+                     "style_inputs": {"style_inputs": [1.0, 1.0]},
+                     "type:recoveries": {"recoveries": 0.5}}
         for name, change in mutations.items():
             document = matrix_document("midpoint")
             document["styles"][0]["rows"][4].update(change)

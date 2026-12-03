@@ -279,8 +279,17 @@ _EVENT_FIELDS = ("episode_id", "participant_id", "recovery_count", "tick", "lap_
 _CLEAN_PASS_ROW_FIELDS = ("clean_pass_successes", "clean_pass_opportunities")
 
 
+# Godot 4.7 JSON parses every number as a double and writes integer-valued
+# numbers with a decimal point. Only exactly representable, nonnegative counts
+# survive that transport without changing their value; bools are never counts.
+MAX_TRANSPORTED_COUNT = 2 ** 53 - 1
+
+
 def _is_count(value: object) -> bool:
-    return type(value) is int and value >= 0
+    if type(value) is int:
+        return 0 <= value <= MAX_TRANSPORTED_COUNT
+    return type(value) is float and math.isfinite(value) and 0.0 <= value <= MAX_TRANSPORTED_COUNT \
+        and value.is_integer()
 
 
 def _is_finite_number(value: object) -> bool:
@@ -304,7 +313,8 @@ def _row_schema_failures(row: object, style: str, prefix: str) -> list[str]:
         failures.append(f"{prefix}:style")
     expected_inputs = [1, 0] if style == "surge" else [0, 1]
     inputs = row.get("style_inputs")
-    if not isinstance(inputs, list) or [type(value) for value in inputs] != [int, int] or inputs != expected_inputs:
+    if not isinstance(inputs, list) or len(inputs) != 2 or not all(_is_count(value) for value in inputs) \
+            or inputs != expected_inputs:
         failures.append(f"{prefix}:style_inputs")
     if row["material_corrections"] > row["material_proposals"]:
         failures.append(f"{prefix}:material_corrections_exceed_proposals")
@@ -417,8 +427,8 @@ def matrix_schema_failures(document: object, matrix: str, *, source_commit: str 
         failures.append("matrix_schema:pass_type")
     if document.get("matrix") != matrix:
         failures.append("matrix_schema:matrix")
-    if document.get("decision_steps") != (4096 if matrix == "midpoint" else TRAINING_DECISIONS) \
-            or type(document.get("decision_steps")) is not int:
+    if not _is_count(document.get("decision_steps")) \
+            or document["decision_steps"] != (4096 if matrix == "midpoint" else TRAINING_DECISIONS):
         failures.append("matrix_schema:decision_steps")
     if document.get("manifest_sha256") != VALIDATION_MANIFEST_SHA256:
         failures.append("matrix_schema:manifest_sha256")

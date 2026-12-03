@@ -805,6 +805,18 @@ func _run_self_test() -> void:
 	_check(not _identity_failures(wrong_count, loaded["midpoint_ids"], "surge").is_empty(), "wrong_count_refused")
 	var first_id: String = loaded["midpoint_ids"][0]
 	var first_scenario: EvalLab.Scenario = scenarios[first_id]
+	# Guard the actual receipt contract: Godot JSON turns integer tokens into
+	# floats but preserves booleans. Python validates this transported shape.
+	var transported_row: Dictionary = JSON.parse_string(JSON.stringify(
+		_matrix_row(_synthetic_episode(first_id, first_scenario, "surge"), first_scenario, "surge")))
+	for key in ["personality_realized", "personality_expected", "recoveries", "refusals", "decisions",
+			"material_proposals", "material_corrections", "emergency_replacements",
+			"clean_pass_successes", "clean_pass_opportunities"]:
+		_check(typeof(transported_row[key]) == TYPE_FLOAT, "json_counter_float:%s" % key)
+	for key in ["valid_finish", "personality_valid", "clean_pass_counters_valid", "refusal", "over_300"]:
+		_check(typeof(transported_row[key]) == TYPE_BOOL, "json_bool_preserved:%s" % key)
+	_check(transported_row["scenario"] == first_id and transported_row["style"] == "surge"
+		and transported_row["style_inputs"] == [1.0, 0.0], "json_row_binding_preserved")
 	var expected_index := EvalLab.personality_index(first_scenario.personality)
 	var personality_controls := {"wrong_int": (expected_index + 1) % 3, "name_string": first_scenario.personality,
 		"decimal_string": str(expected_index), "float_value": float(expected_index), "absent": null}
