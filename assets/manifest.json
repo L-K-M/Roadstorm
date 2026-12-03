@@ -197,7 +197,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -331,7 +331,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -465,7 +465,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
         },
         "evidence": "docs/evidence/starter-car-visuals-20261202.md",
         "measured_checks": "pinned-Godot lab 369 checks, 0 failed; two regenerations byte-identical; committed bytes matched"
@@ -599,7 +599,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
         },
         "evidence": "docs/evidence/j42-coastal-car-meshes-20261203.md",
         "measured_checks": "Pinned-Godot mesh, regeneration and livery checks recorded in evidence.",
@@ -737,7 +737,7 @@
         },
         "family_manifest": {
           "path": "assets/cars/starter/manifest.json",
-          "sha256": "905e75615472db2792c1b6ada605d7740cb3bab9140a0e9d57c33e69ab93eda2"
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
         },
         "evidence": "docs/evidence/j42-coastal-car-meshes-20261203.md",
         "measured_checks": "Pinned-Godot mesh, regeneration and livery checks recorded in evidence.",
@@ -771,6 +771,972 @@
         "upstream_inputs": [
           {
             "path": "content/cars/rewards_a/longshot.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.meridian_visual",
+      "display_name": "Meridian visual mesh",
+      "category": "reward_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "Finish the twelve-car development mesh roster",
+        "prompt_ref": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "agent": "Roadstorm implementation coordinator",
+        "provider": "codex-coordinator",
+        "model": "gpt-6",
+        "date": "2026-12-04",
+        "route": "codex-main-session"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/meridian/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/meridian/meridian_lod0.obj",
+          "assets/cars/starter/meridian/meridian_lod1.obj",
+          "assets/cars/starter/meridian/meridian_lod2.obj",
+          "assets/cars/starter/meridian/meridian.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/meridian/meridian_lod0.obj": "sha256:0aeb6de4e188062a282f89508d6a624fb149ee2f5649deced0729766633456ff",
+        "assets/cars/starter/meridian/meridian_lod1.obj": "sha256:34e28b931f2bfb842006d6911331988c5b226df49b1881371772fb8c3dc1b42b",
+        "assets/cars/starter/meridian/meridian_lod2.obj": "sha256:2f7f362b60647a1eb51a91957234abcfda87593e3db2fd7df4a6d2a47d549e33",
+        "assets/cars/starter/meridian/meridian.mtl": "sha256:c46f000fe8072ec4a2e0d3e4bd1d760cf9cc2b771ac3e5264eb463df6e3301a3"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.2.0",
+        "recipe_path": "assets/cars/starter/meridian/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "height": 1.28,
+          "length": 4.78,
+          "wheelbase": 2.86,
+          "width": 1.92
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "origin": "ground_projection_of_axle_midpoint",
+          "up": "+Y"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2292,
+            "vertices": 6876,
+            "materials": 4,
+            "bytes": 538532
+          },
+          {
+            "lod": 1,
+            "triangles": 856,
+            "vertices": 2568,
+            "materials": 4,
+            "bytes": 199734
+          },
+          {
+            "lod": 2,
+            "triangles": 284,
+            "vertices": 852,
+            "materials": 4,
+            "bytes": 65214
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "f77082b7996d3efc688a583a0e9c5bb2e6b0793ee5078084856666058ff00d7a",
+        "handling_recipe": {
+          "path": "content/cars/rewards_a/meridian.json",
+          "sha256": "e113ec8f78e8bf39c89b92befd3d124db8c4854a3bff407c6f20401be9e1d73b"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
+        },
+        "evidence": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "measured_checks": "Pinned-engine geometry, deterministic regeneration and palette validation.",
+        "axle_geometry": {
+          "front_axle_z_m": -1.43,
+          "ground_contact_y_m": 0.0,
+          "rear_axle_z_m": 1.43,
+          "wheel_center_y_m": 0.35840000000000005,
+          "wheel_outer_x_m": 0.96
+        }
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Pinned-Godot mesh, regeneration and body-paint labs passed.",
+        "perceptual_review": "Software contact-sheet inspection. In-engine art acceptance remains pending.",
+        "limitations": [
+          "Visual meshes and body paints for the stock race path.",
+          "Textures, detachable parts, damage states and animated parts remain pending.",
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/rewards_a/meridian.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.rook_visual",
+      "display_name": "Rook visual mesh",
+      "category": "reward_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "Finish the twelve-car development mesh roster",
+        "prompt_ref": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "agent": "Roadstorm implementation coordinator",
+        "provider": "codex-coordinator",
+        "model": "gpt-6",
+        "date": "2026-12-04",
+        "route": "codex-main-session"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/rook/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/rook/rook_lod0.obj",
+          "assets/cars/starter/rook/rook_lod1.obj",
+          "assets/cars/starter/rook/rook_lod2.obj",
+          "assets/cars/starter/rook/rook.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/rook/rook_lod0.obj": "sha256:9a5d79fe760f81e4390daddbef3debcb192d460c45e8c4ae7eee6e4b1678a2bf",
+        "assets/cars/starter/rook/rook_lod1.obj": "sha256:ea67b1da8749b2175b1442fafab2bde8e19c2c7a3e2db56031b02593efd94842",
+        "assets/cars/starter/rook/rook_lod2.obj": "sha256:cb605e58a5eba805861d3d2a96d05cb9edeca90d3c9c3bfac6dad8abd799016b",
+        "assets/cars/starter/rook/rook.mtl": "sha256:d959c966c46cec8c3b5ba10fddafb8d6238c535e28db96fcac3054e0c130b0c4"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.2.0",
+        "recipe_path": "assets/cars/starter/rook/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "height": 1.46,
+          "length": 4.52,
+          "wheelbase": 2.72,
+          "width": 1.9
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "origin": "ground_projection_of_axle_midpoint",
+          "up": "+Y"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2304,
+            "vertices": 6912,
+            "materials": 4,
+            "bytes": 541068
+          },
+          {
+            "lod": 1,
+            "triangles": 868,
+            "vertices": 2604,
+            "materials": 4,
+            "bytes": 202531
+          },
+          {
+            "lod": 2,
+            "triangles": 284,
+            "vertices": 852,
+            "materials": 4,
+            "bytes": 65161
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "2468751678edd1af5b9d42edb42e18b8f5d31169bbe16b4544ca707caf000e50",
+        "handling_recipe": {
+          "path": "content/cars/rewards_b/rook.json",
+          "sha256": "b3f7f2e21a405911d49a147a0576660e90418987e90db43449b3fa0bba2b860f"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
+        },
+        "evidence": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "measured_checks": "Pinned-engine geometry, deterministic regeneration and palette validation.",
+        "axle_geometry": {
+          "front_axle_z_m": -1.36,
+          "ground_contact_y_m": 0.0,
+          "rear_axle_z_m": 1.36,
+          "wheel_center_y_m": 0.40880000000000005,
+          "wheel_outer_x_m": 0.95
+        }
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Pinned-Godot mesh, regeneration and body-paint labs passed.",
+        "perceptual_review": "Software contact-sheet inspection. In-engine art acceptance remains pending.",
+        "limitations": [
+          "Visual meshes and body paints for the stock race path.",
+          "Textures, detachable parts, damage states and animated parts remain pending.",
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/rewards_b/rook.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.sandhammer_visual",
+      "display_name": "Sandhammer visual mesh",
+      "category": "reward_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "Finish the twelve-car development mesh roster",
+        "prompt_ref": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "agent": "Roadstorm implementation coordinator",
+        "provider": "codex-coordinator",
+        "model": "gpt-6",
+        "date": "2026-12-04",
+        "route": "codex-main-session"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/sandhammer/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/sandhammer/sandhammer_lod0.obj",
+          "assets/cars/starter/sandhammer/sandhammer_lod1.obj",
+          "assets/cars/starter/sandhammer/sandhammer_lod2.obj",
+          "assets/cars/starter/sandhammer/sandhammer.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/sandhammer/sandhammer_lod0.obj": "sha256:a3afefca602420b10457687e2a6e76aaaa8d35d04e157155615c9d3d81ee12f3",
+        "assets/cars/starter/sandhammer/sandhammer_lod1.obj": "sha256:536c69b019bbfa379010359b4de204a33144442148f22cc5c8c16bd2a0d8b528",
+        "assets/cars/starter/sandhammer/sandhammer_lod2.obj": "sha256:7ec2853aad361043867205bd962bad8f525b0f5435b283688345d2851c340064",
+        "assets/cars/starter/sandhammer/sandhammer.mtl": "sha256:452a18a01bdfe3ef5b240fe5be9ef72b9ea317e5136c5a3f54415db0819c83b6"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.2.0",
+        "recipe_path": "assets/cars/starter/sandhammer/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "height": 1.38,
+          "length": 4.72,
+          "wheelbase": 2.86,
+          "width": 2.02
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "origin": "ground_projection_of_axle_midpoint",
+          "up": "+Y"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2304,
+            "vertices": 6912,
+            "materials": 4,
+            "bytes": 540933
+          },
+          {
+            "lod": 1,
+            "triangles": 868,
+            "vertices": 2604,
+            "materials": 4,
+            "bytes": 202474
+          },
+          {
+            "lod": 2,
+            "triangles": 284,
+            "vertices": 852,
+            "materials": 4,
+            "bytes": 65170
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "0b0852237e59f8a3bf45b2e8d8227f022f1cf56471121e02b4347d4c60cc05d9",
+        "handling_recipe": {
+          "path": "content/cars/rewards_b/sandhammer.json",
+          "sha256": "a8718cd0877b99b5d5d5d37d267a4c13c8f1d52da7a21f077fd58525c75c4c64"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
+        },
+        "evidence": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "measured_checks": "Pinned-engine geometry, deterministic regeneration and palette validation.",
+        "axle_geometry": {
+          "front_axle_z_m": -1.43,
+          "ground_contact_y_m": 0.0,
+          "rear_axle_z_m": 1.43,
+          "wheel_center_y_m": 0.3864,
+          "wheel_outer_x_m": 1.01
+        }
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Pinned-Godot mesh, regeneration and body-paint labs passed.",
+        "perceptual_review": "Software contact-sheet inspection. In-engine art acceptance remains pending.",
+        "limitations": [
+          "Visual meshes and body paints for the stock race path.",
+          "Textures, detachable parts, damage states and animated parts remain pending.",
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/rewards_b/sandhammer.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.prism_visual",
+      "display_name": "Prism visual mesh",
+      "category": "reward_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "Finish the twelve-car development mesh roster",
+        "prompt_ref": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "agent": "Roadstorm implementation coordinator",
+        "provider": "codex-coordinator",
+        "model": "gpt-6",
+        "date": "2026-12-04",
+        "route": "codex-main-session"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/prism/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/prism/prism_lod0.obj",
+          "assets/cars/starter/prism/prism_lod1.obj",
+          "assets/cars/starter/prism/prism_lod2.obj",
+          "assets/cars/starter/prism/prism.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/prism/prism_lod0.obj": "sha256:7f037d8a473c1e4cc133af0879887baa5feda3734fceb3d694ad9c63b5cc4f68",
+        "assets/cars/starter/prism/prism_lod1.obj": "sha256:b2b8b1085c5ee3fe00a36689de69baf85b1e509ddf654cb7b7edb3986f45fe81",
+        "assets/cars/starter/prism/prism_lod2.obj": "sha256:dfa369abda3fd9560ed7a40848d8e941fc1a51f13ba4abec3d7d3966a3e7ae36",
+        "assets/cars/starter/prism/prism.mtl": "sha256:1c11eae551eb72f15cf771a8ab3556d3f13758c73fbb16929c012107b22c1864"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.2.0",
+        "recipe_path": "assets/cars/starter/prism/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "height": 1.14,
+          "length": 4.56,
+          "wheelbase": 2.66,
+          "width": 1.97
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "origin": "ground_projection_of_axle_midpoint",
+          "up": "+Y"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2304,
+            "vertices": 6912,
+            "materials": 4,
+            "bytes": 541259
+          },
+          {
+            "lod": 1,
+            "triangles": 868,
+            "vertices": 2604,
+            "materials": 4,
+            "bytes": 202593
+          },
+          {
+            "lod": 2,
+            "triangles": 284,
+            "vertices": 852,
+            "materials": 4,
+            "bytes": 65208
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "08695ce234cbc5ba560460e6ef01c0dcee22c9a7ba0f56e98a70306247c5af38",
+        "handling_recipe": {
+          "path": "content/cars/rewards_b/prism.json",
+          "sha256": "e8de61d77797e39bdc213db097b04a3e85c71e602bbb8b884be8a2592faf8edd"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
+        },
+        "evidence": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "measured_checks": "Pinned-engine geometry, deterministic regeneration and palette validation.",
+        "axle_geometry": {
+          "front_axle_z_m": -1.33,
+          "ground_contact_y_m": 0.0,
+          "rear_axle_z_m": 1.33,
+          "wheel_center_y_m": 0.3192,
+          "wheel_outer_x_m": 0.985
+        }
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Pinned-Godot mesh, regeneration and body-paint labs passed.",
+        "perceptual_review": "Software contact-sheet inspection. In-engine art acceptance remains pending.",
+        "limitations": [
+          "Visual meshes and body paints for the stock race path.",
+          "Textures, detachable parts, damage states and animated parts remain pending.",
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/rewards_b/prism.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.vortex_visual",
+      "display_name": "Vortex visual mesh",
+      "category": "reward_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "Finish the twelve-car development mesh roster",
+        "prompt_ref": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "agent": "Roadstorm implementation coordinator",
+        "provider": "codex-coordinator",
+        "model": "gpt-6",
+        "date": "2026-12-04",
+        "route": "codex-main-session"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/vortex/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/vortex/vortex_lod0.obj",
+          "assets/cars/starter/vortex/vortex_lod1.obj",
+          "assets/cars/starter/vortex/vortex_lod2.obj",
+          "assets/cars/starter/vortex/vortex.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/vortex/vortex_lod0.obj": "sha256:74c9449341961e98650eaba5e738ae17b72392396bddea5ea3eb276d80645b91",
+        "assets/cars/starter/vortex/vortex_lod1.obj": "sha256:2b02344d911d39c43b696bc75e8026c4e80efc5a3db3aa3fb0464517c77a65f2",
+        "assets/cars/starter/vortex/vortex_lod2.obj": "sha256:843ff6f448873197bc1b12267d6975e79dc9b6e5f023f54d92d5972ed88b3815",
+        "assets/cars/starter/vortex/vortex.mtl": "sha256:0c384b2af892936256015e8cabb81372727f5f0ce6e8f0f1fc9da03bdc3ff1cb"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.2.0",
+        "recipe_path": "assets/cars/starter/vortex/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "height": 1.26,
+          "length": 4.5,
+          "wheelbase": 2.68,
+          "width": 1.96
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "origin": "ground_projection_of_axle_midpoint",
+          "up": "+Y"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2304,
+            "vertices": 6912,
+            "materials": 4,
+            "bytes": 541456
+          },
+          {
+            "lod": 1,
+            "triangles": 868,
+            "vertices": 2604,
+            "materials": 4,
+            "bytes": 202583
+          },
+          {
+            "lod": 2,
+            "triangles": 284,
+            "vertices": 852,
+            "materials": 4,
+            "bytes": 65243
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "b6792b454d02cd7073aab0a1df7b88917e78612c0bb90cdab911fdca880fd246",
+        "handling_recipe": {
+          "path": "content/cars/rewards_c/vortex.json",
+          "sha256": "1589948981db53747e1bcf5bc798ebf62d910bdd2345b3a81cca3ec6e1374f19"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
+        },
+        "evidence": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "measured_checks": "Pinned-engine geometry, deterministic regeneration and palette validation.",
+        "axle_geometry": {
+          "front_axle_z_m": -1.34,
+          "ground_contact_y_m": 0.0,
+          "rear_axle_z_m": 1.34,
+          "wheel_center_y_m": 0.35280000000000006,
+          "wheel_outer_x_m": 0.98
+        }
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Pinned-Godot mesh, regeneration and body-paint labs passed.",
+        "perceptual_review": "Software contact-sheet inspection. In-engine art acceptance remains pending.",
+        "limitations": [
+          "Visual meshes and body paints for the stock race path.",
+          "Textures, detachable parts, damage states and animated parts remain pending.",
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/rewards_c/vortex.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.arrowhead_visual",
+      "display_name": "Arrowhead visual mesh",
+      "category": "reward_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "Finish the twelve-car development mesh roster",
+        "prompt_ref": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "agent": "Roadstorm implementation coordinator",
+        "provider": "codex-coordinator",
+        "model": "gpt-6",
+        "date": "2026-12-04",
+        "route": "codex-main-session"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/arrowhead/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/arrowhead/arrowhead_lod0.obj",
+          "assets/cars/starter/arrowhead/arrowhead_lod1.obj",
+          "assets/cars/starter/arrowhead/arrowhead_lod2.obj",
+          "assets/cars/starter/arrowhead/arrowhead.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/arrowhead/arrowhead_lod0.obj": "sha256:3bd4b888f3b46c31bfa2c443dd3ce317eddbec161cbb6f23de523ecd65639530",
+        "assets/cars/starter/arrowhead/arrowhead_lod1.obj": "sha256:46c2f12e34ae372575247bc948ac8e52db8bc7d71231e5f54f5db08a4f995ef8",
+        "assets/cars/starter/arrowhead/arrowhead_lod2.obj": "sha256:d4fd734e20f0a18c244e3cb9a5ae38aa323fc47d8d3a4c0f4ae26dade652ec73",
+        "assets/cars/starter/arrowhead/arrowhead.mtl": "sha256:d16a75b2723c846aece677b523d76dfe496272d58893e5ad043dd01ad78692e6"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.2.0",
+        "recipe_path": "assets/cars/starter/arrowhead/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "height": 1.22,
+          "length": 4.72,
+          "wheelbase": 2.78,
+          "width": 2.0
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "origin": "ground_projection_of_axle_midpoint",
+          "up": "+Y"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2340,
+            "vertices": 7020,
+            "materials": 4,
+            "bytes": 550204
+          },
+          {
+            "lod": 1,
+            "triangles": 904,
+            "vertices": 2712,
+            "materials": 4,
+            "bytes": 211112
+          },
+          {
+            "lod": 2,
+            "triangles": 288,
+            "vertices": 864,
+            "materials": 4,
+            "bytes": 66067
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "45f8cbfcead8e743b806a31585b30eec610fbf2973755827c64d329fc2115823",
+        "handling_recipe": {
+          "path": "content/cars/rewards_c/arrowhead.json",
+          "sha256": "75713980314fb929bccf0b592481e520d86e4d8b8a9c2b247172b0c0ba1a1ce4"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
+        },
+        "evidence": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "measured_checks": "Pinned-engine geometry, deterministic regeneration and palette validation.",
+        "axle_geometry": {
+          "front_axle_z_m": -1.39,
+          "ground_contact_y_m": 0.0,
+          "rear_axle_z_m": 1.39,
+          "wheel_center_y_m": 0.3416,
+          "wheel_outer_x_m": 1.0
+        }
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Pinned-Godot mesh, regeneration and body-paint labs passed.",
+        "perceptual_review": "Software contact-sheet inspection. In-engine art acceptance remains pending.",
+        "limitations": [
+          "Visual meshes and body paints for the stock race path.",
+          "Textures, detachable parts, damage states and animated parts remain pending.",
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/rewards_c/arrowhead.json",
+            "license": "Unlicense",
+            "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
+          }
+        ],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "car.thunderbrick_visual",
+      "display_name": "Thunderbrick visual mesh",
+      "category": "reward_car_visual",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "Finish the twelve-car development mesh roster",
+        "prompt_ref": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "agent": "Roadstorm implementation coordinator",
+        "provider": "codex-coordinator",
+        "model": "gpt-6",
+        "date": "2026-12-04",
+        "route": "codex-main-session"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/thunderbrick/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/thunderbrick/thunderbrick_lod0.obj",
+          "assets/cars/starter/thunderbrick/thunderbrick_lod1.obj",
+          "assets/cars/starter/thunderbrick/thunderbrick_lod2.obj",
+          "assets/cars/starter/thunderbrick/thunderbrick.mtl"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "visual_candidate"
+      },
+      "hashes": {
+        "assets/cars/starter/thunderbrick/thunderbrick_lod0.obj": "sha256:f096ffa6d201a3cf9c426fd191d211f585e35b10478370c1c360a082cff9eb00",
+        "assets/cars/starter/thunderbrick/thunderbrick_lod1.obj": "sha256:aad178e85fe17888e829133150aa495511ddd9989060e89e038b41c55419ea05",
+        "assets/cars/starter/thunderbrick/thunderbrick_lod2.obj": "sha256:82f3eb7132b18e6957f72587db8fa0ad8cafb2f568f65014f62086f273947ad6",
+        "assets/cars/starter/thunderbrick/thunderbrick.mtl": "sha256:a783478b5e4924d7d5a4a993f887b9b33380553d253ee912e7ffc40b129df87c"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.2.0",
+        "recipe_path": "assets/cars/starter/thunderbrick/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "declared_dimensions_m": {
+          "height": 1.72,
+          "length": 4.36,
+          "wheelbase": 2.62,
+          "width": 1.96
+        },
+        "coordinate_frame": {
+          "forward": "-Z",
+          "origin": "ground_projection_of_axle_midpoint",
+          "up": "+Y"
+        },
+        "bounds_tolerance_m": 0.01,
+        "lods": [
+          {
+            "lod": 0,
+            "triangles": 2304,
+            "vertices": 6912,
+            "materials": 4,
+            "bytes": 541249
+          },
+          {
+            "lod": 1,
+            "triangles": 868,
+            "vertices": 2604,
+            "materials": 4,
+            "bytes": 202544
+          },
+          {
+            "lod": 2,
+            "triangles": 284,
+            "vertices": 852,
+            "materials": 4,
+            "bytes": 65192
+          }
+        ],
+        "material_slots": [
+          "body",
+          "glass",
+          "tire",
+          "trim"
+        ],
+        "visual_recipe_sha256": "b8fea66c6f8b2e6107156058cf66ffddeb90d00c971f3fb2bd878932170d3d95",
+        "handling_recipe": {
+          "path": "content/cars/rewards_c/thunderbrick.json",
+          "sha256": "9119557d70168c40762d5f0a3a19902f2b1c78bd472d7d53748cd1f83c934981"
+        },
+        "family_manifest": {
+          "path": "assets/cars/starter/manifest.json",
+          "sha256": "bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
+        },
+        "evidence": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "measured_checks": "Pinned-engine geometry, deterministic regeneration and palette validation.",
+        "axle_geometry": {
+          "front_axle_z_m": -1.31,
+          "ground_contact_y_m": 0.0,
+          "rear_axle_z_m": 1.31,
+          "wheel_center_y_m": 0.48160000000000003,
+          "wheel_outer_x_m": 0.98
+        }
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Pinned-Godot mesh, regeneration and body-paint labs passed.",
+        "perceptual_review": "Software contact-sheet inspection. In-engine art acceptance remains pending.",
+        "limitations": [
+          "Visual meshes and body paints for the stock race path.",
+          "Textures, detachable parts, damage states and animated parts remain pending.",
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "path": "content/cars/rewards_c/thunderbrick.json",
             "license": "Unlicense",
             "note": "Committed provisional handling recipe supplies declared dimensions and coordinate frame; it is a text definition, not a creative asset."
           }

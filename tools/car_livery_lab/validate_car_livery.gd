@@ -72,8 +72,12 @@ func _load_course_palette() -> Dictionary:
 
 
 func _audit_contrast(colors: Dictionary) -> Dictionary:
-	_check(CarLivery.PAINTS.size() == 5, "five painted car meshes")
-	var expected_ids := ["car.balanced_starter", "car.slidewinder", "car.sparrow", "car.trailbox", "car.longshot"]
+	_check(CarLivery.PAINTS.size() == 12, "all twelve cars have painted meshes")
+	var expected_ids := [
+		"car.balanced_starter", "car.slidewinder", "car.sparrow", "car.trailbox",
+		"car.longshot", "car.meridian", "car.rook", "car.sandhammer", "car.prism",
+		"car.vortex", "car.arrowhead", "car.thunderbrick",
+	]
 	for car_id in expected_ids:
 		_check(CarLivery.PAINTS.has(car_id), "actual car id has paints: " + car_id)
 		_check((CarLivery.PAINTS[car_id] as Array).size() == 4, car_id + " has four paints")
@@ -120,7 +124,7 @@ func _audit_contrast(colors: Dictionary) -> Dictionary:
 				"minimum_contrast": minimum,
 				"contrast_by_road_color": ratios,
 			})
-	_check(paint_records.size() == 20, "twenty authored paint choices")
+	_check(paint_records.size() == 48, "forty-eight authored paint choices")
 	return {
 		"requested_contrast": REQUESTED_CONTRAST,
 		"pass": observed_min >= REQUESTED_CONTRAST,
@@ -133,7 +137,7 @@ func _audit_contrast(colors: Dictionary) -> Dictionary:
 
 func _validate_imported_meshes(manifest: Dictionary) -> void:
 	var cars: Array = manifest.get("cars", [])
-	_check(cars.size() == 5, "manifest has five painted cars")
+	_check(cars.size() == 12, "manifest has twelve painted cars")
 	for car_value in cars:
 		var car: Dictionary = car_value
 		var car_id := str(car.get("asset_id", ""))

@@ -8,36 +8,103 @@
     "UNKNOWN/BLOCKING"
   ],
   "families": {
-    "longcat": ["longcat"],
-    "stepfun": ["stepfun"],
-    "glm": ["glm", "glm53", "glm54"],
-    "claude": ["opus", "claude"],
-    "gpt": ["sol", "gpt"],
-    "mistral": ["mistral"],
-    "seaglass": ["seaglass"],
-    "deepseek": ["deepseek"]
+    "longcat": [
+      "longcat"
+    ],
+    "stepfun": [
+      "stepfun"
+    ],
+    "glm": [
+      "glm",
+      "glm53",
+      "glm54"
+    ],
+    "claude": [
+      "opus",
+      "claude"
+    ],
+    "gpt": [
+      "sol",
+      "gpt"
+    ],
+    "mistral": [
+      "mistral"
+    ],
+    "seaglass": [
+      "seaglass"
+    ],
+    "deepseek": [
+      "deepseek"
+    ]
   },
   "route_name_lexicon": [
-    "anthropic", "claude", "opus", "sonnet", "haiku",
-    "openai", "gpt", "codex", "sol",
-    "zai", "glm", "glm53", "glm54",
-    "longcat", "stepfun", "mistral", "vibe", "venice",
-    "devin", "swe", "cognition",
-    "opencode", "seaglass", "deepseek", "particle",
-    "gemini", "qwen", "kimi", "grok", "minimax", "llama", "nemotron", "mimo",
-    "pickle", "tidepool", "iceman", "flint", "hy4", "jev", "openrouter", "cline"
+    "anthropic",
+    "claude",
+    "opus",
+    "sonnet",
+    "haiku",
+    "openai",
+    "gpt",
+    "codex",
+    "sol",
+    "zai",
+    "glm",
+    "glm53",
+    "glm54",
+    "longcat",
+    "stepfun",
+    "mistral",
+    "vibe",
+    "venice",
+    "devin",
+    "swe",
+    "cognition",
+    "opencode",
+    "seaglass",
+    "deepseek",
+    "particle",
+    "gemini",
+    "qwen",
+    "kimi",
+    "grok",
+    "minimax",
+    "llama",
+    "nemotron",
+    "mimo",
+    "pickle",
+    "tidepool",
+    "iceman",
+    "flint",
+    "hy4",
+    "jev",
+    "openrouter",
+    "cline"
   ],
   "routes": [
     {
       "id": "pi-longcat",
       "status": "COMPATIBLE-WITH-CONDITIONS",
-      "roles": ["authoring", "review"],
+      "roles": [
+        "authoring",
+        "review"
+      ],
       "family": "longcat",
       "service": "LongCat (Meituan) API through the local Pi harness",
-      "models": ["LongCat-2.5"],
-      "terms": ["provenance/provider_terms/pi-longcat/INTAKE.md"],
-      "identifiers": ["pi:longcat", "longcat/longcat-2.5"],
-      "manifest_keys": [{"provider": "pi-longcat"}],
+      "models": [
+        "LongCat-2.5"
+      ],
+      "terms": [
+        "provenance/provider_terms/pi-longcat/INTAKE.md"
+      ],
+      "identifiers": [
+        "pi:longcat",
+        "longcat/longcat-2.5"
+      ],
+      "manifest_keys": [
+        {
+          "provider": "pi-longcat"
+        }
+      ],
       "header_patterns": [
         "PI_PROVIDER=longcat",
         "longcat/LongCat-2\\.5",
@@ -48,13 +115,28 @@
     {
       "id": "pi-stepfun",
       "status": "COMPATIBLE-WITH-CONDITIONS",
-      "roles": ["authoring", "review"],
+      "roles": [
+        "authoring",
+        "review"
+      ],
       "family": "stepfun",
       "service": "StepFun Step Plan API through the local Pi harness",
-      "models": ["step-5-preview"],
-      "terms": ["provenance/provider_terms/pi-stepfun/INTAKE.md"],
-      "identifiers": ["pi:stepfun", "stepfun/step-5-preview"],
-      "manifest_keys": [{"provider": "pi-stepfun", "model": "step-5-preview"}],
+      "models": [
+        "step-5-preview"
+      ],
+      "terms": [
+        "provenance/provider_terms/pi-stepfun/INTAKE.md"
+      ],
+      "identifiers": [
+        "pi:stepfun",
+        "stepfun/step-5-preview"
+      ],
+      "manifest_keys": [
+        {
+          "provider": "pi-stepfun",
+          "model": "step-5-preview"
+        }
+      ],
       "header_patterns": [
         "PI_PROVIDER=stepfun",
         "step-5-preview` / `stepfun`",
@@ -67,24 +149,45 @@
     {
       "id": "opencode-stepfun",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": "stepfun",
       "service": "StepFun Step Plan provider through the OpenCode harness",
-      "models": ["stepfun-ai-step-plan/step-5-preview"],
-      "terms": ["provenance/provider_terms/pi-stepfun/INTAKE.md", "provenance/provider_terms/opencode/INTAKE.md"],
-      "identifiers": ["stepfun-ai-step-plan/step-5-preview"],
+      "models": [
+        "stepfun-ai-step-plan/step-5-preview"
+      ],
+      "terms": [
+        "provenance/provider_terms/pi-stepfun/INTAKE.md",
+        "provenance/provider_terms/opencode/INTAKE.md"
+      ],
+      "identifiers": [
+        "stepfun-ai-step-plan/step-5-preview"
+      ],
       "manifest_keys": [],
-      "header_patterns": ["stepfun-ai-step-plan/step-5-preview"]
+      "header_patterns": [
+        "stepfun-ai-step-plan/step-5-preview"
+      ]
     },
     {
       "id": "pi-zai-glm",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["authoring", "review"],
+      "roles": [
+        "authoring",
+        "review"
+      ],
       "family": "glm",
       "service": "Z.ai API through the local Pi harness (Pi provider zai)",
-      "models": ["glm-5.4", "glm-5.3"],
-      "terms": ["provenance/provider_terms/zai/INTAKE.md"],
-      "identifiers": ["pi:zai"],
+      "models": [
+        "glm-5.4",
+        "glm-5.3"
+      ],
+      "terms": [
+        "provenance/provider_terms/zai/INTAKE.md"
+      ],
+      "identifiers": [
+        "pi:zai"
+      ],
       "manifest_keys": [],
       "header_patterns": [
         "PI_PROVIDER=zai",
@@ -95,35 +198,65 @@
     {
       "id": "opencode-zai-glm",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": "glm",
       "service": "Z.ai coding-plan provider through the OpenCode harness",
-      "models": ["zai-coding-plan/glm-5.4", "zai-coding-plan/glm-5.3"],
-      "terms": ["provenance/provider_terms/zai/INTAKE.md", "provenance/provider_terms/opencode/INTAKE.md"],
-      "identifiers": ["zai-coding-plan/glm-5.4", "zai-coding-plan/glm-5.3"],
+      "models": [
+        "zai-coding-plan/glm-5.4",
+        "zai-coding-plan/glm-5.3"
+      ],
+      "terms": [
+        "provenance/provider_terms/zai/INTAKE.md",
+        "provenance/provider_terms/opencode/INTAKE.md"
+      ],
+      "identifiers": [
+        "zai-coding-plan/glm-5.4",
+        "zai-coding-plan/glm-5.3"
+      ],
       "manifest_keys": [],
-      "header_patterns": ["zai-coding-plan/glm-5\\.[0-9]"]
+      "header_patterns": [
+        "zai-coding-plan/glm-5\\.[0-9]"
+      ]
     },
     {
       "id": "codex-cli-zai-glm",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": "glm",
       "service": "Codex CLI harness configured with a Z.ai provider",
-      "models": ["GLM 5.3 (exact model ID not recorded in the repository)"],
-      "terms": ["provenance/provider_terms/zai/INTAKE.md"],
+      "models": [
+        "GLM 5.3 (exact model ID not recorded in the repository)"
+      ],
+      "terms": [
+        "provenance/provider_terms/zai/INTAKE.md"
+      ],
       "identifiers": [],
       "manifest_keys": [],
-      "header_patterns": ["Codex (CLI )?on Z\\.ai"]
+      "header_patterns": [
+        "Codex (CLI )?on Z\\.ai"
+      ]
     },
     {
       "id": "gha-zai-code-review",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["pr_review"],
+      "roles": [
+        "pr_review"
+      ],
       "family": "glm",
       "service": "Supplementary GitHub Actions PR reviewer (.github/workflows/zai-code-review.yml): Z.ai glm-5.3 / glm-5.3-flash with a StepFun Step Plan step-5-preview fast tier",
-      "models": ["glm-5.3", "glm-5.3-flash", "step-5-preview"],
-      "terms": ["provenance/provider_terms/zai/INTAKE.md", "provenance/provider_terms/pi-stepfun/INTAKE.md"],
+      "models": [
+        "glm-5.3",
+        "glm-5.3-flash",
+        "step-5-preview"
+      ],
+      "terms": [
+        "provenance/provider_terms/zai/INTAKE.md",
+        "provenance/provider_terms/pi-stepfun/INTAKE.md"
+      ],
       "identifiers": [],
       "manifest_keys": [],
       "header_patterns": []
@@ -131,12 +264,20 @@
     {
       "id": "claude-code-opus",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": "claude",
       "service": "First-party Claude Code CLI / Claude Agent SDK (account type not recorded)",
-      "models": ["claude-opus-5-5"],
-      "terms": ["provenance/provider_terms/claude-code-opus/INTAKE.md"],
-      "identifiers": ["claude-cli:claude-opus-5-5"],
+      "models": [
+        "claude-opus-5-5"
+      ],
+      "terms": [
+        "provenance/provider_terms/claude-code-opus/INTAKE.md"
+      ],
+      "identifiers": [
+        "claude-cli:claude-opus-5-5"
+      ],
       "manifest_keys": [],
       "header_patterns": [
         "Claude Code",
@@ -149,24 +290,43 @@
     {
       "id": "claude-code-owner-personal",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["authoring", "review", "coordinator"],
+      "roles": [
+        "authoring",
+        "review",
+        "coordinator"
+      ],
       "family": "claude",
       "service": "Claude Code (sessions and workflow subagents) on the owner's personal Claude account, from 2026-12-03",
-      "models": ["claude-opus-5-5"],
-      "terms": ["provenance/provider_terms/claude-code-owner-personal/INTAKE.md"],
+      "models": [
+        "claude-opus-5-5"
+      ],
+      "terms": [
+        "provenance/provider_terms/claude-code-owner-personal/INTAKE.md"
+      ],
       "identifiers": [],
       "manifest_keys": [],
-      "header_patterns": ["Claude Code workflow subagents"]
+      "header_patterns": [
+        "Claude Code workflow subagents"
+      ]
     },
     {
       "id": "pi-venice-opus",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": "claude",
       "service": "Venice API (provider venice) through the local Pi harness",
-      "models": ["claude-opus-5-5"],
-      "terms": ["provenance/provider_terms/pi-venice-opus/INTAKE.md"],
-      "identifiers": ["pi:venice", "venice/claude-opus-5-5"],
+      "models": [
+        "claude-opus-5-5"
+      ],
+      "terms": [
+        "provenance/provider_terms/pi-venice-opus/INTAKE.md"
+      ],
+      "identifiers": [
+        "pi:venice",
+        "venice/claude-opus-5-5"
+      ],
       "manifest_keys": [],
       "header_patterns": [
         "PI_PROVIDER=venice",
@@ -178,12 +338,20 @@
     {
       "id": "openai-codex-sol",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": "gpt",
       "service": "OpenAI Codex (native agent, CLI or API session) assigned GPT-6.2 Sol",
-      "models": ["gpt-6.2-sol"],
-      "terms": ["provenance/provider_terms/openai-codex-sol/INTAKE.md"],
-      "identifiers": ["codex:gpt-6.2-sol"],
+      "models": [
+        "gpt-6.2-sol"
+      ],
+      "terms": [
+        "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      ],
+      "identifiers": [
+        "codex:gpt-6.2-sol"
+      ],
       "manifest_keys": [],
       "header_patterns": [
         "GPT-6\\.2 Sol",
@@ -196,11 +364,17 @@
     {
       "id": "codex-cli-agent",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": null,
       "service": "Codex agent used for 2026-11-26 plan reviews; exact model not exposed",
-      "models": ["unknown (one report self-describes as GPT-5-based)"],
-      "terms": ["provenance/provider_terms/openai-codex-sol/INTAKE.md"],
+      "models": [
+        "unknown (one report self-describes as GPT-5-based)"
+      ],
+      "terms": [
+        "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      ],
       "identifiers": [],
       "manifest_keys": [],
       "header_patterns": [
@@ -212,47 +386,88 @@
     {
       "id": "codex-coordinator",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["coordinator", "authoring"],
+      "roles": [
+        "coordinator",
+        "authoring"
+      ],
       "family": null,
-      "service": "Codex coordinator sessions (lease runs 1e3d39cf from 2026-11-26 and e3a36bbc from 2026-11-30 to 2026-12-03 14:36 UTC); model and account not recorded",
-      "models": ["unknown"],
-      "terms": ["provenance/provider_terms/openai-codex-sol/INTAKE.md"],
-      "identifiers": [],
-      "manifest_keys": [],
+      "service": "Codex coordinator sessions (lease runs 1e3d39cf from 2026-11-26 and e3a36bbc from 2026-11-30 to 2026-12-03 14:36 UTC); model and account not recorded. The Dec 3/4 continuation identifies as GPT-6. Exact variant and account remain unrecorded",
+      "models": [
+        "unknown",
+        "gpt-6"
+      ],
+      "terms": [
+        "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      ],
+      "identifiers": [
+        "codex-main-session"
+      ],
+      "manifest_keys": [
+        {
+          "provider": "codex-coordinator",
+          "model": "gpt-6"
+        }
+      ],
       "header_patterns": []
     },
     {
       "id": "codex-longcat",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["coordinator", "authoring"],
+      "roles": [
+        "coordinator",
+        "authoring"
+      ],
       "family": "longcat",
       "service": "Codex harness configured with LongCat (Paseo agent 899d66d6, coordinator lease run 20c321ca, 2026-11-28 to 2026-11-30)",
-      "models": ["LongCat-2.5"],
-      "terms": ["provenance/provider_terms/pi-longcat/INTAKE.md"],
-      "identifiers": ["codex-longcat/longcat-2.5"],
+      "models": [
+        "LongCat-2.5"
+      ],
+      "terms": [
+        "provenance/provider_terms/pi-longcat/INTAKE.md"
+      ],
+      "identifiers": [
+        "codex-longcat/longcat-2.5"
+      ],
       "manifest_keys": [],
       "header_patterns": []
     },
     {
       "id": "devin-cli",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["authoring", "review"],
+      "roles": [
+        "authoring",
+        "review"
+      ],
       "family": null,
       "service": "Local Devin CLI (Cognition)",
-      "models": ["swe-2-1-max", "SWE-2.1 Max (implementation workers)"],
-      "terms": ["provenance/provider_terms/devin/INTAKE.md"],
+      "models": [
+        "swe-2-1-max",
+        "SWE-2.1 Max (implementation workers)"
+      ],
+      "terms": [
+        "provenance/provider_terms/devin/INTAKE.md"
+      ],
       "identifiers": [],
       "manifest_keys": [],
-      "header_patterns": ["Devin CLI", "swe-2-1-max"]
+      "header_patterns": [
+        "Devin CLI",
+        "swe-2-1-max"
+      ]
     },
     {
       "id": "devin-github-pr",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["authoring"],
+      "roles": [
+        "authoring"
+      ],
       "family": null,
       "service": "Devin (devin.ai) GitHub integration; PR #1 commit 414a7d3 'Generated with Devin'",
-      "models": ["unknown"],
-      "terms": ["provenance/provider_terms/devin/INTAKE.md"],
+      "models": [
+        "unknown"
+      ],
+      "terms": [
+        "provenance/provider_terms/devin/INTAKE.md"
+      ],
       "identifiers": [],
       "manifest_keys": [],
       "header_patterns": []
@@ -260,59 +475,120 @@
     {
       "id": "pi-mistral",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": "mistral",
       "service": "Mistral Large 4 through the local Pi harness (exact Pi provider ID not recorded)",
-      "models": ["mistral-large-4"],
-      "terms": ["provenance/provider_terms/mistral/INTAKE.md"],
-      "identifiers": ["pi:mistral"],
+      "models": [
+        "mistral-large-4"
+      ],
+      "terms": [
+        "provenance/provider_terms/mistral/INTAKE.md"
+      ],
+      "identifiers": [
+        "pi:mistral"
+      ],
       "manifest_keys": [],
-      "header_patterns": ["Mistral Large 4 via Pi"]
+      "header_patterns": [
+        "Mistral Large 4 via Pi"
+      ]
     },
     {
       "id": "vibe-mistral",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": "mistral",
       "service": "Mistral Vibe CLI",
-      "models": ["mistral-large-4", "mistral-large-4-0-3"],
-      "terms": ["provenance/provider_terms/mistral/INTAKE.md"],
-      "identifiers": ["vibe:mistral-large-4", "vibe:mistral-large-4-0-3"],
+      "models": [
+        "mistral-large-4",
+        "mistral-large-4-0-3"
+      ],
+      "terms": [
+        "provenance/provider_terms/mistral/INTAKE.md"
+      ],
+      "identifiers": [
+        "vibe:mistral-large-4",
+        "vibe:mistral-large-4-0-3"
+      ],
       "manifest_keys": [],
-      "header_patterns": ["Mistral Vibe", "VIBE_ACTIVE_MODEL=", "through Vibe"]
+      "header_patterns": [
+        "Mistral Vibe",
+        "VIBE_ACTIVE_MODEL=",
+        "through Vibe"
+      ]
     },
     {
       "id": "opencode-seaglass",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": "seaglass",
       "service": "OpenCode hosted free model Seaglass Alpha (stealth model; maker not disclosed)",
-      "models": ["opencode/seaglass-alpha-free"],
-      "terms": ["provenance/provider_terms/opencode/INTAKE.md"],
-      "identifiers": ["opencode/seaglass-alpha-free"],
+      "models": [
+        "opencode/seaglass-alpha-free"
+      ],
+      "terms": [
+        "provenance/provider_terms/opencode/INTAKE.md"
+      ],
+      "identifiers": [
+        "opencode/seaglass-alpha-free"
+      ],
       "manifest_keys": [],
-      "header_patterns": ["opencode/seaglass-alpha-free"]
+      "header_patterns": [
+        "opencode/seaglass-alpha-free"
+      ]
     },
     {
       "id": "opencode-deepseek",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["authoring", "review"],
+      "roles": [
+        "authoring",
+        "review"
+      ],
       "family": "deepseek",
       "service": "OpenCode hosted free model DeepSeek V4.1 Flash",
-      "models": ["opencode/deepseek-v4.1-flash-free"],
-      "terms": ["provenance/provider_terms/opencode/INTAKE.md", "provenance/provider_terms/opencode-deepseek/INTAKE.md"],
-      "identifiers": ["opencode/deepseek-v4.1-flash-free", "opencode/deepseek"],
-      "manifest_keys": [{"provider": "opencode", "model": "deepseek-v4.1-flash-free"}, {"provider": "opencode-deepseek"}],
-      "header_patterns": ["opencode/deepseek-v4\\.1-flash-free"]
+      "models": [
+        "opencode/deepseek-v4.1-flash-free"
+      ],
+      "terms": [
+        "provenance/provider_terms/opencode/INTAKE.md",
+        "provenance/provider_terms/opencode-deepseek/INTAKE.md"
+      ],
+      "identifiers": [
+        "opencode/deepseek-v4.1-flash-free",
+        "opencode/deepseek"
+      ],
+      "manifest_keys": [
+        {
+          "provider": "opencode",
+          "model": "deepseek-v4.1-flash-free"
+        },
+        {
+          "provider": "opencode-deepseek"
+        }
+      ],
+      "header_patterns": [
+        "opencode/deepseek-v4\\.1-flash-free"
+      ]
     },
     {
       "id": "opencode-particle",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["authoring"],
+      "roles": [
+        "authoring"
+      ],
       "family": null,
       "service": "OpenCode free model Particle-1 (exact model ID not recorded in the repository)",
-      "models": ["unknown (recorded as 'Particle-1 free')"],
-      "terms": ["provenance/provider_terms/opencode/INTAKE.md"],
+      "models": [
+        "unknown (recorded as 'Particle-1 free')"
+      ],
+      "terms": [
+        "provenance/provider_terms/opencode/INTAKE.md"
+      ],
       "identifiers": [],
       "manifest_keys": [],
       "header_patterns": []
@@ -320,10 +596,14 @@
     {
       "id": "unknown-82923d41",
       "status": "UNKNOWN/BLOCKING",
-      "roles": ["review"],
+      "roles": [
+        "review"
+      ],
       "family": null,
       "service": "Unknown: plan review 82923d41 records its reviewer and model as unknown",
-      "models": ["unknown"],
+      "models": [
+        "unknown"
+      ],
       "terms": [],
       "identifiers": [],
       "manifest_keys": [],

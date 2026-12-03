@@ -1,6 +1,6 @@
 # M4B frozen no-optimization dry-run review, candidate 7dcc76e
 
-Reviewer model/provider: GLM 5.3 through Z.ai coding plan (Pi session
+Reviewer model/provider: GLM 5.3 via Pi through the Z.ai coding plan (session
 `01a23e12-f8c2-7176-a6f1-a4567a2ea464`, reasoning level high). Private plain
 archive `work/agents/continuation-20261203/review-m4b-frozen-glm53/source`
 (no `.git` of its own; all Git access was read-only against the shared root).

@@ -23,8 +23,8 @@ class GeneratorTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def test_counts_bounds_hashes_and_targets(self) -> None:
-        self.assertEqual(len(self.manifest["cars"]), 5)
-        self.assertEqual([car["display_name"] for car in self.manifest["cars"]][-2:], ["Trailbox", "Longshot"])
+        self.assertEqual(len(self.manifest["cars"]), 12)
+        self.assertEqual([car["display_name"] for car in self.manifest["cars"]][3:5], ["Trailbox", "Longshot"])
         for car in self.manifest["cars"]:
             dims = car["declared_dimensions"]
             expected_size = [dims["width_m"], dims["height_m"], dims["length_m"]]
@@ -53,7 +53,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(first_files, second_files)
         for relative in first_files:
             self.assertEqual((self.output / relative).read_bytes(), (second / relative).read_bytes())
-        for slug in ("comet", "slidewinder", "sparrow", "trailbox", "longshot"):
+        for slug in [Path(car["visual_recipe"]["path"]).parent.name for car in self.manifest["cars"]]:
             source = self.repo_root / "assets/cars/starter" / slug / "visual_recipe.json"
             emitted = self.output / slug / "visual_recipe.json"
             self.assertEqual(source.read_bytes(), emitted.read_bytes())

@@ -62,7 +62,7 @@ func _run() -> void:
 	_check(generator.get("sha256", "") == _hash("res://tools/car_visual_lab/generate.py"), "generator source hash")
 
 	var cars: Array = manifest.get("cars", [])
-	_check(cars.size() == 5, "five starter and Coastal car candidates")
+	_check(cars.size() == 12, "twelve playable car candidates")
 	var imported_by_car := {}
 	var contact_images: Array[Image] = []
 	var car_order: Array[String] = []
@@ -157,14 +157,14 @@ func _run() -> void:
 	_check(not bool(wrong_winding.get("ok", true)) and wrong_winding.get("code", "") == "inconsistent_winding", "deliberate wrong-winding refusal")
 
 	var proof_ok := true
-	if contact_images.size() == 20:
+	if contact_images.size() == cars.size() * VIEWS.size():
 		var sheet := ProofRenderer.make_contact_sheet(contact_images, 4, Vector2i(360, 240))
 		var sheet_path := proof_dir.path_join("contact_sheet.png")
 		proof_ok = _write_png(sheet, sheet_path) and proof_ok
 		_check(_image_has_content(sheet), "contact sheet has rendered content")
 		_proof_records.append({"kind": "contact_sheet", "path": sheet_path, "sha256": _hash(sheet_path), "columns": VIEWS, "rows": car_order})
 	else:
-		_check(false, "all twenty contact-sheet views rendered")
+		_check(false, "each car has all contact-sheet views")
 	for car_id in car_order:
 		if not imported_by_car.has(car_id):
 			continue

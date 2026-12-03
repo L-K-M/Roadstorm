@@ -73,7 +73,7 @@ work/car_visual_lab/run.*/proof/<car>_turntable_00.png ... _07.png
 ```
 
 The contact sheet has four columns (`front_three_quarter`, `side`,
-`rear_three_quarter`, `top`) and five rows in manifest car order. The turntable
+`rear_three_quarter`, `top`) and twelve rows in manifest car order. The turntable
 uses eight yaw poses around `+Y` with a fixed front-three-quarter camera.
 
 ## Limits

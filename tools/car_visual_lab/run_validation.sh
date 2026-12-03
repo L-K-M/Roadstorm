@@ -184,7 +184,8 @@ fi
 cp "$script_dir/lab_project.godot" "$stage/project.godot" || exit 1
 cp -R "$run_dir/generated-a" "$stage/assets/cars/starter" || exit 1
 cp -R "$project/content/cars/starter" "$stage/content/cars/" || exit 1
-cp -R "$project/content/cars/rewards_a" "$stage/content/cars/" || exit 1
+cp -R "$project/content/cars/rewards_a" "$project/content/cars/rewards_b" \
+	"$project/content/cars/rewards_c" "$stage/content/cars/" || exit 1
 cp -R "$script_dir" "$stage/tools/car_visual_lab" || exit 1
 find "$stage" -type d -name .godot -prune -exec rm -rf {} + 2>/dev/null
 find "$stage" -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null
@@ -229,7 +230,7 @@ assert summary["pass"] is True
 assert summary["checks_failed"] == 0
 assert summary["checks"] > 0
 assert proof["schema_version"] == "roadstorm.starter_car_visual_proof.v1"
-assert len(proof["artifacts"]) == 6
+assert len(proof["artifacts"]) == len(summary["cases"]) + 1
 print(f"[car-visual-lab] summary checks={summary['checks']} failed={summary['checks_failed']} proof_artifacts={summary['proof_artifacts']}")
 PY
 

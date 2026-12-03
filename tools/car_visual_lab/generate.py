@@ -16,11 +16,11 @@ import sys
 from pathlib import Path
 from typing import Iterable
 
-GENERATOR_VERSION = "1.1.0"
+GENERATOR_VERSION = "1.2.0"
 SCHEMA_VERSION = "roadstorm.starter_car_visual_manifest.v1"
 RECIPE_SCHEMA = "roadstorm.starter_car_visual_recipe.v1"
 GENERATED_DATE = "2026-12-03"
-TASK_ID = "j42-coastal-cars-step"
+TASK_ID = "roadstorm-race-car-candidates"
 BOUNDS_TOLERANCE_M = 0.01
 MATERIAL_ORDER = ("body", "glass", "tire", "trim")
 TARGETS = {
@@ -299,6 +299,9 @@ def add_cabin(mesh: MeshBuilder, recipe: dict, dims: dict, lod: int) -> None:
         # Rounded hatches taper both ends more strongly than the rally cabin.
         end_taper = 1.0 - (1.0 - float(cabin["end_taper"])) * (abs(2.0 * t - 1.0) ** 2)
         roof_lift = float(cabin["roof_lift"]) * math.sin(math.pi * t)
+        front_drop = float(cabin.get("front_roof_drop_ratio", 0.0)) * max(1.0 - 3.0 * t, 0.0)
+        rear_drop = float(cabin.get("rear_roof_drop_ratio", 0.0)) * max(3.0 * t - 2.0, 0.0)
+        roof_lift -= height * (front_drop + rear_drop)
         half_width = width * float(cabin["half_width_ratio"]) * end_taper * 0.5
         roof_width = width * float(cabin["roof_half_width_ratio"]) * lerp(1.0, end_taper, 0.45) * 0.5
         rings.append(
@@ -448,7 +451,7 @@ def add_wing(mesh: MeshBuilder, recipe: dict, dims: dict, lod: int) -> None:
         (width * float(wing["width_ratio"]), thickness, length * float(wing["depth_ratio"])),
         "body",
     )
-    if lod < 2:
+    if lod < 2 or wing.get("supports_at_lod2", False):
         support_height = height * float(wing["support_height_ratio"])
         support_y = height - thickness - support_height * 0.5
         for side in (-1.0, 1.0):
@@ -537,6 +540,12 @@ def generate_mesh(recipe: dict, handling: dict, lod: int) -> MeshBuilder:
     add_wing(mesh, recipe, dims, lod)
     if handling["car_id"] in ("car.trailbox", "car.longshot"):
         add_signature_details(mesh, recipe, dims, lod)
+    if lod < 2:
+        axes = (width, height, length)
+        for accent in style.get("accents", []):
+            center = tuple(scale * ratio for scale, ratio in zip(axes, accent["center"]))
+            size = tuple(scale * ratio for scale, ratio in zip(axes, accent["size"]))
+            mesh.add_box(center, size, accent["material"])
     return mesh
 
 
@@ -619,6 +628,13 @@ def generate(output_root: Path, repo_root: Path) -> dict:
         ("sparrow", Path("content/cars/starter/sparrow.json")),
         ("trailbox", Path("content/cars/rewards_a/trailbox.json")),
         ("longshot", Path("content/cars/rewards_a/longshot.json")),
+        ("meridian", Path("content/cars/rewards_a/meridian.json")),
+        ("rook", Path("content/cars/rewards_b/rook.json")),
+        ("sandhammer", Path("content/cars/rewards_b/sandhammer.json")),
+        ("prism", Path("content/cars/rewards_b/prism.json")),
+        ("vortex", Path("content/cars/rewards_c/vortex.json")),
+        ("arrowhead", Path("content/cars/rewards_c/arrowhead.json")),
+        ("thunderbrick", Path("content/cars/rewards_c/thunderbrick.json")),
     )
     for slug, handling_rel in car_specs:
         recipe_rel = Path("assets/cars/starter") / slug / "visual_recipe.json"
@@ -724,10 +740,8 @@ def generate(output_root: Path, repo_root: Path) -> dict:
         "origin": "llm_script_generated",
         "provenance": {
             "task_id": TASK_ID,
-            "authoring_route": "coding-agent implementation worker",
-            "provider": "stepfun",
-            "model": "step-5-preview",
-            "task_reference": "work/agents/continuation-20261203/j42-coastal-cars-step/task.md",
+            "authoring_route": "See the per-car authoring routes in assets/manifest.json",
+            "task_reference": "docs/evidence/j42-fleet-visuals-20261204.md",
             "inputs": "Committed provisional handling recipes plus original editable visual recipes",
             "external_creative_inputs": [],
             "rights": "CC0-1.0 for original visual recipes and mesh/material outputs; Unlicense for generator code",
@@ -735,15 +749,15 @@ def generate(output_root: Path, repo_root: Path) -> dict:
             "reproducibility": "canonical_deterministic",
         },
         "review": {
-            "technical": "pass in the pinned-Godot car visual lab for the three starter cars before J42; five-car evidence recorded separately in ../result.md",
+            "technical": "Pinned-engine measurements are recorded in the car visual evidence",
             "visual": "pending_coordinator_review",
             "reviewer": None,
             "approval_revision": None,
             "release_inclusion": False,
         },
         "limitations": [
-            "Visual mesh candidates only; no collision shapes, contact proxies, handling, physics, or scene integration.",
-            "Four flat-color material slots; no textures, decals, paints, damage states, or animated parts.",
+            "The stock race path consumes these visual meshes. Collision shapes and handling have separate sources.",
+            "Four flat-color material slots. Textures, decals, detachable parts and damage states remain pending.",
             "No visual approval, release inclusion or M5 acceptance is claimed.",
         ],
         "cars": car_records,

@@ -41,6 +41,48 @@ const PAINTS := {
 		{"name": "cherry_pop", "hex": "#F989BE"},
 		{"name": "violet_flare", "hex": "#C8A0FE"},
 	],
+	"car.meridian": [
+		{"name": "grand_mint", "hex": "#73EBA9"},
+		{"name": "morning_lilac", "hex": "#D39CFF"},
+		{"name": "amber_arc", "hex": "#FFCA6E"},
+		{"name": "coast_blue", "hex": "#75CBFF"},
+	],
+	"car.rook": [
+		{"name": "rally_rose", "hex": "#FF94A1"},
+		{"name": "yellow_banner", "hex": "#F4E84B"},
+		{"name": "field_mint", "hex": "#65ED91"},
+		{"name": "ice_blue", "hex": "#76E6FC"},
+	],
+	"car.sandhammer": [
+		{"name": "sand_yellow", "hex": "#FDD45D"},
+		{"name": "berry_satin", "hex": "#FF9ECA"},
+		{"name": "port_cyan", "hex": "#55DDF7"},
+		{"name": "palm_green", "hex": "#88EA64"},
+	],
+	"car.prism": [
+		{"name": "prism_pink", "hex": "#FF9DF5"},
+		{"name": "prism_blue", "hex": "#8CD1FF"},
+		{"name": "prism_lime", "hex": "#BBF47A"},
+		{"name": "prism_gold", "hex": "#FFBD61"},
+	],
+	"car.vortex": [
+		{"name": "sunset_salmon", "hex": "#FFA988"},
+		{"name": "lake_cyan", "hex": "#65ECF5"},
+		{"name": "orchid_cloud", "hex": "#C69CFF"},
+		{"name": "lime_fizz", "hex": "#D0FA62"},
+	],
+	"car.arrowhead": [
+		{"name": "apricot_grid", "hex": "#FFB969"},
+		{"name": "sprint_green", "hex": "#5EFAA0"},
+		{"name": "frost_blue", "hex": "#8AD7FF"},
+		{"name": "pink_flash", "hex": "#FB9AD5"},
+	],
+	"car.thunderbrick": [
+		{"name": "van_coral", "hex": "#FFA095"},
+		{"name": "comic_yellow", "hex": "#FDE45E"},
+		{"name": "mint_flash", "hex": "#74F3CC"},
+		{"name": "violet_soda", "hex": "#DB9BFF"},
+	],
 }
 
 ## Applies one authored paint to only the `body` surface of an imported car mesh.
