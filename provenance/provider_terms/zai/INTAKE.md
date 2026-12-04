@@ -8,6 +8,7 @@ Covers every route that used a Z.ai GLM model:
 | `opencode-zai-glm` | OpenCode, provider `zai-coding-plan` | `glm-5.4`, `glm-5.3` | Plan review `baddc856`; two M4B v2 plan reviews |
 | `codex-cli-zai-glm` | Codex CLI configured with Z.ai | GLM 5.3 | Named on 2026-12-03 as the non-OpenAI second checkpoint reviewer (`docs/STATUS.md` takeover entry); no committed report yet |
 | `gha-zai-code-review` | GitHub Actions, `.github/workflows/zai-code-review.yml` | `glm-5.3`, `glm-5.3-flash` (plus a StepFun `step-5-preview` fast tier) | Supplementary PR reviewer; output is PR comments, not repository files |
+| `vibe-zai-glm` | Mistral Vibe CLI through the Mistral allocation | `zai-glm-5-3-flash` | Impact runner and response-witness rechecks (2026-12-04); account facts unverified |
 
 Prepared 2026-12-03 by job J30 from source `d508477`. No account, API key,
 plan or balance was inspected. Whether each route used an individual

@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | `pi-mistral` | Pi (exact Pi provider ID not recorded) | `mistral-large-4` | Plan review `84f146b5` (2026-11-26) |
 | `vibe-mistral` | Mistral Vibe CLI | `mistral-large-4`; one recheck reports `mistral-large-4-0-3` | Four checkpoint reviews (2026-12-01 and 2026-12-03) |
+| `vibe-zai-glm` | Mistral Vibe CLI through the Mistral allocation | `zai-glm-5-3-flash` | Impact runner and response-witness rechecks (2026-12-04); account facts unverified |
 
 No Mistral route is recorded as authoring committed implementation code or
 assets. Prepared 2026-12-03 by job J30 from source `d508477`. No account,

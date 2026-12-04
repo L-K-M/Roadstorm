@@ -509,6 +509,29 @@
       ]
     },
     {
+      "id": "vibe-zai-glm",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
+      "roles": [
+        "review"
+      ],
+      "family": "glm",
+      "service": "Mistral Vibe CLI through the Mistral allocation",
+      "models": [
+        "zai-glm-5-3-flash"
+      ],
+      "terms": [
+        "provenance/provider_terms/zai/INTAKE.md",
+        "provenance/provider_terms/mistral/INTAKE.md"
+      ],
+      "identifiers": [
+        "zai-glm-5-3-flash"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "zai-glm-5-3-flash"
+      ]
+    },
+    {
       "id": "vibe-mistral",
       "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
