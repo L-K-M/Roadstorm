@@ -8,7 +8,7 @@ const EventConfig := preload("res://src/modes/event_config.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 ## A catalog car with no starter mesh, so RaceWorld builds a dimension graybox.
-const GRAYBOX_CAR_ID := "car.thunderbrick"
+const REWARD_CAR_ID := "car.thunderbrick"
 const RACING_BUTTONS := ["Pause / Resume (P)", "Return to Menu (Esc)"]
 const RESULTS_BUTTONS := ["Rematch (R)", "Return to Menu (Esc)"]
 
@@ -385,7 +385,9 @@ func _finish_rematch() -> Dictionary:
 	# J03 regression: rows show mm:ss.mmm or STATUS (reason), never <null>.
 	c.check(not world._results.text.contains("<null>"), "results rows never print <null>")
 	var lines := world._results.text.split("\n")
-	c.equal(lines.size(), result_entries.size() + 1, "one results row per entry")
+	var footer := "Credits could not be saved for this profile."
+	c.equal(lines.size(), result_entries.size() + 2, "one header, one row per racer and one credit status")
+	c.equal(lines[-1], footer, "fixture without a bound profile shows the credit refusal")
 	var row_mismatches: Array[String] = []
 	for index in range(mini(result_entries.size(), lines.size() - 1)):
 		var entry: Dictionary = result_entries[index]
@@ -394,8 +396,9 @@ func _finish_rematch() -> Dictionary:
 			expected = _race_time(float(entry["display_time_s"]))
 		else:
 			expected = "%s (%s)" % [str(entry["status"]).to_upper(), str(entry["dnf_reason"])]
-		if not lines[index + 1].ends_with("  " + expected):
-			row_mismatches.append("%s != ...%s" % [lines[index + 1], expected])
+		var expected_row := "%d  %s  %s" % [int(entry["place"]), str(entry["display_name"]), expected]
+		if lines[index + 1] != expected_row:
+			row_mismatches.append("%s != %s" % [lines[index + 1], expected_row])
 	c.check(row_mismatches.is_empty(), "rows show mm:ss.mmm or STATUS (reason): " + str(row_mismatches))
 	c.equal(_button_texts(world), RESULTS_BUTTONS, "results offer rematch and menu")
 	var old_id: int = world.attempt_id
@@ -430,13 +433,13 @@ func _menu_scene_transition() -> Dictionary:
 	return c.result()
 
 
-## Fresh RaceWorld with a dimension-graybox human car: graybox orientation,
-## a forced human DNF through results and rematch, and the Esc abandon confirm.
+## Fresh RaceWorld with a reward car, including visual orientation, a forced
+## DNF and rematch, and the Esc abandon confirmation.
 func _fresh_world_cases() -> void:
 	if is_instance_valid(current_scene):
 		current_scene.free()
 	var saved_car := Presentation.selected_car_id
-	Presentation.selected_car_id = GRAYBOX_CAR_ID
+	Presentation.selected_car_id = REWARD_CAR_ID
 	fresh = RaceScene.instantiate() as RaceWorld
 	fresh.set_physics_process(false)
 	root.add_child(fresh)
@@ -447,34 +450,35 @@ func _fresh_world_cases() -> void:
 	fresh.set_physics_process(false)
 	if not fresh.setup_error.is_empty():
 		var setup := Case.new()
-		setup.name = "fresh_graybox_world_setup"
+		setup.name = "fresh_reward_car_world_setup"
 		setup.check(false, fresh.setup_error)
 		results.append(setup.result())
 		return
-	results.append(_graybox_orientation())
+	results.append(_reward_car_orientation())
 	results.append(_forced_dnf_results())
 	results.append(await _esc_abandon_confirm())
 	await _configured_event_case()
 
 
-## J03 regression: the dimension graybox long axis lies along car forward.
-func _graybox_orientation() -> Dictionary:
+## The imported reward car must keep its declared length along local -Z.
+func _reward_car_orientation() -> Dictionary:
 	var c := Case.new()
-	c.name = "dimension_graybox_long_axis_forward"
+	c.name = "reward_car_long_axis_forward"
 	var report := fresh.ownership_report()
-	c.equal(report["human_visual_kind"], "dimension_graybox", "selected car uses the dimension graybox")
+	c.equal(report["human_visual_kind"], "starter_lod", "selected car uses a production LOD")
 	var human := fresh._car_nodes[fresh.HUMAN_ID] as MeshInstance3D
-	var box := human.mesh as BoxMesh
-	c.check(box != null, "graybox mesh is a BoxMesh")
-	if box == null:
+	var mesh := human.mesh as ArrayMesh
+	c.check(mesh != null, "reward car has an imported ArrayMesh")
+	if mesh == null:
 		return c.result()
 	fresh.snap_presentation()
 	var dims: Dictionary = report["human_visual_dimensions"]
 	var length := float(dims["length_m"])
 	var width := float(dims["width_m"])
 	c.check(length > width, "recipe length exceeds width")
-	var size := box.size
-	c.check(is_equal_approx(size.y, float(dims["height_m"])), "BoxMesh height matches recipe")
+	var size := mesh.get_aabb().size
+	var tolerance_m := 0.01 # Fleet visual manifest bounds tolerance.
+	c.check(absf(size.y - float(dims["height_m"])) <= tolerance_m, "mesh height matches recipe")
 	var local_long := Vector3.FORWARD if size.z >= size.x else Vector3.RIGHT
 	var long_world := (human.global_basis * local_long).normalized()
 	# Road forward comes from committed course progress, independent of the mesh.
@@ -486,8 +490,8 @@ func _graybox_orientation() -> Dictionary:
 		road_forward = sample.forward
 	c.check(road_forward.length() > 0.5, "road forward found at the human station")
 	var alignment := absf(long_world.dot(road_forward.normalized()))
-	c.check(alignment > 0.99, "graybox long axis lies along forward (|dot|=%.4f)" % alignment)
-	c.check(is_equal_approx(size.z, length) and is_equal_approx(size.x, width), "BoxMesh Z is length and X is width (got %s)" % str(size))
+	c.check(alignment > 0.99, "mesh long axis lies along forward (|dot|=%.4f)" % alignment)
+	c.check(absf(size.z - length) <= tolerance_m and absf(size.x - width) <= tolerance_m, "Mesh Z is length and X is width (got %s)" % str(size))
 	return c.result()
 
 
@@ -545,7 +549,7 @@ func _configured_event_case() -> void:
 		current_scene.free()
 	var saved_profile: Dictionary = Presentation.profile_snapshot.duplicate(true)
 	Presentation.profile_snapshot = {"profile_id": "profile.j10.lab", "settings": {"effects_volume": 0.0, "music_volume": 0.0}}
-	var built := EventConfig.from_dictionary({"course_id": "course.riviera_run", "car_id": GRAYBOX_CAR_ID,
+	var built := EventConfig.from_dictionary({"course_id": "course.riviera_run", "car_id": REWARD_CAR_ID,
 		"laps": 3, "difficulty": "expert", "configuration": "garage", "seed": 77,
 		"finish_policy": "wait_for_humans"})
 	var c := Case.new()
@@ -569,9 +573,9 @@ func _configured_event_case() -> void:
 	c.equal(report["event_config"]["seed"], 77, "scene receives explicit seed")
 	c.equal(report["event_config"]["finish_policy"], "wait_for_humans", "scene receives finish policy")
 	c.equal(report["cars"], 8, "scene fills the standard eight-car field")
-	c.equal(report["human_car_id"], GRAYBOX_CAR_ID, "scene receives selected car")
+	c.equal(report["human_car_id"], REWARD_CAR_ID, "scene receives selected car")
 	c.equal(str(fresh.flow.snapshot()["profile_id"]), "profile.j10.lab", "GameFlow receives real selected profile id")
-	c.equal(str(fresh.flow.snapshot()["car_id"]), GRAYBOX_CAR_ID, "GameFlow receives selected catalog car id")
+	c.equal(str(fresh.flow.snapshot()["car_id"]), REWARD_CAR_ID, "GameFlow receives selected catalog car id")
 	c.equal(str(report["course_look_palette_id"]), "riviera_run", "configured course keeps selected look")
 	c.equal(fresh.simulation.state.laps, 3, "RaceState receives configured laps")
 	c.equal(fresh.simulation.state.finish_policy_name, "wait_for_humans", "RaceState receives configured finish policy")
