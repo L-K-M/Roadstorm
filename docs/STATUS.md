@@ -1382,3 +1382,18 @@ The development export still contains 22 release-excluded candidates.
 Production contact and timing, the remaining Career and cosmetic damage,
 accepted learned opponents, physical pad and full-lap reference checks,
 audible and rights approval, title and publication remain open.
+
+## 2026-12-04 owner direction reconciliation
+
+The owner authorized use of outputs from available models for this project
+and directed that the DeepSeek engine sounds, Claude contributions and Z.ai
+code be kept. The route register and asset records now reflect that direction
+for identified routes. Account details that were not provided remain recorded
+as unverified. Two independent reviews found stale and duplicated manifest
+wording; the revised candidate corrected those entries and passed scoped
+rechecks. See `review/implementation/owner-direction-glyph-20261204.md` and
+`review/implementation/owner-direction-second-20261204.md`.
+
+This resolves the requests for individual model-route approvals. Asset quality,
+physical controller and platform verification, the production physics budget,
+learned opponents and final release checks remain open.

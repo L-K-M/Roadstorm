@@ -90,9 +90,8 @@ intake and were unchanged at this capture.
 
 ## Status
 
-**UNKNOWN/BLOCKING.** Public terms are captured; account applicability and
-dedication compatibility are not resolved. Material authored through this
-route (including this file and the rest of job J30) must not ship as cleared
-project material until the owner records a disposition (see
-[`../../OPEN_ITEMS.md`](../../OPEN_ITEMS.md) OI-13 and the owner questions
-there).
+**COMPATIBLE-WITH-CONDITIONS** under the owner's 2026-12-04 direction, which
+specifically retains Claude contributions. Public terms are captured; account
+applicability and legal compatibility are not verified. No individual owner
+disposition is outstanding, and actual notice/review gates remain (see
+[`../../OPEN_ITEMS.md`](../../OPEN_ITEMS.md) OI-13).

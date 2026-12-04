@@ -1,7 +1,14 @@
 {
   "schema": "roadstorm.route_register.v1",
   "prepared": "2026-12-03",
+  "reconciled": "2026-12-04",
+  "owner_direction_date": "2026-12-04",
+  "resolved_route_open_items": [
+    "OI-02",
+    "OI-03"
+  ],
   "purpose": "Machine-readable companion to PROVIDER_TERMS.md. Every route here must have a row in PROVIDER_TERMS.md with the same status, and every route row there must appear here. provenance/tools/check_route_register.py uses this file to attribute review reports, manifest authoring fields, evidence filenames and route identifiers to registered routes. It records attribution evidence only; it grants no rights and verifies no terms.",
+  "disposition_basis": "The owner's 2026-12-04 direction authorizes generated output for this project without individual route approvals, retains DeepSeek/OpenCode engine sounds, Claude contributions and Z.ai code, and extends LongCat/StepFun acceptance to other harnesses. COMPATIBLE-WITH-CONDITIONS is the project's use decision for identified routes, not provider permission, verified account facts or a legal determination. UNKNOWN/BLOCKING remains only for the two unknown-route attribution gaps, not pending owner consent.",
   "statuses": [
     "VERIFIED",
     "COMPATIBLE-WITH-CONDITIONS",
@@ -148,7 +155,7 @@
     },
     {
       "id": "opencode-stepfun",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -171,7 +178,7 @@
     },
     {
       "id": "pi-zai-glm",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "authoring",
         "review"
@@ -197,7 +204,7 @@
     },
     {
       "id": "opencode-zai-glm",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -222,7 +229,7 @@
     },
     {
       "id": "codex-cli-zai-glm",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -242,7 +249,7 @@
     },
     {
       "id": "gha-zai-code-review",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "pr_review"
       ],
@@ -263,7 +270,7 @@
     },
     {
       "id": "claude-code-opus",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -289,7 +296,7 @@
     },
     {
       "id": "claude-code-owner-personal",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "authoring",
         "review",
@@ -311,7 +318,7 @@
     },
     {
       "id": "pi-venice-opus",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -337,7 +344,7 @@
     },
     {
       "id": "openai-codex-sol",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -363,7 +370,7 @@
     },
     {
       "id": "codex-cli-agent",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -385,7 +392,7 @@
     },
     {
       "id": "codex-coordinator",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "coordinator",
         "authoring"
@@ -412,7 +419,7 @@
     },
     {
       "id": "codex-longcat",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "coordinator",
         "authoring"
@@ -433,7 +440,7 @@
     },
     {
       "id": "devin-cli",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "authoring",
         "review"
@@ -456,7 +463,7 @@
     },
     {
       "id": "devin-github-pr",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "authoring"
       ],
@@ -474,7 +481,7 @@
     },
     {
       "id": "pi-mistral",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -496,7 +503,7 @@
     },
     {
       "id": "vibe-mistral",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -524,7 +531,7 @@
     },
     {
       "id": "opencode-seaglass",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review"
       ],
@@ -546,7 +553,7 @@
     },
     {
       "id": "opencode-deepseek",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "authoring",
         "review"
@@ -579,7 +586,7 @@
     },
     {
       "id": "opencode-particle",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "authoring"
       ],
@@ -613,7 +620,7 @@
     },
     {
       "id": "command-code-reflection-beam",
-      "status": "UNKNOWN/BLOCKING",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
         "review",
         "authoring"
@@ -649,6 +656,50 @@
       "identifiers": [],
       "manifest_keys": [],
       "header_patterns": []
+    },
+    {
+      "id": "command-code-glyph-cluster",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
+      "roles": [
+        "review"
+      ],
+      "family": null,
+      "service": "Command Code hosted preview",
+      "models": [
+        "stealth/glyph-cluster:free"
+      ],
+      "terms": [
+        "provenance/provider_terms/command-code/INTAKE.md"
+      ],
+      "identifiers": [
+        "stealth/glyph-cluster:free"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "stealth/glyph-cluster:free"
+      ]
+    },
+    {
+      "id": "opencode-iceman",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
+      "roles": [
+        "review"
+      ],
+      "family": null,
+      "service": "OpenCode hosted free model Iceman",
+      "models": [
+        "opencode/iceman-free"
+      ],
+      "terms": [
+        "provenance/provider_terms/opencode/INTAKE.md"
+      ],
+      "identifiers": [
+        "opencode/iceman-free"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "opencode/iceman-free"
+      ]
     }
   ],
   "review_attributions": {

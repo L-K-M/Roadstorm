@@ -48,10 +48,12 @@ free-tier route.
 
 - Who hosted `deepseek-v4.1-flash-free` for OpenCode, and under which terms.
 - The OpenCode account type and terms revision on 2026-12-03.
-- Whether the owner's standing dedication direction covers this route.
+- Exact account type and accepted terms revision.
 
 ## Status
 
-**UNKNOWN/BLOCKING.** The engine-family loops must keep
-`release_inclusion: false` until an owner disposition is recorded (OI-13 in
+**COMPATIBLE-WITH-CONDITIONS** under the owner's 2026-12-04 direction, which
+specifically retains the DeepSeek/OpenCode engine sounds. No individual
+approval is outstanding. `release_inclusion: false` remains until the actual
+audio-review and release gates pass (OI-13 in
 [`../../OPEN_ITEMS.md`](../../OPEN_ITEMS.md)).

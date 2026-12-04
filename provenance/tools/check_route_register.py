@@ -9,7 +9,8 @@ both with the same status.
 
 Sources checked:
 
-* ``assets/manifest.json`` authoring fields (provider/model/route);
+* ``assets/manifest.json`` authoring fields (provider/model/route) and
+  disposition notes/limitations against the recorded owner-direction status;
 * every review report under ``review/`` (filename route tokens plus the
   report's own self-identification in its first lines, or an explicit,
   documented attribution in ``routes.json``);
@@ -23,8 +24,8 @@ Sources checked:
 
 Exit status: 0 when no route is unregistered and the register is consistent,
 1 when any finding is reported, 2 when a required input is missing or invalid.
-Standard library only. This tool attributes routes; it verifies no terms and
-grants no rights.
+Standard library only. This tool attributes routes and checks manifest text
+against the recorded disposition; it verifies no terms and grants no rights.
 """
 
 from __future__ import annotations
@@ -198,7 +199,42 @@ def check_register(root: pathlib.Path, routes: dict, report: Report) -> None:
     report.counts["register_rows"] = len(rows)
 
 
-def check_manifest(root: pathlib.Path, routes: dict, report: Report) -> None:
+def check_manifest_disposition(manifest: dict, data: dict, report: Report) -> None:
+    resolved = set(data.get("resolved_route_open_items", []))
+    if not resolved:
+        return
+    for item in manifest.get("open_items", []):
+        if item in resolved:
+            report.finding("manifest-disposition-stale-open-item", MANIFEST_PATH,
+                           f"{item} is listed open but its route disposition is resolved")
+
+    stale = (
+        re.compile(r"\bOI-0[23]\b[^.\n]{0,120}\bremain(?:s)? open\b", re.I),
+        re.compile(r"\bremain(?:s)? open\b[^.\n]{0,120}\bOI-0[23]\b", re.I),
+        re.compile(r"\bpending owner disposition\b", re.I),
+        re.compile(r"\bunknown legal origin remains blocking\b", re.I),
+    )
+    entries = [(MANIFEST_PATH, "notes", manifest.get("notes", []))]
+    for asset in manifest.get("assets", []):
+        entries.append((f"{MANIFEST_PATH}:{asset.get('id', '<no id>')}", "limitations",
+                        (asset.get("review") or {}).get("limitations", [])))
+    for where, field, values in entries:
+        disposition_notes = 0
+        for value in values:
+            if not isinstance(value, str):
+                continue
+            if "COMPATIBLE-WITH-CONDITIONS" in value:
+                disposition_notes += 1
+            if any(pattern.search(value) for pattern in stale):
+                report.finding("manifest-disposition-stale-text", f"{where}:{field}",
+                               f"text conflicts with the {data.get('owner_direction_date', 'recorded')} "
+                               f"route disposition: {value}")
+        if disposition_notes > 1:
+            report.finding("manifest-disposition-duplicate", f"{where}:{field}",
+                           "multiple route-disposition limitations repeat the same decision")
+
+
+def check_manifest(root: pathlib.Path, data: dict, routes: dict, report: Report) -> None:
     try:
         manifest = json.loads(_read_text(root, MANIFEST_PATH))
     except json.JSONDecodeError as exc:
@@ -235,6 +271,7 @@ def check_manifest(root: pathlib.Path, routes: dict, report: Report) -> None:
                                f"route {route.id} is not registered for authoring")
             report.attributions[where] = route.id
     report.counts["manifest_assets"] = len(assets)
+    check_manifest_disposition(manifest, data, report)
 
 
 def _tokens(stem: str) -> list:
@@ -370,7 +407,7 @@ def run(root: pathlib.Path) -> Report:
     data, routes = load_routes(root)
     report = Report()
     check_register(root, routes, report)
-    check_manifest(root, routes, report)
+    check_manifest(root, data, routes, report)
     check_reviews(root, data, routes, report)
     check_evidence_filenames(root, data, report)
     check_identifiers(root, routes, report)

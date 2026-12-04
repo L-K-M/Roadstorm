@@ -1,19 +1,23 @@
 # Provider-terms intake
 
-Status: **OPEN overall — no provider/service terms entry is `VERIFIED`. The two dispositioned authoring routes below (`pi-longcat`, `pi-stepfun`) are `COMPATIBLE-WITH-CONDITIONS` (disposition dated 2026-11-28) and every other row, including the other authoring routes registered on 2026-12-03, is UNKNOWN/BLOCKING.** The owner confirmed on 2026-11-27 that both Pi authoring routes use standard public provider agreements, with no enterprise or custom agreement identified. This establishes the account agreement type, but does not identify the exact accepted revision, resolve incorporated documents, or establish output-dedication compatibility. Public candidate documents for the Claude Code and native Codex reviewer routes were captured on 2026-11-27; their account applicability remains unknown. On
-2026-11-26 the two observed routes below had their official primary-source
-terms located and captured as bounded snapshots, but locating a document is not
-verification: account/version applicability and output-dedication compatibility
-remain unresolved, so both rows stay OPEN/BLOCKING. This register covers all
-LLM-produced project material, including software, docs, tests, recipes,
-scores, and training tools, not only remote media generation.
+Status: **OWNER-ACCEPTED WITH CONDITIONS — no entry is `VERIFIED`. All 24 identified routes are `COMPATIBLE-WITH-CONDITIONS` under the owner's 2026-12-04 direction. The two entries whose route is unknown remain `UNKNOWN/BLOCKING` for attribution, not pending owner approval.** This status records the project's use decision, not provider permission, account verification, or a legal determination. Exact accepted revisions, account applicability and legal conclusions remain unverified. Public candidate documents remain evidence, not verification. This register covers all LLM-produced project material, including software, docs, tests, recipes, scores, review reports and training tools.
 
-Rule: identify the applicable provider/service/account or route terms,
-version/date, input-rights basis, and output redistribution/dedication
-compatibility before the provider's first use. Unknown or incompatible legal
-origin blocks inclusion of affected material. Do not assume one provider's
-terms apply to another. Keep private identifiers and credentials out of this
-public record.
+## Owner direction and project disposition, 2026-12-04
+
+The owner states: "All of the models you have access to allow usage of generated assets in this project. You don't need to ask for each one." The owner specifically directed retention of the DeepSeek/OpenCode engine sounds, Claude contributions and Z.ai code, and extended the earlier LongCat/StepFun acceptance to other harnesses. This authorizes use and project decisions for registered routes, including authoring, coordination and review output. It supersedes the per-route acceptance questions in OI-12/OI-13. No further individual owner approval is required.
+
+The 24 identified routes are **COMPATIBLE-WITH-CONDITIONS** on that basis. The earlier `pi-longcat` and `pi-stepfun` dispositions remain included; their 2026-11-28 evidence is retained. The two `unknown-*` entries preserve missing route evidence and are not resolved by guessing a harness, model or account.
+
+Conditions for identified routes:
+
+1. Retain accurate route/model attribution and captured terms. Unknown account type, plan, region and accepted revision stay unknown; they are evidence limitations, not a new consent requirement.
+2. Keep actual applicable notice and AI-labeling duties, including any provider-embedded identifiers. The existing disclosure and third-party notices remain required; this reconciliation does not certify that every route's labeling duty has been legally verified.
+3. Preserve independent review, visual, audio, mix, platform, quality and release gates. Route acceptance is not asset approval or release acceptance.
+4. Re-check on a change in provider terms, route or owner direction. Correct or replace affected material if an actual applicable condition fails.
+
+This is project acceptance of provider-term risk, not a provider waiver, custom agreement, signature, or finding that restrictions are inapplicable. No provider was contacted and no legal facts were verified by this reconciliation.
+
+Rule: register each route before first use and retain its terms evidence, input-rights basis and output-use assessment. Apply the owner disposition above to identified routes. Do not infer one provider's terms from another, invent unknown route facts, or treat route acceptance as a substitute for third-party notices or quality gates. Keep private identifiers and credentials out of this public record.
 
 Prepared 2026-11-26 from input revision
 `0ea596a4fa85ade19375e130313f020ed6010619`. Reconciled 2026-11-27 by job
@@ -27,12 +31,12 @@ verifies terms or clears rights.
 **Reconciled 2026-12-03 by job J30** (Claude Code, `claude-opus-5-5`, on the
 owner's personal Claude account, per the coordinator's assignment), from
 source `d508477`. Thirteen further routes that produced or reviewed
-committed material, or were named as reviewers, are now registered in
-[Routes registered 2026-12-03](#routes-registered-2026-12-03), all
-**UNKNOWN/BLOCKING**. Several of them **authored committed code or assets**
-(Devin, GLM 5.4 through Pi, OpenCode Particle-1 and DeepSeek, the Codex and
-Codex/LongCat coordinators, and Claude Code on the owner's personal account),
-so the earlier picture of two authoring routes was incomplete; see OI-13 in
+committed material, or were named as reviewers, were registered in
+[Routes registered 2026-12-03](#routes-registered-2026-12-03), then marked
+UNKNOWN/BLOCKING. Several authored committed code or assets (Devin, GLM 5.4
+through Pi, OpenCode Particle-1 and DeepSeek, the Codex and Codex/LongCat
+coordinators, and Claude Code on the owner's personal account), so the earlier
+picture of two authoring routes was incomplete; see OI-13 in
 [`OPEN_ITEMS.md`](OPEN_ITEMS.md). Public terms for those routes were captured
 on 2026-12-03 with retrieval time and SHA-256 under
 [`provider_terms/`](provider_terms/). The machine-readable companion
@@ -40,18 +44,12 @@ on 2026-12-03 with retrieval time and SHA-256 under
 [`tools/check_route_register.py`](tools/check_route_register.py) must agree
 with every table below that starts with a "Route ID" or "Route" column.
 
-**Disposition 2026-11-28 (OI-02/OI-03):** the `pi-longcat` and `pi-stepfun`
-rows are marked **COMPATIBLE-WITH-CONDITIONS**. The basis is the owner's dated
-2026-11-27 direction, the captured public terms quoted below, and the recorded
-U.S. Copyright Office copyrightability reference. This is the project's
-acceptance of the provider-term risk for its Unlicense/CC0 dedication intent.
-It is **not** a provider waiver, not evidence that either provider permits the
-use, and not a legal determination that the non-commercial-use or
-AI-labeling restrictions do not apply. The conditions and the remaining
-residue (accepted agreement revision and account applicability) are recorded
-in the [OI-02/OI-03 evidence record](../docs/evidence/oi-02-03-resolution-20261128.md);
-OI-02 and OI-03 are resolved there subject to those conditions. All other
-rows remain UNKNOWN/BLOCKING.
+**Disposition 2026-12-04:** the owner direction above extends acceptance to
+all identified routes. The 2026-11-28 OI-02/OI-03 disposition remains the
+specific record for `pi-longcat` and `pi-stepfun`; it is project acceptance of
+provider-term risk, not a provider waiver or legal determination. Its evidence
+record is retained at
+[`docs/evidence/oi-02-03-resolution-20261128.md`](../docs/evidence/oi-02-03-resolution-20261128.md).
 
 ## Observed authoring routes
 
@@ -144,21 +142,23 @@ Committed reports under [`review/`](../review/) self-identify the authoring
 route that produced them. Those are tracked repository files, so the earlier
 statement that no advertised route had "produced repository material yet" was
 inaccurate. Each route below is registered with its self-reported model and the
-committed evidence, but **no provider/account terms have been verified** for any of them. Public candidate documents for Claude Code and native Codex have since been captured; every row remains UNKNOWN / BLOCKING for shipping affected material. Whether review reports count as dedicated "project
-material" (as opposed to review evidence) is an open policy decision recorded
-as OI-12 and is not settled here. Attributions are read from the files' own
-headers; they are evidence of the route used, not verification of terms, and no
+committed evidence. **No provider/account terms have been verified.** The
+owner's 2026-12-04 direction authorizes retaining this review output and removes
+the separate acceptance decision previously recorded as OI-12. Reports remain
+review evidence; acceptance does not expand the public-domain claim or approve
+any reviewed candidate. Attributions are read from the files' own headers;
+they are evidence of the route used, not verification of terms, and no
 credential, account, or private identifier was inspected to compile this table.
 
 | Route ID | Service / route | Model(s) (self-reported) | Evidence (committed `review/` files) | Verification |
 | --- | --- | --- | --- | --- |
-| `devin-cli` | Local Devin CLI (Cognition); since 2026-11-28 also an **implementation-authoring** route (Devin SWE-2.1 Max workers) | `swe-2-1-max` | `973757bc-5a9b-492b-b9aa-9926f7c5d33c`; worker output integrated per `docs/IMPLEMENTATION_LOG.md` 2026-11-28 (for example frame repair `ee44a11`, calibration bridge over `043b190`) | **UNKNOWN / BLOCKING**; [public terms captured 2026-12-03](provider_terms/devin/INTAKE.md); account and plan unknown |
-| `opencode-zai-glm` | Zai coding-plan through OpenCode | `zai-coding-plan/glm-5.4`, `zai-coding-plan/glm-5.3` | `baddc856-cf9f-4c90-922a-3c23a75f00f4`; `implementation/m4b-experiment-plan-v2-glm53-1b57de8d`, `…-glm-recheck-c0f09626` | **UNKNOWN / BLOCKING**; [Z.ai](provider_terms/zai/INTAKE.md) and [OpenCode](provider_terms/opencode/INTAKE.md) terms captured 2026-12-03; account type unknown |
-| `pi-mistral` | Mistral Large 4 via the local Pi harness (exact Pi provider ID not recorded in the file) | `mistral-large-4` | `84f146b5-54df-4256-a229-ec14c0a834e7` | **UNKNOWN / BLOCKING**; [public terms captured 2026-12-03](provider_terms/mistral/INTAKE.md); account type unknown |
-| `claude-code-opus` | Claude Opus 5.5 through first-party Claude Code (account not recorded) | `claude-opus-5-5` | `2506a658-428a-4846-ad5d-f0a1c9af0ded`; 61 implementation reviews 2026-11-27/28, for example `a525aeef-0873-477c-a666-a4d8d8795041` | **UNKNOWN / BLOCKING**; [candidate public documents captured](provider_terms/claude-code-opus/INTAKE.md); account applicability unverified |
-| `pi-venice-opus` | Claude Opus 5.5, provider `venice`, through Pi; closed for new work by the owner's 2026-11-28 note forbidding Anthropic models on the Venice account | `claude-opus-5-5` | 13 implementation reviews 2026-11-26 to 2026-11-28, for example `m0-five-jobs-opus-0bbb2f75…`, `m2-road-source-recheck-opus-5-5-63fa101` | **UNKNOWN / BLOCKING**; [Venice terms captured 2026-12-03](provider_terms/pi-venice-opus/INTAKE.md) (a later revision than the dates of use) |
-| `openai-codex-sol` | OpenAI Codex, GPT-6.2 Sol (native agent, CLI or API session) | `gpt-6.2-sol` | 76 implementation reviews, for example `m0-five-jobs-sol-native`, `m0-checkpoint-sol-recheck-15faf0d`; on 2026-12-03 `m4b-v2-recheck-gpt-6-2-sol-cdfa93f` (Paseo agent `0270f48c`), a **route deviation** against the owner's 2026-11-28 note asking agents to stop using OpenAI models for subagents, kept as review evidence per [`m4b-v2-recheck-decision-20261203.md`](../docs/evidence/m4b-v2-recheck-decision-20261203.md) | **UNKNOWN / BLOCKING**; [candidate public documents captured](provider_terms/openai-codex-sol/INTAKE.md); account applicability unverified; no further subagent use |
-| `codex-cli-agent` | Codex CLI/agent (plan reviews); exact model not exposed | unknown (one self-reports GPT-5-based) | plan reviews `386eb383…`, `6a45bc14…`, `737d6d48…`, `acd5167d…`, `eb571c59…` (`82923d41…` moved to `unknown-82923d41`: that report names no route) | **UNKNOWN / BLOCKING**; [OpenAI candidate documents](provider_terms/openai-codex-sol/INTAKE.md) only; model and account unknown |
+| `devin-cli` | Local Devin CLI (Cognition); since 2026-11-28 also an **implementation-authoring** route (Devin SWE-2.1 Max workers) | `swe-2-1-max` | `973757bc-5a9b-492b-b9aa-9926f7c5d33c`; worker output integrated per `docs/IMPLEMENTATION_LOG.md` 2026-11-28 (for example frame repair `ee44a11`, calibration bridge over `043b190`) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); [public terms captured 2026-12-03](provider_terms/devin/INTAKE.md); account and plan unknown |
+| `opencode-zai-glm` | Zai coding-plan through OpenCode | `zai-coding-plan/glm-5.4`, `zai-coding-plan/glm-5.3` | `baddc856-cf9f-4c90-922a-3c23a75f00f4`; `implementation/m4b-experiment-plan-v2-glm53-1b57de8d`, `…-glm-recheck-c0f09626` | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); [Z.ai](provider_terms/zai/INTAKE.md) and [OpenCode](provider_terms/opencode/INTAKE.md) terms captured 2026-12-03; account type unknown |
+| `pi-mistral` | Mistral Large 4 via the local Pi harness (exact Pi provider ID not recorded in the file) | `mistral-large-4` | `84f146b5-54df-4256-a229-ec14c0a834e7` | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); [public terms captured 2026-12-03](provider_terms/mistral/INTAKE.md); account type unknown |
+| `claude-code-opus` | Claude Opus 5.5 through first-party Claude Code (account not recorded) | `claude-opus-5-5` | `2506a658-428a-4846-ad5d-f0a1c9af0ded`; 61 implementation reviews 2026-11-27/28, for example `a525aeef-0873-477c-a666-a4d8d8795041` | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); [candidate public documents captured](provider_terms/claude-code-opus/INTAKE.md); account applicability unverified |
+| `pi-venice-opus` | Claude Opus 5.5, provider `venice`, through Pi; closed for new work by the owner's 2026-11-28 note forbidding Anthropic models on the Venice account | `claude-opus-5-5` | 13 implementation reviews 2026-11-26 to 2026-11-28, for example `m0-five-jobs-opus-0bbb2f75…`, `m2-road-source-recheck-opus-5-5-63fa101` | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); [Venice terms captured 2026-12-03](provider_terms/pi-venice-opus/INTAKE.md) (a later revision than the dates of use) |
+| `openai-codex-sol` | OpenAI Codex, GPT-6.2 Sol (native agent, CLI or API session) | `gpt-6.2-sol` | 76 implementation reviews, for example `m0-five-jobs-sol-native`, `m0-checkpoint-sol-recheck-15faf0d`; on 2026-12-03 `m4b-v2-recheck-gpt-6-2-sol-cdfa93f` (Paseo agent `0270f48c`), a **route deviation** against the owner's 2026-11-28 note asking agents to stop using OpenAI models for subagents, kept as review evidence per [`m4b-v2-recheck-decision-20261203.md`](../docs/evidence/m4b-v2-recheck-decision-20261203.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); [candidate public documents captured](provider_terms/openai-codex-sol/INTAKE.md); account applicability unverified; no further subagent use |
+| `codex-cli-agent` | Codex CLI/agent (plan reviews); exact model not exposed | unknown (one self-reports GPT-5-based) | plan reviews `386eb383…`, `6a45bc14…`, `737d6d48…`, `acd5167d…`, `eb571c59…` (`82923d41…` moved to `unknown-82923d41`: that report names no route) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); [OpenAI candidate documents](provider_terms/openai-codex-sol/INTAKE.md) only; model and account unknown |
 
 The `pi-venice-opus` and `openai-codex-sol` routes are the plan's mandated
 independent implementation reviewers (Opus 5.5 plus GPT-6.2 Sol; see
@@ -171,44 +171,47 @@ unknown rather than guessed.
 
 The session environment advertises other authoring routes (for example Cline,
 Command Code and remaining OpenRouter free routes). Mistral through Vibe and
-the Zai/Devin/Codex/GLM routes that were used are now registered (2026-12-03,
-next section). Several
-routes once described only as candidates have in fact produced committed
-repository material and are now registered — the reviewer/checkpoint routes in
-the previous section — with terms still UNKNOWN/BLOCKING. Any route that has
-not yet produced committed material must receive its own register entry before
-first use. The mandatory independent checkpoint reviewers required by
-[`PLAN.md`](../PLAN.md) now have their routes registered; their
-provider/account/output terms must still be captured and verified before their
-review output is treated as cleared project material (OI-12).
+the Zai/Devin/Codex/GLM routes that were used are registered (2026-12-03,
+next section). Several routes once described only as candidates have produced
+committed repository material and are registered as reviewer/checkpoint routes.
+Any new route still needs its own register entry before first use, but the
+owner's 2026-12-04 standing direction does not require a separate approval
+request for each model. The mandatory independent checkpoint reviewers required
+by [`PLAN.md`](../PLAN.md) retain their review obligations; route acceptance
+does not treat a report as approval of its candidate.
 
 ## Routes registered 2026-12-03
 
-Registered by job J30. Every row is **UNKNOWN/BLOCKING**: public terms are
-captured where retrievable, but no account type, plan, accepted revision or
-owner disposition is recorded for any of them. Evidence is read from
-committed files, commit metadata, and the ignored coordinator lease records
+Registered by job J30. At registration every row was UNKNOWN/BLOCKING. The
+owner's 2026-12-04 direction now supplies the project disposition for the
+identified routes below: **COMPATIBLE-WITH-CONDITIONS**. Public terms are
+captured where retrievable, but account type, plan and accepted revision remain
+unknown unless independently recorded. The two unknown-route entries remain
+UNKNOWN/BLOCKING for attribution. Evidence is read from committed files,
+commit metadata, and the ignored coordinator lease records
 `work/agents/coordinator.lock*/owner.txt` (non-secret run IDs and supervisor
-labels only). The owner questions these rows raise are listed in
-[`OPEN_ITEMS.md`](OPEN_ITEMS.md#owner-decisions-required).
+labels only). Historical questions are retained in
+[`OPEN_ITEMS.md`](OPEN_ITEMS.md#historical-owner-questions).
 
 | Route ID | Role | Service / harness | Model(s) | Evidence | Terms | Verification |
 | --- | --- | --- | --- | --- | --- | --- |
-| `opencode-deepseek` | **authoring** and review | OpenCode hosted free model | `opencode/deepseek-v4.1-flash-free` | Engine-family loops (`audio.engine_family_loops_candidate_01`, job `ff26a92c`, `1c3b9a6`); review `m5-checkpoint-9b91df4-deepseek-eb250f44` | [OpenCode](provider_terms/opencode/INTAKE.md); DeepSeek [candidate upstream terms](provider_terms/opencode-deepseek/INTAKE.md) | **UNKNOWN/BLOCKING**; owner disposition needed before the engine loops can ship |
-| `unknown-j47-glm54` | review | Harness and account unrecorded | GLM 5.4, as attributed by the coordinator | `j47-local-exhibition-6ad623e-glm-5-4` | Candidate provider terms depend on the unidentified route | **UNKNOWN/BLOCKING** |
-| `command-code-reflection-beam` | review, authoring | Command Code hosted preview | `reflection/beam-contributor:free` | `playable-adc399b-reflection-beam` and later scoped verification, plus five draft drift zone records | [Command Code and Reflection intake](provider_terms/command-code/INTAKE.md) | **UNKNOWN/BLOCKING** |
-| `opencode-particle` | **authoring** | OpenCode free model "Particle-1 free" | exact ID not recorded | 3-case physical strip lab, adjusted by the coordinator and pushed in `9f9ef37` (`docs/IMPLEMENTATION_LOG.md` 2026-11-28 08:58 UTC) | [OpenCode](provider_terms/opencode/INTAKE.md); model maker unknown | **UNKNOWN/BLOCKING** |
-| `opencode-seaglass` | review (one repair job produced no files) | OpenCode hosted free stealth model | `opencode/seaglass-alpha-free` | `followup-54e31e2-seaglass-5a389f5a`, `…-seaglass-recheck-bb6c74a9`, `m5-checkpoint-9b91df4-seaglass-8e797bee` (the last two decline to name their model; route from the decision records) | [OpenCode](provider_terms/opencode/INTAKE.md): during the free period "collected data is retained and used to improve the model"; maker undisclosed | **UNKNOWN/BLOCKING** |
-| `opencode-stepfun` | review | StepFun Step Plan provider through OpenCode | `stepfun-ai-step-plan/step-5-preview` | `m4b-experiment-plan-v2-stepfun-15235d5e` | [StepFun](provider_terms/pi-stepfun/INTAKE.md), [OpenCode](provider_terms/opencode/INTAKE.md) | **UNKNOWN/BLOCKING**; whether the `pi-stepfun` disposition extends to this harness is an owner question |
-| `pi-zai-glm` | **authoring** and review | Z.ai through Pi provider `zai` | `glm-5.4`, `glm-5.3` | GLM 5.4 DriveLab wall-policy draft completed by the coordinator and pushed as `73ea89b`; the OPEN strip baker in `9f9ef37`, which `docs/STATUS.md` records as a timed-out GLM 5.4 draft corrected by the coordinator; reviews `checkpoint-f90c7f8-glm-5-4-49c9bf6d`, `checkpoint-a2e2896-glm-recheck-65fabaae`, `m012-checkpoint-glm-5-4-9a038b5`, `m4b-experiment-plan-glm53-884e7297` | [Z.ai](provider_terms/zai/INTAKE.md) | **UNKNOWN/BLOCKING** |
-| `codex-cli-zai-glm` | review (planned second checkpoint reviewer) | Codex CLI configured with Z.ai | GLM 5.3 (exact ID not recorded) | `docs/STATUS.md` 2026-12-03 takeover entry; no committed report yet | [Z.ai](provider_terms/zai/INTAKE.md) | **UNKNOWN/BLOCKING** |
-| `gha-zai-code-review` | PR review (supplementary, non-blocking) | GitHub Actions `.github/workflows/zai-code-review.yml`, action pinned at `7e2222d` | `glm-5.3`, `glm-5.3-flash`; StepFun `step-5-preview` fast tier | Workflow added in `414a7d3`, made non-blocking in `846eee4`; output is PR comments, not repository files; whether it has run was not checked | [Z.ai](provider_terms/zai/INTAKE.md), [StepFun](provider_terms/pi-stepfun/INTAKE.md) | **UNKNOWN/BLOCKING** |
-| `claude-code-owner-personal` | **authoring**, review and coordination | Claude Code sessions and workflow subagents on the owner's personal Claude account | `claude-opus-5-5` | Coordinator lease run `ab3613a4` from 2026-12-03 14:36 UTC; commits `cdfa93f`, `3e3061f`, `d508477`; review `m4b-v2-recheck-claude-opus-5-5-cdfa93f`; wave-1 workers (including J30) | [Anthropic Consumer Terms, Usage Policy and Claude Code legal page, captured 2026-12-03](provider_terms/claude-code-owner-personal/INTAKE.md) | **UNKNOWN/BLOCKING**; plan tier and region unknown; the captured consumer terms contain a non-commercial-use clause |
-| `codex-coordinator` | coordination and **authoring** | Codex sessions holding the coordinator lease: run `1e3d39cf` from 2026-11-26 and run `e3a36bbc` from 2026-11-30 to 2026-12-03 14:36 UTC | not recorded | Coordinator status, evidence and decision records and the small coordinator repairs recorded in `docs/STATUS.md` | [OpenAI candidate documents](provider_terms/openai-codex-sol/INTAKE.md) only; account and model unknown | **UNKNOWN/BLOCKING** |
-| `codex-longcat` | coordination and **authoring** | Codex harness configured with LongCat (Paseo agent `899d66d6`), coordinator lease run `20c321ca`, 2026-11-28 19:47 to 2026-11-30 19:23 UTC | `LongCat-2.5` | Coordinator status, evidence and integration records in that window | [LongCat](provider_terms/pi-longcat/INTAKE.md) | **UNKNOWN/BLOCKING**; whether the `pi-longcat` disposition extends to this harness is an owner question |
-| `devin-github-pr` | **authoring** | Devin (devin.ai) GitHub integration | not recorded | PR #1, merged as `414a7d3` ("Generated with Devin", `devin-ai-integration[bot]` co-author): `AGENTS.md`, `CLAUDE.md`, workflows, `scripts/` | [Cognition](provider_terms/devin/INTAKE.md) | **UNKNOWN/BLOCKING** |
-| `vibe-mistral` | review | Mistral Vibe CLI | `mistral-large-4` (one recheck reports `mistral-large-4-0-3`) | `session-checkpoint-20261201-mistral-a480098e`, `…-recheck-da28be6a`, `followup-54e31e2-mistral-d20f741f`, `…-recheck-55de2e2f` | [Mistral](provider_terms/mistral/INTAKE.md) | **UNKNOWN/BLOCKING** |
-| `unknown-82923d41` | review | Not stated: the report records "Reviewer / model: unknown" | unknown | `review/82923d41-d525-4f2f-9008-8c6bde4369d7.md` (earlier grouped with `codex-cli-agent` without support in the file) | none identifiable | **UNKNOWN/BLOCKING** |
+| `opencode-deepseek` | **authoring** and review | OpenCode hosted free model | `opencode/deepseek-v4.1-flash-free` | Engine-family loops (`audio.engine_family_loops_candidate_01`, job `ff26a92c`, `1c3b9a6`); review `m5-checkpoint-9b91df4-deepseek-eb250f44` | [OpenCode](provider_terms/opencode/INTAKE.md); DeepSeek [candidate upstream terms](provider_terms/opencode-deepseek/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); engine loops retained as directed; account facts unknown |
+| `unknown-j47-glm54` | review | Harness and account unrecorded | GLM 5.4, as attributed by the coordinator | `j47-local-exhibition-6ad623e-glm-5-4` | Candidate provider terms depend on the unidentified route | **UNKNOWN/BLOCKING** for route attribution; no owner approval pending |
+| `command-code-reflection-beam` | review, authoring | Command Code hosted preview | `reflection/beam-contributor:free` | `playable-adc399b-reflection-beam` and later scoped verification, plus five draft drift zone records | [Command Code and Reflection intake](provider_terms/command-code/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |
+| `command-code-glyph-cluster` | review | Command Code hosted preview | `stealth/glyph-cluster:free` | Owner direction reconciliation recheck | [Command Code intake](provider_terms/command-code/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); account facts unverified |
+| `opencode-iceman` | review | OpenCode hosted free model | `opencode/iceman-free` | Owner direction reconciliation review and recheck | [OpenCode intake](provider_terms/opencode/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); account facts unverified |
+| `opencode-particle` | **authoring** | OpenCode free model "Particle-1 free" | exact ID not recorded | 3-case physical strip lab, adjusted by the coordinator and pushed in `9f9ef37` (`docs/IMPLEMENTATION_LOG.md` 2026-11-28 08:58 UTC) | [OpenCode](provider_terms/opencode/INTAKE.md); model maker unknown | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |
+| `opencode-seaglass` | review (one repair job produced no files) | OpenCode hosted free stealth model | `opencode/seaglass-alpha-free` | `followup-54e31e2-seaglass-5a389f5a`, `…-seaglass-recheck-bb6c74a9`, `m5-checkpoint-9b91df4-seaglass-8e797bee` (the last two decline to name their model; route from the decision records) | [OpenCode](provider_terms/opencode/INTAKE.md): during the free period "collected data is retained and used to improve the model"; maker undisclosed | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |
+| `opencode-stepfun` | review | StepFun Step Plan provider through OpenCode | `stepfun-ai-step-plan/step-5-preview` | `m4b-experiment-plan-v2-stepfun-15235d5e` | [StepFun](provider_terms/pi-stepfun/INTAKE.md), [OpenCode](provider_terms/opencode/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction extends StepFun acceptance to this harness); account facts unknown |
+| `pi-zai-glm` | **authoring** and review | Z.ai through Pi provider `zai` | `glm-5.4`, `glm-5.3` | GLM 5.4 DriveLab wall-policy draft completed by the coordinator and pushed as `73ea89b`; the OPEN strip baker in `9f9ef37`, which `docs/STATUS.md` records as a timed-out GLM 5.4 draft corrected by the coordinator; reviews `checkpoint-f90c7f8-glm-5-4-49c9bf6d`, `checkpoint-a2e2896-glm-recheck-65fabaae`, `m012-checkpoint-glm-5-4-9a038b5`, `m4b-experiment-plan-glm53-884e7297` | [Z.ai](provider_terms/zai/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |
+| `codex-cli-zai-glm` | review (planned second checkpoint reviewer) | Codex CLI configured with Z.ai | GLM 5.3 (exact ID not recorded) | `docs/STATUS.md` 2026-12-03 takeover entry; no committed report yet | [Z.ai](provider_terms/zai/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |
+| `gha-zai-code-review` | PR review (supplementary, non-blocking) | GitHub Actions `.github/workflows/zai-code-review.yml`, action pinned at `7e2222d` | `glm-5.3`, `glm-5.3-flash`; StepFun `step-5-preview` fast tier | Workflow added in `414a7d3`, made non-blocking in `846eee4`; output is PR comments, not repository files; whether it has run was not checked | [Z.ai](provider_terms/zai/INTAKE.md), [StepFun](provider_terms/pi-stepfun/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |
+| `claude-code-owner-personal` | **authoring**, review and coordination | Claude Code sessions and workflow subagents on the owner's personal Claude account | `claude-opus-5-5` | Coordinator lease run `ab3613a4` from 2026-12-03 14:36 UTC; commits `cdfa93f`, `3e3061f`, `d508477`; review `m4b-v2-recheck-claude-opus-5-5-cdfa93f`; wave-1 workers (including J30) | [Anthropic Consumer Terms, Usage Policy and Claude Code legal page, captured 2026-12-03](provider_terms/claude-code-owner-personal/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); plan tier and region unknown; the captured consumer terms contain a non-commercial-use clause |
+| `codex-coordinator` | coordination and **authoring** | Codex sessions holding the coordinator lease: run `1e3d39cf` from 2026-11-26 and run `e3a36bbc` from 2026-11-30 to 2026-12-03 14:36 UTC | not recorded | Coordinator status, evidence and decision records and the small coordinator repairs recorded in `docs/STATUS.md` | [OpenAI candidate documents](provider_terms/openai-codex-sol/INTAKE.md) only; account and model unknown | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |
+| `codex-longcat` | coordination and **authoring** | Codex harness configured with LongCat (Paseo agent `899d66d6`), coordinator lease run `20c321ca`, 2026-11-28 19:47 to 2026-11-30 19:23 UTC | `LongCat-2.5` | Coordinator status, evidence and integration records in that window | [LongCat](provider_terms/pi-longcat/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction extends LongCat acceptance to this harness); account facts unknown |
+| `devin-github-pr` | **authoring** | Devin (devin.ai) GitHub integration | not recorded | PR #1, merged as `414a7d3` ("Generated with Devin", `devin-ai-integration[bot]` co-author): `AGENTS.md`, `CLAUDE.md`, workflows, `scripts/` | [Cognition](provider_terms/devin/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |
+| `vibe-mistral` | review | Mistral Vibe CLI | `mistral-large-4` (one recheck reports `mistral-large-4-0-3`) | `session-checkpoint-20261201-mistral-a480098e`, `…-recheck-da28be6a`, `followup-54e31e2-mistral-d20f741f`, `…-recheck-55de2e2f` | [Mistral](provider_terms/mistral/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |
+| `unknown-82923d41` | review | Not stated: the report records "Reviewer / model: unknown" | unknown | `review/82923d41-d525-4f2f-9008-8c6bde4369d7.md` (earlier grouped with `codex-cli-agent` without support in the file) | none identifiable | **UNKNOWN/BLOCKING** for route attribution; no owner approval pending |
 
 Attempted routes that produced no committed material are not registered as
 routes, but are recorded here so the gap stays visible (all from
@@ -248,12 +251,12 @@ revision in force on a past date of use or the terms of a specific account.
 
 `python3 provenance/tools/check_route_register.py` attributes every review
 report, manifest authoring entry, evidence filename and recorded route
-identifier to a route in this register and verifies the capture hashes. On
-2026-12-03 (source `d508477` plus J30 changes) it attributed all 194 review
-reports and 8 manifest entries and reported zero unregistered routes; the
-exact counts are in
-[`docs/evidence/wave1-j30-20261203.md`](../docs/evidence/wave1-j30-20261203.md).
-It attributes routes only. It does not verify terms.
+identifier to a route in this register and verifies the capture hashes. At
+input revision `6d68bf0` it attributed all 232 review reports and 24 manifest
+entries across 24 register rows and reported zero unregistered routes or
+register findings, with 33 capture hashes checked. It also rejects stale
+manifest disposition text, resolved OI entries listed as open, and duplicate
+route-disposition limitations. It does not verify terms.
 
 ## Intake procedure
 
@@ -278,7 +281,13 @@ material:
 
 An agent cannot execute these records on a person's behalf. Provider terms may
 grant or restrict the user's rights independently of the project's dedication
-intent; silence or ambiguity must be resolved before affected material ships.
+intent. Apply the owner's 2026-12-04 disposition to identified routes, preserve
+unknown account facts, and enforce actual applicable conditions rather than
+inventing an individual-consent requirement.
+
+Intake and capture notes dated before 2026-12-04 are point-in-time evidence.
+Their then-open status wording is historical; the current disposition is the
+owner-direction section above.
 
 ## Entry template
 

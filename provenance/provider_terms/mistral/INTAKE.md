@@ -51,5 +51,6 @@ summarized here.
 
 ## Status
 
-**UNKNOWN/BLOCKING** for both routes. Their output is review evidence; whether
-review reports count as dedicated project material is the OI-12 decision.
+**COMPATIBLE-WITH-CONDITIONS** for both routes under the owner's 2026-12-04
+direction. Their output remains review evidence, not candidate approval or an
+expanded public-domain claim (OI-12). Account and terms facts remain unverified.

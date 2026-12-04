@@ -1,9 +1,10 @@
 # Owner/contributor authority basis
 
 Status: **RECORDED — standing basis supplied by the repository
-owner/operator. OI-02/OI-03 are resolved `COMPATIBLE-WITH-CONDITIONS` on
-2026-11-28 with recorded conditions, and the accepted-revision/account
-residue remains ([`OPEN_ITEMS.md`](OPEN_ITEMS.md),
+owner/operator. All 24 identified routes are `COMPATIBLE-WITH-CONDITIONS`
+under the owner's 2026-12-04 direction; OI-02/OI-03 retain their 2026-11-28
+evidence. Exact account and accepted-revision facts remain unverified
+([`OPEN_ITEMS.md`](OPEN_ITEMS.md),
 [evidence record](../docs/evidence/oi-02-03-resolution-20261128.md)).** This file is the standing
 record required by [`PLAN.md`](../PLAN.md) M0.3 and
 [`docs/ASSET_PRODUCTION.md`](../docs/ASSET_PRODUCTION.md). It records
@@ -59,27 +60,19 @@ controlled by the relevant contributor. This matches the material-specific
 scope in [`../licenses/README.md`](../licenses/README.md).
 
 Covered authoring accounts/routes: the configured LLM agent routes in the
-project environment. Observed to have produced project material: `pi-longcat`
-(LongCat 2.5 through the local Pi harness) and `pi-stepfun` (StepFun
-`step-5-preview` through the local Pi harness), registered in
-[`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) and marked
-`COMPATIBLE-WITH-CONDITIONS` on 2026-11-28 (OI-02/OI-03). Any other configured route needs its
-own register entry there before first use; this standing record covers the
-configured agent routes as a class. The 2026-12-03 reconciliation (job J30)
-found further routes that authored committed material (OpenCode DeepSeek and
-Particle-1, Devin CLI and the Devin PR integration, GLM through Pi, the Codex
-and Codex/LongCat coordinator sessions, and Claude Code on the owner's
-personal account); they are registered UNKNOWN/BLOCKING and await the owner
-decisions listed in [`OPEN_ITEMS.md`](OPEN_ITEMS.md) (OI-13). This record does
-not extend the 2026-11-28 disposition to them. Separately, the independent checkpoint and
-plan reviewers' routes (Devin `swe-2-1-max`, OpenCode `zai-coding-plan/glm-5.4`,
-Mistral Large 4 via Pi, Claude Opus 5.5 as a Claude Code agent and via provider
-`venice`, and OpenAI Codex `gpt-6.2-sol`) have also authored committed review
-reports; those routes are registered in
-[`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) with terms UNKNOWN/BLOCKING, and
-whether such review reports count as dedicated "project material" (rather than
-review evidence) is an open policy question recorded as OI-12. This record
-does not assert that any reviewer route's terms are cleared.
+project environment. The owner's 2026-12-04 direction states that all models
+available to the project allow generated assets to be used here and directs
+that individual routes need not be submitted for separate approval. It
+specifically retains the DeepSeek/OpenCode engine sounds, Claude contributions
+and Z.ai code, and extends LongCat/StepFun acceptance to other harnesses. All
+24 identified routes in [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) are therefore
+`COMPATIBLE-WITH-CONDITIONS`; the 2026-11-28 OI-02/OI-03 record remains the
+specific evidence for `pi-longcat` and `pi-stepfun`. Review and coordination
+output is covered by the same direction and remains subject to its actual
+review gates. The two `unknown-*` entries preserve missing attribution rather
+than guessed account facts. New routes still need a register entry before
+first use, not a separate routine owner-approval loop. This standing record
+does not assert that any provider's terms or account facts were verified.
 
 ## What this record does not establish
 
@@ -105,7 +98,7 @@ does not assert that any reviewer route's terms are cleared.
 
 | # | Open item | Why it cannot be closed from repository records |
 | --- | --- | --- |
-| 1 | Per-route account/ownership and provider-terms compatibility with dedication (OI-02 LongCat, OI-03 StepFun) | Resolved `COMPATIBLE-WITH-CONDITIONS` on 2026-11-28: the project accepts the provider-term risk on the owner's dated 2026-11-27 direction. Residue: the exact accepted agreement revision and account applicability remain unverified and are re-checked if the terms or the owner direction change |
+| 1 | Per-route account/ownership and provider-terms facts | All 24 identified routes are `COMPATIBLE-WITH-CONDITIONS` under the owner's 2026-12-04 direction. Exact accepted revisions, account type, plan and region remain unverified where not supplied and are re-checked if terms, route or owner direction change; no individual approval is outstanding |
 | 2 | Legal-basis assessment where no copyright arises in a jurisdiction | Requires a legal determination this record does not make |
 | 3 | External contributors' own authority records | None exist yet; each new external contributor needs their own record before their material ships |
 | 4 | Legal review | None has been performed; this file is not legal advice |
@@ -115,19 +108,19 @@ does not assert that any reviewer route's terms are cleared.
 - The standing basis for the Unlicense/CC0 dedications of agent-authored
   project material is recorded above. Routine asset generation within this
   established policy needs no repeated approval loop (ASSET_PRODUCTION.md).
-- Material authored through `pi-longcat` and `pi-stepfun` is treated as
-  `COMPATIBLE-WITH-CONDITIONS` for dedication since 2026-11-28, subject to the
-  recorded conditions: the owner's standing direction covers the configured
-  routes; the AI-labeling duties are fulfilled in the shipped notices
-  ([`licenses/README.md`](../licenses/README.md)); the provider-term
-  restrictions and the accepted-revision/account residue stay recorded and are
-  re-checked on change; and affected material is replaced through an eligible
-  route if the conditions fail. Material from any other route still must not
-  ship while its register entry is UNKNOWN/BLOCKING: unknown or incompatible
-  legal origin blocks inclusion of affected material.
+- Material authored through identified routes is treated as
+  `COMPATIBLE-WITH-CONDITIONS` under the owner's 2026-12-04 direction, subject
+  to the common conditions in [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md): retain
+  attribution and captured restrictions; keep unknown account facts unknown;
+  fulfill actual notice and AI-labeling duties; preserve review and quality
+  gates; and re-check on change. The `pi-longcat` and `pi-stepfun` conditions
+  from 2026-11-28 remain recorded. The two unknown-route entries are
+  attribution gaps, not pending owner approvals.
 - Release gate T15, the release statement, and any public-domain claim for
-  agent-produced material remain conditioned on the OI-02/OI-03 conditions
-  continuing to hold, plus the other items in [`OPEN_ITEMS.md`](OPEN_ITEMS.md).
+  agent-produced material remain conditioned on the actual recorded
+  conditions continuing to hold, plus the other items in
+  [`OPEN_ITEMS.md`](OPEN_ITEMS.md). Route acceptance does not establish legal
+  clearance or approve a candidate.
 - Task and commit provenance references this standing record instead of
   repeating it per file.
 

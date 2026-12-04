@@ -29,6 +29,8 @@ _spec.loader.exec_module(crr)
 ROUTES = {
     "schema": "roadstorm.route_register.v1",
     "statuses": ["VERIFIED", "COMPATIBLE-WITH-CONDITIONS", "UNKNOWN/BLOCKING"],
+    "owner_direction_date": "2026-12-04",
+    "resolved_route_open_items": ["OI-02", "OI-03"],
     "families": {"alpha": ["alpha"], "beta": ["beta"]},
     "route_name_lexicon": ["alpha", "beta", "gamma"],
     "routes": [
@@ -87,6 +89,16 @@ class FixtureTree:
 
 
 class LiveCheckout(unittest.TestCase):
+    def test_owner_disposition_is_reflected_without_claiming_verification(self):
+        _, routes = crr.load_routes(REPO)
+        unknown = {"unknown-82923d41", "unknown-j47-glm54"}
+        self.assertEqual(set(routes) - unknown,
+                         {rid for rid, route in routes.items()
+                          if route.status == "COMPATIBLE-WITH-CONDITIONS"})
+        self.assertEqual({rid for rid, route in routes.items()
+                          if route.status == "UNKNOWN/BLOCKING"}, unknown)
+        self.assertNotIn("VERIFIED", {route.status for route in routes.values()})
+
     def test_live_checkout_has_zero_unregistered_routes(self):
         report = crr.run(REPO)
         details = "\n".join(f"{f['kind']}: {f['where']}: {f['detail']}" for f in report.findings)
@@ -147,6 +159,49 @@ class FixtureChecks(unittest.TestCase):
         manifest = {"assets": [{"id": "model.three", "authoring": {"provider": "unknown"}}]}
         self.tree.write("assets/manifest.json", json.dumps(manifest))
         self.assertFinding("manifest-route-unknown")
+
+    def test_manifest_resolved_open_item_fails(self):
+        manifest = json.loads(json.dumps(MANIFEST))
+        manifest["open_items"] = ["OI-01", "OI-03"]
+        self.tree.write("assets/manifest.json", json.dumps(manifest))
+        self.assertFinding("manifest-disposition-stale-open-item")
+
+    def test_manifest_stale_disposition_text_fails(self):
+        manifest = json.loads(json.dumps(MANIFEST))
+        manifest["notes"] = ["OI-02 and OI-03 remain open."]
+        self.tree.write("assets/manifest.json", json.dumps(manifest))
+        self.assertFinding("manifest-disposition-stale-text")
+
+    def test_manifest_pending_owner_disposition_fails(self):
+        manifest = json.loads(json.dumps(MANIFEST))
+        manifest["assets"][0]["review"] = {"limitations": ["Pending owner disposition."]}
+        self.tree.write("assets/manifest.json", json.dumps(manifest))
+        self.assertFinding("manifest-disposition-stale-text")
+
+    def test_manifest_blanket_unknown_legal_origin_fails(self):
+        manifest = json.loads(json.dumps(MANIFEST))
+        manifest["notes"] = ["Unknown legal origin remains blocking."]
+        self.tree.write("assets/manifest.json", json.dumps(manifest))
+        self.assertFinding("manifest-disposition-stale-text")
+
+    def test_manifest_duplicate_disposition_limitations_fail(self):
+        manifest = json.loads(json.dumps(MANIFEST))
+        manifest["assets"][0]["review"] = {"limitations": [
+            "The route is COMPATIBLE-WITH-CONDITIONS; account facts are unknown.",
+            "The route is COMPATIBLE-WITH-CONDITIONS; legal facts are unverified."]}
+        self.tree.write("assets/manifest.json", json.dumps(manifest))
+        self.assertFinding("manifest-disposition-duplicate")
+
+    def test_manifest_current_disposition_passes(self):
+        manifest = json.loads(json.dumps(MANIFEST))
+        manifest["notes"] = ["Identified routes are COMPATIBLE-WITH-CONDITIONS; "
+                             "account and legal facts remain unverified."]
+        manifest["open_items"] = ["OI-01"]
+        manifest["assets"][0]["review"] = {"limitations": [
+            "The route is COMPATIBLE-WITH-CONDITIONS; actual notice and review gates remain."]}
+        self.tree.write("assets/manifest.json", json.dumps(manifest))
+        code, out = self.tree.run()
+        self.assertEqual(code, crr.EXIT_OK, out)
 
     def test_route_without_register_row_fails(self):
         self.tree.write("provenance/PROVIDER_TERMS.md", REGISTER.replace("| `beta-cli` |", "| beta-cli |"))

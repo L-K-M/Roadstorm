@@ -23,5 +23,6 @@ The retrieved public HTML SHA-256 is
 `fd317f49967f4315462c2c3e1302af983d2040d07cb6cdbbc65e753200035ea8`.
 The dated endpoint response is held in the private coordinator evidence.
 This intake records public-source observations. The applicable account
-agreement, preview provider terms and review-report material scope are
-still open. Route disposition is **UNKNOWN/BLOCKING** under OI-12 and OI-13.
+agreement and preview provider terms remain unverified. Route disposition is
+**COMPATIBLE-WITH-CONDITIONS** under the owner's 2026-12-04 direction; no
+individual approval is outstanding, and review/release gates remain unchanged.

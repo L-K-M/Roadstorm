@@ -3,7 +3,7 @@
   "schema_version": "0.1.0",
   "registry_status": "populated",
   "prepared_utc": "2026-12-03",
-  "scope": "First-party creative assets and learned model artifacts for Roadstorm Racer!, recorded under the contract in provenance/MANIFEST_CONTRACT.md and the rights gate in docs/ASSET_PRODUCTION.md. Entries are production candidates only: no release-rights clearance, final visual or audio approval, M4B acceptance, M5 acceptance, or release inclusion is claimed. Code, tools, tests, schemas and text definitions remain outside this manifest and are covered by task/commit provenance records.",
+  "scope": "First-party creative assets and learned model artifacts for Roadstorm Racer!, recorded under the contract in provenance/MANIFEST_CONTRACT.md and the rights gate in docs/ASSET_PRODUCTION.md. Entries are production candidates only: identified authoring routes have the owner's 2026-12-04 COMPATIBLE-WITH-CONDITIONS use decision, but no legal verification, final visual or audio approval, M4B acceptance, M5 acceptance, or release inclusion is claimed. Code, tools, tests, schemas and text definitions remain outside this manifest and are covered by task/commit provenance records.",
   "assets": [
     {
       "id": "font.roadstorm_geometric_ui_regular",
@@ -81,8 +81,8 @@
         "technical_check": "revision 1.000 passed the producing lab (docs/evidence/original-ui-font-20261202.md); revision 1.001 re-checked by J13, including the contour-validity gate (docs/evidence/wave1-j13-20261203.md)",
         "perceptual_review": "J13 proof sheet (96 px detail, 14/18 px magnified, 32/48 px) prepared for an independent m/rn, G/C and S legibility check; that check is recorded outside this entry, and final visual approval remains open",
         "limitations": [
-          "Production candidate only; no M5 acceptance, release-rights clearance or final visual approval is claimed.",
-          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03.",
+          "Production candidate only; no M5 acceptance, legal verification, final visual approval or release inclusion is claimed.",
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
           "Coverage is the authored Latin UI inventory, not general Unicode or localization.",
           "No hinting programs or kerning tables; perceptual readability, contrast, four-player readability, localization and accessibility remain open.",
           "The contour-validity gate proves geometric outline validity only, not letter identity or legibility."
@@ -217,7 +217,7 @@
           "Visual mesh candidate only; no collision shapes, contact proxies, handling, physics or scene integration.",
           "Four flat-color material slots; no textures, decals, alternate paints, damage states, detachable parts or animated parts.",
           "No final visual approval or M5 acceptance is claimed.",
-          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
         ],
         "release_inclusion": false
       },
@@ -351,7 +351,7 @@
           "Visual mesh candidate only; no collision shapes, contact proxies, handling, physics or scene integration.",
           "Four flat-color material slots; no textures, decals, alternate paints, damage states, detachable parts or animated parts.",
           "No final visual approval or M5 acceptance is claimed.",
-          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
         ],
         "release_inclusion": false
       },
@@ -485,7 +485,7 @@
           "Visual mesh candidate only; no collision shapes, contact proxies, handling, physics or scene integration.",
           "Four flat-color material slots; no textures, decals, alternate paints, damage states, detachable parts or animated parts.",
           "No final visual approval or M5 acceptance is claimed.",
-          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
         ],
         "release_inclusion": false
       },
@@ -625,7 +625,7 @@
         "limitations": [
           "Visual meshes and body paints for the normal stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "Provider terms and upstream dedication authority remain open under OI-01, OI-02 and OI-03."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
         ],
         "release_inclusion": false
       },
@@ -763,7 +763,7 @@
         "limitations": [
           "Visual meshes and body paints for the normal stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "Provider terms and upstream dedication authority remain open under OI-01, OI-02 and OI-03."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
         ],
         "release_inclusion": false
       },
@@ -901,8 +901,7 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
-          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
         ],
         "release_inclusion": false
       },
@@ -1040,8 +1039,7 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
-          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
         ],
         "release_inclusion": false
       },
@@ -1179,8 +1177,7 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
-          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
         ],
         "release_inclusion": false
       },
@@ -1318,8 +1315,7 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
-          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
         ],
         "release_inclusion": false
       },
@@ -1457,8 +1453,7 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
-          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
         ],
         "release_inclusion": false
       },
@@ -1596,8 +1591,7 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
-          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
         ],
         "release_inclusion": false
       },
@@ -1735,8 +1729,7 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
-          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
         ],
         "release_inclusion": false
       },
@@ -2000,7 +1993,7 @@
       "rights": {
         "license_spdx": "CC0-1.0",
         "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
-        "rights_basis": "Original project-authored recipes and deterministic synthesis program. No external samples, soundfonts, downloads or generation services were used. Intended CC0-1.0 dedication only; the opencode / deepseek-v4.1-flash-free authoring route and output-rights disposition remain unresolved.",
+        "rights_basis": "Original project-authored recipes and deterministic synthesis program. No external samples, soundfonts, downloads or generation services were used. Intended CC0-1.0 dedication only; the opencode/deepseek-v4.1-flash-free route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction, with account facts unverified.",
         "service_terms_ref": "provenance/PROVIDER_TERMS.md"
       },
       "review": {
@@ -2012,7 +2005,7 @@
           "No listening approval, Godot decoder/import, runtime loop or seek, compressed encoding, bus routing, four-player mix, in-engine gain staging or M5 acceptance is claimed.",
           "RMS is not LUFS, sample peak is not true peak, and numerical seam continuity is not an audible-click guarantee; cross-host byte equivalence is not claimed.",
           "The small additive synth vocabulary is not a production synth engine. Light idle is nearest the exotic centroid and rally load is nearest the light centroid; these diagnostic results require review.",
-          "Rights remain open: OI-01 remains open, OI-02 and OI-03 remain open for the opencode / deepseek-v4.1-flash-free route, which has no provider-terms row or captured terms in the register. No release-rights clearance is claimed."
+          "The opencode/deepseek-v4.1-flash-free route is registered and COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction. OI-01 retains unverified account/legal evidence; audio review and release gates remain open."
         ],
         "release_inclusion": false
       },
@@ -2111,7 +2104,7 @@
         "limitations": [
           "No listening approval, musical-quality approval or M5 acceptance is claimed. An isolated pinned-Godot import and loop-configuration lab passed (47 checks, 0 failed); audible seam quality, the default compressed-import decoder, in-game bus mix and runtime integration remain untested.",
           "RMS is not integrated LUFS and sample peak is not true peak.",
-          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
         ],
         "release_inclusion": false
       },
@@ -2201,7 +2194,7 @@
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
           "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
         ],
         "release_inclusion": false
       },
@@ -2287,7 +2280,7 @@
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
           "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
         ],
         "release_inclusion": false
       },
@@ -2373,7 +2366,7 @@
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
           "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
         ],
         "release_inclusion": false
       },
@@ -2459,7 +2452,7 @@
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
           "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
         ],
         "release_inclusion": false
       },
@@ -2545,7 +2538,7 @@
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
           "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
         ],
         "release_inclusion": false
       },
@@ -2631,7 +2624,7 @@
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
           "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
         ],
         "release_inclusion": false
       },
@@ -2717,7 +2710,7 @@
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
           "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
         ],
         "release_inclusion": false
       },
@@ -2826,7 +2819,7 @@
           "Bounded PPO pilot only; M4B acceptance, integrated-runtime proof and desirable style behavior are not established.",
           "Trained on nine scenario groups with one seed and 4096 decisions; no multi-seed variance estimate.",
           "No Jolt contact fidelity, curriculum randomization, opponent-mix rotation, full-course training or runtime GDScript parity.",
-          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
         ],
         "release_inclusion": false
       },
@@ -2944,7 +2937,7 @@
           "Bounded PPO pilot only; M4B acceptance, integrated-runtime proof and desirable style behavior are not established.",
           "Trained on nine scenario groups with one seed and 4096 decisions; no multi-seed variance estimate.",
           "No Jolt contact fidelity, curriculum randomization, opponent-mix rotation, full-course training or runtime GDScript parity.",
-          "Rights remain open: OI-01 remains open, and the known pi-stepfun route still requires release-rights disposition under OI-02/OI-03."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
         ],
         "release_inclusion": false
       },
@@ -2966,14 +2959,12 @@
   ],
   "notes": [
     "Populated on 2026-12-03 from the existing candidate artifacts produced by the font, starter-car visual, engine-family audio, music and learned-style pilot tasks. Registration records provenance only; it does not create approval, grant rights or resolve open items.",
-    "Every entry has release_inclusion false. No release-rights clearance, final visual or audio approval, M4B acceptance, M5 acceptance or release readiness is claimed.",
-    "Candidate entries may retain unknown authoring provider/model facts. Unknown legal origin remains blocking, and OI-01, OI-02 and OI-03 remain open.",
-    "The nested family manifests under assets/fonts, assets/cars/starter and assets/audio remain the detailed per-family records; this manifest exposes the stable asset IDs, output paths and SHA-256 values.",
+    "Every entry has release_inclusion false. No legal verification, final visual or audio approval, M4B acceptance, M5 acceptance or release readiness is claimed.",
+    "Candidate entries may retain unknown authoring provider/model facts. Identified routes are COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction, including the recorded OI-02/OI-03 conditions for LongCat and StepFun; account and legal facts remain unverified. Actual notice, AI-labeling, review, audio/visual, platform and release gates remain required.",
+    "The nested family manifests under assets/fonts, assets/cars/starter and assets/audio remain the detailed per-family records; this manifest exposes the stable asset IDs, output paths and SHA-256 values. Their point-in-time authoring notes do not supersede the current route disposition recorded here and in the provenance register.",
     "No M7 or other milestone launch inventory is claimed by this file. These are the currently committed candidates, not the full production set."
   ],
   "open_items": [
-    "OI-01",
-    "OI-02",
-    "OI-03"
+    "OI-01"
   ]
 }

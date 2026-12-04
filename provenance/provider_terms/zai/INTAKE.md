@@ -70,6 +70,7 @@ that disclosure satisfies the Z.ai wording is not determined here.
 
 ## Status
 
-**UNKNOWN/BLOCKING** for all four routes. GLM 5.4 also authored committed
-implementation code through `pi-zai-glm`, so this is an authoring-route gap
-(OI-13), not only a review-scope question (OI-12).
+**COMPATIBLE-WITH-CONDITIONS** for all four routes under the owner's
+2026-12-04 direction, which specifically retains Z.ai code and removes
+individual route approvals. Account and terms facts above remain unverified;
+notice and review gates remain unchanged.

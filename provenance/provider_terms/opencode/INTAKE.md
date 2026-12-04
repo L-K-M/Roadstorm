@@ -78,6 +78,8 @@ captured below.
 
 ## Status
 
-**UNKNOWN/BLOCKING** for every route above. Documents are captured; account
-applicability and output-dedication compatibility are not resolved and need
-an owner disposition (see [`../../OPEN_ITEMS.md`](../../OPEN_ITEMS.md)).
+**COMPATIBLE-WITH-CONDITIONS** for every route above under the owner's
+2026-12-04 direction. Documents are captured; account applicability and legal
+compatibility are not verified. No individual owner disposition is
+outstanding, and actual notice/review gates remain (see
+[`../../OPEN_ITEMS.md`](../../OPEN_ITEMS.md)).

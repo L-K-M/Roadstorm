@@ -38,6 +38,7 @@ applicable law."
 
 ## Status
 
-**UNKNOWN/BLOCKING** for both routes. Both authored committed material
-(implementation code, repository entry points and workflow files), so this is
-an authoring-route gap (OI-13).
+**COMPATIBLE-WITH-CONDITIONS** for both routes under the owner's 2026-12-04
+direction. Both authored committed material (implementation code, repository
+entry points and workflow files). Account and terms facts remain unverified;
+no individual approval is outstanding (OI-13).

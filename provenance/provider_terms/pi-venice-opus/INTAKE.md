@@ -45,5 +45,7 @@ in [`../claude-code-owner-personal/`](../claude-code-owner-personal/INTAKE.md).
 
 ## Status
 
-**UNKNOWN/BLOCKING.** The route's output is review evidence only (OI-12). The
-Venice terms revision in force at the time of use is unknown.
+**COMPATIBLE-WITH-CONDITIONS** under the owner's 2026-12-04 direction. The
+route's output remains review evidence, not candidate approval (OI-12). The
+Venice terms revision in force at the time of use is unknown. The earlier
+closure for new Anthropic-on-Venice work is unchanged.
