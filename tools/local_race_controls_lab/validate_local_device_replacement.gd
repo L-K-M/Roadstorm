@@ -39,6 +39,7 @@ func _run() -> void:
 	for _tick in 182:
 		race.advance_fixed_tick(null, samples)
 	_check(race.simulation.state.phase == Simulation.RaceState.Phase.RUNNING, "starts from a live race")
+	_check(not race._flow_button_texts().has("Cancel controller replacement (B)"), "running local race omits Cancel")
 	var controls := race._local_controls
 	var lifecycle := controls.lifecycle()
 	var roster := controls.roster()
@@ -58,6 +59,11 @@ func _run() -> void:
 	_check(controls.pending_replacement_slot() == -1, "disconnected actor cannot authorize")
 	race._request_device_replacement(2, 0)
 	_check(controls.pending_replacement_slot() == 2, "host confirmation selects exactly P3")
+	_check(race._flow_button_texts().has("Cancel controller replacement (B)"), "paused pairing displays Cancel")
+	_check(not race._flow_button_texts().has("Replace P3 controller"), "an armed seat only offers Cancel")
+	race._request_device_replacement(2, 0)
+	_check(race._replace_confirm_slot == -1 and controls.pending_replacement_slot() == 2,
+		"an armed seat cannot reopen confirmation")
 	var start_decision := controls.begin_device_replacement(0)
 	_check(not start_decision["ok"] and controls.pending_replacement_slot() == 2, "single pending selection is enforced")
 	var replacement := PlayerRoster.Device.gamepad(1, "replacement-new-guid", "Replacement pad")
@@ -102,6 +108,7 @@ func _run() -> void:
 	_check(controls.pending_replacement_slot() == 2, "pairing opens again")
 	race._on_button("cancel_device_replacement")
 	_check(controls.pending_replacement_slot() == -1 and lifecycle.is_slot_unavailable(2), "cancel leaves original seat disconnected")
+	_check(not race._flow_button_texts().has("Cancel controller replacement (B)"), "cancelling hides Cancel")
 	race._on_button("replace_device_2")
 	race._on_button("replace_device_2")
 	_check(controls.pending_replacement_slot() == 2, "second pairing is armed before reconnect")
@@ -121,6 +128,15 @@ func _run() -> void:
 	_check(controls.pending_replacement_slot() == 0 and roster.host_slot() == 0,
 		"survivor can confirm without changing host")
 	race._on_button("cancel_device_replacement")
+	_check(controls.device_disconnected(2)["ok"], "last connected seat disconnects")
+	race._apply_local_pause()
+	race._request_device_replacement(0, 0)
+	_check(race._replace_confirm_slot == -1, "unavailable seat cannot authorize when every seat is disconnected")
+	race._on_button("replace_device_0")
+	race._on_button("replace_device_0")
+	_check(controls.pending_replacement_slot() == 0 and race.paused, "menu can recover the selected seat when no human device remains connected")
+	race._on_button("cancel_device_replacement")
+	_check(controls.device_reconnected(2)["ok"], "second seat reconnects after cancellation")
 	_check(controls.device_reconnected(0)["ok"], "original host reconnects after cancellation")
 	_check(race.last_step_error.is_empty(), "no real scene step error")
 	_check(race.return_to_menu(), "attempt returns normally")

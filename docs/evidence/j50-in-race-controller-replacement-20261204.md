@@ -35,3 +35,20 @@ godot --headless --audio-driver Dummy --fixed-fps 60 --path <snapshot> \
 godot --headless --audio-driver Dummy --fixed-fps 60 --path <snapshot> \
   --script res://tools/local_cup_lab/validate_local_cup_garage_live.gd
 ```
+
+## Solo menu and pairing follow-up
+
+The first packaged Quick Race displayed a stray replacement button. The
+debug build had a null-controller runtime error that halted solo menu
+construction. A regression run on the first revision failed all twelve
+normal and paused solo menu checks across the six circuits. Three more
+checks reproduced repeated confirmation during pairing and selection by
+an unavailable seat when all devices had disconnected.
+
+Pairing buttons now belong to paused local races. While a seat awaits
+pairing, the menu offers Cancel and keeps the selected seat fixed. A
+connected host, or the lowest connected seat if the host is unavailable,
+authorizes from their assigned device. If no seat remains connected, the
+pause menu can authorize recovery with mouse or keyboard. Controller A
+and B are handled before the GUI when selecting or pairing, so a focused
+button cannot consume the event first.

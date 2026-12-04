@@ -2008,8 +2008,9 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 	var gamepad_host := host_device != null and host_device.kind == PlayerRoster.Device.DeviceKind.GAMEPAD
 	if button_set == ButtonSet.RACING:
 		var pause_button := _add_button("Pause / Resume (Start)" if gamepad_host else "Pause / Resume (P)", "pause")
-		if paused and _cup_session != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+		if paused and _local_controls != null:
 			pause_button.grab_focus()
+		if paused and _cup_session != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 			for slot: int in _participant_for_slot:
 				if not _can_present_cup_withdrawal(slot):
 					continue
@@ -2022,17 +2023,19 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 				button.set_meta(&"cup_withdrawal_slot", slot)
 				if _withdraw_confirm_slot == slot:
 					button.grab_focus()
-		for slot: int in _participant_for_slot:
-			if _can_present_device_replacement(slot):
-				var label := "Replace P%d controller" % (slot + 1)
-				if _replace_confirm_slot == slot:
-					label = "CONFIRM replacement for disconnected P%d" % (slot + 1)
-				var button := _add_button(label, "replace_device_%d" % slot)
-				button.set_meta(&"replacement_slot", slot)
-				if _replace_confirm_slot == slot:
-					button.grab_focus()
-		if _local_controls.pending_replacement_slot() != -1:
-			_add_button("Cancel controller replacement (B)", "cancel_device_replacement")
+		if _local_controls != null and paused:
+			if _local_controls.pending_replacement_slot() != -1:
+				_add_button("Cancel controller replacement (B)", "cancel_device_replacement")
+			else:
+				for slot: int in _participant_for_slot:
+					if _can_present_device_replacement(slot):
+						var label := "Replace P%d controller" % (slot + 1)
+						if _replace_confirm_slot == slot:
+							label = "CONFIRM replacement for disconnected P%d" % (slot + 1)
+						var button := _add_button(label, "replace_device_%d" % slot)
+						button.set_meta(&"replacement_slot", slot)
+						if _replace_confirm_slot == slot:
+							button.grab_focus()
 		if _time_attack != null:
 			_add_button("Restart Run (R)", "restart_time_attack")
 			if _ghost_playback.is_visible():
@@ -2118,6 +2121,13 @@ func _career_prefix() -> String:
 	if _active_event == null or _active_event.mode != "career":
 		return ""
 	return "CAREER R%d/%d    " % [int(career_context["round_index"]) + 1, int(career_context["rounds_total"])]
+
+
+func _input(event: InputEvent) -> void:
+	# Pairing needs A releases and must see A before a focused button consumes it.
+	if _initialized and _local_controls != null and event is InputEventJoypadButton \
+			and _handle_device_replacement_input(event):
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -2297,9 +2307,6 @@ func _handle_local_joy_connection(device: int, connected: bool) -> void:
 func _handle_local_menu_input(event: InputEvent) -> void:
 	if not _initialized:
 		return
-	if event is InputEventJoypadButton and _handle_device_replacement_input(event):
-		get_viewport().set_input_as_handled()
-		return
 	if _cup_session != null and paused and event is InputEventJoypadButton \
 			and event.pressed and event.button_index == JOY_BUTTON_A and not _confirm_open:
 		var focused := get_viewport().gui_get_focus_owner()
@@ -2362,16 +2369,15 @@ func _handle_device_replacement_input(event: InputEventJoypadButton) -> bool:
 			_local_notice = "P%d controller replaced. Choose Resume to continue." % (int(paired["slot"]) + 1)
 			_apply_local_pause()
 		elif not bool(paired.get("ok", false)):
-			_local_notice = str(paired.get("error", "Replacement refused"))
+			_local_notice = str(paired.get("message", "Replacement refused"))
 			_update_status()
 		return true
 	var focused := get_viewport().gui_get_focus_owner()
 	if not event.pressed or focused == null or not focused.has_meta(&"replacement_slot"):
 		return false
 	var actor := _local_controls.roster().slot_index_for_device(candidate)
-	if actor >= 0 and not _local_controls.device_for_slot(actor).matches(candidate):
-		actor = -1
-	_request_device_replacement(int(focused.get_meta(&"replacement_slot")), actor)
+	if actor >= 0 and _local_controls.device_for_slot(actor).matches(candidate):
+		_request_device_replacement(int(focused.get_meta(&"replacement_slot")), actor)
 	return true
 
 
@@ -2561,11 +2567,16 @@ func _can_present_device_replacement(slot: int) -> bool:
 
 
 func _request_device_replacement(slot: int, actor_slot: int) -> void:
-	if not paused or not _can_present_device_replacement(slot):
+	if _local_controls == null or not paused or _local_controls.pending_replacement_slot() != -1 \
+			or not _can_present_device_replacement(slot):
 		return
 	var lifecycle := _local_controls.lifecycle()
 	var active := lifecycle.active_human_slots()
-	if not active.is_empty():
+	if active.is_empty():
+		# The pause menu can recover an all-pad race with no connected driver.
+		if actor_slot != -1:
+			return
+	else:
 		var authorizer: int = lifecycle.host_slot() if active.has(lifecycle.host_slot()) else active[0]
 		if actor_slot != authorizer:
 			_local_notice = "P%d can authorize a replacement." % (authorizer + 1)
@@ -2640,12 +2651,14 @@ func _request_cup_withdrawal(slot: int, actor_slot: int) -> void:
 
 
 func _on_button(action: String) -> void:
-	if action.begins_with("replace_device_"):
+	if _local_controls != null and action.begins_with("replace_device_"):
 		var slot := action.trim_prefix("replace_device_").to_int()
-		var keyboard_slot := _local_controls.roster().slot_index_for_device(PlayerRoster.Device.keyboard())
-		_request_device_replacement(slot, keyboard_slot)
+		var active := _local_controls.lifecycle().active_human_slots()
+		var actor := -1 if active.is_empty() else _local_controls.roster().slot_index_for_device(PlayerRoster.Device.keyboard())
+		_request_device_replacement(slot, actor)
 		return
-	if action == "cancel_device_replacement":
+	if _local_controls != null and paused and action == "cancel_device_replacement" \
+			and _local_controls.pending_replacement_slot() != -1:
 		_local_controls.cancel_device_replacement()
 		_clear_device_replacement_confirmation()
 		_local_notice = "Controller replacement cancelled. The seat remains disconnected."

@@ -36,6 +36,9 @@ func _check_course(course_id: String) -> void:
 		_check(generators == 1, "only the solo driver owns style state")
 		_check(world._drift_style_zones != null and world._drift_style_zones.course_id() == course_id, "resolved zones match " + course_id)
 		_check(world._solo_profile_session == null, "the test has no writable profile")
+		_check(_has_solo_menu(world), course_id + " has the ordinary solo race menu")
+		world.toggle_pause()
+		_check(world.paused and _has_solo_menu(world), course_id + " has the ordinary solo pause menu")
 		var closed := world.return_to_menu()
 		_check(closed, "real scene closes through normal menu return")
 		if closed:
@@ -46,6 +49,13 @@ func _check_course(course_id: String) -> void:
 		current_scene = null
 		world.queue_free()
 		await process_frame
+
+
+func _has_solo_menu(world: RaceWorld) -> bool:
+	var labels := world._flow_button_texts()
+	return "Return to Menu (Esc)" in labels and not labels.any(
+		func(label: String) -> bool: return "replacement" in label.to_lower() or label.begins_with("Replace P")
+	)
 
 
 func _check(ok: bool, detail: String) -> void:
