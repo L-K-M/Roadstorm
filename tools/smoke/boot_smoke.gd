@@ -121,7 +121,20 @@ func _on_process_frame() -> void:
 	elif _stage == 1 and current.scene_file_path == GAME_SCENE_PATH:
 		print("[boot-smoke] practice scene loaded after %d frame(s)" % _frames)
 		_check_game(current)
-		_finish()
+		process_frame.disconnect(_on_process_frame)
+		_close_practice_and_finish.call_deferred()
+
+
+func _close_practice_and_finish() -> void:
+	# Let the normal scene teardown release its voices before the audio
+	# server is shut down with the engine.
+	var practice := current_scene
+	current_scene = null
+	if practice != null:
+		practice.queue_free()
+	await process_frame
+	await create_timer(0.12).timeout
+	_finish()
 
 
 func _check_version(version: Dictionary) -> void:
