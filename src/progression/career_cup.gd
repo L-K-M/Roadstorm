@@ -32,15 +32,17 @@ static func start(profile: Dictionary, catalog: Dictionary, cup_id: String,
 	var available := Catalog.career_available_cup_ids(catalog, _completed_cups(checked.profile))
 	if not available.has(cup_id):
 		return _failure("blocked-prerequisite", "Complete the required regional cups first")
-	if checked.profile["cups"].has(cup_id):
-		var existing: Dictionary = checked.profile["cups"][cup_id]
+	var existing: Dictionary = checked.profile["cups"].get(cup_id, {})
+	if not existing.is_empty():
 		if existing.has("status") and existing["status"] == "active":
 			return _failure("cup-already-active", "Resume the active cup instead of replacing its roster")
-		# A fresh track would erase the completion that justifies unlocked cars.
-		# This bounded contract refuses the restart instead of re-deriving awards.
-		if existing.has("status") or not existing["completed_event_ids"].is_empty():
-			return _failure("cup-already-completed", "Completed cups keep their earned awards; a restart would discard them")
 	var next := checked.profile.duplicate(true)
+	# Archive the best proven completion before replacing the raced track. The
+	# active retry must continue to justify prerequisites and earned cars.
+	var archived: Dictionary = {}
+	if existing.get("status", "") in ["completed", "legacy_completed"] or (existing.has("completed_event_ids") and not existing["completed_event_ids"].is_empty()):
+		_retain_best(next["cups"][cup_id])
+		archived = next["cups"][cup_id].get(Schema.CUP_BEST_KEY, {})
 	next["cups"].erase(cup_id)
 	var normalized := _normalize_roster(roster, cup, human_id, catalog)
 	if not normalized["ok"]:
@@ -52,6 +54,8 @@ static func start(profile: Dictionary, catalog: Dictionary, cup_id: String,
 	var event_id := "event-%012d" % int(next["next_event_sequence"])
 	var track := _new_track(cup, normalized["roster"], human_id, difficulty, seed, catalog)
 	track["pending_token"] = _token(cup_id, event_id, 0)
+	if not archived.is_empty():
+		track[Schema.CUP_BEST_KEY] = archived
 	next["cups"][cup_id] = track
 	return _publish(next, "cup-started", "New cup is active; publish this candidate before racing")
 
@@ -205,6 +209,11 @@ static func complete(profile: Dictionary, catalog: Dictionary, cup_id: String,
 		awarded.assign(awards["granted"])
 		next_track["status"] = "completed"
 		next_track["award_place"] = cup_place
+		if next_track.has(Schema.CUP_BEST_KEY):
+			var best: Dictionary = next_track[Schema.CUP_BEST_KEY]
+			var best_legacy: bool = best.get("status", "") in ["", "legacy_completed"]
+			if not best_legacy and cup_place < int(best["award_place"]):
+				next_track.erase(Schema.CUP_BEST_KEY)
 	var base := checked.profile.duplicate(true)
 	base["cups"][cup_id] = next_track
 	base["checksum"] = ""
@@ -350,9 +359,28 @@ static func _completed_cups(profile: Dictionary) -> Array:
 	var completed := []
 	for cup_id: String in profile["cups"]:
 		var track: Dictionary = profile["cups"][cup_id]
-		if track.get("status", "") in ["completed", "legacy_completed"] or (not track.has("status") and not track["completed_event_ids"].is_empty()):
+		if _is_completed(track) or (track.has(Schema.CUP_BEST_KEY) and _is_completed(track[Schema.CUP_BEST_KEY])):
 			completed.append(cup_id)
 	return completed
+
+static func _is_completed(track: Dictionary) -> bool:
+	return track.get("status", "") in ["completed", "legacy_completed"] or (not track.has("status") and not track["completed_event_ids"].is_empty())
+
+## Keep exactly one archived completion: the best current result, unless an
+## existing archived result dominates it. Legacy rows retain their full closure.
+static func _retain_best(track: Dictionary) -> void:
+	var current: Dictionary = track.duplicate(true)
+	current.erase(Schema.CUP_BEST_KEY)
+	if not track.has(Schema.CUP_BEST_KEY):
+		track[Schema.CUP_BEST_KEY] = current
+		return
+	var best: Dictionary = track[Schema.CUP_BEST_KEY]
+	var best_legacy: bool = best.get("status", "") in ["", "legacy_completed"]
+	var current_legacy: bool = current.get("status", "") in ["", "legacy_completed"]
+	if best_legacy:
+		return
+	if current_legacy or int(current["award_place"]) <= int(best["award_place"]):
+		track[Schema.CUP_BEST_KEY] = current
 
 static func _schedule_revision(cup: Dictionary, catalog: Dictionary) -> String:
 	return "roadstorm.career.schedule.v1:%s:%s" % [str(catalog.get("revision", "legacy")), ":".join(cup["course_ids"])]

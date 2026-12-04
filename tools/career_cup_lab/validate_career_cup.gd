@@ -8,6 +8,7 @@ const Store := preload("res://src/save/profile_store.gd")
 const Session := preload("res://src/save/profile_session.gd")
 const Schema := preload("res://src/save/profile_schema_v2.gd")
 const Flow := preload("res://src/presentation/game_flow.gd")
+const RaceProgress := preload("res://src/progression/race_progress.gd")
 const COASTAL := "cup.coastal"
 const IDS := ["human", "ai_1", "ai_2", "ai_3", "ai_4", "ai_5", "ai_6", "ai_7"]
 var failures: Array[String] = []
@@ -63,7 +64,7 @@ func _active_profile(Cup: Variant, catalog: Dictionary) -> Dictionary:
 ## Start `cup_id` and finish every scheduled round with the human at
 ## `places[round]`. Returns the last service Result.
 func _run_cup(Cup: Variant, catalog: Dictionary, profile: Dictionary, cup_id: String, places: Array) -> Variant:
-	var started = Cup.start(profile, catalog, cup_id, "human", _roster(), "rookie", 11)
+	var started = Cup.start(profile, catalog, cup_id, "human", _roster(Catalog.career_ai_upgrades(catalog, cup_id)), "rookie", 11)
 	if not started.ok:
 		return started
 	var cup: Dictionary = Catalog.cup_by_id(catalog, cup_id)
@@ -89,6 +90,7 @@ func _run() -> void:
 	var plan := [
 		["e2e", _section_e2e], ["defect-1", _defect_1], ["defect-2", _defect_2], ["defect-3", _defect_3],
 		["defect-4", _defect_4], ["defect-5", _defect_5], ["defect-6", _defect_6],
+		["career-replay", _career_replay],
 	]
 	for entry: Array in plan:
 		var started := Time.get_ticks_msec()
@@ -392,18 +394,17 @@ func _defect_5(Cup: Variant, catalog: Dictionary) -> void:
 	var completed = _run_cup(Cup, catalog, _profile(), COASTAL, [1, 1])
 	_check(completed.ok and completed.profile["unlocked_car_ids"].has("car.longshot"), "defect 5: earned Coastal completion unlocks its cars")
 	var restart = Cup.start(completed.profile, catalog, COASTAL, "human", _roster(), "rookie", 51)
-	_check(not restart.ok and restart.code == "cup-already-completed", "defect 5: completed cup restart is an explicit refusal (%s)" % str(restart.code))
-	_check(not restart.ok and not restart.changed and restart.profile.is_empty(), "defect 5: refusal publishes no candidate")
-	_check(Schema.validate(completed.profile).ok, "defect 5: refusal leaves the earned profile valid")
+	_check(restart.ok and restart.profile["cups"][COASTAL]["status"] == "active" and Schema.validate(restart.profile).ok, "defect 5: completed cup can start a replay without losing its completion evidence")
+	_check(restart.ok and restart.profile["cups"][COASTAL]["best_completed"]["status"] == "completed", "defect 5: prior completed result is archived before replacement")
 	var eighth = _run_cup(Cup, catalog, _profile(), COASTAL, [8, 8])
 	var restart_eighth = Cup.start(eighth.profile, catalog, COASTAL, "human", _roster(), "rookie", 52)
-	_check(eighth.ok and not restart_eighth.ok and restart_eighth.code == "cup-already-completed", "defect 5: completion-only cup restart is refused the same way")
+	_check(eighth.ok and restart_eighth.ok and Schema.validate(restart_eighth.profile).ok, "defect 5: completion-only cup is repeatable")
 	var legacy := _profile()
 	legacy["cups"][COASTAL] = {"completed_event_ids": ["cadence-fixture-riviera"], "points": 10, "roster": []}
 	legacy["checksum"] = ""
 	legacy = Schema.seal(legacy).profile
 	var restart_legacy = Cup.start(legacy, catalog, COASTAL, "human", _roster(), "rookie", 53)
-	_check(not restart_legacy.ok and restart_legacy.code == "cup-already-completed", "defect 5: legacy completed row restart is refused")
+	_check(restart_legacy.ok and restart_legacy.profile["cups"][COASTAL]["best_completed"]["completed_event_ids"] == legacy["cups"][COASTAL]["completed_event_ids"], "defect 5: legacy completion is retained when replay starts")
 	var legacy_partial := _profile()
 	legacy_partial["cups"][COASTAL] = {"completed_event_ids": [], "points": 0, "roster": []}
 	legacy_partial["checksum"] = ""
@@ -431,8 +432,8 @@ func _defect_5(Cup: Variant, catalog: Dictionary) -> void:
 	var stale_bound = launch_script.bind(stale_sealed.profile, catalog, "cup.highlands", "car.sparrow")
 	_check(stale_bound.ok and launch_script.validate_context(stale_bound.context)["ok"], "a valid older stock AI roster remains usable")
 	var invalid_context: Dictionary = bound.context.duplicate(true)
-	invalid_context["ai_upgrades"] = {"engine": 1, "tires": 1, "chassis": 0}
-	_check(not launch_script.validate_context(invalid_context)["ok"], "launch validation rejects unavailable Engine/Tires preset")
+	invalid_context["ai_upgrades"] = {"engine": 1, "tires": 1, "chassis": 1}
+	_check(not launch_script.validate_context(invalid_context)["ok"], "launch validation rejects unavailable Chassis preset")
 	sections.append("defect-5")
 
 ## 6. Accepted results are bound to the scheduled course, lap count and the
@@ -466,6 +467,84 @@ func _defect_6(Cup: Variant, catalog: Dictionary) -> void:
 	var right_second = Cup.complete(right.profile, catalog, COASTAL, second, "course.emerald_rally", cls, _race_result(right.profile, 1), 3, 90000000, 0.0)
 	_check(right_second.ok and right_second.code == "cup-completed", "defect 6: round two accepts its scheduled course")
 	sections.append("defect-6")
+
+## Repeatable cups retain one best proven completion while a retry is active.
+func _career_replay(Cup: Variant, catalog: Dictionary) -> void:
+	var lower = _run_cup(Cup, catalog, _profile(), COASTAL, [8, 8])
+	_check(lower.ok and lower.profile["unlocked_car_ids"].has("car.trailbox"), "replay: lower initial finish earns completion car")
+	var lower_track: Dictionary = lower.profile["cups"][COASTAL]
+	var replay = Cup.start(lower.profile, catalog, COASTAL, "human", _roster(), "rookie", 61)
+	_check(replay.ok and Schema.validate(replay.profile).ok, "replay: lower finish permits an explicit new cup")
+	_check(replay.ok and replay.profile["cups"][COASTAL]["best_completed"] == lower_track, "replay: exact prior completion evidence is retained")
+	_check(replay.ok and Cup._completed_cups(replay.profile).has(COASTAL), "replay: active retry retains cup prerequisite availability")
+	var highlands = Cup.start(replay.profile, catalog, "cup.highlands", "human", _roster(Catalog.career_ai_upgrades(catalog, "cup.highlands")), "rookie", 62)
+	_check(replay.ok and highlands.ok, "replay: later cup remains available during retry")
+	var current: Dictionary = replay.profile
+	var old_token: String = "%s:%s:0" % [COASTAL, lower_track["completed_event_ids"][0]]
+	var cup: Dictionary = Catalog.cup_by_id(catalog, COASTAL)
+	for round_index in 2:
+		var token: String = current["cups"][COASTAL]["pending_token"]
+		var place := 8
+		var finish = Cup.complete(current, catalog, COASTAL, token, cup["course_ids"][round_index], _classification(IDS, place), _race_result(current, place), 3, 90000000, 0.0)
+		_check(finish.ok, "replay: retry round %d completes (%s)" % [round_index + 1, finish.code])
+		if finish.ok:
+			current = finish.profile
+	_check(current["cups"][COASTAL]["status"] == "completed" and current["cups"][COASTAL]["award_place"] == 8, "replay: worse successful retry stores its own result")
+	_check(current["cups"][COASTAL]["best_completed"] == lower_track and current["cups"][COASTAL]["best_completed"]["award_place"] == 8, "replay: prior same Best is durable after lower successful round")
+	_check(Cup._completed_cups(current).has(COASTAL) and Schema.validate(current).ok, "replay: completion and unlock evidence survive a worse retry")
+	var replay_path := ProjectSettings.globalize_path("res://../career-data").path_join("replay.json")
+	var replay_saved := _session(replay_path).save(current)
+	var replay_reopened := _session(replay_path).load()
+	_check(replay_saved.ok and replay_reopened.ok and replay_reopened.profile["cups"][COASTAL]["best_completed"] == lower_track, "replay: prior Best survives real save and reopen after a worse finish")
+	if replay_reopened.ok:
+		current = replay_reopened.profile
+	var credits: int = current["credits"]
+	var old_replay = Cup.complete(current, catalog, COASTAL, old_token, cup["course_ids"][0], _classification(IDS, 8), _race_result(current, 8), 3, 90000000, 0.0)
+	_check(not old_replay.ok and not old_replay.changed and old_replay.code == "stale-event-id", "replay: repeated old result cannot advance or pay (%s)" % old_replay.code)
+	_check(current["credits"] == credits, "replay: repeated old result changes no credits")
+	var better = _run_cup(Cup, catalog, current, COASTAL, [1, 1])
+	_check(better.ok and better.awarded_cars == ["car.longshot"] and better.profile["unlocked_car_ids"].has("car.longshot"), "replay: later better finish awards previously locked car exactly once")
+	_check(better.ok and better.profile["cups"][COASTAL]["award_place"] == 1 and not better.profile["cups"][COASTAL].has("best_completed"), "replay: one bounded best completion replaces dominated evidence")
+	var duplicate_better = _run_cup(Cup, catalog, better.profile, COASTAL, [1, 1])
+	_check(duplicate_better.ok and duplicate_better.awarded_cars.is_empty() and duplicate_better.profile["unlocked_car_ids"].count("car.longshot") == 1, "replay: repeated best finish never duplicates awards")
+	var legacy := _profile()
+	legacy["cups"][COASTAL] = {"completed_event_ids": ["legacy-round"], "points": 10, "roster": []}
+	legacy["unlocked_car_ids"].append("car.longshot")
+	legacy["upgrades"]["car.longshot"] = legacy["upgrades"]["car.sparrow"].duplicate(true)
+	legacy["checksum"] = ""
+	legacy = Schema.seal(legacy).profile
+	var legacy_replay = Cup.start(legacy, catalog, COASTAL, "human", _roster(), "rookie", 63)
+	_check(legacy_replay.ok and legacy_replay.profile["unlocked_car_ids"].has("car.longshot") and Schema.validate(legacy_replay.profile).ok, "replay: valid legacy completion and closure remain valid")
+	var malformed: Dictionary = better.profile.duplicate(true) if better.ok else {}
+	if not malformed.is_empty():
+		malformed["cups"][COASTAL]["best_completed"] = lower_track.duplicate(true)
+		malformed["cups"][COASTAL]["best_completed"]["event_results"] = []
+		malformed["checksum"] = ""
+		_check(not Schema.seal(malformed).ok, "replay: malformed archived best completion is refused")
+		malformed = better.profile.duplicate(true)
+		malformed["cups"][COASTAL]["best_completed"] = "not-a-track"
+		malformed["checksum"] = ""
+		_check(not Schema.seal(malformed).ok, "replay: non-object archived best is refused without aborting")
+		malformed = better.profile.duplicate(true)
+		malformed["cups"][COASTAL]["best_completed"] = {"completed_event_ids": "bad", "points": 0, "roster": []}
+		malformed["checksum"] = ""
+		_check(not Schema.seal(malformed).ok, "replay: malformed archived legacy containers are refused without aborting")
+	var higher = _run_cup(Cup, catalog, better.profile, "cup.highlands", [1, 1])
+	_check(higher.ok, "replay: the later cup finishes before revisiting Coastal")
+	if higher.ok:
+		var retry_earlier = Cup.start(higher.profile, catalog, COASTAL, "human", _roster(), "rookie", 79)
+		_check(retry_earlier.ok and Schema.validate(retry_earlier.profile).ok, "replay: a completed later cup stays valid while replaying its earlier prerequisite")
+		if retry_earlier.ok:
+			_check(retry_earlier.profile["unlocked_car_ids"].has("car.meridian"), "replay: later earned car remains in the garage")
+	var empty_archive: Dictionary = better.profile.duplicate(true)
+	empty_archive["cups"][COASTAL]["best_completed"] = {"completed_event_ids": [], "points": 0, "roster": []}
+	empty_archive["checksum"] = ""
+	_check(not Schema.seal(empty_archive).ok, "replay: empty legacy row is not archived completion evidence")
+	var duplicate_archive: Dictionary = better.profile.duplicate(true)
+	duplicate_archive["cups"][COASTAL]["best_completed"] = duplicate_archive["cups"][COASTAL].duplicate(true)
+	duplicate_archive["checksum"] = ""
+	_check(not Schema.seal(duplicate_archive).ok, "replay: same event IDs cannot appear in current and archived completion")
+	sections.append("career-replay")
 
 func _remove(path: String) -> void:
 	if not DirAccess.dir_exists_absolute(path):

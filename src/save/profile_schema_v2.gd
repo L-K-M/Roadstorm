@@ -64,6 +64,7 @@ const LAST_PLACE := MAX_CUP_PARTICIPANTS
 const CUP_STATUSES := ["active", "completed", "legacy_completed"]
 const CUP_KEYS := ["completed_event_ids", "points", "roster"]
 const CUP_TRACK_KEYS := ["completed_event_ids", "points", "roster", "status", "human_id", "difficulty", "seed", "event_results", "pending_token", "schedule_revision", "award_place"]
+const CUP_BEST_KEY := "best_completed"
 const RECORD_KEYS := ["car_id", "configuration_hash", "assists", "course_revision", "handling_revision", "timer_rule_revision", "style_rule_revision", "time_ms", "event_sequence"]
 const GHOST_KEYS := ["path", "course_id", "car_id", "configuration_hash", "assists", "duration_ms"]
 const BindingPresetScript := preload("res://src/input/binding_preset.gd")
@@ -248,22 +249,27 @@ static func _valid_cars(value: Variant, cups: Dictionary) -> bool:
 ## Whether a completed cup justifies one nonstarter car. Historical rows (no
 ## status, or legacy_completed) have no standings, so their completion keeps
 ## the whole award closure. A proper completed track earns a tier only when
-## its derived award place meets that tier's threshold. Active partial tracks
-## earn nothing.
+## its derived award place meets that tier's threshold. During a replay the
+## active partial track earns nothing, but its archived best still earns tiers.
 static func _car_earned(car_id: String, cups: Dictionary) -> bool:
 	for cup_id: String in cups:
 		var entry: Dictionary = cups[cup_id]
-		var legacy: bool = not entry.has("status") or entry["status"] == "legacy_completed"
-		if legacy:
-			if not (entry["completed_event_ids"] as Array).is_empty() and (CUP_AWARD_CARS[cup_id] as Array).has(car_id):
-				return true
-			continue
-		if entry["status"] != "completed":
-			continue
-		var tiers: Dictionary = CUP_AWARD_TIERS[cup_id]
-		for tier: String in tiers:
-			if tiers[tier] == car_id and entry["award_place"] <= AWARD_MAX_PLACE[tier]:
-				return true
+		if _entry_earned(car_id, cup_id, entry):
+			return true
+		if entry.has(CUP_BEST_KEY) and _entry_earned(car_id, cup_id, entry[CUP_BEST_KEY]):
+			return true
+	return false
+
+static func _entry_earned(car_id: String, cup_id: String, entry: Dictionary) -> bool:
+	var legacy: bool = not entry.has("status") or entry["status"] == "legacy_completed"
+	if legacy:
+		return not (entry["completed_event_ids"] as Array).is_empty() and (CUP_AWARD_CARS[cup_id] as Array).has(car_id)
+	if entry["status"] != "completed":
+		return false
+	var tiers: Dictionary = CUP_AWARD_TIERS[cup_id]
+	for tier: String in tiers:
+		if tiers[tier] == car_id and entry["award_place"] <= AWARD_MAX_PLACE[tier]:
+			return true
 	return false
 
 
@@ -290,7 +296,7 @@ static func _valid_upgrades(value: Variant, unlocked: Array) -> bool:
 	return true
 
 
-static func _valid_cups(value: Variant) -> bool:
+static func _valid_cups(value: Variant, archived := false) -> bool:
 	if not value is Dictionary or value.size() > MAX_CUPS:
 		return false
 	var completed := {}
@@ -299,7 +305,7 @@ static func _valid_cups(value: Variant) -> bool:
 			return false
 		var entry: Dictionary = value[cup_id]
 		# Historical standard/legacy entries retain their exact shape and seals.
-		var tracked := entry.size() == CUP_TRACK_KEYS.size()
+		var tracked := entry.size() == CUP_TRACK_KEYS.size() or (not archived and entry.size() == CUP_TRACK_KEYS.size() + 1)
 		if not tracked and entry.size() != CUP_KEYS.size():
 			return false
 		for key in CUP_KEYS:
@@ -310,6 +316,13 @@ static func _valid_cups(value: Variant) -> bool:
 				if not entry.has(key):
 					return false
 			if not entry["status"] in CUP_STATUSES:
+				return false
+			if entry.size() == CUP_TRACK_KEYS.size() + 1:
+				if not entry.has(CUP_BEST_KEY) or not _valid_cups({cup_id: entry[CUP_BEST_KEY]}, true):
+					return false
+			elif entry.has(CUP_BEST_KEY):
+				return false
+			if archived and entry["status"] not in ["completed", "legacy_completed"]:
 				return false
 		# Containers and element shapes are verified before any metadata check
 		# indexes them, so malformed input is refused instead of aborting.
@@ -361,11 +374,19 @@ static func _valid_cups(value: Variant) -> bool:
 			roster_seen[participant["participant_id"]] = true
 		if tracked and not _valid_track_metadata(entry, cup_id):
 			return false
-		# A partial active track is neither a completion nor a prerequisite.
-		if tracked and entry["status"] == "active":
-			continue
-		if not entry["completed_event_ids"].is_empty():
+		var current_completed: bool = not events.is_empty() and (not tracked or entry["status"] != "active")
+		if archived and not current_completed:
+			return false
+		if entry.has(CUP_BEST_KEY):
+			for prior_id: String in entry[CUP_BEST_KEY]["completed_event_ids"]:
+				if events.has(prior_id):
+					return false
+			# An active replay can still satisfy prerequisites through its archive.
 			completed[cup_id] = true
+		elif current_completed:
+			completed[cup_id] = true
+	if archived:
+		return true
 	for cup_id: String in completed:
 		for required: String in CUP_REQUIRES[cup_id]:
 			if not completed.has(required):
@@ -373,8 +394,9 @@ static func _valid_cups(value: Variant) -> bool:
 	return true
 
 
-## Career track metadata for one 11-field entry. Callers have already verified
-## the roster, completed IDs, result containers and element shapes.
+## Career track metadata for one 11-field entry (plus optional archived best).
+## Callers have already verified the roster, completed IDs, result containers
+## and element shapes.
 static func _valid_track_metadata(entry: Dictionary, cup_id: String) -> bool:
 	if not _bounded_text(entry["human_id"], 32) or not _bounded_text(entry["difficulty"], 32):
 		return false

@@ -181,10 +181,12 @@ func _run() -> void:
 	_check(replay.ok and replay.already_applied, "the first round stays idempotent after the cup completed")
 	_check(race.return_to_menu(), "completed cup returns to the menu")
 	menu = (await _await_scene(MENU)) as MainMenuPlaceholder
-	_check(menu != null and menu._career_button.text == "Completed: place %d" % cup_place and menu._career_button.disabled, "menu shows the completed cup")
+	_check(menu != null and not menu._career_button.disabled and menu._career_button.text == "Replay Coastal Cup (best place %d)" % cup_place, "menu shows best and offers explicit completed cup replay")
 	if menu == null:
 		_finish()
 		return
+	menu._on_career_pressed()
+	_check(menu._career_replay_pending == COASTAL and menu._career_button.text.begins_with("Confirm replay") and menu.get_tree().current_scene == menu, "replay requires confirmation before replacing the completed track")
 	menu._career_cup.select(1)
 	menu._refresh_career()
 	_check(not menu._career_button.disabled and menu._career_button.text == "Start Highlands Cup", "completed Coastal unlocks Highlands with real Engine preset physics")

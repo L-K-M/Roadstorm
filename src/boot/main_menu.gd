@@ -69,6 +69,7 @@ var _career_box: VBoxContainer
 var _career_cup: OptionButton
 var _career_status: Label
 var _career_button: Button
+var _career_replay_pending := ""
 var _career_note: Label
 var _cup_catalog: Dictionary = {}
 var _cup_catalog_error := ""
@@ -255,7 +256,10 @@ func _build_career_controls() -> void:
 	_career_cup = OptionButton.new()
 	_career_cup.name = "Cup"
 	_career_cup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_career_cup.item_selected.connect(func(_index: int) -> void: _refresh_career())
+	_career_cup.item_selected.connect(func(_index: int) -> void:
+		_career_replay_pending = ""
+		_refresh_career()
+	)
 	_career_box.add_child(_career_cup)
 	_career_status = Label.new()
 	_career_status.name = "CareerStatus"
@@ -304,6 +308,8 @@ func _refresh_career() -> void:
 		_career_button.disabled = true
 		return
 	var cup_id := _selected_cup_id()
+	if _career_replay_pending != "" and _career_replay_pending != cup_id:
+		_career_replay_pending = ""
 	var cup := CupCatalog.cup_by_id(_cup_catalog, cup_id)
 	var track: Dictionary = _profile.get("cups", {}).get(cup_id, {})
 	var active: bool = track.get("status", "") == "active"
@@ -342,9 +348,11 @@ func _refresh_career() -> void:
 			_career_button.text = "Pending: AI preset physics unavailable"
 		_career_button.disabled = (not resumed.ok and not can_rebind) or not bool(physics["ok"])
 	elif completed:
-		lines.append("Final place %d. Awards saved.%s" % [int(track.get("award_place", 8)), " Rounds: " + "; ".join(rounds)])
-		_career_button.text = "Completed: place %d" % int(track.get("award_place", 8))
-		_career_button.disabled = true
+		var best: Dictionary = track.get("best_completed", track)
+		var best_text := "legacy completion" if best.get("status", "") in ["", "legacy_completed"] else "place %d" % int(best.get("award_place", 8))
+		lines.append("Best: %s. Awards saved. Replay keeps earned cars and cup unlocks.%s" % [best_text, " Rounds: " + "; ".join(rounds)])
+		_career_button.text = "Confirm replay (keep best %s)" % best_text if _career_replay_pending == cup_id else "Replay %s (best %s)" % [str(cup["display_name"]), best_text]
+		_career_button.disabled = not bool(physics["ok"])
 	elif not available:
 		lines.append("Locked: complete %s first." % ", ".join(cup["career_requires"].map(func(id: String) -> String: return _cup_display_name(id))))
 		_career_button.text = "Locked"
@@ -392,6 +400,11 @@ func _on_career_pressed() -> void:
 		return
 	var track: Dictionary = _profile.get("cups", {}).get(cup_id, {})
 	if track.get("status", "") != "active":
+		var completed: bool = track.get("status", "") in ["completed", "legacy_completed"] or (not track.has("status") and not track.is_empty() and not track["completed_event_ids"].is_empty())
+		if completed and _career_replay_pending != cup_id:
+			_career_replay_pending = cup_id
+			_refresh_career()
+			return
 		if not _start_career_cup(cup_id, car_id):
 			return
 	var bound = CareerLaunch.bind(_profile, _cup_catalog, cup_id, car_id)
@@ -471,6 +484,7 @@ func _start_career_cup(cup_id: String, car_id: String) -> bool:
 	_has_valid_profile = true
 	_apply_profile(saved.profile)
 	_publish_profile_snapshot(true)
+	_career_replay_pending = ""
 	return true
 
 func _new_session() -> void:
