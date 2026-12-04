@@ -1558,3 +1558,13 @@ probe uses an injected synthetic spark; organic impact-to-spark emission,
 terrain-aware debris, comfort-setting wiring, audio, four-view readability and
 performance remain open. See `docs/evidence/sliding-sparks-preparation-20261204.md`.
 Hosted CI run `47416067607` passed all six jobs on the preceding `42b6832`.
+
+## 2026-12-04 surface and scrape preparation
+
+A static Jolt surface sampler and procedural scrape PCM generator are present
+as development components. Their focused labs pass, and a coordinator fix
+requires the audio gate to verify full-suite case coverage. Neither component
+is connected to the live race or approved for release. Final independent
+rechecks were waived by the user after rate limits and failed replacement
+review attempts; they did not pass. See
+[surface and scrape evidence](evidence/surface-sampler-and-scrape-preparation-20261204.md).
