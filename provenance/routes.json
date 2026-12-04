@@ -157,6 +157,7 @@
       "id": "opencode-stepfun",
       "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
+        "authoring",
         "review"
       ],
       "family": "stepfun",
@@ -171,7 +172,13 @@
       "identifiers": [
         "stepfun-ai-step-plan/step-5-preview"
       ],
-      "manifest_keys": [],
+      "manifest_keys": [
+        {
+          "provider": "opencode-stepfun",
+          "model": "stepfun-ai-step-plan/step-5-preview",
+          "route": "opencode"
+        }
+      ],
       "header_patterns": [
         "stepfun-ai-step-plan/step-5-preview"
       ]

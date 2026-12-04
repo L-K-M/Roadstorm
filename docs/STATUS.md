@@ -1397,3 +1397,17 @@ rechecks. See `review/implementation/owner-direction-glyph-20261204.md` and
 This resolves the requests for individual model-route approvals. Asset quality,
 physical controller and platform verification, the production physics budget,
 learned opponents and final release checks remain open.
+
+## 2026-12-04 cosmetic part preparation
+
+A deterministic preparatory asset family adds separate front and rear bumper
+meshes and optional wing blades for twelve cars across three levels of detail.
+The family has 139 files and remains excluded from release pending the existing
+quality gates. The coordinator acceptance run passed registry and hash checks,
+two identical regenerations, 114 pinned-Godot mesh imports and 43 software
+proof renders. Independent model reviews cover the generator and integration.
+The coordinator preserved existing asset-manifest key order during integration.
+
+This does not implement impact events, runtime part assembly, debris, visual
+approval or M5.9/M7.8 acceptance. See
+`docs/evidence/cosmetic-part-prep-integration-90ee1ae.md`.

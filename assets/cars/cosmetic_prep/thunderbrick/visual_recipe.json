@@ -1,0 +1,190 @@
+{
+  "schema_version": "roadstorm.starter_car_visual_recipe.v1",
+  "car_id": "car.thunderbrick",
+  "display_name": "Thunderbrick",
+  "handling_recipe": "content/cars/rewards_c/thunderbrick.json",
+  "coordinate_frame": {
+    "forward": "-Z",
+    "up": "+Y",
+    "origin": "ground_projection_of_axle_midpoint"
+  },
+  "dimensions": {
+    "length_m": 4.36,
+    "width_m": 1.96,
+    "height_m": 1.72,
+    "wheelbase_m": 2.62
+  },
+  "materials": [
+    {
+      "name": "body",
+      "color_linear": [
+        0.18,
+        0.4,
+        0.09
+      ],
+      "shininess": 52
+    },
+    {
+      "name": "glass",
+      "color_linear": [
+        0.045,
+        0.075,
+        0.105
+      ],
+      "shininess": 76
+    },
+    {
+      "name": "tire",
+      "color_linear": [
+        0.022,
+        0.024,
+        0.028
+      ],
+      "shininess": 8
+    },
+    {
+      "name": "trim",
+      "color_linear": [
+        0.18,
+        0.2,
+        0.22
+      ],
+      "shininess": 46
+    }
+  ],
+  "style": {
+    "silhouette": "broad_racing_van",
+    "body_width_ratio": 0.98,
+    "body_roundness": 0.06,
+    "light_height_ratio": 0.42,
+    "body_sections": [
+      {
+        "z_ratio": -1,
+        "half_width_ratio": 0.86,
+        "bottom_ratio": 0.12,
+        "shoulder_ratio": 0.42,
+        "top_ratio": 0.53
+      },
+      {
+        "z_ratio": -0.72,
+        "half_width_ratio": 0.98,
+        "bottom_ratio": 0.1,
+        "shoulder_ratio": 0.51,
+        "top_ratio": 0.62
+      },
+      {
+        "z_ratio": -0.36,
+        "half_width_ratio": 1,
+        "bottom_ratio": 0.09,
+        "shoulder_ratio": 0.54,
+        "top_ratio": 0.62
+      },
+      {
+        "z_ratio": 0,
+        "half_width_ratio": 1,
+        "bottom_ratio": 0.09,
+        "shoulder_ratio": 0.54,
+        "top_ratio": 0.65
+      },
+      {
+        "z_ratio": 0.36,
+        "half_width_ratio": 1,
+        "bottom_ratio": 0.09,
+        "shoulder_ratio": 0.56,
+        "top_ratio": 0.67
+      },
+      {
+        "z_ratio": 0.72,
+        "half_width_ratio": 1,
+        "bottom_ratio": 0.12,
+        "shoulder_ratio": 0.55,
+        "top_ratio": 0.68
+      },
+      {
+        "z_ratio": 1,
+        "half_width_ratio": 0.94,
+        "bottom_ratio": 0.14,
+        "shoulder_ratio": 0.49,
+        "top_ratio": 0.63
+      }
+    ],
+    "cabin": {
+      "front_z_ratio": -0.4,
+      "rear_z_ratio": 0.438,
+      "bottom_ratio": 0.52,
+      "roof_ratio": 1.0,
+      "half_width_ratio": 0.79,
+      "roof_half_width_ratio": 0.71,
+      "end_taper": 0.91,
+      "roof_lift": 0,
+      "boxiness": 0.89,
+      "front_roof_drop_ratio": 0.08,
+      "rear_roof_drop_ratio": 0.055
+    },
+    "wheels": {
+      "radius_ratio": 0.28,
+      "width_ratio": 0.18
+    },
+    "accents": [
+      {
+        "center": [
+          -0.29,
+          0.88,
+          0.438
+        ],
+        "size": [
+          0.09,
+          0.14,
+          0.02
+        ],
+        "material": "trim"
+      },
+      {
+        "center": [
+          0.29,
+          0.88,
+          0.438
+        ],
+        "size": [
+          0.09,
+          0.14,
+          0.02
+        ],
+        "material": "trim"
+      },
+      {
+        "center": [
+          0,
+          0.36,
+          -0.48
+        ],
+        "size": [
+          0.7,
+          0.09,
+          0.03
+        ],
+        "material": "trim"
+      }
+    ]
+  },
+  "lod": {
+    "0": {
+      "body_station_count": 23,
+      "body_perimeter": 20,
+      "cabin_station_count": 7,
+      "wheel_segments": 24
+    },
+    "1": {
+      "body_station_count": 11,
+      "body_perimeter": 12,
+      "cabin_station_count": 5,
+      "wheel_segments": 12
+    },
+    "2": {
+      "body_station_count": 7,
+      "body_perimeter": 8,
+      "cabin_station_count": 3,
+      "wheel_segments": 6
+    }
+  }
+}
