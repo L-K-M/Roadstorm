@@ -566,11 +566,19 @@ class PlanResult extends RefCounted:
 
 
 var state := PlannerState.new()
+var _follow_path: CalibrationDriverScript.CalibrationPath
+var _follow_tuning: CalibrationDriverScript.Tuning
+var _follow_offset := NAN
+var _follow_speed := NAN
 
 
 ## Clear all per-participant history and timers.
 func reset() -> void:
 	state = PlannerState.new()
+	_follow_path = null
+	_follow_tuning = null
+	_follow_offset = NAN
+	_follow_speed = NAN
 
 
 # --- Public entry point -------------------------------------------------------
@@ -1344,21 +1352,24 @@ func follow(
 	car_state.heading_rad = obs.ego_heading_error_rad
 	car_state.grounded = obs.ego_grounded
 
-	var s_values: Array[float] = []
-	var positions: Array[Vector2] = []
-	var speeds: Array[float] = []
-	var step_m := 10.0
-	var count := 12
-	for index in range(count + 1):
-		var station := step_m * float(index)
-		s_values.append(station)
-		positions.append(Vector2(target_offset, station))
-		speeds.append(target_speed)
-	var path := CalibrationDriverScript.CalibrationPath.from_arrays(
-		s_values, positions, speeds, SEAM_PATH_VERSION
-	)
-	var tuning := CalibrationDriverScript.Tuning.make()
-	var decision := CalibrationDriverScript.decide(car_state, path, 0.0, tuning)
+	if _follow_path == null or _follow_offset != target_offset or _follow_speed != target_speed:
+		var s_values: Array[float] = []
+		var positions: Array[Vector2] = []
+		var speeds: Array[float] = []
+		var step_m := 10.0
+		var count := 12
+		for index in range(count + 1):
+			var station := step_m * float(index)
+			s_values.append(station)
+			positions.append(Vector2(target_offset, station))
+			speeds.append(target_speed)
+		_follow_path = CalibrationDriverScript.CalibrationPath.from_arrays(
+			s_values, positions, speeds, SEAM_PATH_VERSION
+		)
+		_follow_tuning = CalibrationDriverScript.Tuning.make()
+		_follow_offset = target_offset
+		_follow_speed = target_speed
+	var decision := CalibrationDriverScript.decide(car_state, _follow_path, 0.0, _follow_tuning)
 	if not decision.accepted:
 		result.accepted = false
 		result.refusal_code = decision.refusal_code

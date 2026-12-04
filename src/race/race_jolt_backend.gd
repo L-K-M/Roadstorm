@@ -280,8 +280,8 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			return _refuse("invalid command for " + str(id))
 		runtime.command = command
 		runtime.executed_command = command
-		var motor := Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id], tick_duration_s)
 		var drift: Dictionary = {}
+		var motor: ArcadeMotor.MotorProposal = null
 		if owner_simulation().drift_phase_revision != 0:
 			drift = owner_simulation()._propose_drift(runtime, command)
 			if not bool(drift.get("ok", false)):
@@ -289,6 +289,8 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			drift_states[id] = drift
 			motor = Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id],
 				tick_duration_s, drift["blend"], drift["stability"])
+		else:
+			motor = Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id], tick_duration_s)
 		if motor == null:
 			return _refuse("motor refused " + str(id))
 		motor_states[id] = motor.state

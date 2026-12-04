@@ -1417,3 +1417,13 @@ Commit `59f405f` passed the canonical local strict build and hosted CI run
 committed-source Mistral review independently verified the 139 hashes and ran
 the full cosmetic acceptance entry. The Glyph committed-source recheck was
 limited to static inspection by an automatic shell permission rejection.
+
+## 2026-12-04 Jolt work reduction and heading guard
+
+The optional Jolt path removes a discarded motor proposal and caches the
+Classic follower path and tuning. A real-Jolt heading lab preserves a
+counterexample found during review. It demonstrates why the original
+heading guard must stay in place. Two independent reviews checked the revised
+patch, and the lab passes 38 cases and 410 checks on a plain source archive.
+The 4 ms eight-car physics gate remains open. See
+`docs/evidence/jolt-heading-reuse-20261204.md`.

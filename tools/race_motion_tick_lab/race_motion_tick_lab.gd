@@ -11,6 +11,7 @@ const CASE_IDS: Array[String] = [
 	"permutation",
 	"correction_exclusion",
 	"orientation_phase",
+	"orientation_wall_refusal",
 	"transactional_refusal",
 	"bounded_refusal",
 	"eight_car_wall_chain",
@@ -68,6 +69,8 @@ func _run_case(id: String) -> void:
 			_correction_exclusion()
 		"orientation_phase":
 			_orientation_phase()
+		"orientation_wall_refusal":
+			_orientation_wall_refusal()
 		"transactional_refusal":
 			_transactional_refusal()
 		"bounded_refusal":
@@ -299,6 +302,20 @@ func _orientation_phase() -> void:
 	check(car.accepted_correction_m.length() <= 1e-9, "orientation change earns no correction travel")
 	check(car.travel_plans.size() == 1, "travel phase is explicit")
 	check(car.correction_plans.size() == 1, "zero-correction orientation phase is explicit")
+
+func _orientation_wall_refusal() -> void:
+	var world := _world()
+	_wall(world, Vector3(2.0, Y, 0.0), Vector3(1.0, 3.0, 10.0))
+	var input := _car(world, "car.yaw.wall", Vector3(0.0, Y, 0.0), 0.0,
+		Vector3(0.0, Y, 0.0), Vector3.ZERO)
+	input.proposed_heading_rad = PI * 0.5
+	input.proposed_transform = Transform3D(MotorBodyAdapter.basis_from_heading(input.proposed_heading_rad), Vector3(0.0, Y, 0.0))
+	var start := input.body.global_transform
+	var result := _tick([input])
+	check(not result.ok and result.status == RaceMotionTick.Status.REFUSED_STATIC_PLAN,
+		"yaw-only endpoint overlap is refused before commit")
+	_check_unchanged([input], [start])
+	check(result.cars.is_empty(), "refused yaw publishes no committed car")
 
 func _transactional_refusal() -> void:
 	var world := _world()
