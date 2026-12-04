@@ -36,9 +36,12 @@ extends RefCounted
 ##     car. Repeated notifications of that contact coalesce, so one physical
 ##     contact can loosen/detach at most one part once.
 ##   * Struck-part selection uses configured local impact boxes and the event's
-##     `contact_point_local_m` together with its `ContactRegion`. Selection
-##     never falls back to an arbitrary part: no matching configured part means
-##     refusal with no mutation.
+##     `contact_point_local_m` together with its `ContactRegion`. The provisional
+##     5 cm calibration envelope is a maximum Euclidean point-to-box distance,
+##     not release acceptance. Eligible exact containment takes priority over
+##     envelope-only matches; configured order is preserved within each tier.
+##     Selection never falls back to an arbitrary part: no eligible configured
+##     part within the envelope means refusal with no mutation.
 ##
 ## Thresholds (provisional M5 tuning from `docs/GAME_DESIGN.md:57`; these are
 ## cosmetic rules, not collision-response calculations):
@@ -137,6 +140,11 @@ const ACCUMULATED_DETACH_SEVERITY_M_S := 8.0
 ## Per-car effect cooldown in logical ticks (0.5 s at 60 Hz).
 const EFFECT_COOLDOWN_TICKS := 30
 
+## Provisional 5 cm cosmetic mapping calibration, not release acceptance.
+const MAX_CONTACT_TO_PART_DISTANCE_M := 0.05
+## Absorbs float32 vector rounding at the inclusive distance boundary.
+const DISTANCE_COMPARISON_EPSILON_M := 1e-7
+
 ## Default bounded retention per car for event-id idempotency.
 const DEFAULT_MAX_RETAINED_EVENTS_PER_CAR := 512
 ## Default bounded retention per car for physical-contact coalescing.
@@ -155,24 +163,45 @@ const DEFAULT_WING_BOX_MAX := Vector3(0.9, 1.1, 2.0)
 ## One configured local impact/attachment region for one part.
 ##
 ## Selection requires the event region to be in `allowed_regions` and the
-## event local point to be inside the inclusive box. Configs are scanned in
-## array order; the first match wins, so a config author controls overlap
-## priority explicitly.
+## event local point within the inclusive distance envelope around the box.
+## Reducer selection checks all exact contains matches before envelope-only
+## matches. Configs are scanned in array order within each tier, so a config
+## author controls overlap priority explicitly.
 class PartRegion extends RefCounted:
 	var slot: int = PartSlot.FRONT_BUMPER
 	var local_min := Vector3.ZERO
 	var local_max := Vector3.ZERO
 	var allowed_regions: Array[int] = []
 
-	func contains_point(point: Vector3) -> bool:
-		return (
-			point.x >= local_min.x
-			and point.x <= local_max.x
-			and point.y >= local_min.y
-			and point.y <= local_max.y
-			and point.z >= local_min.z
-			and point.z <= local_max.z
+	## Pure Euclidean distance from a point to this axis-aligned local box.
+	func distance_to_point(point: Vector3) -> float:
+		if (
+			not CosmeticDamageState._finite_vector(point)
+			or not CosmeticDamageState._finite_vector(local_min)
+			or not CosmeticDamageState._finite_vector(local_max)
+		):
+			return INF
+		if (
+			local_min.x > local_max.x
+			or local_min.y > local_max.y
+			or local_min.z > local_max.z
+		):
+			return INF
+		var closest := Vector3(
+			clampf(point.x, local_min.x, local_max.x),
+			clampf(point.y, local_min.y, local_max.y),
+			clampf(point.z, local_min.z, local_max.z)
 		)
+		return ImpactEvent.stable_norm(point - closest)
+
+	## Inclusive containment with an optional nonnegative distance envelope.
+	func contains_point(point: Vector3, max_distance_m: float = 0.0) -> bool:
+		if not is_finite(max_distance_m) or max_distance_m < 0.0:
+			return false
+		var distance := distance_to_point(point)
+		if max_distance_m == 0.0:
+			return distance == 0.0
+		return distance <= max_distance_m + DISTANCE_COMPARISON_EPSILON_M
 
 	func allows_region(region: int) -> bool:
 		return allowed_regions.has(region)
@@ -693,6 +722,12 @@ func _select_part(car: CarVisualState, event: ImpactEvent) -> int:
 		if (
 			region.allows_region(event.region)
 			and region.contains_point(event.contact_point_local_m)
+		):
+			return region.slot
+	for region in car.regions:
+		if (
+			region.allows_region(event.region)
+			and region.contains_point(event.contact_point_local_m, MAX_CONTACT_TO_PART_DISTANCE_M)
 		):
 			return region.slot
 	return -1

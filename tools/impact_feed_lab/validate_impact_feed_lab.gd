@@ -237,11 +237,13 @@ func _prepared_wall_contact_frame_case() -> void:
 				expected_slot = Reducer.PartSlot.FRONT_BUMPER
 			"front_lowered":
 				check(event.region == ImpactEvent.ContactRegion.FRONT, "lowered front contact keeps front region")
-				check(not front.contains_point(to_local), "lowered front contact remains outside prepared bumper after frame correction")
+				check(not front.contains_point(to_local), "lowered front contact remains outside the exact prepared bumper box")
+				check(front.contains_point(to_local, Reducer.MAX_CONTACT_TO_PART_DISTANCE_M), "lowered front contact is inside the provisional 5 cm envelope")
+				expected_slot = Reducer.PartSlot.FRONT_BUMPER
 			"side_right":
 				expected_region = ImpactEvent.ContactRegion.RIGHT
 				check(event.region == expected_region, "side contact keeps right region")
-				check(not front.contains_point(to_local), "side contact cannot select front bumper")
+				check(not front.contains_point(to_local, Reducer.MAX_CONTACT_TO_PART_DISTANCE_M), "side contact cannot select front bumper")
 			"rear":
 				expected_region = ImpactEvent.ContactRegion.REAR
 				expected_slot = Reducer.PartSlot.REAR_BUMPER
@@ -252,8 +254,8 @@ func _prepared_wall_contact_frame_case() -> void:
 		else:
 			check(outcome.is_accepted(), mode + " selects prepared part")
 			check(reducer.part_condition(event.primary_car_id, expected_slot) == Reducer.PartCondition.DETACHED, mode + " detaches only selected part")
-			if expected_slot == Reducer.PartSlot.REAR_BUMPER:
-				check(reducer.part_condition(event.primary_car_id, Reducer.PartSlot.FRONT_BUMPER) == Reducer.PartCondition.INTACT, "rear contact leaves front intact")
+			var other_slot := Reducer.PartSlot.FRONT_BUMPER if expected_slot == Reducer.PartSlot.REAR_BUMPER else Reducer.PartSlot.REAR_BUMPER
+			check(reducer.part_condition(event.primary_car_id, other_slot) == Reducer.PartCondition.INTACT, mode + " leaves unrelated part intact")
 		records.append({
 			"mode": mode,
 			"event": event.to_dict(),

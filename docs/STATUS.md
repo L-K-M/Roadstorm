@@ -1529,3 +1529,13 @@ still misses the prepared bumper region, so real part damage and the contact
 envelope remain open. The tests do not cover a yaw-changing wall hit. See
 `docs/evidence/wall-contact-frame-20261204.md`. Hosted CI run `47392556289`
 passed all six jobs for `ab109e3`.
+
+## 2026-12-04 provisional cosmetic contact mapping
+
+Eligible part boxes now have a provisional 5 cm contact envelope, with exact
+matches taking priority and invalid bounds refused. A real committed wall hit
+now detaches the intended front bumper in the isolated race fixture. The final
+patch passed focused and compatibility labs, the strict build and two scoped
+independent rechecks. The calibration remains based on one contact sample;
+side-contact, four-view, performance and release acceptance remain open. See
+`docs/evidence/cosmetic-contact-envelope-20261204.md`.

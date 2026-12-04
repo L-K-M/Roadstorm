@@ -265,7 +265,7 @@ func _live_jolt_feed_event_case() -> Dictionary:
 
 func _live_jolt_wall_mapping_case() -> Dictionary:
 	var c := Case.new()
-	c.name = "live_jolt_wall_contact_mapping_gap"
+	c.name = "live_jolt_wall_contact_mapping_envelope"
 	var target := _new_world(true, true)
 	if target == null:
 		c.check(false, "live wall fixture world could not be created")
@@ -352,12 +352,21 @@ func _live_jolt_wall_mapping_case() -> Dictionary:
 	var outside := local.x < region_min.x or local.x > region_max.x \
 		or local.y < region_min.y or local.y > region_max.y \
 		or local.z < region_min.z or local.z > region_max.z
+	var closest := Vector3(
+		clampf(local.x, region_min.x, region_max.x),
+		clampf(local.y, region_min.y, region_max.y),
+		clampf(local.z, region_min.z, region_max.z)
+	)
+	var distance := (local - closest).length()
 	c.check(not evidence.is_empty(), "live wall contact publishes a Jolt feed event")
 	c.check(consumed_after > consumed_before, "live wall event is consumed")
 	c.check(severity > 5.0, "live wall event exceeds the detach severity threshold")
 	c.equal(region, Impact.ContactRegion.FRONT, "live wall event is classified as a front contact")
-	c.check(outside, "live contact point is outside the prepared Sparrow bumper region")
-	c.equal(damage_after, damage_before, "out-of-region live contact does not falsely damage the bumper")
+	c.check(outside, "live contact point remains outside the exact prepared Sparrow bumper box")
+	c.check(distance <= 0.05, "live contact point is within the provisional 5 cm envelope")
+	c.equal(damage_after, damage_before + 1, "lowered front live contact detaches exactly one prepared part")
+	c.equal(_condition(controller, world.HUMAN_ID), "detached", "lowered front live contact detaches the front bumper")
+	c.equal(controller.debris_count(), 1, "lowered front live contact creates one fragment")
 	c.check(int(evidence.get("result_tick", -1)) == int(evidence.get("state_tick", 0)) - 1,
 		"live wall event uses the pre-advance result tick")
 	c.measurements = {
@@ -369,7 +378,8 @@ func _live_jolt_wall_mapping_case() -> Dictionary:
 		"local_point": [local.x, local.y, local.z],
 		"prepared_region_min": [region_min.x, region_min.y, region_min.z],
 		"prepared_region_max": [region_max.x, region_max.y, region_max.z],
-		"mapping_gap": outside,
+		"outside_exact_box": outside,
+		"distance_to_box_m": distance,
 		"event": evidence.duplicate(true),
 	}
 	await _release_world(target)
@@ -390,8 +400,10 @@ func _impact_boundary_control_case() -> Dictionary:
 	var controls := [
 		{"name": "inclusive_min", "point": region_min, "damaged": true},
 		{"name": "inclusive_max", "point": region_max, "damaged": true},
-		{"name": "outside_front", "point": region_min + Vector3(0.0, 0.0, -0.001), "damaged": false},
-		{"name": "outside_below", "point": region_min + Vector3(0.0, -0.001, 0.0), "damaged": false},
+		{"name": "envelope_boundary_below", "point": region_min + Vector3(0.0, -0.05, 0.0), "damaged": true},
+		{"name": "envelope_just_outside_below", "point": region_min + Vector3(0.0, -0.050001, 0.0), "damaged": false},
+		{"name": "outside_front", "point": region_min + Vector3(0.0, 0.0, -0.051), "damaged": false},
+		{"name": "outside_below", "point": region_min + Vector3(0.0, -0.051, 0.0), "damaged": false},
 	]
 	var measurements: Array[Dictionary] = []
 	for control in controls:

@@ -98,7 +98,7 @@ assert enabled["cosmetic"]["active"] is True
 assert disabled["cosmetic"]["active"] is False
 required = {
     "live_jolt_feed_event_consumed_with_tick_evidence",
-    "live_jolt_wall_contact_mapping_gap",
+    "live_jolt_wall_contact_mapping_envelope",
     "prepared_impact_region_boundary_controls",
     "conservative_frustum_aabb_intersection",
     "missing_camera_does_not_freeze_debris_lifetime",
