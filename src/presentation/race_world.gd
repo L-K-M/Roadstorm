@@ -117,6 +117,7 @@ var _ghost_samples: Array[Transform3D] = []
 var _ghost_enabled := true
 var _solo_profile_session: ProfileSession = null
 var _solo_profile: Dictionary = {}
+var _solo_loadout: Loadout.Result = null
 var _solo_event_id := ""
 var _career_catalog: Dictionary = {}
 ## Set once the pending Career round has been committed to the saved profile,
@@ -267,15 +268,18 @@ func _initialize() -> bool:
 		setup_error = str(human_car.get("error", "human car setup failed"))
 		return false
 	_human_car = human_car
-	if local_config == null and _active_event.mode == "career":
+	var solo_garage := _active_event.configuration == "garage" and _active_event.mode in ["quick_race", "time_attack"]
+	if local_config == null and (_active_event.mode == "career" or solo_garage):
+		var context := Loadout.Context.CAREER if _active_event.mode == "career" else Loadout.Context.QUICK_RACE_GARAGE
 		var stock_top_speed := float(human_car["source"].get("engine", {}).get("top_speed_kmh", 0.0)) / 3.6
-		var garage := Loadout.resolve_motor(_solo_profile, _active_event.car_id, Loadout.Context.CAREER, human_car["tuning"], -1, stock_top_speed)
+		var garage := Loadout.resolve_motor(_solo_profile, _active_event.car_id, context, human_car["tuning"], -1, stock_top_speed)
 		if not garage.ok:
-			setup_error = "Career Garage: " + garage.message
+			setup_error = "Solo Garage: " + garage.message
 			return false
 		human_car["tuning"] = garage.motor
 		human_car["garage_effects"] = garage.effects
 		human_car["garage_configuration_hash"] = garage.configuration_hash
+		_solo_loadout = garage
 	var course_id := _active_event.course_id
 	var catalog := CourseCatalog.load_catalog(FileAccess.get_file_as_string(CATALOG_PATH), "res://")
 	if not bool(catalog.get("ok", false)):
@@ -439,7 +443,16 @@ func _initialize() -> bool:
 				return false
 			tuning_by_id[id] = upgraded.motor
 		else:
-			tuning_by_id[id] = recipes["tuning"][recipe_name]
+			if _active_event.mode == "quick_race" and _active_event.configuration == "garage":
+				# Solo garage racing gives every assigned AI the human's saved
+				# Engine/Tires levels; Career and Local keep their existing rules.
+				var upgraded := Loadout.apply_to_motor(recipes["tuning"][recipe_name], _solo_loadout.loadout["levels"], float(recipes["top_speed_m_s"][recipe_name]))
+				if not upgraded.ok:
+					setup_error = "Quick Race Garage AI motor: " + upgraded.message
+					return false
+				tuning_by_id[id] = upgraded.motor
+			else:
+				tuning_by_id[id] = recipes["tuning"][recipe_name]
 		_recipe_for_id[id] = recipe_name
 		_audio_ids.append(id)
 		var visual := _make_visual(id, is_human, selected_car, manifest_by_id, used_paints)
@@ -1049,6 +1062,7 @@ func _initialize_flow() -> void:
 	var mode := Flow.Mode.QUICK_RACE
 	match _active_event.mode:
 		"practice": mode = Flow.Mode.PRACTICE
+		"time_attack": mode = Flow.Mode.TIME_ATTACK
 		"career": mode = Flow.Mode.CAREER
 		"local_exhibition": mode = Flow.Mode.LOCAL_EXHIBITION
 	flow = Flow.new(mode)
@@ -1563,9 +1577,17 @@ func _show_local_cup_results(entries: Array) -> void:
 
 
 func _time_attack_identity() -> Dictionary:
+	var configuration := "stock"
+	var configuration_hash := JSON.stringify({"engine": 0, "tires": 0, "chassis": 0}).sha256_text()
+	if _active_event.configuration == "garage":
+		configuration = "garage"
+		configuration_hash = JSON.stringify({
+			"levels": _solo_loadout.loadout["levels"],
+			"loadout_rules": Loadout.RULES_REVISION,
+		}, "", true, true).sha256_text()
 	return {
-		"mode": "time_attack", "car_id": _active_event.car_id, "configuration": "stock",
-		"configuration_hash": JSON.stringify({"engine": 0, "tires": 0, "chassis": 0}).sha256_text(),
+		"mode": "time_attack", "car_id": _active_event.car_id, "configuration": configuration,
+		"configuration_hash": configuration_hash,
 		"assists": "standard", "course_id": _active_event.course_id, "course_revision": _course_entry["revision"],
 		"handling_revision": "%s-drift.%d" % [_human_car["revision"], RaceDriftPhase.RULE_REVISION],
 		"engine_revision": str(Engine.get_version_info()["string"]),
@@ -1724,7 +1746,7 @@ func _submit_time_attack_result(timed: Dictionary, reason: String = "") -> bool:
 				var medal := str(timed["medal"])
 				lines.append("No medal earned" if medal == "none" else "Medal  " + medal.to_upper())
 			"ineligible":
-				lines.append("Stock Comet only earns medals; best and ghost are still saved.")
+				lines.append("Standard medals use stock Comet with Standard assists.")
 			_:
 				lines.append("Medal times pending calibration")
 	else:

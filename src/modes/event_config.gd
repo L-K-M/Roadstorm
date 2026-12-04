@@ -103,8 +103,8 @@ static func validate(p_config: Config) -> Dictionary:
 	if not is_finite(p_config.reference_event_seconds) or p_config.reference_event_seconds < 0.0 or p_config.reference_event_seconds > 3600.0:
 		return _refuse("bad_reference", "reference event duration must be in 0..3600 seconds")
 	if p_config.mode == "time_attack":
-		if p_config.participant_count != 1 or p_config.laps != 1 or p_config.configuration != "stock":
-			return _refuse("bad_time_attack", "Time Attack starts one stock car for one flying lap")
+		if p_config.participant_count != 1 or p_config.laps != 1:
+			return _refuse("bad_time_attack", "Time Attack starts one car for one flying lap")
 	elif p_config.mode == "arcade_rush":
 		if p_config.participant_count != 1 or p_config.laps != 1 or p_config.configuration != "stock" or p_config.seeded_grid:
 			return _refuse("bad_arcade_rush", "Arcade Rush starts one stock car from the line for one lap")

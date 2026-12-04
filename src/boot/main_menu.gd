@@ -61,6 +61,8 @@ var _conflict_choices: OptionButton
 var _resolve_button: Button
 var _reload_button: Button
 var _profile: Dictionary = {}
+var _solo_configuration: OptionButton
+var _configuration_status: Label
 var _has_valid_profile := false
 var _recovered_primary := false
 var _profile_load_refused := false
@@ -113,6 +115,7 @@ func _ready() -> void:
 	_publish_profile_snapshot(false)
 	_build_recovery_controls()
 	_build_career_controls()
+	_build_solo_configuration_controls()
 	_build_garage_controls()
 	_select_profile_slot(_selected_slot)
 	_car_option.item_selected.connect(func(_index: int) -> void: _refresh_garage())
@@ -248,6 +251,8 @@ func _has_unsaved_changes() -> bool:
 	return _name_edit.text != str(_profile.get("display_name", "")) or _music_slider.value != float(settings.get("music_volume", 0.75)) or _effects_slider.value != float(settings.get("effects_volume", 0.5)) or _units_option.selected != (0 if settings.get("units", "metric") == "metric" else 1)
 
 func _select_profile_slot(slot: int) -> void:
+	if _solo_configuration != null:
+		_solo_configuration.select(0)
 	_selected_slot = slot
 	_guest = slot == 0
 	FlowSceneScript.selected_profile_slot = slot
@@ -391,6 +396,47 @@ func _build_career_controls() -> void:
 		_cup_catalog_error = "Cup catalog unavailable (%s): %s" % [str(loaded.get("code", "failed")), str(loaded.get("error", ""))]
 		_career_cup.add_item("No cups")
 
+func _build_solo_configuration_controls() -> void:
+	# The shared solo selector belongs to the existing keyboard/pad focus order.
+	_solo_configuration = OptionButton.new()
+	_solo_configuration.name = "SoloConfiguration"
+	_solo_configuration.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_solo_configuration.tooltip_text = "Quick Race and Time Attack tuning. Garage uses a saved profile."
+	_solo_configuration.add_item("Stock", 0)
+	_solo_configuration.add_item("Garage", 1)
+	_solo_configuration.select(0)
+	_solo_configuration.item_selected.connect(_on_solo_configuration_selected)
+	var options := _quick_race_difficulty.get_parent()
+	options.add_child(_solo_configuration)
+	_configuration_status = Label.new()
+	_configuration_status.name = "ConfigurationStatus"
+	_configuration_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_configuration_status.add_theme_font_size_override("font_size", 12)
+	var section := _car_status.get_parent()
+	section.add_child(_configuration_status)
+	section.move_child(_configuration_status, _car_status.get_index())
+	_refresh_solo_configuration()
+
+
+func _garage_racing_available() -> bool:
+	return not _guest and _has_valid_profile and not _profile_write_refused and not _profile_load_refused
+
+
+func _refresh_solo_configuration() -> void:
+	if _solo_configuration == null:
+		return
+	var available := _garage_racing_available()
+	_solo_configuration.set_item_disabled(1, not available)
+	if not available:
+		_solo_configuration.select(0)
+	_on_solo_configuration_selected(_solo_configuration.selected)
+
+
+func _on_solo_configuration_selected(index: int) -> void:
+	_configuration_status.text = "Stock uses factory tuning." if index == 0 \
+		else "Garage rivals match your equipped levels in Quick Race. Time Attack keeps separate records."
+
+
 func _build_garage_controls() -> void:
 	_garage_panel = GaragePanelScript.new()
 	_garage_panel.mutation_requested.connect(_on_garage_mutation)
@@ -415,6 +461,7 @@ func _refresh_garage() -> void:
 	_garage_panel.visible = _garage_open and unlocked
 	if _garage_panel.visible:
 		_garage_panel.refresh(_profile, car_id, display_name, _has_valid_profile and not _profile_write_refused and not _profile_load_refused)
+	_refresh_solo_configuration()
 
 
 func _toggle_garage() -> void:
@@ -835,6 +882,10 @@ func _on_join_pressed() -> void:
 
 
 func _on_race_graybox_pressed() -> void:
+	if _solo_configuration.selected == 1 and not _garage_racing_available():
+		_car_status.visible = true
+		_car_status.text = "Quick Race Garage requires a saved profile."
+		return
 	var course_id := _selected_course_id()
 	var car_id := _selected_car_id()
 	if not course_id.is_empty() and car_id.is_empty():
@@ -856,6 +907,7 @@ func _on_race_graybox_pressed() -> void:
 	configuration.car_id = car_id
 	configuration.laps = _quick_race_laps.get_selected_id()
 	configuration.difficulty = EventConfig.DIFFICULTIES[_quick_race_difficulty.selected]
+	configuration.configuration = "garage" if _solo_configuration.selected == 1 else "stock"
 	_open_solo_race(configuration)
 
 
@@ -870,11 +922,16 @@ func _on_time_attack_pressed() -> void:
 		_car_status.visible = true
 		_car_status.text = "Time Attack uses the cars in your garage."
 		return
+	if _solo_configuration.selected == 1 and not _garage_racing_available():
+		_car_status.visible = true
+		_car_status.text = "Time Attack Garage requires a saved profile."
+		return
 	var configuration := EventConfig.default_config()
 	configuration.mode = "time_attack"
 	configuration.course_id = course_id
 	configuration.car_id = car_id
 	configuration.participant_count = 1
+	configuration.configuration = "garage" if _solo_configuration.selected == 1 else "stock"
 	configuration.seeded_grid = false
 	_open_solo_race(configuration)
 
