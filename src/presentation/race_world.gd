@@ -40,6 +40,7 @@ const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 const Director := preload("res://src/audio/audio_director.gd")
 const MixPlayer := preload("res://src/audio/audio_mix_player.gd")
 const RACE_THEME_PATH := "res://assets/audio/race_theme_candidate.wav"
+const ALPINE_THEME_PATH := "res://assets/audio/alpine_theme_candidate.wav"
 const DEFAULT_EFFECTS_VOLUME := 0.5
 const DEFAULT_MUSIC_VOLUME := 0.75
 ## Solo Career wiring: the menu binds one immutable cup context before the
@@ -716,7 +717,8 @@ func _initialize_audio() -> bool:
 	var assignments := MixPlayer.create_reference_streams()
 	if assignments.size() != MixPlayer.VOICE_COUNT or not _audio_mix.setup(_audio_director, assignments):
 		return _audio_reject(_audio_mix.get_last_error())
-	var imported := load(RACE_THEME_PATH) as AudioStreamWAV
+	var theme_path := ALPINE_THEME_PATH if _active_event.course_id == "course.alpine_switchback" else RACE_THEME_PATH
+	var imported := load(theme_path) as AudioStreamWAV
 	if imported == null or imported.data.is_empty():
 		return _audio_reject("race theme WAV could not be loaded")
 	# The dummy driver can retain a playback object until process exit. Play a

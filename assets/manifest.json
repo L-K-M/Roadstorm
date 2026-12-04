@@ -2118,6 +2118,93 @@
       }
     },
     {
+      "id": "music.alpine_theme_candidate_01",
+      "display_name": "Pinewater Climb",
+      "category": "race_theme_music",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M7 original Alpine Switchback theme",
+        "prompt_ref": "docs/evidence/j57-alpine-theme-20261204.md",
+        "agent": "alpine-original-score-step",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-04",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/music_lab/scores/alpine_candidate.json"
+        ],
+        "output_paths": [
+          "assets/audio/alpine_theme_candidate.wav",
+          "assets/audio/alpine_theme_manifest.json"
+        ],
+        "schema": "roadstorm.music_manifest.v1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/audio/alpine_theme_candidate.wav": "sha256:9f85ecf136a6f0938befe1b41fa4df0b516dc3415302d9283133e779ac8cf920",
+        "assets/audio/alpine_theme_manifest.json": "sha256:0b5adb327a6ebc7f13b27a41f68cd60182c0faab27695a136192e842e43c5c64"
+      },
+      "generation": {
+        "generator": "tools/music_lab/scores/alpine_candidate.py",
+        "generator_version": "1",
+        "recipe_path": "tools/music_lab/scores/alpine_candidate.json",
+        "seed": 271828,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/music_lab/scores/alpine_candidate.py --case render",
+        "tool_versions": {
+          "python": "3.15.2",
+          "ffmpeg": "9.0.2",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "bits_per_sample": 16,
+        "channels": 2,
+        "duration_seconds": 60.0,
+        "integrated_lufs": -17.0,
+        "loop_begin_seconds": 0,
+        "loop_end_seconds": 60.0,
+        "sample_peak_dbfs": -1.5002633770788845,
+        "sample_rate": 48000,
+        "true_peak_dbtp": -1.5,
+        "frames": 2880000,
+        "source_sha256": {
+          "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
+          "tools/music_lab/scores/ALPINE_README.md": "bd2e4b3f28506e5825cf50f7c436bf99674830625cb8f2a0f4c7178dab714689",
+          "tools/music_lab/scores/alpine_candidate.json": "fe3aa89a77641d37197ccb0ed701110ac072d49073834b0e1c4d630aad59e910",
+          "tools/music_lab/scores/alpine_candidate.py": "c4c1b5e0a060a7eb54aa416f1fd67517c015af35e2be2206a92dc0e2cca61bbd",
+          "tools/music_lab/scores/run_alpine_godot_check.py": "272f8e4b2a97c8db4f9398ad5f1761e9ee55d36da2b5661d01e5d49ed348d733",
+          "tools/music_lab/scores/verify_alpine_godot.gd": "2bd475f8cc9db78ddc4d2f278eee4e46a7f29c99dceafcc0dbaf786b70a69a1f"
+        },
+        "evidence": "docs/evidence/j57-alpine-theme-20261204.md"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original symbolic score and procedural synthesis under the standing project intent. The committed oscillator code is reused. No external samples or new runtime dependency.",
+        "service_terms_ref": "provenance/PROVIDER_TERMS.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Byte-identical regeneration, -17.0 LUFS / -1.5 dBTP, measured seam bounds and 14 actual Alpine/Riviera scene checks.",
+        "perceptual_review": "Independent listening remains open.",
+        "limitations": [
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
       "id": "model.style_surge_ppo",
       "display_name": "Surge learned style PPO actor and model card",
       "category": "learned_opponent_model",

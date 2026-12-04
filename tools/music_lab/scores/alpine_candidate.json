@@ -1,0 +1,3785 @@
+{
+  "schema_version": 1,
+  "title": "Alpine Switchback: Pinewater Climb",
+  "subtitle": "Original 60-second race-theme candidate, not release approved",
+  "composition_note": "Original A-minor alpine-folk synthesis: open-fifth horn answers, a recurring three-plus-three-plus-two gallop, clipped traverse bass, and a half-time echo break. No named melody, recording or arrangement was used.",
+  "tempo_bpm": 128,
+  "meter": [
+    4,
+    4
+  ],
+  "bars": 32,
+  "duration_seconds": 60.0,
+  "loop": {
+    "start_seconds": 0,
+    "end_seconds": 60.0,
+    "wrap_note_tails": true
+  },
+  "instrument_roles": {
+    "horn": "open-fifth alpine call and answering motif",
+    "reed": "picked double-stop-style synth response",
+    "pad": "sparse minor/add9 mountain air",
+    "bass": "galloping climb and clipped traverse bass",
+    "kick": "climb drive, reduced in break",
+    "snare": "backbeat and traverse tom-like body",
+    "hat": "short offbeat noise ticks",
+    "echo": "break bell with long wrapped release"
+  },
+  "instruments": {
+    "horn": {
+      "oscillator": "additive_saw",
+      "gain": 0.15,
+      "pan": -0.08,
+      "detune_cents": 5,
+      "envelope": {
+        "attack": 0.035,
+        "decay": 0.12,
+        "sustain": 0.68,
+        "release": 0.16
+      }
+    },
+    "reed": {
+      "oscillator": "triangle",
+      "gain": 0.18,
+      "pan": 0.22,
+      "detune_cents": 4,
+      "envelope": {
+        "attack": 0.006,
+        "decay": 0.07,
+        "sustain": 0.36,
+        "release": 0.08
+      }
+    },
+    "pad": {
+      "oscillator": "sine",
+      "gain": 0.1,
+      "pan": 0.0,
+      "detune_cents": 6,
+      "envelope": {
+        "attack": 0.24,
+        "decay": 0.3,
+        "sustain": 0.72,
+        "release": 0.5
+      }
+    },
+    "bass": {
+      "oscillator": "triangle",
+      "gain": 0.27,
+      "sub_oscillator": true,
+      "envelope": {
+        "attack": 0.004,
+        "decay": 0.09,
+        "sustain": 0.5,
+        "release": 0.06
+      }
+    },
+    "kick": {
+      "oscillator": "sine",
+      "gain": 0.45,
+      "pitch_drop_semitones": 24,
+      "envelope": {
+        "attack": 0.001,
+        "decay": 0.12,
+        "sustain": 0.0,
+        "release": 0.025
+      }
+    },
+    "snare": {
+      "oscillator": "noise",
+      "gain": 0.17,
+      "noise_lowpass_hz": 4800,
+      "pan": 0.04,
+      "envelope": {
+        "attack": 0.001,
+        "decay": 0.11,
+        "sustain": 0.0,
+        "release": 0.04
+      }
+    },
+    "hat": {
+      "oscillator": "noise",
+      "gain": 0.052,
+      "noise_lowpass_hz": 9000,
+      "pan": 0.28,
+      "envelope": {
+        "attack": 0.001,
+        "decay": 0.022,
+        "sustain": 0.0,
+        "release": 0.01
+      }
+    },
+    "echo": {
+      "oscillator": "sine",
+      "gain": 0.19,
+      "pan": -0.25,
+      "envelope": {
+        "attack": 0.005,
+        "decay": 0.32,
+        "sustain": 0.12,
+        "release": 0.65
+      }
+    }
+  },
+  "sections": [
+    {
+      "name": "climb_intro",
+      "start_bar": 0,
+      "end_bar": 3,
+      "description": "horn call, pad and pickup; no full kit"
+    },
+    {
+      "name": "switchback_climb",
+      "start_bar": 4,
+      "end_bar": 11,
+      "description": "galloping 3+3+2 drive and open-fifth answers"
+    },
+    {
+      "name": "narrow_traverse",
+      "start_bar": 12,
+      "end_bar": 19,
+      "description": "clipped offbeat bass, syncopated reed and reduced kick"
+    },
+    {
+      "name": "viaduct_break",
+      "start_bar": 20,
+      "end_bar": 23,
+      "description": "half-time echo motif over sustained add9; drums rest"
+    },
+    {
+      "name": "downhill_return",
+      "start_bar": 24,
+      "end_bar": 31,
+      "description": "full drive, octave horn lift, turnaround into bar zero"
+    }
+  ],
+  "seed": 271828,
+  "notes": [
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 0,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 0,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 64,
+      "beat": 0,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 4,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 4,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 64,
+      "beat": 4,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 8,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 8,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 8,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 12,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 12,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 12,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 48,
+      "beat": 16,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 16,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 16,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 16,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 18,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 17,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 19,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 16.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 17.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 18.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 19.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 36,
+      "beat": 16,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 36,
+      "beat": 17.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 36,
+      "beat": 19,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 48,
+      "beat": 20,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 20,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 20,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 20,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 22,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 21,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 23,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 20.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 21.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 22.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 23.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 36,
+      "beat": 20,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 36,
+      "beat": 21.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 36,
+      "beat": 23,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 24,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 24,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 62,
+      "beat": 24,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 24,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 26,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 25,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 27,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 24.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 25.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 26.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 27.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 24,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 25.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 27,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 28,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 28,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 62,
+      "beat": 28,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 28,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 30,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 29,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 31,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 28.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 29.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 30.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 31.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 28,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 29.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 31,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 50,
+      "beat": 32,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 32,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 32,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 32,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 34,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 33,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 35,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 32.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 33.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 34.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 35.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 32,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 33.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 35,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 50,
+      "beat": 36,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 36,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 36,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 36,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 38,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 37,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 39,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 36.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 37.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 38.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 39.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 36,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 37.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 39,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 40,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 56,
+      "beat": 40,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 40,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 40,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 42,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 41,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 43,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 40.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 41.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 42.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 43.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 40,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 41.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 43,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 44,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 56,
+      "beat": 44,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 44,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 44,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 46,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 45,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 47,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 44.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 45.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 46.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 47.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 44,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 45.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 47,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 48,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 48,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 48,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 48,
+      "duration_beats": 0.45,
+      "velocity": 0.86
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 49.5,
+      "duration_beats": 0.4,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 48,
+      "duration_beats": 0.5,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 49.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 51.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 48.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 49.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 50.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 51.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 52,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 52,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 52,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 52,
+      "duration_beats": 0.45,
+      "velocity": 0.86
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 53.5,
+      "duration_beats": 0.4,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 52,
+      "duration_beats": 0.5,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 54.75,
+      "duration_beats": 0.4,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 53.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 55.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 52.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 53.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 54.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 55.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 56,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 56,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 62,
+      "beat": 56,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 56,
+      "duration_beats": 0.45,
+      "velocity": 0.86
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 57.5,
+      "duration_beats": 0.4,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 56,
+      "duration_beats": 0.5,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 57.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 59.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 56.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 57.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 58.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 59.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 60,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 60,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 62,
+      "beat": 60,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 60,
+      "duration_beats": 0.45,
+      "velocity": 0.86
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 61.5,
+      "duration_beats": 0.4,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 60,
+      "duration_beats": 0.5,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 62.75,
+      "duration_beats": 0.4,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 61.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 63.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 60.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 61.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 62.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 63.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 64,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 64,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 64,
+      "beat": 64,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "bass",
+      "pitch": 45,
+      "beat": 64,
+      "duration_beats": 0.45,
+      "velocity": 0.86
+    },
+    {
+      "instrument": "bass",
+      "pitch": 45,
+      "beat": 65.5,
+      "duration_beats": 0.4,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 64,
+      "duration_beats": 0.5,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 65.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 67.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 64.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 65.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 66.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 67.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 68,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 68,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 64,
+      "beat": 68,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "bass",
+      "pitch": 45,
+      "beat": 68,
+      "duration_beats": 0.45,
+      "velocity": 0.86
+    },
+    {
+      "instrument": "bass",
+      "pitch": 45,
+      "beat": 69.5,
+      "duration_beats": 0.4,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 68,
+      "duration_beats": 0.5,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 70.75,
+      "duration_beats": 0.4,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 69.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 71.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 68.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 69.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 70.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 71.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 72,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 72,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 72,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 72,
+      "duration_beats": 0.45,
+      "velocity": 0.86
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 73.5,
+      "duration_beats": 0.4,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 72,
+      "duration_beats": 0.5,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 73.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 75.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 72.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 73.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 74.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 75.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 76,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 56,
+      "beat": 76,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 76,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 76,
+      "duration_beats": 0.45,
+      "velocity": 0.86
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 77.5,
+      "duration_beats": 0.4,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 76,
+      "duration_beats": 0.5,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 78.75,
+      "duration_beats": 0.4,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 77.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 79.0,
+      "duration_beats": 0.25,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 76.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 77.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 78.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 79.5,
+      "duration_beats": 0.125,
+      "velocity": 0.48
+    },
+    {
+      "instrument": "pad",
+      "pitch": 48,
+      "beat": 80,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 80,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 80,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 82,
+      "duration_beats": 1.8,
+      "velocity": 0.35
+    },
+    {
+      "instrument": "pad",
+      "pitch": 48,
+      "beat": 84,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 84,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 84,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 86,
+      "duration_beats": 1.8,
+      "velocity": 0.35
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 88,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 88,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 62,
+      "beat": 88,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 67,
+      "beat": 90,
+      "duration_beats": 1.8,
+      "velocity": 0.35
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 92,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 56,
+      "beat": 92,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 92,
+      "duration_beats": 3.85,
+      "velocity": 0.55
+    },
+    {
+      "instrument": "pad",
+      "pitch": 64,
+      "beat": 94,
+      "duration_beats": 1.8,
+      "velocity": 0.35
+    },
+    {
+      "instrument": "pad",
+      "pitch": 50,
+      "beat": 96,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 96,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 96,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 96,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 98,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 97,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 99,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 96.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 97.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 98.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 99.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 96,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 97.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 99,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 50,
+      "beat": 100,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 100,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 100,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 100,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 102,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 101,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 103,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 100.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 101.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 102.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 103.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 100,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 101.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 38,
+      "beat": 103,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 104,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 56,
+      "beat": 104,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 104,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 104,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 106,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 105,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 107,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 104.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 105.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 106.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 107.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 104,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 105.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 107,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 108,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 56,
+      "beat": 108,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 108,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 108,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 110,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 109,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 111,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 108.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 109.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 110.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 111.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 108,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 109.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 111,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 112,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 112,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 112,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 112,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 114,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 113,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 115,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 112.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 113.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 114.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 115.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 112,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 113.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 115,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "bass",
+      "pitch": 53,
+      "beat": 115.5,
+      "duration_beats": 0.4,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "pad",
+      "pitch": 53,
+      "beat": 116,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 57,
+      "beat": 116,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 60,
+      "beat": 116,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 116,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 118,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 117,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 119,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 116.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 117.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 118.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 119.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 116,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 117.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 41,
+      "beat": 119,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "bass",
+      "pitch": 53,
+      "beat": 119.5,
+      "duration_beats": 0.4,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "pad",
+      "pitch": 55,
+      "beat": 120,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 120,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 62,
+      "beat": 120,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 120,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 122,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 121,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 123,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 120.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 121.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 122.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 123.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 120,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 121.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 43,
+      "beat": 123,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "bass",
+      "pitch": 55,
+      "beat": 123.5,
+      "duration_beats": 0.4,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "pad",
+      "pitch": 52,
+      "beat": 124,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 56,
+      "beat": 124,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "pad",
+      "pitch": 59,
+      "beat": 124,
+      "duration_beats": 3.85,
+      "velocity": 0.68
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 124,
+      "duration_beats": 0.5,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "kick",
+      "pitch": 36,
+      "beat": 126,
+      "duration_beats": 0.5,
+      "velocity": 0.74
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 125,
+      "duration_beats": 0.25,
+      "velocity": 0.7
+    },
+    {
+      "instrument": "snare",
+      "pitch": 60,
+      "beat": 127,
+      "duration_beats": 0.25,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 124.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 125.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 126.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "hat",
+      "pitch": 72,
+      "beat": 127.5,
+      "duration_beats": 0.125,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 124,
+      "duration_beats": 0.7,
+      "velocity": 0.9
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 125.5,
+      "duration_beats": 0.65,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "bass",
+      "pitch": 40,
+      "beat": 127,
+      "duration_beats": 0.65,
+      "velocity": 0.8
+    },
+    {
+      "instrument": "bass",
+      "pitch": 52,
+      "beat": 127.5,
+      "duration_beats": 0.4,
+      "velocity": 0.5
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 0,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 4,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 8,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 12,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 16,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 17.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 17.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 18.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 19.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 67,
+      "beat": 16.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 64,
+      "beat": 18.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 20,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 21.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 21.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 22.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 23.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 67,
+      "beat": 20.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 64,
+      "beat": 22.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 24,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 25.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 25.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 26.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 27.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 74,
+      "beat": 24.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 26.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 28,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 29.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 29.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 30.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 31.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 74,
+      "beat": 28.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 30.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 32,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 33.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 33.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 34.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 35.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 32.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 65,
+      "beat": 34.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 36,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 37.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 37.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 38.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 39.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 36.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 65,
+      "beat": 38.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 40,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 41.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 41.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 42.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 43.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 40.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 68,
+      "beat": 42.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 44,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 45.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 45.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 46.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 47.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 44.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 68,
+      "beat": 46.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 48,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 49.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 49.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 50.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 51.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 72,
+      "beat": 48.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 50.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 72,
+      "beat": 52.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 54.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 56,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 57.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 57.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 58.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 59.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 74,
+      "beat": 56.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 58.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 74,
+      "beat": 60.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 62.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 64,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 65.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 65.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 66.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 67.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 76,
+      "beat": 64.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 72,
+      "beat": 66.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 76,
+      "beat": 68.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 72,
+      "beat": 70.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 72,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 76,
+      "beat": 73.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 74,
+      "beat": 73.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 72,
+      "beat": 74.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 69,
+      "beat": 75.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 72,
+      "beat": 72.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 74.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 72,
+      "beat": 76.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 78.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "echo",
+      "pitch": 81,
+      "beat": 80,
+      "duration_beats": 1.4,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "echo",
+      "pitch": 76,
+      "beat": 81.5,
+      "duration_beats": 0.7,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "echo",
+      "pitch": 74,
+      "beat": 82.5,
+      "duration_beats": 1.25,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "echo",
+      "pitch": 72,
+      "beat": 84.5,
+      "duration_beats": 1.0,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "echo",
+      "pitch": 69,
+      "beat": 86,
+      "duration_beats": 1.6,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "echo",
+      "pitch": 81,
+      "beat": 88,
+      "duration_beats": 1.4,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "echo",
+      "pitch": 76,
+      "beat": 89.5,
+      "duration_beats": 0.7,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "echo",
+      "pitch": 74,
+      "beat": 90.5,
+      "duration_beats": 1.25,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "echo",
+      "pitch": 72,
+      "beat": 92.5,
+      "duration_beats": 1.0,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "echo",
+      "pitch": 69,
+      "beat": 94,
+      "duration_beats": 1.6,
+      "velocity": 0.72
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 96,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 88,
+      "beat": 97.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 86,
+      "beat": 97.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 84,
+      "beat": 98.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 99.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 96.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 65,
+      "beat": 98.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 100,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 88,
+      "beat": 101.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 86,
+      "beat": 101.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 84,
+      "beat": 102.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 103.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 100.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 65,
+      "beat": 102.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 104,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 88,
+      "beat": 105.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 86,
+      "beat": 105.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 84,
+      "beat": 106.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 107.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 104.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 68,
+      "beat": 106.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 108,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 88,
+      "beat": 109.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 86,
+      "beat": 109.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 84,
+      "beat": 110.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 111.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 108.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 68,
+      "beat": 110.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 112,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 88,
+      "beat": 113.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 86,
+      "beat": 113.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 84,
+      "beat": 114.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 115.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 72,
+      "beat": 112.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 114.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 116,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 88,
+      "beat": 117.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 86,
+      "beat": 117.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 84,
+      "beat": 118.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 119.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 72,
+      "beat": 116.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 69,
+      "beat": 118.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 120,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 88,
+      "beat": 121.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 86,
+      "beat": 121.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 84,
+      "beat": 122.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 123.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 74,
+      "beat": 120.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 122.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 124,
+      "duration_beats": 0.7,
+      "velocity": 0.78
+    },
+    {
+      "instrument": "horn",
+      "pitch": 88,
+      "beat": 125.0,
+      "duration_beats": 0.45,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 86,
+      "beat": 125.5,
+      "duration_beats": 0.7,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 84,
+      "beat": 126.5,
+      "duration_beats": 0.4,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "horn",
+      "pitch": 81,
+      "beat": 127.0,
+      "duration_beats": 0.75,
+      "velocity": 0.65
+    },
+    {
+      "instrument": "reed",
+      "pitch": 74,
+      "beat": 124.75,
+      "duration_beats": 0.35,
+      "velocity": 0.62
+    },
+    {
+      "instrument": "reed",
+      "pitch": 71,
+      "beat": 126.25,
+      "duration_beats": 0.4,
+      "velocity": 0.62
+    }
+  ],
+  "note_event_count": 518
+}

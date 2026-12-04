@@ -1,0 +1,65 @@
+{
+  "artifact_date_utc": "2026-12-04",
+  "artifact_id": "roadstorm-alpine-switchback-theme-candidate-01",
+  "authoring": {
+    "agent": "Pi continuation worker alpine-original-score-step",
+    "provider_evidence": "session environment recorded at authoring time; provider terms/output rights not independently audited",
+    "provider_model": "StepFun Step 5 Preview (PI_MODEL=step-5-preview; PI_PROVIDER=stepfun)",
+    "task": "distinct original Alpine Switchback theme candidate"
+  },
+  "bars": 32,
+  "license": {
+    "note": "No external creative inputs. The project tracks applicable direct StepFun terms in OI-03. Release inclusion and listening approval remain open.",
+    "scope": "new original symbolic score and renderer wrapper; shared committed oscillator/envelope primitives remain under project license",
+    "spdx": "CC0-1.0",
+    "status": "candidate-for-later-CC0-dedication"
+  },
+  "limitations": [
+    "Numerical seam checks do not establish audible continuity or musical quality.",
+    "Four-view balance is an authoring estimate, not an actual mix measurement.",
+    "No compressed runtime encoding, seeking or decoder cost has been measured.",
+    "Provenance and provider terms require coordinator review before release."
+  ],
+  "manifest_content_sha256": "f105fdb130bff3474e2e7d708259b0e93e0a4dbb5408e7067b8b3e874fc1eb21",
+  "note_event_count": 518,
+  "origin": "llm_script_generated",
+  "outputs": [
+    {
+      "bytes": 11520044,
+      "path": "assets/audio/alpine_theme_candidate.wav",
+      "sha256": "9f85ecf136a6f0938befe1b41fa4df0b516dc3415302d9283133e779ac8cf920"
+    }
+  ],
+  "regeneration_command": "PYTHONDONTWRITEBYTECODE=1 python3 tools/music_lab/scores/alpine_candidate.py --case author && PYTHONDONTWRITEBYTECODE=1 python3 tools/music_lab/scores/alpine_candidate.py --case render",
+  "review": {
+    "audible_seam": "not reviewed",
+    "four_view_mix": "authoring estimate only; not measured",
+    "godot_evidence": "docs/evidence/j57-alpine-theme-20261204.md",
+    "godot_import": "pass: pinned 4.7.2.stable.official.ed1daf0bf, 13 checks, 0 failed; lab-forced PCM and Dummy driver only",
+    "listening": "not performed",
+    "release_approval": "not claimed",
+    "technical": "pass"
+  },
+  "seed": 271828,
+  "source_hashes": {
+    "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
+    "tools/music_lab/scores/ALPINE_README.md": "bd2e4b3f28506e5825cf50f7c436bf99674830625cb8f2a0f4c7178dab714689",
+    "tools/music_lab/scores/alpine_candidate.json": "fe3aa89a77641d37197ccb0ed701110ac072d49073834b0e1c4d630aad59e910",
+    "tools/music_lab/scores/alpine_candidate.py": "c4c1b5e0a060a7eb54aa416f1fd67517c015af35e2be2206a92dc0e2cca61bbd",
+    "tools/music_lab/scores/run_alpine_godot_check.py": "272f8e4b2a97c8db4f9398ad5f1761e9ee55d36da2b5661d01e5d49ed348d733",
+    "tools/music_lab/scores/verify_alpine_godot.gd": "2bd475f8cc9db78ddc4d2f278eee4e46a7f29c99dceafcc0dbaf786b70a69a1f"
+  },
+  "technical": {
+    "bits_per_sample": 16,
+    "channels": 2,
+    "duration_seconds": 60.0,
+    "integrated_lufs": -17.0,
+    "loop_begin_seconds": 0,
+    "loop_end_seconds": 60.0,
+    "sample_peak_dbfs": -1.5002633770788845,
+    "sample_rate": 48000,
+    "true_peak_dbtp": -1.5
+  },
+  "technical_report": "work/music-lab/alpine-technical.json",
+  "tempo_bpm": 128
+}
