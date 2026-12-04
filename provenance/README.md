@@ -21,7 +21,7 @@ retrievable, the learning toolchain and font tooling were added to the
 dependency inventory, and OI-04/06/10/12 were updated with OI-13 and explicit
 owner questions added. Evidence:
 [`docs/evidence/wave1-j30-20261203.md`](../docs/evidence/wave1-j30-20261203.md).
-Reconciled 2026-12-04 from `6d68bf0` after owner direction: all 22 identified
+Reconciled 2026-12-04 from `6d68bf0` after owner direction: all 24 identified
 routes are `COMPATIBLE-WITH-CONDITIONS`; two unknown-route entries remain
 attribution gaps. OI-12 and OI-13 route acceptance are closed. Account/legal
 facts and actual notice, review and quality gates remain unverified or open as
@@ -32,7 +32,7 @@ recorded.
 | Record | Purpose | Status |
 | --- | --- | --- |
 | [`OWNER_AUTHORITY.md`](OWNER_AUTHORITY.md) | Standing owner/contributor dedication authority record | **RECORDED** — 2026-12-04 owner direction covers identified routes; account/legal evidence remains unverified |
-| [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) | Provider/service/account terms intake for all LLM-authored material | **OWNER-ACCEPTED WITH CONDITIONS** — 22 identified routes `COMPATIBLE-WITH-CONDITIONS`; two unknown-route attribution gaps; none `VERIFIED` |
+| [`PROVIDER_TERMS.md`](PROVIDER_TERMS.md) | Provider/service/account terms intake for all LLM-authored material | **OWNER-ACCEPTED WITH CONDITIONS** — 24 identified routes `COMPATIBLE-WITH-CONDITIONS`; two unknown-route attribution gaps; none `VERIFIED` |
 | [`routes.json`](routes.json) | Machine-readable route register: attribution rules for the same routes | Must agree with `PROVIDER_TERMS.md` |
 | [`tools/check_route_register.py`](tools/check_route_register.py) | Cross-checks manifest authoring/disposition text, review reports, evidence filenames, route identifiers and capture hashes against the register | Run `python3 provenance/tools/check_route_register.py`; tests in `tools/test_check_route_register.py` |
 | [`DEPENDENCIES.md`](DEPENDENCIES.md) | Development/runtime dependency inventory with notices | **PARTIAL** — Godot notices extracted; learning toolchain (D11) and font tooling (D12) recorded; signature, notice-copy and pin gaps open |

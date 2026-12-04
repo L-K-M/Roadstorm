@@ -75,3 +75,54 @@ Run from repo root, read-only:
 ## Residual caution (non-blocking)
 
 Route acceptance remains broad by recorded owner direction; account/plan/region/accepted-revision facts and legal verification are still unverified. Unknown-route attribution gaps (`unknown-82923d41`, `unknown-j47-glm54`) remain blocking for attribution. These are preserved evidence limits, not new patch defects.
+
+## Committed-source recheck
+
+# Scoped recheck: 3f6235e vs 6d68bf0
+
+Scope: committed source at `3f6235e` (reconciling `6d68bf0` owner-direction record), reviewed as immutable `git show` plus an isolated `git archive 3f6235e` scratch under `work/agents/release-resume-route-review/scratch-3f6235e`. No shared files edited, no Git mutations, no worktrees, no agents.
+
+## What changed (coordinator additions after prior review)
+
+`git diff --stat 6d68bf0..3f6235e` shows 20 files, +682/-244. The coordinator additions named in scope are:
+
+- `provenance/routes.json`: added `command-code-glyph-cluster` and `opencode-iceman` routes (both `COMPATIBLE-WITH-CONDITIONS`, review role), raising register rows from 24 to 26; added `owner_direction_date`/`resolved_route_open_items`/`disposition_basis`; moved 22 identified routes to `COMPATIBLE-WITH-CONDITIONS`, leaving only `unknown-82923d41` and `unknown-j47-glm54` as `UNKNOWN/BLOCKING`.
+- 24-route count/wording updates across provenance/docs/manifest: `PROVIDER_TERMS.md` status now says "All 24 identified routes..." and "two entries whose route is unknown..."; `OPEN_ITEMS.md`, `OWNER_AUTHORITY.md`, `STATUS.md`, manifest notes/open items, and provider intake texts aligned.
+- Two review records: `review/implementation/owner-direction-glyph-20261204.md` and `review/implementation/owner-direction-second-20261204.md`.
+- `docs/STATUS.md` entry "2026-12-04 owner direction reconciliation" linking those two review records.
+- Checker/test updates in `provenance/tools/check_route_register.py` and `test_check_route_register.py` for manifest disposition consistency.
+
+## Route attribution
+
+Both new review records self-identify in their headers:
+
+- `owner-direction-glyph-20261204.md:3` — `Reviewer route and model: stealth/glyph-cluster:free`
+- `owner-direction-second-20261204.md:3` — `Reviewer route and model: opencode/iceman-free`
+
+These match the new route register entries:
+
+- `command-code-glyph-cluster`: `COMPATIBLE-WITH-CONDITIONS`, roles `["review"]`, service `Command Code hosted preview`, model `stealth/glyph-cluster:free`, term capture `provenance/provider_terms/command-code/INTAKE.md`, `header_patterns: ["stealth/glyph-cluster:free"]`.
+- `opencode-iceman`: `COMPATIBLE-WITH-CONDITIONS`, roles `["review"]`, service `OpenCode hosted free model Iceman`, model `opencode/iceman-free`, term capture `provenance/provider_terms/opencode/INTAKE.md`, `header_patterns: ["opencode/iceman-free"]`.
+
+`provenance/routes.json` `review_attributions` does not contain explicit overrides for these two files; attribution is resolved by header pattern matching in `check_route_register.py`. The checker JSON confirms attribution: `owner-direction-glyph-20261204.md -> command-code-glyph-cluster`, `owner-direction-second-20261204.md -> opencode-iceman`.
+
+## 24-route count / disposition
+
+`routes.json` contains 26 total routes: 24 `COMPATIBLE-WITH-CONDITIONS`, 2 `UNKNOWN/BLOCKING` (`unknown-82923d41`, `unknown-j47-glm54`). `resolved_route_open_items` is `["OI-02","OI-03"]`; `owner_direction_date` is `2026-12-04`. This matches the stated "24 identified routes" framing and preserves unknown-route attribution gaps as blocking only for attribution.
+
+The new review records both document initial findings and a recheck pass over the revised route-disposition snapshot; they do not claim legal verification, provider permission, or release clearance. They preserve the residual cautions (unverified account/plan/region/accepted-revision facts, unknown-route attribution gaps, and unchanged quality/release gates).
+
+## User direction representation
+
+The committed owner-direction record is represented consistently in the checked surfaces: identified routes are `COMPATIBLE-WITH-CONDITIONS` as a project use decision under the 2026-12-04 owner direction; OI-02/OI-03 remain recorded as resolved route-open items/conditions where referenced; OI-01 remains open; unknown account/legal facts remain unverified; unknown-route attribution gaps remain `UNKNOWN/BLOCKING`; review/notice/audio/visual/platform/release gates remain required. I did not find text in the scoped files claiming provider permission, verified account facts, or legal determination.
+
+## Tests / checker
+
+Run in isolated scratch (`scratch-3f6235e`, extracted from immutable `3f6235e`):
+
+- `python3 -m unittest discover -s .../provenance/tools -p 'test_check_route_register.py' -v` — **24/24 OK**.
+- `python3 .../provenance/tools/check_route_register.py --root ... --json` — **ok, 0 findings**; `counts: {'register_rows': 26, 'manifest_assets': 24, 'review_files': 234, 'evidence_files': 200, 'identifiers': 84, 'captures': 33}`. The review-file count increased by 2 over the pre-addition evidence cited in the new review records (232 -> 234), consistent with the two added review records.
+
+## Verdict
+
+**Pass (scoped).** The two new review routes are registered with truthful status/roles/terms/header patterns, and the two review records are correctly attributed by header pattern. The 24-identified-route / 2-unknown-attribution-gap framing is consistent across `routes.json`, provenance docs, status, manifest, checker, and tests. No scoped finding indicates invented owner approval, invented account facts, or weakened gates.

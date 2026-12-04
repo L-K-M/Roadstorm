@@ -148,3 +148,44 @@ git diff --name-status 6d68bf0 -- work/agents/release-resume-route-disposition  
 ## Final verdict
 
 **Pass.** The three previously reported findings are fixed in the revised snapshot; route-register checks and the expanded unit suite pass; no new important provenance/manifest/test issues identified.
+
+## Committed-source recheck
+
+# Final recheck — 3f6235e vs 6d68bf0
+
+- Scope: committed Roadstorm source `3f6235ecabd296b11791b5092736ae6477cc80cd` vs `6d68bf0e5c9b537177c6dffa59fd10ab23399707`; additions since prior recheck: two new truthful reviewer route entries, 24-route count updates, two review records, STATUS entry.
+- Method: immutable git archives exported under `work/agents/release-resume-route-second-review/final-recheck/src-6d68bf0` and `.../src-3f6235e`; checks run read-only against those archives. No shared files edited; no Git mutation; no worktrees; no agents.
+
+## Commands
+
+```sh
+git -C /Volumes/PaseoData/TrueNAS/paseo-home/workspace/Roadstorm rev-parse 6d68bf0 3f6235e
+git -C /Volumes/PaseoData/TrueNAS/paseo-home/workspace/Roadstorm diff --name-status 6d68bf0..3f6235e
+git -C /Volumes/PaseoData/TrueNAS/paseo-home/workspace/Roadstorm archive 6d68bf0 | tar -x -C .../final-recheck/src-6d68bf0
+git -C /Volumes/PaseoData/TrueNAS/paseo-home/workspace/Roadstorm archive 3f6235e | tar -x -C .../final-recheck/src-3f6235e
+(cd .../src-3f6235e && python3 provenance/tools/check_route_register.py --root .)
+(cd .../src-3f6235e && python3 -m unittest provenance.tools.test_check_route_register)
+(cd .../src-3f6235e && python3 provenance/tools/check_route_register.py --root . --json > .../check-3f6235e.json)
+rg -n "24 identified routes|22 identified routes|command-code-glyph-cluster|opencode-iceman" .../src-3f6235e/provenance/{README,OPEN_ITEMS,OWNER_AUTHORITY,PROVIDER_TERMS}.md .../src-3f6235e/docs/STATUS.md .../src-3f6235e/provenance/routes.json
+```
+
+## Results
+
+- `check_route_register.py --root .` (3f6235e archive): `register_rows: 26`, `review_files: 234`, `manifest_assets: 24`, `identifiers: 84`, `captures: 33`, `unregistered routes: 0`, `register findings: 0`.
+- Attributions include `command-code-glyph-cluster: 1` and `opencode-iceman: 1`; review records map to `review/implementation/owner-direction-glyph-20261204.md -> command-code-glyph-cluster`, `review/implementation/owner-direction-second-20261204.md -> opencode-iceman`.
+- `python3 -m unittest provenance.tools.test_check_route_register` (3f6235e archive): `Ran 24 tests ... OK`.
+
+## Verification
+
+- Two new route entries are present and truthful in shape: `command-code-glyph-cluster` (`stealth/glyph-cluster:free`, Command Code hosted preview, review role, terms `provenance/provider_terms/command-code/INTAKE.md`, `COMPATIBLE-WITH-CONDITIONS`) and `opencode-iceman` (`opencode/iceman-free`, OpenCode hosted free model, review role, terms `provenance/provider_terms/opencode/INTAKE.md`, `COMPATIBLE-WITH-CONDITIONS`) in `provenance/routes.json` and `provenance/PROVIDER_TERMS.md`.
+- Route totals/counts are updated consistently in `routes.json` (26 rows), `PROVIDER_TERMS.md`, `OPEN_ITEMS.md`, `OWNER_AUTHORITY.md`, `docs/STATUS.md`, and checker output.
+- The two added review records self-identify their routes/models and are attributed by the checker without register findings.
+- Owner-direction boundaries remain preserved: identified routes are `COMPATIBLE-WITH-CONDITIONS` by project decision, no `VERIFIED` entries, `unknown-82923d41`/`unknown-j47-glm54` remain `UNKNOWN/BLOCKING`, account/legal facts remain unverified, review/notice/audio/visual/release gates remain open.
+
+## Finding
+
+- **Low — stale 22-route count in `provenance/README.md`.** `provenance/README.md:35` still says `OWNER-ACCEPTED WITH CONDITIONS — 22 identified routes ...`; all other reconciled provenance docs and register/checker report 24 identified routes / 26 rows. This is a documentation inconsistency introduced by the 24-route update pass, not a register/checker failure. Fix: change `22 identified routes` to `24 identified routes` on that line.
+
+## Verdict
+
+**Pass with one low documentation inconsistency.** Route attribution, register/checker integrity, added review records, and owner-direction/quality-gate boundaries are correct; update `provenance/README.md:35` to the 24-route count.
