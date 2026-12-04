@@ -87,10 +87,12 @@ var flow: Flow = null
 var attempt_id := 0
 var paused := false:
 	set(value):
+		if paused == value:
+			return
 		paused = value
-		if _alpine_cable_car != null:
-			_alpine_cable_car.set_scenic_paused(value)
-var _alpine_cable_car: AlpineCableCarAnimation
+		if _scenic_animation_owner != null:
+			_scenic_animation_owner.call("set_scenic_paused", value)
+var _scenic_animation_owner: Node3D
 var lab_driver_enabled := false
 var setup_error := ""
 var last_step_error := ""
@@ -376,9 +378,9 @@ func _initialize() -> bool:
 			return false
 		if landmarks["root"] != null:
 			instantiated["root"].add_child(landmarks["root"])
-			_alpine_cable_car = landmarks.get("cable_car")
-			if _alpine_cable_car != null:
-				_alpine_cable_car.set_scenic_paused(paused)
+			_scenic_animation_owner = landmarks.get("animation_owner")
+			if _scenic_animation_owner != null:
+				_scenic_animation_owner.call("set_scenic_paused", paused)
 	_course = instantiated["root"]
 	_course.name = _course_display_name
 	_course_scene_digest = str(instantiated["summary"]["digest"])

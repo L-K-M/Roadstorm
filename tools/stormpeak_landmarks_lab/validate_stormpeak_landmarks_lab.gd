@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless proof for the five static Stormpeak Finale landmarks in the real
+## Headless proof for the five Stormpeak Finale landmarks in the real
 ## Practice RaceWorld. Uses canonical 2 m road frames and the true forward
 ## tangent for every reported fixed camera target.
 
@@ -44,8 +44,9 @@ func _frame_at(table: Frames.FrameTable, station: float) -> Dictionary:
 func _world_bounds(node: Node3D) -> AABB:
 	var bounds := AABB()
 	var first := true
-	for visual: MeshInstance3D in node.get_children():
-		var box := node.global_transform * visual.transform * visual.mesh.get_aabb()
+	for raw_visual in node.find_children("*", "MeshInstance3D", true, false):
+		var visual := raw_visual as MeshInstance3D
+		var box := visual.global_transform * visual.mesh.get_aabb()
 		bounds = box if first else bounds.merge(box)
 		first = false
 	return bounds
@@ -53,7 +54,8 @@ func _world_bounds(node: Node3D) -> AABB:
 func _local_bounds(node: Node3D) -> AABB:
 	var bounds := AABB()
 	var first := true
-	for visual: MeshInstance3D in node.get_children():
+	for raw_visual in node.find_children("*", "MeshInstance3D", true, false):
+		var visual := raw_visual as MeshInstance3D
 		var box := visual.transform * visual.mesh.get_aabb()
 		bounds = box if first else bounds.merge(box)
 		first = false
@@ -110,16 +112,19 @@ func _run() -> void:
 			var surfaces := 0
 			for record in records:
 				ids.append(str(record["landmark_id"]))
-				surfaces += int(record["surfaces"])
-				check(int(record["mesh_instances"]) == 1, "one merged mesh: " + str(record["landmark_id"]))
+				surfaces += int(record["surfaces"]) + int(record.get("animated_surfaces", 0))
+				if record["kind"] == "turbine_ridge":
+					check(int(record["mesh_instances"]) == 4, "one static mesh plus three rotor meshes")
+				else:
+					check(int(record["mesh_instances"]) == 1, "one merged mesh: " + str(record["landmark_id"]))
 				check(int(record["surfaces"]) > 0 and int(record["surfaces"]) < int(record["primitive_count"]), "material batching: " + str(record["landmark_id"]))
 				check(int(record["collision_bodies"]) == 0, "no landmark collision: " + str(record["landmark_id"]))
 			check(ids == EXPECTED_IDS, "five actual authored anchor IDs")
 			check(int(summary.get("triangles", 0)) > 0 and int(summary.get("triangles", 0)) <= 6000, "<=6000 triangle static bank")
-			check(surfaces <= 25, "<=25 material surfaces across five landmarks")
+			check(surfaces <= 34, "<=34 total static/animated material surfaces across five landmarks")
 			check(group.find_children("*", "CollisionShape3D", true, false).is_empty(), "no collision shapes")
 			check(group.find_children("*", "StaticBody3D", true, false).is_empty(), "no physics bodies")
-			check(group.find_children("*", "AnimationPlayer", true, false).is_empty(), "no animation owner")
+			check(group.find_children("*", "StormpeakTurbineAnimation", true, false).size() == 1, "one turbine animation owner")
 			check(group.find_children("*", "GPUParticles3D", true, false).is_empty(), "no particles")
 			print("STORMPEAK_LANDMARK_SUMMARY " + JSON.stringify(summary))
 			var resolved := Scenery.load_course(FileAccess.get_file_as_string("res://content/courses/scenery/stormpeak_finale.json"), FileAccess.get_file_as_string("res://content/courses/stormpeak_finale.json"), Scenery.DEFAULT_CORRIDOR_SAMPLE_SPACING_M)

@@ -1,8 +1,8 @@
 class_name CourseLandmarkBuilder
 extends RefCounted
 
-## Builds visual landmarks at resolved station anchors. The Alpine cable-car
-## animation shares the same transported frames. Landmarks add no collision.
+## Builds visual landmarks and their animations from transported road frames.
+## Landmarks add no collision.
 
 const Scenery := preload("res://src/course/course_scenery_source.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
@@ -69,8 +69,9 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 	root.name = str(profile["root"])
 	var records: Array = []
 	var triangles := 0
-	var cable_car: AlpineCableCarAnimation
-	for landmark in p_resolution.to_dictionary()["landmarks"]:
+	var animation_owner: Node3D
+	var resolution: Dictionary = p_resolution.to_dictionary()
+	for landmark in resolution["landmarks"]:
 		if not (profile["kinds"] as Array).has(str(landmark["kind"])):
 			continue
 		var authored := _authored_landmark(p_authored_landmarks, str(landmark["landmark_id"]))
@@ -122,9 +123,14 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 				CanyonGeometry.generate(group, str(landmark["kind"]), placement)
 			"container_cranes", "suspension_bridge", "skyline":
 				MetroGeometry.generate(group, str(landmark["kind"]), placement)
-			"dam", "storm_vista", "turbine_ridge", "summit":
+			"dam", "storm_vista", "summit":
 				StormpeakGeometry.generate(group, kind, placement)
-		var primitive_count := group.get_child_count()
+			"turbine_ridge":
+				var turbines := StormpeakGeometry.generate(group, kind, placement)
+				turbines.configure(_spectacle_period(resolution.get("spectacles", []),
+					"stormpeak_finale.sp.turbines", StormpeakTurbineAnimation.DEFAULT_PERIOD_S))
+				animation_owner = turbines
+		var primitive_count := group.find_children("*", "MeshInstance3D", true, false).size()
 		if placement["side"] != "overhead":
 			_fit_side_footprint(group, float(landmark["across_m"]), float(landmark["along_m"]), float(landmark["height_m"]))
 		elif stormpeak_portal or kind in ["timber_bridge", "rail_bridge", "suspension_bridge"]:
@@ -146,7 +152,9 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 					minf(1.0, float(placement["along_m"]) * 0.5 / maxf(absf(bounds.position.z), absf(bounds.end.z)))
 				)
 		if kind == "cable_car_line":
-			cable_car = AlpineGeometry.add_cable_car_animation(root, placement, _cable_car_period(p_spectacles))
+			var cable_car := AlpineGeometry.add_cable_car_animation(root, placement, _spectacle_period(
+				p_spectacles, "alpine_switchback.sp.cable_cars", AlpineCableCarAnimation.PERIOD_S))
+			animation_owner = cable_car
 			cable_car.transform = group.transform
 			var travel := float(cable_car.get_meta(&"travel_half_span_m"))
 			if not _check_bridge_clearance(cable_car, p_frames, placement, 6.0, travel * 2.0):
@@ -158,10 +166,12 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 		var record := {
 			"landmark_id": str(landmark["landmark_id"]), "kind": str(landmark["kind"]),
 			"anchor_s": float(landmark["anchor_s"]), "position": pose["position"],
-			"heading_deg": float(landmark["heading_deg"]), "mesh_instances": group.get_child_count(),
+			"heading_deg": float(landmark["heading_deg"]), "mesh_instances": group.find_children("*", "MeshInstance3D", true, false).size(),
 			"primitive_count": primitive_count, "surfaces": surface_count,
 			"collision_bodies": 0, "triangles": mesh_triangles,
 		}
+		if kind == "turbine_ridge":
+			record["animated_surfaces"] = animation_owner.find_children("*", "MeshInstance3D", true, false).size()
 		records.append(record)
 		triangles += mesh_triangles
 	root.set_meta(&"course_scenery_resolution_sha256", p_resolution.canonical_sha256)
@@ -170,13 +180,13 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 		"resolution_sha256": p_resolution.canonical_sha256,
 		"triangles": triangles, "landmarks": records,
 	})
-	return {"ok": true, "root": root, "summary": root.get_meta(&"course_landmark_summary"), "cable_car": cable_car}
+	return {"ok": true, "root": root, "summary": root.get_meta(&"course_landmark_summary"), "animation_owner": animation_owner}
 
-static func _cable_car_period(spectacles: Array) -> float:
+static func _spectacle_period(spectacles: Array, id: String, fallback: float) -> float:
 	for record: Dictionary in spectacles:
-		if record["kind"] == "cable_car":
+		if record["spectacle_id"] == id:
 			return float(record["period_s"])
-	return AlpineCableCarAnimation.PERIOD_S
+	return fallback
 
 
 static func _pose(p_frames: Frames.FrameTable, station: float, landmark: Dictionary) -> Dictionary:
@@ -322,11 +332,17 @@ static func _portal(parent: Node3D, placement: Dictionary) -> void:
 static func _bounds(parent: Node3D) -> AABB:
 	var bounds := AABB()
 	var first := true
-	for child: MeshInstance3D in parent.get_children():
-		var child_bounds := child.transform * child.mesh.get_aabb()
+	for child: Node in parent.get_children():
+		if not child is Node3D:
+			continue
+		var local: AABB = child.mesh.get_aabb() if child is MeshInstance3D else _bounds(child)
+		if local.size.is_zero_approx():
+			continue
+		var child_bounds: AABB = child.transform * local
 		bounds = child_bounds if first else bounds.merge(child_bounds)
 		first = false
 	return bounds
+
 
 static func _fit_side_footprint(parent: Node3D, across: float, along: float, height: float) -> void:
 	var bounds := _bounds(parent)
@@ -343,7 +359,10 @@ static func _fit_side_footprint(parent: Node3D, across: float, along: float, hei
 static func _batch_by_material(parent: Node3D) -> int:
 	var tools: Dictionary = {}
 	var materials: Dictionary = {}
-	for child: MeshInstance3D in parent.get_children():
+	for node: Node in parent.get_children():
+		var child := node as MeshInstance3D
+		if child == null:
+			continue
 		var material := child.material_override as StandardMaterial3D
 		var color := material.albedo_color
 		if not tools.has(color):
@@ -367,7 +386,7 @@ static func _batch_by_material(parent: Node3D) -> int:
 
 static func _triangle_count(parent: Node3D) -> int:
 	var total := 0
-	for child: MeshInstance3D in parent.get_children():
+	for child: MeshInstance3D in parent.find_children("*", "MeshInstance3D", true, false):
 		for surface_index in range(child.mesh.get_surface_count()):
 			var arrays: Array = child.mesh.surface_get_arrays(surface_index)
 			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]

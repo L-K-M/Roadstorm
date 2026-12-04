@@ -1,9 +1,10 @@
 class_name StormpeakLandmarkGeometry
 extends RefCounted
 
-## Original static Stormpeak Finale silhouettes. These meshes have no process
-## owner, animation, collision, audio or road ownership. Local dimensions are
-## metres; side landmarks face the road along +X.
+## Original Stormpeak Finale silhouettes. The meshes have no collision, audio
+## or road ownership. Turbine supports stay static; one visual process owner
+## rotates the three batched rotors. Local dimensions are metres.
+## Side landmarks face the road along +X.
 
 const SLATE := Color("#465368")
 const DEEP_SLATE := Color("#29364c")
@@ -13,8 +14,9 @@ const PALE_GOLD := Color("#f1d58b")
 const BLUE := Color("#1769b0")
 const STORM_BLUE := Color("#234f86")
 const WATER := Color("#2c83bd")
+const TurbineAnimation := preload("res://src/course/stormpeak_turbine_animation.gd")
 
-static func generate(parent: Node3D, kind: String, placement: Dictionary) -> void:
+static func generate(parent: Node3D, kind: String, placement: Dictionary) -> StormpeakTurbineAnimation:
 	match kind:
 		"dam":
 			_dam(parent, placement)
@@ -23,9 +25,10 @@ static func generate(parent: Node3D, kind: String, placement: Dictionary) -> voi
 		"storm_vista":
 			_storm_vista(parent, placement)
 		"turbine_ridge":
-			_turbine_ridge(parent, placement)
+			return _turbine_ridge(parent, placement)
 		"summit":
 			_summit(parent, placement)
+	return null
 
 static func _material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -163,7 +166,7 @@ static func _storm_vista(parent: Node3D, placement: Dictionary) -> void:
 			silhouette.scale = Vector3(across * (0.72 - layer * 0.13), height * (0.07 + layer * 0.025), along * (0.42 - layer * 0.09))
 	parent.set_meta(&"support_bottom_y_m", -height * 0.04)
 
-static func _turbine(parent: Node3D, at: Vector3, tower_height: float, phase: float, color: Color) -> void:
+static func _turbine(parent: Node3D, owner: StormpeakTurbineAnimation, at: Vector3, tower_height: float, phase: float, color: Color, rotor_mesh: ArrayMesh) -> void:
 	_cylinder(parent, tower_height * 0.035, tower_height * 0.018, tower_height,
 		at + Vector3.UP * tower_height * 0.5, color, 6)
 	_box(parent, Vector3(tower_height * 0.16, tower_height * 0.035, tower_height * 0.16),
@@ -172,15 +175,34 @@ static func _turbine(parent: Node3D, at: Vector3, tower_height: float, phase: fl
 	var nacelle := _cylinder(parent, tower_height * 0.035, tower_height * 0.035, tower_height * 0.10,
 		hub, PALE_SLATE, 6)
 	nacelle.rotation.z = PI * 0.5
-	# Frozen three-blade silhouettes face the nearby road along +X.
-	for blade in range(3):
-		var angle := phase + float(blade) * TAU / 3.0
-		var length := tower_height * 0.43
-		var arm := _box(parent, Vector3(tower_height * 0.016, length, tower_height * 0.028),
-			hub + Vector3(0, cos(angle) * length * 0.5, sin(angle) * length * 0.5), PALE_SLATE)
-		arm.rotation.x = angle
+	# Rotor children keep the authored blade transforms. The pivot starts at
+	# the same fixed phase, so the static silhouette is unchanged at time zero.
+	var pivot := Node3D.new()
+	pivot.name = "Rotor"
+	pivot.position = hub
+	pivot.set_meta(&"rotor_phase", rad_to_deg(phase))
+	owner.add_child(pivot)
+	pivot.rotation.x = phase
+	var rotor := MeshInstance3D.new()
+	rotor.mesh = rotor_mesh
+	rotor.scale = Vector3.ONE * tower_height
+	pivot.add_child(rotor)
 
-static func _turbine_ridge(parent: Node3D, placement: Dictionary) -> void:
+
+static func _rotor_mesh() -> ArrayMesh:
+	var blade := BoxMesh.new()
+	blade.size = Vector3(0.016, 0.43, 0.028)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(_material(PALE_SLATE))
+	for index in range(3):
+		var angle := float(index) * TAU / 3.0
+		var center := Vector3(0.0, cos(angle), sin(angle)) * blade.size.y * 0.5
+		surface.append_from(blade, 0, Transform3D(Basis(Vector3.RIGHT, angle), center))
+	return surface.commit()
+
+
+static func _turbine_ridge(parent: Node3D, placement: Dictionary) -> StormpeakTurbineAnimation:
 	var across := float(placement["across_m"])
 	var along := float(placement["along_m"])
 	var height := float(placement["height_m"])
@@ -188,13 +210,17 @@ static func _turbine_ridge(parent: Node3D, placement: Dictionary) -> void:
 		Vector3(-across * 0.05, -height * 0.065, 0), DEEP_SLATE)
 	_box(parent, Vector3(across * 0.66, height * 0.055, along * 0.82),
 		Vector3(-across * 0.04, height * 0.025, 0), SLATE)
+	var owner := TurbineAnimation.new()
+	owner.name = "TurbineAnimation"
+	parent.add_child(owner)
+	var rotor_mesh := _rotor_mesh()
 	for index in range(3):
 		var tower_height := height * (0.57 + float(index % 2) * 0.07)
 		var at := Vector3(-across * 0.20 + float(index) * across * 0.17,
 			height * 0.055, -along * 0.28 + float(index) * along * 0.28)
-		_turbine(parent, at, tower_height, 0.34 + float(index) * 0.47, GOLD if index == 1 else PALE_SLATE)
+		_turbine(parent, owner, at, tower_height, 0.34 + float(index) * 0.47, GOLD if index == 1 else PALE_SLATE, rotor_mesh)
 	parent.set_meta(&"support_bottom_y_m", -height * 0.13)
-	parent.set_meta(&"animated", false)
+	return owner
 
 static func _summit(parent: Node3D, placement: Dictionary) -> void:
 	var across := float(placement["across_m"])
