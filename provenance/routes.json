@@ -702,6 +702,14 @@
     "review/implementation/j47-local-exhibition-6ad623e-glm-5-4.md": {
       "route": "unknown-j47-glm54",
       "basis": "The coordinator disposition attributes the model to GLM 5.4. The review and disposition do not identify its harness or user account."
+    },
+    "review/implementation/playable-95075da-step-5-preview.md": {
+      "route": "pi-stepfun",
+      "basis": "The report identifies the StepFun period and model in Pi. The coordinator's invocation selected the direct stepfun provider."
+    },
+    "review/implementation/playable-95075da-reflection-beam.md": {
+      "route": "command-code-reflection-beam",
+      "basis": "The reviewer identifies Beam and Command Code. The coordinator's recorded invocation selects reflection/beam-contributor:free."
     }
   }
 }

@@ -24,7 +24,7 @@ resolves the recipe with canonical 2 m samples, and verifies:
 
 - all five authored IDs and canonical anchors;
 - one merged mesh per landmark, material batching, no collision or animation;
-- a 2,376-triangle bank with 24 material surfaces;
+- a 2,544-triangle bank with 20 material surfaces;
 - resolved footprint and height limits;
 - grounded side-landmark supports and no adjacent road/shoulder intrusion;
 - the tunnel portal's sampled corridor clearance;
