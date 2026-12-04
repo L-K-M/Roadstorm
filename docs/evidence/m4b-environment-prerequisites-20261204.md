@@ -248,3 +248,14 @@ recorded as evidence of drift, not treated as an environment failure.
   the existing plan's independent technical reviews remain open.
 - OI-06 and M4B remain open. These are technical evidence gaps, not requests
   for additional user approval.
+
+## 2026-12-05 interpreter executable follow-up
+
+After the audit above, the coordinator downloaded the candidate CPython 3.11.18
+standalone archive and checked its published checksum. Its interpreter
+executable matches the installed executable byte for byte. The original archive,
+full installed environment, signatures and the 3.11.9-versus-3.11.18 technical
+reconciliation remain unverified. See
+[interpreter evidence](m4b-interpreter-executable-20261205.md). The earlier
+statement that no interpreter archive was downloaded describes the original
+audit, before this follow-up.
