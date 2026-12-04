@@ -33,10 +33,12 @@ coordinator ran the pinned Godot editor and reproduced:
   is not, by itself, evidence of an organic collision.
 - A separate coordinator fixture drove a Jolt car into a temporary wall,
   observed the front impact published and consumed, and followed the detached
-  fragment to Riviera's baked `Road/Chunk_000/Collision_road` collider. All
-  eight checks passed. Disabling the wall produced the expected missing-impact
-  and missing-debris failures without a script error. This is one controlled
-  organic contact scenario, not general contact or gameplay acceptance.
+  fragment to Riviera's baked `Road/Chunk_000/Collision_road` collider. The
+  maintained fixture now passes nine checks and correlates the exact published
+  event ID with consumption and detachment in the same tick. Disabling the wall
+  produces the expected missing-impact and missing-debris failures, and clearing
+  the event ID produces the expected correlation failure, without script errors.
+  This is one controlled organic contact scenario, not general contact or gameplay acceptance.
 - The existing headless cosmetic and spark labs passed 808 and 131 checks.
   A runner regression demonstrated that the previous terrain runner accepted
   a fake wrong-version engine; the corrected runner rejects it before scratch
@@ -60,8 +62,17 @@ neither independently reran the engine. The GLM report misidentified its model;
 the recorded invocation and local session metadata identify the configured
 `zai-glm-5-3-flash` route.
 
-The organic-contact fixture is separate from those reviewed files and covers
-only one front-wall impact. No complete driven lap, rendered damage review,
+The maintained organic-contact fixture covers only one front-wall impact. Its
+[original](../../review/implementation/organic-terrain-initial-mistral-20261205.md)
+and [final](../../review/implementation/organic-terrain-final-mistral-20261205.md)
+Mistral reviews were static; the coordinator added same-event correlation and
+explicit Jolt checks after the original review. Independent GLM and Iceman
+review attempts timed out without verdicts, and the user waived the unavailable
+second review after alternative routes failed. The fixture and its fake-engine
+controls passed on a fresh archive combining the final patch with `dc712c6`;
+the no-wall, missing-ID and default-backend controls failed as intended. The
+runner checks the engine version but does not verify the publisher digest.
+No complete driven lap, rendered damage review,
 audio, physical controllers, four-view readability, 24-piece performance,
 cross-platform determinism or release acceptance is claimed. Assets remain
 release-excluded. The production 4 ms eight-car physics gate remains open.

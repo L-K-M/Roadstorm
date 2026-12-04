@@ -1587,3 +1587,13 @@ the strict local build passed. One scoped review passed; the unavailable
 second review was waived by the user after alternate routes failed. Rendered
 appearance, audio, four-view, performance and release acceptance remain open.
 See [banked-spark evidence](evidence/banked-sparks-20261204.md).
+
+## 2026-12-05 organic impact fixture
+
+The opt-in terrain lab now includes a controlled Jolt wall impact that checks
+the exact committed event ID, same-tick detachment and eventual contact with
+the baked Riviera road. The positive case and failure controls pass on a fresh
+combined archive. One final static review passed; the second was waived under
+the user's instruction after alternative reviewers timed out. This validates
+one controlled contact, not the remaining gameplay or performance gates. See
+[terrain evidence](evidence/terrain-aware-debris-20261204.md).

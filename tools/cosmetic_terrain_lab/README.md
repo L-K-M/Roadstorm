@@ -73,3 +73,21 @@ with both opt-ins, creates a cosmetic detachment through a synthetic injected
 committed event (not an organically published Jolt contact), verifies
 that render-frame advancement does not query, and advances 90 fixed ticks against
 the baked static course. It is not part of the minimal terrain runner's stage.
+
+`run_organic_validation.sh` stages a separate full-source fixture and checks
+that the project explicitly selects Jolt, then follows one real front-wall
+impact through the committed feed, visual detachment,
+and landing on a collider owned by the baked Riviera course. It also reruns
+with the temporary wall disabled and with the consumed-event ID suppressed;
+each control must fail its corresponding impact or correlation check. Supply
+`GODOT_BIN` and an existing private non-symlink `ROADSTORM_ORGANIC_WORK`
+directory. Each invocation retains a uniquely named evidence directory. The
+runner checks the engine version string; publisher-digest verification remains
+the toolchain verifier's responsibility. Import notices, if any, are reported
+and retained in the import log.
+`test_organic_runner.sh` accepts the runner, project and private scratch parent
+paths and checks that a wrong-version engine and a false-success no-wall
+control are rejected.
+
+This is one controlled, opt-in wall-contact scenario. It does not establish
+all contact types, complete race behavior, visual quality or frame budgets.
