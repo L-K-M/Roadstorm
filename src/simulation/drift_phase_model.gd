@@ -135,6 +135,29 @@ class Tuning extends RefCounted:
 	var assist_mode: AssistMode = AssistMode.STANDARD
 
 
+	func copy() -> Tuning:
+		var copied := Tuning.new()
+		copied.min_entry_forward_speed_m_s = min_entry_forward_speed_m_s
+		copied.entry_steer_min = entry_steer_min
+		copied.handbrake_tap_min = handbrake_tap_min
+		copied.assist_brake_tap_min = assist_brake_tap_min
+		copied.entry_blend_time_s = entry_blend_time_s
+		copied.recovery_blend_time_s = recovery_blend_time_s
+		copied.unwind_steer_max = unwind_steer_max
+		copied.unwind_hold_s = unwind_hold_s
+		copied.sustain_exit_speed_m_s = sustain_exit_speed_m_s
+		copied.low_speed_hold_s = low_speed_hold_s
+		copied.impact_exit_speed_loss_m_s = impact_exit_speed_loss_m_s
+		copied.target_slip_deg_min = target_slip_deg_min
+		copied.target_slip_deg_max = target_slip_deg_max
+		copied.stability_start_deg = stability_start_deg
+		copied.stability_full_deg = stability_full_deg
+		copied.stability_floor_factor = stability_floor_factor
+		copied.airborne_drain_time_s = airborne_drain_time_s
+		copied.assist_mode = assist_mode
+		return copied
+
+
 	func is_valid() -> bool:
 		if not _finite(min_entry_forward_speed_m_s):
 			return false

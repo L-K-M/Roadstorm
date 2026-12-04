@@ -57,9 +57,9 @@ const TUNING_KEYS := [
 	"drift_rotation_base", "drift_rotation_steer_gain", "drift_rotation_throttle_gain",
 	"drift_rotation_min", "stability_slip_ceiling_deg",
 ]
-## Optional only for finite upgraded ordinary caps. Omitting it for stock
-## preserves the previous replay identity and accepts existing stock records.
-const UPGRADED_TUNING_KEYS := ["ordinary_speed_cap_m_s"]
+## Optional only when upgraded. Omitting stock defaults preserves the previous
+## replay identity and accepts existing stock records.
+const UPGRADED_TUNING_KEYS := ["ordinary_speed_cap_m_s", "drift_exit_blend_time_s"]
 
 enum Refusal {
 	NONE,
@@ -286,8 +286,9 @@ static func _validate_record(p_record: Dictionary) -> Dictionary:
 		if typeof(record["tuning"]["identity"][tuning_id]) != TYPE_DICTIONARY:
 			return _refuse(Refusal.BAD_SHAPE, "tuning identity must be an object")
 		var tuning_keys: Array = record["tuning"]["identity"][tuning_id].keys()
-		if tuning_keys.size() == TUNING_KEYS.size() + 1:
-			tuning_keys.erase(UPGRADED_TUNING_KEYS[0])
+		for optional_key in UPGRADED_TUNING_KEYS:
+			if tuning_keys.has(optional_key):
+				tuning_keys.erase(optional_key)
 		if not _exact_keys_array(tuning_keys, TUNING_KEYS):
 			return _refuse(Refusal.BAD_SHAPE, "tuning identity keys do not match MotorTuning")
 	var initial_check := _validate_initial(record["initial"])
@@ -508,6 +509,8 @@ static func _tuning_identity(p_tuning: Dictionary, p_ids: Variant) -> Dictionary
 		}
 		if not is_inf(tuning.ordinary_speed_cap_m_s):
 			out[id]["ordinary_speed_cap_m_s"] = tuning.ordinary_speed_cap_m_s
+		if tuning.drift_exit_blend_time_s != 0.35:
+			out[id]["drift_exit_blend_time_s"] = tuning.drift_exit_blend_time_s
 	return out
 
 

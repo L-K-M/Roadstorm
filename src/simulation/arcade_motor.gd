@@ -164,6 +164,9 @@ class MotorTuning extends RefCounted:
 	var max_yaw_rate_rad_s := INF
 	var lateral_damping_grip_per_s := 0.0
 	var lateral_damping_drift_per_s := 0.0
+	## Grip-restoration time used by the drift-phase coordinator. The stock
+	## value matches DriftPhaseModel's provisional design reference.
+	var drift_exit_blend_time_s := 0.35
 	var reverse_trigger_speed_m_s := 1.0
 	var reverse_hold_time_s := 0.3
 	var reverse_acceleration_m_s2 := 0.0
@@ -257,6 +260,8 @@ class MotorTuning extends RefCounted:
 		if not _non_negative_finite(drag_aerodynamic):
 			return false
 		if not _non_negative_finite(drag_rolling):
+			return false
+		if not _finite(drift_exit_blend_time_s) or drift_exit_blend_time_s <= 0.0:
 			return false
 		if not _non_negative_finite(yaw_gain_grip):
 			return false
@@ -357,6 +362,7 @@ class MotorTuning extends RefCounted:
 		copied.max_yaw_rate_rad_s = max_yaw_rate_rad_s
 		copied.lateral_damping_grip_per_s = lateral_damping_grip_per_s
 		copied.lateral_damping_drift_per_s = lateral_damping_drift_per_s
+		copied.drift_exit_blend_time_s = drift_exit_blend_time_s
 		copied.reverse_trigger_speed_m_s = reverse_trigger_speed_m_s
 		copied.reverse_hold_time_s = reverse_hold_time_s
 		copied.reverse_acceleration_m_s2 = reverse_acceleration_m_s2

@@ -77,6 +77,7 @@ class CarRuntime extends RefCounted:
 	var drift_phase_state: DriftPhase.DriftPhaseModel.State
 	var drift_phase: int = DriftPhase.DriftPhaseModel.Phase.GRIP
 	var drift_blend := 0.0
+	var drift_tuning: DriftPhase.DriftPhaseModel.Tuning
 	var previous_forward_speed_m_s := 0.0
 	var drift_contact := false
 
@@ -100,7 +101,6 @@ var _reference_event_seconds := 0.0
 ## scene opts into one explicit Jolt backend after creating its real World3D.
 var jolt_backend: JoltBackend = null
 var drift_phase_revision := 0
-var _drift_tuning: DriftPhase.DriftPhaseModel.Tuning
 
 func attach_jolt_backend(p_world: World3D) -> Dictionary:
 	if jolt_backend != null:
@@ -148,7 +148,7 @@ static func build(
 	sim.drift_phase_revision = int(drift_revision)
 	if sim.drift_phase_revision != 0 and not is_equal_approx(float(p_options.get("tick_rate_hz", 60.0)), DriftPhase.DriftPhaseModel.DT ** -1.0):
 		return _refuse(Refusal.BAD_OPTIONS, "drift phase revision requires 60 Hz")
-	sim._drift_tuning = DriftPhase.tuning()
+	var stock_drift_tuning := DriftPhase.tuning()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sim.seed_value
 	var grid_permutation: Array[int] = []
@@ -190,6 +190,10 @@ static func build(
 		var runtime := CarRuntime.new()
 		runtime.car.surface_id = record.get("surface_id", &"asphalt")
 		runtime.drift_phase_state = DriftPhase.reset()
+		runtime.drift_tuning = stock_drift_tuning
+		if tuning.drift_exit_blend_time_s != stock_drift_tuning.recovery_blend_time_s:
+			runtime.drift_tuning = stock_drift_tuning.copy()
+			runtime.drift_tuning.recovery_blend_time_s = tuning.drift_exit_blend_time_s
 		runtime.previous_forward_speed_m_s = runtime.car.forward_speed_m_s()
 		var requested_slot := int(requested_slots[id])
 		if requested_slot < 0 or requested_slot >= p_progress.start_grid.slot_count:
@@ -749,7 +753,7 @@ func _tick_car_telemetry() -> Dictionary:
 
 func _propose_drift(p_runtime: CarRuntime, p_command: DriverCommand) -> Dictionary:
 	var result := DriftPhase.propose(p_runtime.car, p_command, p_runtime.drift_phase_state,
-		p_runtime.previous_forward_speed_m_s, p_runtime.drift_contact, _drift_tuning)
+		p_runtime.previous_forward_speed_m_s, p_runtime.drift_contact, p_runtime.drift_tuning)
 	if not bool(result.get("ok", false)):
 		return result
 	return {"ok": true, "state": result["state"], "blend": result["proposal"].drift_blend,

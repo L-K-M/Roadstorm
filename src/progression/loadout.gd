@@ -7,10 +7,10 @@ extends RefCounted
 ## candidate. Purchase and equip order cannot stack effects: effects are always
 ## computed once from the final equipped integer levels against stock.
 ##
-## Engine levels have real stock-relative motor effects. Tires and Chassis
-## still lack motor effects (drift-exit blend duration and impact speed loss),
-## so loadouts containing either are refused atomically rather than partially
-## applied. `effect_summary()` remains the complete design-level result.
+## Engine and Tires levels have real stock-relative motor effects. Chassis
+## remains refused atomically because its authorized impact-loss seam is not
+## represented by every race backend. `effect_summary()` remains the complete
+## design-level result.
 
 const RULES_REVISION := "roadstorm.garage_loadout.j45.v1"
 const Upgrade := preload("res://src/data/upgrade_definition.gd")
@@ -208,9 +208,14 @@ static func effect_summary(levels: Dictionary) -> Result:
 	var chassis := int(levels["chassis"])
 	var tire_factor := 1.0 + Upgrade.TIRES_LATERAL_DAMPING_COEFFICIENT * tires
 	var unsupported: Array[String] = []
-	if tires > 0:
-		unsupported.append("motor.drift_exit_blend_seconds")
+	# Chassis impact loss belongs at the existing committed contact-response
+	# seam: multiply only the scalar speed loss between its pre-response and
+	# post-response velocities, never contact geometry, mass, restitution,
+	# deflection or recovery/safety decisions. The route-local kinematic
+	# authority has no such contact response, so accepting Chassis there would
+	# silently ignore half the upgrade. Refuse the whole category instead.
 	if chassis > 0:
+		unsupported.append("motor.steering_yaw_response_gain")
 		unsupported.append("motor.impact_speed_loss_factor")
 	result.ok = true
 	result.code = CODE_OK
@@ -240,7 +245,8 @@ static func effect_summary(levels: Dictionary) -> Result:
 ## returns an independent bit-equivalent copy. Engine scales the curve once
 ## against stock. An upgraded Engine requires the finite declared stock speed
 ## so ordinary and surge caps receive the same multiplier.
-## Tires and Chassis are refused until their actual effects can be represented.
+## Tires scales grip-state damping and divides the drift-exit blend time.
+## Chassis is refused until both yaw and impact loss are backend-representable.
 static func apply_to_motor(stock: MotorTuning, levels: Dictionary, stock_top_speed_m_s := INF) -> Result:
 	var result := Result.new()
 	if stock == null or not stock.is_valid():
@@ -252,6 +258,10 @@ static func apply_to_motor(stock: MotorTuning, levels: Dictionary, stock_top_spe
 		return _fail(result, "unrepresentable-effects", "MotorTuning cannot represent: " + ", ".join(effects.effects["unrepresentable_motor_fields"]))
 	var motor := stock.copy()
 	var engine: Dictionary = effects.effects["engine"]
+	var tires: Dictionary = effects.effects["tires"]
+	if int(tires["level"]) > 0:
+		motor.lateral_damping_grip_per_s *= float(tires["grip_lateral_damping_multiplier"])
+		motor.drift_exit_blend_time_s /= float(tires["drift_exit_blend_seconds_divisor"])
 	if int(engine["level"]) > 0:
 		var cap := stock_top_speed_m_s * float(engine["top_speed_cap_multiplier"])
 		if not is_finite(cap) or cap <= 0.0:
@@ -261,8 +271,8 @@ static func apply_to_motor(stock: MotorTuning, levels: Dictionary, stock_top_spe
 			point.acceleration_m_s2 *= acceleration_factor
 		motor.ordinary_speed_cap_m_s = cap
 		motor.surge_speed_cap_m_s = cap
-		if not motor.is_valid():
-			return _fail(result, "invalid-upgraded-motor", "Engine upgrade exceeds the motor's numerical limits")
+	if not motor.is_valid():
+		return _fail(result, "invalid-upgraded-motor", "Upgrade exceeds the motor's numerical limits")
 	result.ok = true
 	result.code = CODE_OK
 	result.motor = motor

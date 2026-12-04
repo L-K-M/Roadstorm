@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_full_ladder()
 	_effects_and_motor_refusals()
 	_engine_motor_behavior()
+	_tires_motor_behavior()
 	_contexts_and_paint()
 	_determinism_and_refusals()
 	var summary := {
@@ -149,16 +150,15 @@ func _effects_and_motor_refusals() -> void:
 	_check(float(effects.effects["tires"]["grip_lateral_damping_multiplier"]) == 1.10, "tires use one stock-relative factor")
 	_check(float(effects.effects["tires"]["drift_lateral_damping_multiplier"]) == 1.0, "tires leave drift damping unchanged")
 	_check(float(effects.effects["chassis"]["impact_speed_loss_factor"]) == 0.90, "chassis impact factor is stock-relative")
-	_check((effects.effects["unrepresentable_motor_fields"] as Array).size() == 2, "only unavailable Tires and Chassis fields are named")
+	_check((effects.effects["unrepresentable_motor_fields"] as Array) == ["motor.steering_yaw_response_gain", "motor.impact_speed_loss_factor"], "only unavailable Chassis fields are named")
 	for category in Loadout.CATEGORY_NAMES:
 		var one := {"engine": 0, "tires": 0, "chassis": 0}
 		one[category] = 1
 		var applied_one := Loadout.apply_to_motor(_motor(), one, 50.0)
-		if category == "engine":
-			_check(applied_one.ok, "Engine level is represented in real motor physics")
+		if category == "chassis":
+			_check(not applied_one.ok and applied_one.code == "unrepresentable-effects", "non-stock Chassis is not partially applied")
 		else:
-			var refused := applied_one
-			_check(not refused.ok and refused.code == "unrepresentable-effects", "non-stock %s is not partially applied" % category)
+			_check(applied_one.ok, "%s level is represented in real motor physics" % category)
 	var stock := _motor()
 	var applied := Loadout.apply_to_motor(stock, {"engine": 0, "tires": 0, "chassis": 0})
 	_check(applied.ok and applied.motor != stock, "stock application returns an independent tuning")
@@ -260,8 +260,26 @@ func _engine_motor_behavior() -> void:
 	_check(not negative.ok, "negative Engine level is refused")
 
 
+func _tires_motor_behavior() -> void:
+	var stock := _motor()
+	var one := Loadout.apply_to_motor(stock, {"engine": 0, "tires": 1, "chassis": 0})
+	var two := Loadout.apply_to_motor(stock, {"engine": 0, "tires": 2, "chassis": 0})
+	_check(one.ok and is_equal_approx(one.motor.lateral_damping_grip_per_s, 4.2), "Tires 1 scales grip damping by 5%")
+	_check(two.ok and is_equal_approx(two.motor.lateral_damping_grip_per_s, 4.4), "Tires 2 scales grip damping by 10%")
+	_check(one.ok and one.motor.lateral_damping_drift_per_s == stock.lateral_damping_drift_per_s, "Tires leave drift damping unchanged")
+	_check(one.ok and is_equal_approx(one.motor.drift_exit_blend_time_s, 0.35 / 1.05), "Tires 1 divides recovery exit time")
+	_check(two.ok and is_equal_approx(two.motor.drift_exit_blend_time_s, 0.35 / 1.10), "Tires 2 divides recovery exit time")
+	var sliding := CarState.new()
+	sliding.velocity_m_s = Vector2(8.0, 20.0)
+	var command := DriverCommand.new()
+	var stock_step := MotorScript.propose(sliding, command, stock)
+	var tire_step := MotorScript.propose(sliding, command, one.motor)
+	_check(stock_step != null and tire_step != null and absf(tire_step.state.lateral_speed_m_s()) < absf(stock_step.state.lateral_speed_m_s()), "Tires produce stronger real grip damping")
+	_check(_motor_bit_equal(stock, Loadout.apply_to_motor(stock, {"engine": 0, "tires": 0, "chassis": 0}).motor), "stock remains bit-identical with Tires support")
+
+
 func _motor_bit_equal(a: MotorTuning, b: MotorTuning) -> bool:
-	for field in ["ordinary_speed_cap_m_s", "braking_acceleration_m_s2", "drag_aerodynamic", "drag_rolling", "yaw_gain_grip", "yaw_gain_drift", "max_yaw_rate_rad_s", "lateral_damping_grip_per_s", "lateral_damping_drift_per_s", "reverse_trigger_speed_m_s", "reverse_hold_time_s", "reverse_acceleration_m_s2", "reverse_top_speed_m_s", "surge_delta_m_s", "surge_duration_s", "surge_cooldown_s", "lateral_accel_grip_m_s2", "lateral_accel_drift_m_s2", "understeer_scrub_m_s2", "drift_rotation_base", "drift_rotation_steer_gain", "drift_rotation_throttle_gain", "drift_rotation_min", "stability_slip_ceiling_deg", "surge_speed_cap_m_s"]:
+	for field in ["drift_exit_blend_time_s", "ordinary_speed_cap_m_s", "braking_acceleration_m_s2", "drag_aerodynamic", "drag_rolling", "yaw_gain_grip", "yaw_gain_drift", "max_yaw_rate_rad_s", "lateral_damping_grip_per_s", "lateral_damping_drift_per_s", "reverse_trigger_speed_m_s", "reverse_hold_time_s", "reverse_acceleration_m_s2", "reverse_top_speed_m_s", "surge_delta_m_s", "surge_duration_s", "surge_cooldown_s", "lateral_accel_grip_m_s2", "lateral_accel_drift_m_s2", "understeer_scrub_m_s2", "drift_rotation_base", "drift_rotation_steer_gain", "drift_rotation_throttle_gain", "drift_rotation_min", "stability_slip_ceiling_deg", "surge_speed_cap_m_s"]:
 		if var_to_bytes(a.get(field)) != var_to_bytes(b.get(field)):
 			return false
 	if a.acceleration_curve.size() != b.acceleration_curve.size():

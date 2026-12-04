@@ -8,6 +8,7 @@ const Lab := preload("res://tools/seeded_race_lab/seeded_race_lab.gd")
 const Command := preload("res://src/simulation/driver_command.gd")
 const State := preload("res://src/race/race_state.gd")
 const Phase := preload("res://src/simulation/drift_phase_model.gd")
+const Loadout := preload("res://src/progression/loadout.gd")
 
 var failures := 0
 
@@ -157,10 +158,58 @@ func _initialize() -> void:
 					var restored := Replay.restore_record(decoded["record"], progress, tuning, source, recipes_id)
 					check(bool(restored["ok"]) and restored["result"]["digest"] == result["digest"],
 						"drift replay digest survives the serialized restore")
+	# Tires must change the committed per-car recovery clock without changing
+	# stock drift-state damping or another participant's timing.
+	var tire_levels := {"engine": 0, "tires": 2, "chassis": 0}
+	var tire_applied := Loadout.apply_to_motor(tuning["sparrow.0"], tire_levels)
+	check(bool(tire_applied.ok), "Tires loadout applies to the race recipe")
+	if tire_applied.ok:
+		var tire_tuning := {"sparrow.0": tire_applied.motor}
+		var stock_recovery := build_sim(progress, participants, tuning, merged(options, {"drift_phase_revision": 1}))
+		var tire_recovery := build_sim(progress, participants, tire_tuning, merged(options, {"drift_phase_revision": 1}))
+		check(stock_recovery.ok and tire_recovery.ok, "stock and Tires recovery simulations build")
+		if stock_recovery.ok and tire_recovery.ok:
+			var a: RaceSimulation = stock_recovery["simulation"]
+			var b: RaceSimulation = tire_recovery["simulation"]
+			var recovery_blends: Array[float] = []
+			for sim in [a, b]:
+				if sim.state.phase == State.Phase.GRID:
+					sim.state.begin_countdown()
+				start_fast(sim)
+				var runtime: RaceSimulation.CarRuntime = sim.cars["sparrow.0"]
+				runtime.drift_phase_state = Phase.State.new()
+				runtime.drift_phase_state.phase = Phase.Phase.RECOVERY
+				runtime.drift_phase_state.drift_blend = 1.0
+				runtime.drift_phase_state.recovery_start_blend = 1.0
+				var idle := Command.create(0.0, 0.0, 0.0, 0.0)
+				var proposed: Dictionary = sim._propose_drift(runtime, idle)
+				check(bool(proposed["ok"]), "recovery proposal accepted")
+				check(sim.tuning_by_id["sparrow.0"].lateral_damping_drift_per_s == tuning["sparrow.0"].lateral_damping_drift_per_s, "Tires preserve drift damping")
+				recovery_blends.append(float(proposed["blend"]) if proposed.has("blend") else -1.0)
+			var stock_t: float = Phase.DT / a.tuning_by_id["sparrow.0"].drift_exit_blend_time_s
+			var tire_t: float = Phase.DT / b.tuning_by_id["sparrow.0"].drift_exit_blend_time_s
+			check(is_equal_approx(recovery_blends[0], 1.0 - stock_t * stock_t * (3.0 - 2.0 * stock_t)), "stock recovery arithmetic is unchanged")
+			check(is_equal_approx(recovery_blends[1], 1.0 - tire_t * tire_t * (3.0 - 2.0 * tire_t)), "Tires recovery uses its per-car divisor")
+			check(recovery_blends[1] < recovery_blends[0], "Tires restores grip faster than stock")
+		var replay_tires := build_sim(progress, participants, tire_tuning, merged(options, {"max_ticks": 150, "drift_phase_revision": 1}))
+		if replay_tires.ok:
+			var replay_sim: RaceSimulation = replay_tires["simulation"]
+			var commands := {}
+			for tick in range(120):
+				commands[tick] = {"sparrow.0": {"throttle": 1.0, "steer": 0.7, "brake": 0.0, "handbrake": 0.0}}
+			var result := replay_sim.run(commands)
+			var source := {"lab": "race_drift_phase_tires"}
+			var recipes_id := {"sparrow.0": {"recipe_id": "car.sparrow"}}
+			var capture := Replay.capture(replay_sim, result, commands, source, recipes_id)
+			check(bool(capture["ok"]), "Tires replay captures")
+			if capture.ok:
+				check(capture.record["tuning"]["identity"]["sparrow.0"].has("drift_exit_blend_time_s"), "Tires replay records the changed exit time")
+				var restored := Replay.restore_record(capture.record, progress, tire_tuning, source, recipes_id)
+				check(bool(restored["ok"]) and restored["result"]["digest"] == result["digest"], "Tires replay digest survives restore")
 	var bad_revision := build_sim(progress, participants, tuning, merged(options, {"drift_phase_revision": 2}))
-	check(not bool(bad_revision.get("ok", false)), "unknown rule revision refused")
+	check(not bool(bad_revision["ok"]), "unknown rule revision refused")
 	var bad_rate := build_sim(progress, participants, tuning, merged(options, {"drift_phase_revision": 1, "tick_rate_hz": 30.0}))
-	check(not bool(bad_rate.get("ok", false)), "non-60 Hz drift revision refused")
+	check(not bool(bad_rate["ok"]), "non-60 Hz drift revision refused")
 	print("RACE_DRIFT_PHASE_FAILURES=", failures)
 	quit(1 if failures != 0 else 0)
 
