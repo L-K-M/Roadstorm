@@ -11,6 +11,7 @@ const Frames := preload("res://src/course/road_transport_frame.gd")
 const Sampler := preload("res://src/course/road_arc_sampler.gd")
 const AlpineGeometry := preload("res://src/course/alpine_landmark_geometry.gd")
 const EmeraldGeometry := preload("res://src/course/emerald_landmark_geometry.gd")
+const CanyonGeometry := preload("res://src/course/canyon_landmark_geometry.gd")
 const BRIDGE_VERGE_ALLOWANCE_M := 2.5
 const COURSE_ID := "course.riviera_run"
 const ROOT_NAME := "RivieraAuthoredLandmarks"
@@ -24,6 +25,10 @@ const PROFILES := {
 	"course.emerald_rally": {
 		"root": "EmeraldAuthoredLandmarks",
 		"kinds": ["timber_bridge", "forest_opening", "cascade"],
+	},
+	"course.canyon_voltage": {
+		"root": "CanyonAuthoredLandmarks",
+		"kinds": ["wind_farm", "rail_bridge", "canyon_overlook"],
 	},
 }
 
@@ -98,13 +103,16 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 				EmeraldGeometry.generate(group, "forest_opening", placement)
 			"cascade":
 				EmeraldGeometry.generate(group, "cascade", placement)
+			"wind_farm", "rail_bridge", "canyon_overlook":
+				CanyonGeometry.generate(group, str(landmark["kind"]), placement)
 		var primitive_count := group.get_child_count()
 		if placement["side"] != "overhead":
 			_fit_side_footprint(group, float(landmark["across_m"]), float(landmark["along_m"]), float(landmark["height_m"]))
-		elif placement["kind"] == "timber_bridge":
-			if not _check_bridge_clearance(group, p_frames, placement):
+		elif placement["kind"] in ["timber_bridge", "rail_bridge"]:
+			var required_clearance := float(placement["clearance_m"]) if placement["kind"] == "rail_bridge" else 6.0
+			if not _check_bridge_clearance(group, p_frames, placement, required_clearance):
 				root.free()
-				return _refuse("timber bridge geometry enters the road clearance envelope")
+				return _refuse("%s geometry enters the road clearance envelope" % str(placement["kind"]).replace("_", " "))
 		else:
 			var underside := _bounds(group).position.y
 			var clearance := float(placement.get("clearance_m", 0.0))
@@ -157,7 +165,9 @@ static func _pose(p_frames: Frames.FrameTable, station: float, landmark: Diction
 
 ## Measure the rendered beam and post bounds against the local road and
 ## shoulder envelope. Posts outside that envelope can extend into the ground.
-static func _check_bridge_clearance(group: Node3D, table: Frames.FrameTable, placement: Dictionary) -> bool:
+static func _check_bridge_clearance(
+	group: Node3D, table: Frames.FrameTable, placement: Dictionary, required_clearance_m: float
+) -> bool:
 	var station := float(placement["anchor_s"])
 	var span := float(placement["along_m"]) * 0.5 + table.sample_spacing_m
 	var to_bridge := group.transform.affine_inverse()
@@ -182,7 +192,7 @@ static func _check_bridge_clearance(group: Node3D, table: Frames.FrameTable, pla
 		if bounds.position.x <= right and bounds.end.x >= left:
 			clearance = minf(clearance, bounds.position.y - high_point)
 	group.set_meta(&"bridge_corridor_clearance_m", clearance)
-	return is_finite(clearance) and clearance >= 6.0
+	return is_finite(clearance) and clearance >= required_clearance_m
 
 
 static func _authored_landmark(records: Array, id: String) -> Dictionary:

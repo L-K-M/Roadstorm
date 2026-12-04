@@ -352,6 +352,7 @@ func _initialize() -> bool:
 		CourseLandmarks.COURSE_ID: "res://content/courses/scenery/riviera_run.json",
 		"course.alpine_switchback": "res://content/courses/scenery/alpine_switchback.json",
 		"course.emerald_rally": "res://content/courses/scenery/emerald_rally.json",
+		"course.canyon_voltage": "res://content/courses/scenery/canyon_voltage.json",
 	}
 	if landmark_paths.has(course_id):
 		var scenery := FileAccess.get_file_as_string(landmark_paths[course_id])
