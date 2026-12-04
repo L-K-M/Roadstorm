@@ -30,6 +30,7 @@ const RecipeTuning := preload("res://src/race/race_recipe_tuning.gd")
 const Loadout := preload("res://src/progression/loadout.gd")
 const CarMapper := preload("res://src/data/car_recipe_mapper.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
+const CosmeticController := preload("res://src/presentation/cosmetic_damage_controller.gd")
 const Livery := preload("res://src/presentation/car_livery.gd")
 const LocalControls := preload("res://src/input/local_race_controls.gd")
 const LocalCupCore := preload("res://src/progression/local_cup.gd")
@@ -118,6 +119,7 @@ var career_context: Dictionary = {}
 ## callers retain the historical kinematic backend.
 enum BackendMode { KINEMATIC, JOLT }
 var backend_mode := BackendMode.KINEMATIC
+var cosmetic_damage_development_enabled := false
 var _active_event: EventConfig.Config = null
 var _local_controls: LocalControls = null
 var _local_view: LocalRacePresentation = null
@@ -193,6 +195,18 @@ var _withdraw_confirm_actor := -1
 var _replace_confirm_slot := -1
 var _replace_confirm_actor := -1
 var _cup_ended_without_scoring := false
+var _cosmetic_damage_controller: CosmeticController = null
+var _cosmetic_damage_error := ""
+var _cosmetic_recovery_counts: Dictionary = {}
+var _cosmetic_impact_tick := -1
+var _cosmetic_impact_ids_in_tick: Dictionary = {}
+var _cosmetic_impact_events_consumed := 0
+var _cosmetic_impact_events_rejected := 0
+var _cosmetic_recovery_resets := 0
+var _cosmetic_visibility_updates := 0
+var _cosmetic_visibility_failures := 0
+var _cosmetic_visibility_camera_count := 0
+var _cosmetic_visibility_record_count := 0
 
 
 func _ready() -> void:
@@ -1146,6 +1160,8 @@ func _begin_attempt() -> void:
 			old_backend.shutdown()
 		next_simulation.jolt_backend.install_bodies(_course)
 	simulation = next_simulation
+	if cosmetic_damage_development_enabled:
+		_reset_cosmetic_attempt_state()
 	if _solo_profile_session != null:
 		_solo_event_id = "event-%012d" % int(_solo_profile["next_event_sequence"])
 	if _active_event.mode == "career":
@@ -1256,6 +1272,10 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 	_ticks_advanced += 1
 	_previous_poses = _current_poses.duplicate(true)
 	_current_poses = _snapshot_poses()
+	_refresh_cosmetic_event_view()
+	_sync_cosmetic_event_poses()
+	_consume_committed_cosmetic_impacts()
+	_sync_cosmetic_recovery_state()
 	if _time_attack != null:
 		var timed := _time_attack.consume_committed_tick()
 		if timed.get("ok", true) == false:
@@ -1356,6 +1376,7 @@ func _update_presentation(delta: float) -> void:
 		var node := _car_nodes[id] as Node3D
 		var pose: Transform3D = _previous_poses[id].interpolate_with(_current_poses[id], alpha)
 		node.global_transform = pose
+	_sync_cosmetic_damage_transforms()
 	_frame_updates += 1
 	if _local_view == null:
 		camera_rig.update_target_pose(delta)
@@ -1369,6 +1390,250 @@ func _update_presentation(delta: float) -> void:
 	_update_status()
 	_update_local_status()
 	_update_ghost()
+	_advance_cosmetic_damage(delta)
+
+
+func _cosmetic_asset_id_for(car_id: String) -> String:
+	var recipe := str(_recipe_for_id.get(car_id, ""))
+	if recipe in ["car.sparrow", "car.balanced_starter", "car.slidewinder"]:
+		return recipe
+	var asset_by_recipe := {
+		"sparrow": "car.sparrow",
+		"comet": "car.balanced_starter",
+		"slidewinder": "car.slidewinder",
+	}
+	return str(asset_by_recipe.get(recipe, ""))
+
+
+func _ensure_cosmetic_damage_controller() -> bool:
+	if _cosmetic_damage_controller != null and is_instance_valid(_cosmetic_damage_controller):
+		return true
+	if backend_mode != BackendMode.JOLT or simulation == null or simulation.jolt_backend == null:
+		_cosmetic_damage_error = "development cosmetic integration requires the Jolt impact feed"
+		return false
+	var controller := CosmeticController.new()
+	controller.name = "RaceCosmeticDamageController"
+	add_child(controller)
+	controller.set_process(false)
+	var configured := 0
+	for car_id in _car_nodes:
+		var asset_id := _cosmetic_asset_id_for(str(car_id))
+		if asset_id.is_empty():
+			continue
+		var visual := _car_nodes[car_id] as MeshInstance3D
+		var result := controller.configure_car(str(car_id), visual, asset_id)
+		if not bool(result.get("ok", false)):
+			_cosmetic_damage_error = "cosmetic car %s: %s" % [str(car_id), str(result.get("error", "configuration failed"))]
+			controller.teardown()
+			remove_child(controller)
+			controller.queue_free()
+			return false
+		configured += 1
+	if configured == 0:
+		_cosmetic_damage_error = "development cosmetic integration found no starter car assets"
+		controller.teardown()
+		remove_child(controller)
+		controller.queue_free()
+		return false
+	_cosmetic_damage_controller = controller
+	_cosmetic_damage_error = ""
+	_cosmetic_recovery_counts = _snapshot_cosmetic_recovery_counts()
+	return true
+
+
+func _reset_cosmetic_attempt_state() -> void:
+	if not _ensure_cosmetic_damage_controller():
+		return
+	_cosmetic_damage_controller.reset_all()
+	_cosmetic_recovery_counts = _snapshot_cosmetic_recovery_counts()
+	_cosmetic_impact_tick = -1
+	_cosmetic_impact_ids_in_tick.clear()
+	_cosmetic_visibility_camera_count = 0
+	_cosmetic_visibility_record_count = 0
+
+
+func _teardown_cosmetic_damage() -> void:
+	if _cosmetic_damage_controller != null and is_instance_valid(_cosmetic_damage_controller):
+		_cosmetic_damage_controller.teardown()
+		var parent := _cosmetic_damage_controller.get_parent()
+		if parent != null:
+			parent.remove_child(_cosmetic_damage_controller)
+		_cosmetic_damage_controller.queue_free()
+	_cosmetic_damage_controller = null
+	_cosmetic_recovery_counts.clear()
+	_cosmetic_impact_ids_in_tick.clear()
+	_cosmetic_visibility_camera_count = 0
+	_cosmetic_visibility_record_count = 0
+
+
+func _sync_cosmetic_damage_transforms() -> void:
+	if _cosmetic_damage_controller != null and is_instance_valid(_cosmetic_damage_controller):
+		_cosmetic_damage_controller.sync_to_car_transforms()
+
+
+func _refresh_cosmetic_event_view() -> void:
+	if _cosmetic_damage_controller == null:
+		return
+	var alpha := Engine.get_physics_interpolation_fraction()
+	for car_id in _car_nodes:
+		var node := _car_nodes[car_id] as Node3D
+		var pose: Transform3D = _previous_poses[car_id].interpolate_with(_current_poses[car_id], alpha)
+		node.global_transform = pose
+	_sync_cosmetic_damage_transforms()
+	if _local_view == null:
+		camera_rig.update_target_pose(0.0)
+	else:
+		_local_view.update(0.0)
+	_update_cosmetic_visibility(_active_cosmetic_cameras())
+
+
+func _sync_cosmetic_event_poses() -> void:
+	if _cosmetic_damage_controller == null:
+		return
+	for car_id in _car_nodes:
+		(_car_nodes[car_id] as Node3D).global_transform = _current_poses[car_id]
+	_sync_cosmetic_damage_transforms()
+
+
+func _consume_committed_cosmetic_impacts() -> void:
+	if _cosmetic_damage_controller == null or simulation == null or simulation.jolt_backend == null:
+		return
+	var backend := simulation.jolt_backend
+	var report := backend.last_impact_report
+	if report == null:
+		return
+	if backend.last_result == null or not backend.last_result.ok or backend.last_result.rolled_back \
+			or backend.last_result.status != RaceMotionTick.Status.COMMITTED:
+		_cosmetic_impact_events_rejected += report.published.size()
+		return
+	if backend.impact_feed == null:
+		_cosmetic_impact_events_rejected += report.published.size()
+		return
+	var tick := backend.last_result.tick_index
+	if _cosmetic_impact_tick != tick:
+		_cosmetic_impact_tick = tick
+		_cosmetic_impact_ids_in_tick.clear()
+	for event in report.published:
+		if event == null or not event.is_committed() or event.tick_index != tick:
+			_cosmetic_impact_events_rejected += 1
+			continue
+		if _cosmetic_impact_ids_in_tick.has(event.event_id):
+			continue
+		var retained := backend.impact_feed.ledger.find_by_id(event.event_id)
+		if retained == null or not retained.same_payload(event):
+			_cosmetic_impact_events_rejected += 1
+			continue
+		_cosmetic_impact_ids_in_tick[event.event_id] = true
+		_cosmetic_impact_events_consumed += 1
+		_cosmetic_damage_controller.consume_committed_event(event)
+
+
+func _snapshot_cosmetic_recovery_counts() -> Dictionary:
+	var counts := {}
+	if simulation != null:
+		for car_id in simulation.cars:
+			counts[car_id] = simulation.cars[car_id].recovery_count
+	return counts
+
+
+func _sync_cosmetic_recovery_state() -> void:
+	if _cosmetic_damage_controller == null or simulation == null:
+		return
+	for car_id in simulation.cars:
+		var current: int = simulation.cars[car_id].recovery_count
+		var previous := int(_cosmetic_recovery_counts.get(car_id, current))
+		_cosmetic_recovery_counts[car_id] = current
+		if current > previous and _cosmetic_damage_controller.reset_car(str(car_id)):
+			_cosmetic_recovery_resets += 1
+
+
+func _active_cosmetic_cameras() -> Array[Camera3D]:
+	var cameras: Array[Camera3D] = []
+	if _local_view == null:
+		var camera := camera_rig.get_camera() if camera_rig != null else null
+		if camera != null and camera.is_inside_tree() and camera.current:
+			cameras.append(camera)
+		return cameras
+	if _local_view.rig == null:
+		return cameras
+	for rig in _local_view.rig.camera_rigs:
+		var camera := rig.get_camera()
+		if camera != null and camera.is_inside_tree() and camera.current:
+			cameras.append(camera)
+	return cameras
+
+
+func _update_cosmetic_visibility(cameras: Array[Camera3D]) -> bool:
+	if _cosmetic_damage_controller == null:
+		return false
+	_cosmetic_visibility_camera_count = cameras.size()
+	_cosmetic_visibility_record_count = 0
+	if cameras.is_empty() or cameras.size() > CosmeticController.MAX_CAMERA_VIEWS:
+		_cosmetic_visibility_failures += 1
+		_cosmetic_damage_controller.update_debris_visibility(0, {})
+		return false
+	var batch := {}
+	for record in _cosmetic_damage_controller.debris_global_bounds():
+		var serial := int(record["serial"])
+		var camera_visibility: Array[bool] = []
+		for camera in cameras:
+			camera_visibility.append(_cosmetic_bounds_visible(camera, record["global_aabb"] as AABB))
+		batch[serial] = camera_visibility
+	_cosmetic_visibility_record_count = batch.size()
+	var accepted := _cosmetic_damage_controller.update_debris_visibility(cameras.size(), batch)
+	if accepted:
+		_cosmetic_visibility_updates += 1
+	else:
+		_cosmetic_visibility_failures += 1
+	return accepted
+
+
+func _cosmetic_bounds_visible(camera: Camera3D, bounds: AABB) -> bool:
+	if not is_instance_valid(camera) or not camera.is_inside_tree():
+		return true
+	if not bounds.position.is_finite() or not bounds.size.is_finite():
+		return true
+	var planes := camera.get_frustum()
+	if planes.is_empty():
+		return true
+	for plane in planes:
+		var negative := bounds.position
+		if plane.normal.x < 0.0:
+			negative.x = bounds.end.x
+		if plane.normal.y < 0.0:
+			negative.y = bounds.end.y
+		if plane.normal.z < 0.0:
+			negative.z = bounds.end.z
+		if plane.distance_to(negative) > 0.0:
+			return false
+	return true
+
+
+func _advance_cosmetic_damage(delta: float) -> void:
+	if _cosmetic_damage_controller == null or paused:
+		return
+	var cameras := _active_cosmetic_cameras()
+	_update_cosmetic_visibility(cameras)
+	if is_finite(delta) and delta > 0.0:
+		_cosmetic_damage_controller.advance_visuals(delta)
+
+
+func cosmetic_development_report() -> Dictionary:
+	var controller_report := _cosmetic_damage_controller.snapshot() if _cosmetic_damage_controller != null else {}
+	return {
+		"enabled": cosmetic_damage_development_enabled,
+		"active": _cosmetic_damage_controller != null,
+		"error": _cosmetic_damage_error,
+		"configured_cars": controller_report.get("cars", {}).size() if not controller_report.is_empty() else 0,
+		"events_consumed": _cosmetic_impact_events_consumed,
+		"events_rejected": _cosmetic_impact_events_rejected,
+		"recovery_resets": _cosmetic_recovery_resets,
+		"visibility_updates": _cosmetic_visibility_updates,
+		"visibility_failures": _cosmetic_visibility_failures,
+		"visibility_camera_count": _cosmetic_visibility_camera_count,
+		"visibility_record_count": _cosmetic_visibility_record_count,
+		"controller": controller_report,
+	}
 
 
 func _update_local_status() -> void:
@@ -1457,6 +1722,7 @@ func snap_presentation() -> void:
 		return
 	for id in _car_nodes:
 		(_car_nodes[id] as Node3D).global_transform = _current_poses[id]
+	_sync_cosmetic_damage_transforms()
 	if _local_view == null:
 		camera_rig.snap_to_target()
 	else:
@@ -2202,6 +2468,7 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	_teardown_cosmetic_damage()
 	if simulation != null and simulation.jolt_backend != null:
 		simulation.jolt_backend.shutdown()
 		simulation.jolt_backend = null

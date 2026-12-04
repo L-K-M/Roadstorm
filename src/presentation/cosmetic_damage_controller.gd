@@ -222,6 +222,26 @@ func clear_debris() -> void:
 			part.debris = null
 
 
+func teardown() -> void:
+	clear_debris()
+	for car_id in _cars:
+		var binding := _cars[car_id] as CarBinding
+		_restore_binding(binding)
+		if is_instance_valid(binding.assembly):
+			var assembly_parent := binding.assembly.get_parent()
+			if assembly_parent != null:
+				assembly_parent.remove_child(binding.assembly)
+			binding.assembly.queue_free()
+	_cars.clear()
+	if is_instance_valid(_debris_root):
+		var debris_parent := _debris_root.get_parent()
+		if debris_parent != null:
+			debris_parent.remove_child(_debris_root)
+		_debris_root.queue_free()
+	_debris_root = null
+	_reducer = Reducer.new()
+
+
 func sync_to_car_transforms() -> void:
 	for car_id in _cars:
 		var binding := _cars[car_id] as CarBinding
@@ -318,6 +338,17 @@ func advance_visuals(delta_seconds: float) -> void:
 
 func debris_count() -> int:
 	return _debris.size()
+
+
+func debris_global_bounds() -> Array[Dictionary]:
+	var bounds: Array[Dictionary] = []
+	for record in _debris:
+		if is_instance_valid(record.node):
+			bounds.append({
+				"serial": record.serial,
+				"global_aabb": record.node.global_transform * record.node.get_aabb(),
+			})
+	return bounds
 
 
 func configuration_error() -> String:

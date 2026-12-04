@@ -1509,3 +1509,13 @@ handling. Capture remains off by default. Shared-car chains, ambiguous wall
 contacts, the 4 ms race budget and live effects remain open. See
 `docs/evidence/attributed-impact-integration-20261204.md`. Hosted CI run
 `47377012780` passed all six jobs for the preceding `9f709f2` pool commit.
+
+## 2026-12-04 opt-in race cosmetic wiring
+
+The development-only Jolt presentation path consumes committed impact events,
+synchronizes car parts, and handles recovery, visibility and teardown. Its
+staged labs and two independent repair reviews passed. A real wall event is
+consumed but falls outside the prepared bumper region, so live part damage and
+contact mapping remain unproven. The path stays disabled by default. See
+`docs/evidence/cosmetic-race-integration-20261204.md`. Hosted CI run
+`47382571567` passed all six jobs for `2a50610`.
