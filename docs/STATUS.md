@@ -1499,3 +1499,13 @@ examined frame freshness and batch handling. Race-owned camera sampling, frame
 ordering, pause and split-screen validation remain open. See
 `docs/evidence/debris-pool-preparation-20261204.md`. Hosted CI run `47368325985`
 passed all six jobs for the earlier `de528e2` visual controller commit.
+
+## 2026-12-04 attributable multi-pair development slice
+
+The opt-in impact feed now attributes conservative independent pairs and fails
+closed on mixed refusals and malformed witness entries. Exact-patch labs and
+strict build passed, and two scoped reviews checked the final retry and null
+handling. Capture remains off by default. Shared-car chains, ambiguous wall
+contacts, the 4 ms race budget and live effects remain open. See
+`docs/evidence/attributed-impact-integration-20261204.md`. Hosted CI run
+`47377012780` passed all six jobs for the preceding `9f709f2` pool commit.

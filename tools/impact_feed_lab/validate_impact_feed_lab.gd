@@ -286,13 +286,17 @@ func _simultaneous_walls() -> void:
 			check(event.region == ImpactEvent.ContactRegion.FRONT and is_equal_approx(event.severity_m_s, 30.0), "each wall keeps its own severity and region")
 	var saved_point := result.cars[1].wall_witnesses[0].point_world
 	result.cars[1].wall_witnesses[0].point_world.x += 0.01
-	var partial := _new_feed().accept(result)
-	check(partial.published.size() == 1 and partial.refused.size() == 1, "bad wall refuses only its own event")
+	var mixed_feed := _new_feed()
+	var mixed := mixed_feed.accept(result)
+	check(mixed.published.is_empty() and mixed.refused.size() == 1, "mixed valid and malformed walls fail closed")
+	check(mixed_feed.ledger.event_count() == 0 and mixed_feed._next_contact == 0, "mixed wall refusal is atomic")
 	result.cars[1].wall_witnesses[0].point_world = saved_point
 	var saved_final := result.cars[0].final_velocity_m_s
 	result.cars[0].final_velocity_m_s = Vector3(5, 0, 0)
-	var post_control := _new_feed().accept(result)
-	check(post_control.published.size() == 1 and post_control.refused.size() == 1, "wall postcondition negative control refuses only mismatched car")
+	var post_feed := _new_feed()
+	var post_control := post_feed.accept(result)
+	check(post_control.published.is_empty() and post_control.refused.size() == 1, "mixed wall postcondition negative control fails closed")
+	check(post_feed.ledger.event_count() == 0 and post_feed._next_contact == 0, "mixed wall negative control is atomic")
 	result.cars[0].final_velocity_m_s = saved_final
 	measurements["simultaneous_wall_events"] = report.published.size()
 
