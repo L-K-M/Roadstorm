@@ -711,6 +711,26 @@
     "review/implementation/playable-95075da-reflection-beam.md": {
       "route": "command-code-reflection-beam",
       "basis": "The reviewer identifies Beam and Command Code. The coordinator's recorded invocation selects reflection/beam-contributor:free."
+    },
+    "review/implementation/playable-a76cb1d-beam-contributor.md": {
+      "route": "command-code-reflection-beam",
+      "basis": "The coordinator's Command Code invocation selects reflection/beam-contributor:free."
+    },
+    "review/implementation/music-930bb99-beam-contributor.md": {
+      "route": "command-code-reflection-beam",
+      "basis": "The coordinator's Command Code invocation selects reflection/beam-contributor:free."
+    },
+    "review/implementation/music-cba06a8-beam-contributor.md": {
+      "route": "command-code-reflection-beam",
+      "basis": "The coordinator's Command Code invocation selects reflection/beam-contributor:free."
+    },
+    "review/implementation/music-930bb99-glm-5-4.md": {
+      "route": "pi-zai-glm",
+      "basis": "The report and coordinator's Pi invocation identify the direct Z.ai GLM 5.4 route."
+    },
+    "review/implementation/music-cba06a8-glm-5-4.md": {
+      "route": "pi-zai-glm",
+      "basis": "The report and coordinator's Pi invocation identify the direct Z.ai GLM 5.4 route."
     }
   }
 }

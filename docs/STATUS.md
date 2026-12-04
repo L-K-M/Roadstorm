@@ -1324,3 +1324,44 @@ Jolt validation.
   controls measured 5.412 and 5.385 ms. All four eight-car runs passed
   54 functional checks. The phased plans changed paths, exceeded the
   4.0 ms gate and remain a private experiment.
+
+## 2026-12-04 playable circuit, audio and package checkpoint
+
+- `a565eff` repaired host authority when the last connected Local Cup
+  host withdraws and another seat reconnects. The 35-check real scene and
+  909 lifecycle checks passed. Active in-race controller replacement is
+  still being verified in a private stage.
+- `6fd0026` animated Alpine's cable cars and `a76cb1d` Stormpeak's
+  turbines. Scoped independent reviews passed at `a76cb1d` on game
+  state, scenic pause, clearance and kinematic drift scoring.
+  [Review decision](evidence/playable-a76cb1d-checkpoint-20261204.md).
+- `7f3b18c` records 600 complete Riviera Classic races under the
+  provisional kinematic backend across three difficulties and two race
+  policies, with 4,800 finishes and zero recoveries or deadlocks.
+  `1b107c5` added live controlled-drift scoring to the other five
+  circuits. Paired full-lap witnesses preserved driving and results.
+- `930bb99` shipped distinct original development themes for all six
+  circuits. Both scoped reviewers independently reproduced the 54
+  scene checks. Their review decision records the remaining audible
+  and release gaps. [Review decision](evidence/playable-930bb99-music-checkpoint-20261204.md).
+- `cba06a8` added original menu/Garage and results themes. The real
+  Arcade Rush test covered finish, save, time-out, rematch and the
+  associated stream changes. The test follow-up covers menu focus on
+  both Dummy and CoreAudio. All eight audio tracks remain development
+  candidates required by the corresponding runtime paths.
+- The six-course 1–4 seat moving-start run used the GL Compatibility
+  renderer on Apple M4 Max. It passed 774 checks, with all 8,640
+  measured frame intervals within 16.7 ms. Reference systems,
+  full-lap and physical-controller verification remain open.
+  [Render evidence](evidence/j53-six-course-layout-starts-20261204.md).
+- The frozen `cba06a8` development exports passed smoke inventory
+  checks on all three targets, including 73 required legal files on
+  each. The macOS app booted in a window and displayed 74 offline
+  notices. Linux release mode refused 22 packaged development
+  candidates covering 117 paths. [Package evidence](evidence/playable-cba06a8-packages-20261204.md).
+- The provisional backend and optional Jolt path still require
+  accepted production eight-car timing and contact behavior. This
+  blocks full Chassis effects, Skyline/Storm Tour Career and the
+  next authorized M4B run. Learned rivals, complete perceptual and
+  hardware acceptance, release rights, title and publication are
+  still open.

@@ -23,8 +23,9 @@ mutes the cars and leaves the result music on the same Music setting.
 Rematch restores the course loop. Loss of focus pauses both menu and
 results music.
 
-The pinned engine audio lab passed 132 checks, including its deliberate
-invalid-profile refusal. The actual Arcade Rush regression passed 28,
+The pinned engine audio lab now passes 133 checks on both Dummy and
+CoreAudio, including its deliberate invalid-profile refusal. On Dummy the
+lab starts the menu player explicitly before testing focus. The actual Arcade Rush regression passed 28,
 including a completed run, a saved time, rematch, timeout, returning to
 the menu and track changes on both result paths. The six-course music lab
 again passed 54 checks after sharing the loop-loading code.

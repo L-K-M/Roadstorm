@@ -161,3 +161,22 @@ route.
 
 The conditional disposition for `pi-stepfun` and the open disposition for
 inherited authoring and reviewer material continue to apply.
+
+## 2026-12-04 runtime music and package evidence
+
+The inherited `assets/audio/themes/` material above was a separate,
+untracked authoring batch. The playable course, menu and results music now
+uses eight tracked candidates. Their actual source paths, outputs,
+reproducible hashes and StepFun via Pi route are recorded in
+[`assets/manifest.json`](../assets/manifest.json). OI-03 governs the
+StepFun route conditions. OI-01, actual listening and mix approval remain
+open.
+
+The candidate WAVs are runtime resources. The development export includes
+them and records them in its inventory with the `NOT_FOR_DISTRIBUTION`
+stamp. Release purpose fails if candidate paths are present. On
+`cba06a8` Linux release purpose refused 22 candidate assets at 117 paths.
+Packaged legal text hashes passed on all three targets. The macOS
+application showed all 74 offline notice cards. The exact linked-component
+and font/mark reconciliation under OI-04/OI-10 remains open.
+[Package evidence](../docs/evidence/playable-cba06a8-packages-20261204.md).

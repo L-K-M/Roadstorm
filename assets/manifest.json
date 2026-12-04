@@ -901,7 +901,8 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
+          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
         ],
         "release_inclusion": false
       },
@@ -1039,7 +1040,8 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
+          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
         ],
         "release_inclusion": false
       },
@@ -1177,7 +1179,8 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
+          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
         ],
         "release_inclusion": false
       },
@@ -1315,7 +1318,8 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
+          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
         ],
         "release_inclusion": false
       },
@@ -1453,7 +1457,8 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
+          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
         ],
         "release_inclusion": false
       },
@@ -1591,7 +1596,8 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
+          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
         ],
         "release_inclusion": false
       },
@@ -1729,7 +1735,8 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13."
+          "The Codex coordinator authoring route remains UNKNOWN/BLOCKING under OI-13.",
+          "Rights remain open under OI-01 and OI-13. OI-02 and OI-03 record the conditional dispositions for LongCat and StepFun respectively."
         ],
         "release_inclusion": false
       },
@@ -2193,7 +2200,8 @@
         "technical_check": "Byte-identical regeneration, -17.0 LUFS / -1.5 dBTP, measured seam bounds and 14 actual Alpine/Riviera scene checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
+          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
         ],
         "release_inclusion": false
       },
@@ -2278,7 +2286,8 @@
         "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
+          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
         ],
         "release_inclusion": false
       },
@@ -2363,7 +2372,8 @@
         "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
+          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
         ],
         "release_inclusion": false
       },
@@ -2448,7 +2458,8 @@
         "technical_check": "Byte-identical regeneration, objective loudness and boundary checks, real menu and race results playback checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
+          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
         ],
         "release_inclusion": false
       },
@@ -2533,7 +2544,8 @@
         "technical_check": "Byte-identical regeneration, objective loudness and boundary checks, real menu and race results playback checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
+          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
         ],
         "release_inclusion": false
       },
@@ -2618,7 +2630,8 @@
         "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
+          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
         ],
         "release_inclusion": false
       },
@@ -2703,7 +2716,8 @@
         "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
+          "Release needs the applicable StepFun conditions in OI-03 and rights assessment in OI-01. OI-02 records the separate LongCat disposition."
         ],
         "release_inclusion": false
       },

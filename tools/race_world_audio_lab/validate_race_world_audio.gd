@@ -190,6 +190,11 @@ func _run() -> void:
 	check(menu._menu_music.volume_db == Director.MIN_VOLUME_DB, "menu slider mutes immediately")
 	menu._music_slider.value = 0.5
 	check(is_equal_approx(menu._menu_music.volume_db, linear_to_db(0.5)), "menu slider updates playback gain")
+	# Headless boot skips playback on Dummy. Start it here to exercise the
+	# same focus callbacks on a playing stream in both audio drivers.
+	if AudioServer.get_driver_name() == "Dummy":
+		menu._menu_music.play()
+	check(menu._menu_music.playing, "menu focus probe has an active soundtrack")
 	menu._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	check(menu._menu_music.stream_paused, "menu pauses on focus loss")
 	menu._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)

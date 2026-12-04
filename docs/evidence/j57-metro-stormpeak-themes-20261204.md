@@ -26,7 +26,9 @@ are in `assets/manifest.json`.
 The pinned Godot scene lab passed 36 checks at real race entry and return to
 the menu. It confirmed four distinct QOA-imported tracks for Riviera, Alpine,
 Metro and Stormpeak, normal race selection, full-duration looping and pause.
-Canyon and Emerald currently use Riviera's theme. Listening, compressed loop
+At this checkpoint Canyon and Emerald used Riviera's theme. The
+[six-course follow-up](j57-six-course-music-20261204.md) added their own.
+Listening, compressed loop
 seam perception and multi-player mix approval remain open. The two tracks
 remain development candidates excluded from release.
 

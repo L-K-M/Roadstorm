@@ -194,7 +194,8 @@ func _verify_menu() -> void:
 	var menu := current_scene as Control
 	_check(menu._licenses_button.text == "Licenses", "main menu Licenses button")
 	_check(menu._licenses_button.is_visible_in_tree(), "Licenses button visible")
-	_check(menu._practice_button.text == "Practice" and menu._tutorial_button.text == "Tutorial", "Practice and Tutorial buttons retained")
+	_check(menu._join_button.text == "Practice" and menu._practice_button.text == "Local Multiplayer Lobby"
+		and menu._tutorial_button.text == "Tutorial", "Practice, local lobby and Tutorial buttons retained")
 	var snapshot: Dictionary = FlowScene.profile_snapshot.duplicate(true)
 	var profile_path := ProjectSettings.globalize_path("user://roadstorm-profile.json")
 	var profile_before := FileAccess.get_file_as_bytes(profile_path) if FileAccess.file_exists(profile_path) else PackedByteArray()

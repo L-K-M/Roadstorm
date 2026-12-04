@@ -31,3 +31,16 @@ audible loop seams and the final single-player and split-screen mix need
 approval. See the [Alpine](j57-alpine-theme-20261204.md) and
 [Metro and Stormpeak](j57-metro-stormpeak-themes-20261204.md) evidence for
 the earlier original compositions.
+
+
+In a frozen source export with private HOME and XDG directories, use the
+pinned Godot executable and run:
+
+```sh
+godot --headless --path <snapshot> --import
+godot --headless --audio-driver Dummy --fixed-fps 60 --path <snapshot> \
+  --script res://tools/music_lab/scores/validate_theme_selection.gd
+```
+
+The expected result is exit 0 and `RACE_THEME_SELECTION` with 54 checks
+and no failures.
