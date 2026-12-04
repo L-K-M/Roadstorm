@@ -26,6 +26,7 @@ var _difficulty := ""
 var _seed := 0
 var _withdrawn: Dictionary = {}
 var _pending_withdrawals: Dictionary = {}
+var _ended_without_scoring := false
 var _session_id := ""
 
 ## `config_data` must pass LocalRaceConfig.validate. The lifecycle must own
@@ -125,6 +126,8 @@ static func _stock_upgrades() -> Dictionary:
 ## The next immutable event handoff. Callers must race exactly this grid,
 ## course and lap count, then pass event_id back to complete().
 func event() -> Dictionary:
+	if _ended_without_scoring:
+		return _fail("cup-ended", "The cup ended without scoring the current round")
 	if _cup.is_empty() or _results.size() >= (_cup["course_ids"] as Array).size():
 		return _fail("cup-complete", "No pending round remains")
 	var round := _results.size()
@@ -147,6 +150,8 @@ func event() -> Dictionary:
 ## a conflicting replay, stale round/course or malformed classification changes
 ## nothing. Ordinary DNF commits zero points without withdrawing the human.
 func complete(event_id: String, course_id: String, classification: Dictionary) -> Dictionary:
+	if _ended_without_scoring:
+		return _fail("cup-ended", "The cup ended without scoring the current round")
 	if _cup.is_empty():
 		return _fail("cup-not-started", "No local cup is active")
 	for prior: Dictionary in _results:
@@ -170,23 +175,21 @@ func complete(event_id: String, course_id: String, classification: Dictionary) -
 		return _fail("stale-event", "Result does not name the pending round token")
 	if course_id != bound["course_id"]:
 		return _fail("course-mismatch", "Round %d is scheduled on %s" % [int(bound["round"]) + 1, bound["course_id"]])
-	var validated := Standings.validate_event(participant_ids(), {"finish_order": classification.get("finish_order"), "dnf": classification.get("dnf")})
+	var validated := Standings.validate_event(participant_ids(), classification)
 	if not validated["ok"]:
 		return _fail(validated["code"], validated["error"])
 	# Lifecycle owns withdrawal conversion. Applying the boundary here keeps
 	# conversion out of the event just completed and takes effect on the next grid.
-	if _lifecycle != null:
-		var boundary := _lifecycle.apply_event_boundary()
-		if not boundary["ok"]:
-			return _fail("withdrawal-boundary-failed", boundary["error"])
-		for slot: int in boundary["converted_slots"]:
-			var id := "cup.slot.%d" % slot
-			_withdrawn[id] = true
-			_pending_withdrawals.erase(id)
+	for id: String in _pending_withdrawals:
+		if id not in classification["dnf"]:
+			return _fail("withdrawal-must-dnf", "Classification must mark the withdrawn participant DNF")
+	var boundary := _apply_withdrawal_boundary()
+	if not boundary["ok"]:
+		return boundary
 	var stored := {
 		"event_id": event_id, "course_id": course_id,
-		"finish_order": (classification["finish_order"] as Array).duplicate(),
-		"dnf": (classification["dnf"] as Array).duplicate(),
+		"finish_order": classification["finish_order"].duplicate(),
+		"dnf": classification["dnf"].duplicate(),
 	}
 	_results.append(stored)
 	var result := snapshot()
@@ -199,6 +202,8 @@ func complete(event_id: String, course_id: String, classification: Dictionary) -
 ## Explicit withdrawal is permanent for this fixed slot. SessionLifecycle
 ## queues the conversion; this service applies it only after that event commits.
 func withdraw(slot: int) -> Dictionary:
+	if _ended_without_scoring:
+		return _fail("cup-ended", "The cup has ended")
 	if is_complete():
 		return _fail("cup-complete", "The cup has no remaining rounds")
 	if _lifecycle == null or not _lifecycle.roster().is_slot_index_valid(slot):
@@ -211,6 +216,42 @@ func withdraw(slot: int) -> Dictionary:
 		return _fail(decision["code_name"], decision["error"])
 	_pending_withdrawals[id] = true
 	return {"ok": true, "code": "withdrawal-pending", "participant_id": id, "changed": true}
+
+
+## End an in-memory cup when no active human remains. Previously committed
+## rounds and standings remain readable; the uncommitted round gains no result.
+func end_without_scoring() -> Dictionary:
+	if _ended_without_scoring:
+		var same := snapshot()
+		same["ok"] = true
+		same["code"] = "already-ended"
+		same["changed"] = false
+		return same
+	for entry: Dictionary in _roster:
+		var id := str(entry["participant_id"])
+		if controller_for(id) == "human" and not _pending_withdrawals.has(id):
+			return _fail("active-humans-remain", "A human still owns a seat in this cup")
+	_ended_without_scoring = true
+	var result := snapshot()
+	result["ok"] = true
+	result["code"] = "cup-ended-without-scoring"
+	result["changed"] = true
+	return result
+
+
+func _apply_withdrawal_boundary() -> Dictionary:
+	if _lifecycle == null:
+		return _fail("withdrawal-boundary-failed", "SessionLifecycle is unavailable")
+	var boundary := _lifecycle.apply_event_boundary()
+	if not boundary["ok"]:
+		return _fail("withdrawal-boundary-failed", boundary["error"])
+	for slot: int in boundary["converted_slots"]:
+		var id := "cup.slot.%d" % slot
+		_withdrawn[id] = true
+		_pending_withdrawals.erase(id)
+	return {"ok": true, "changed": not boundary["converted_slots"].is_empty(),
+		"converted_slots": boundary["converted_slots"], "host_slot": boundary["host_slot"]}
+
 
 
 ## Human loaner selection between rounds only. No slot replacement or garage
@@ -251,7 +292,7 @@ func participant_ids() -> Array:
 
 
 func is_complete() -> bool:
-	return not _cup.is_empty() and _results.size() == (_cup["course_ids"] as Array).size()
+	return _ended_without_scoring or (not _cup.is_empty() and _results.size() == (_cup["course_ids"] as Array).size())
 
 
 func completed_rounds() -> int:
@@ -267,6 +308,7 @@ func snapshot() -> Dictionary:
 		"laps": int(_cup.get("laps", 0)), "difficulty": _difficulty, "seed": _seed,
 		"stock_pool": _stock_pool.duplicate(), "roster": _roster.duplicate(true),
 		"completed_rounds": _results.size(), "complete": is_complete(),
+		"ended_without_scoring": _ended_without_scoring,
 		"results": _results.duplicate(true), "standings": _standings(),
 		"participant_ids": participant_ids(),
 	}

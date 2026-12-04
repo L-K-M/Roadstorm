@@ -134,7 +134,7 @@ func sample_tick(p_dt: float, p_samples: Dictionary = {}) -> Dictionary:
 		if check_code != InputRouter.Refusal.NONE:
 			return _refuse("invalid_frame", InputRouter.refusal_name(check_code))
 	for slot in _configured_slots:
-		if _lifecycle.is_slot_unavailable(slot):
+		if _lifecycle.is_slot_unavailable(slot) or _lifecycle.is_slot_ai(slot) or _lifecycle.is_slot_retired(slot):
 			continue
 		var frame: Dictionary = p_samples.get(slot, InputRouter.neutral_frame())
 		if _lifecycle.is_paused():
@@ -169,7 +169,7 @@ func sample_os_tick(p_dt: float) -> Dictionary:
 		return _refuse("invalid_dt", "dt must be finite and nonnegative")
 	var samples: Dictionary = {}
 	for slot in _configured_slots:
-		if _lifecycle.is_slot_unavailable(slot) or _lifecycle.is_slot_retired(slot):
+		if _lifecycle.is_slot_unavailable(slot) or _lifecycle.is_slot_ai(slot) or _lifecycle.is_slot_retired(slot):
 			continue
 		var device := device_for_slot(slot)
 		if device == null:
@@ -256,6 +256,8 @@ func _finish_tick(p_dt: float) -> Dictionary:
 		var reason := String(_lifecycle.input_decision(slot)["reason"])
 		if reason == "allowed" and _fresh_neutral_slots.has(slot):
 			reason = "neutral_required"
+		if reason != "allowed":
+			authorized = false
 		records.append({
 			"slot": slot,
 			"command": command,

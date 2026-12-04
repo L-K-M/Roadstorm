@@ -212,13 +212,28 @@ func transfer_host(p_slot: int, p_requester_slot: int = PlayerRoster.NO_HOST) ->
 	return _success("host transferred", p_slot)
 
 
+func _ready_to_start() -> bool:
+	if not _has_pending_cup():
+		return router.roster().all_ready()
+	var required := 0
+	for slot in range(PlayerRoster.MAX_PLAYERS):
+		if active_cup.controller_for("cup.slot.%d" % slot) != "human":
+			continue
+		if not router.roster().is_ready(slot):
+			return false
+		required += 1
+	return required > 0
+
+
 func build_config() -> Dictionary:
-	if not router.roster().all_ready():
+	if not _ready_to_start():
 		return _failure(Code.NOT_READY, "every joined slot must ready before start")
 	var players: Array[Dictionary] = []
 	for slot in range(PlayerRoster.MAX_PLAYERS):
 		var device: PlayerRoster.Device = router.roster().device_at(slot)
 		if device == null:
+			continue
+		if _has_pending_cup() and active_cup.controller_for("cup.slot.%d" % slot) != "human":
 			continue
 		var preset: BindingPreset = router.preset_for(device)
 		players.append({
@@ -272,7 +287,7 @@ func _load_cup_catalog() -> Dictionary:
 
 
 func _build_cup_config(players: Array[Dictionary]) -> Dictionary:
-	if players.size() < 2:
+	if players.size() < 2 and not _has_pending_cup():
 		return _failure(Code.NOT_READY, "Local Cup requires two to four ready local players")
 	var data := {"schema": LocalRaceConfig.SCHEMA, "course_id": selected_course,
 		"course_revision": selected_revision, "host_slot": router.roster().host_slot(),
@@ -281,8 +296,11 @@ func _build_cup_config(players: Array[Dictionary]) -> Dictionary:
 	if not checked.ok:
 		return _failure(Code.INVALID_CONFIG, checked.message)
 	if _has_pending_cup():
+		var prepared := active_cup.event()
+		if not prepared["ok"]:
+			return _failure(Code.INVALID_CONFIG, prepared.get("error", prepared.get("code", "cup boundary refused")))
 		cup_config = checked.config
-		cup_event = active_cup.event()["event"]
+		cup_event = prepared["event"]
 		return _success("continuing in-memory Local Cup")
 	var made := LocalRaceControls.from_config(checked.config)
 	if not made.ok:
@@ -612,6 +630,13 @@ func _refresh() -> void:
 			empty.add_child(label)
 			_slots_box.add_child(empty)
 			continue
+		if pending_cup and active_cup.controller_for("cup.slot.%d" % slot) != "human":
+			var retired_panel := PanelContainer.new()
+			var retired_label := Label.new()
+			retired_label.text = "Slot %d: Classic AI (withdrawn)" % [slot + 1]
+			retired_panel.add_child(retired_label)
+			_slots_box.add_child(retired_panel)
+			continue
 		var panel := PanelContainer.new()
 		_slots_box.add_child(panel)
 		var column := VBoxContainer.new()
@@ -647,7 +672,7 @@ func _refresh() -> void:
 		if slot == roster.host_slot():
 			_transfer_option.select(_transfer_option.item_count - 1)
 	_transfer_option.disabled = not host_controls
-	_start_button.disabled = not roster.all_ready() or (_cup_mode and roster.player_count() < 2)
+	_start_button.disabled = not model._ready_to_start() or (_cup_mode and not pending_cup and roster.player_count() < 2)
 	_start_button.text = "Next cup round" if pending_cup else ("Start cup" if _cup_mode else "Confirm lineup")
 	_status.text = "%d/4 joined. Stock 0/0/0 loaners; no unlocks or career rewards." % roster.player_count()
 	if _cup_mode:
@@ -693,6 +718,10 @@ func _handle_menu(frames: Dictionary) -> void:
 		var slot := roster.slot_index_for_device(device)
 		if slot == PlayerRoster.NO_HOST:
 			continue
+		if _has_pending_cup():
+			var participant := "cup.slot.%d" % slot
+			if active_cup.controller_for(participant) != "human":
+				continue
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus is Button and not focus.disabled and _device_can_act(focus, slot, roster.host_slot()):
 			if activate and not bool(previous.get("activate", false)) and not focus is OptionButton:
@@ -723,6 +752,8 @@ func _raw_frame(p_device: PlayerRoster.Device) -> Dictionary:
 		return frame
 	var index := p_device.index
 	if index not in Input.get_connected_joypads():
+		return frame
+	if String(Input.get_joy_guid(index)) != p_device.guid:
 		return frame
 	frame["steer"] = Input.get_joy_axis(index, JOY_AXIS_LEFT_X)
 	frame["throttle"] = Input.get_joy_axis(index, JOY_AXIS_TRIGGER_RIGHT)

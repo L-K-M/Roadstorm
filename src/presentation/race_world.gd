@@ -58,6 +58,7 @@ const HUD_SUSTAINED_SLIP_DEG := 12.0
 const HUD_SLIP_CUE_DEG := Director.TIRE_SLIP_THRESHOLD_DEG
 const STATUS_FINISHED := "finished"
 const STATUS_DNF := "dnf"
+const STATUS_WITHDRAWN := "withdrawn"
 
 const COURSE_INSTANCE_META := &"race_world_course_instance"
 const COURSE_DESCRIPTION_META := &"course_description_name"
@@ -168,6 +169,9 @@ var _audio_focused := true
 var _audio_revisions := 0
 var _audio_error := ""
 var _drift_style_zones: DriftZones
+var _withdraw_confirm_slot := -1
+var _withdraw_confirm_actor := -1
+var _cup_ended_without_scoring := false
 
 
 func _ready() -> void:
@@ -1175,6 +1179,8 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 				_local_camera(int(local_event["slot"])).cycle_mode()
 		for record: Dictionary in sampled["commands"]:
 			var slot: int = record["slot"]
+			if not _participant_for_slot.has(slot):
+				continue
 			_local_camera(slot).hold_rear(bool(record["rear_view"]))
 			if phase_before == Simulation.RaceState.Phase.RUNNING:
 				inputs[_participant_for_slot[slot]] = _command_record(record["command"])
@@ -1257,7 +1263,7 @@ func _controller_command() -> DriverCommand:
 ## Lab-only automated human: still a DriverCommand override through the same
 ## motor/tick path. It never replaces the simulation or participant roster.
 func _lab_command() -> DriverCommand:
-	var id := str(_participant_for_slot.get(local_config.host_slot, HUMAN_ID)) if local_config != null else HUMAN_ID
+	var id := _host_participant()
 	var runtime: Simulation.CarRuntime = simulation.cars[id]
 	var observation := simulation._observation(simulation.state.participant(id), runtime)
 	var plan := runtime.planner.plan(observation, runtime.personality)
@@ -1275,6 +1281,12 @@ func _command_record(command: DriverCommand) -> Dictionary:
 
 func _process(delta: float) -> void:
 	_update_presentation(delta)
+
+
+func _host_participant() -> String:
+	if _local_controls == null:
+		return HUMAN_ID
+	return str(_participant_for_slot.get(_local_controls.roster().host_slot(), HUMAN_ID))
 
 
 func _local_camera(slot: int) -> CameraRig:
@@ -1474,7 +1486,7 @@ func _submit_results() -> void:
 	var results := simulation.state.results()
 	var entries: Array = results["entries"]
 	var human: Dictionary = {}
-	var host_id := str(_participant_for_slot.get(local_config.host_slot, HUMAN_ID)) if local_config != null else HUMAN_ID
+	var host_id := _host_participant()
 	for entry in entries:
 		if entry["participant_id"] == host_id:
 			human = entry
@@ -1487,9 +1499,9 @@ func _submit_results() -> void:
 	if status == STATUS_FINISHED:
 		payload["outcome"] = Flow.Outcome.COMPLETED
 		payload["elapsed_ms"] = int(round(float(human["finish_time_s"]) * 1000.0))
-	elif status == STATUS_DNF:
-		# A DNF is a classified result, never a completion. Its clock is the race
-		# time at classification, not a fabricated finish time.
+	elif status == STATUS_DNF or (_cup_session != null and status == STATUS_WITHDRAWN):
+		# A DNF or an explicit Local Cup withdrawal is a classified result, never
+		# a completion. Its clock is the race time at classification.
 		payload["outcome"] = Flow.Outcome.DNF
 		payload["elapsed_ms"] = int(round(float(results["race_ticks"]) / simulation.state.tick_rate_hz * 1000.0))
 		payload["dnf_reason"] = str(human.get("dnf_reason", ""))
@@ -1519,7 +1531,7 @@ func _show_local_cup_results(entries: Array) -> void:
 	for entry: Dictionary in entries:
 		if str(entry["status"]) == STATUS_FINISHED:
 			classification["finish_order"].append(str(entry["participant_id"]))
-		elif str(entry["status"]) == STATUS_DNF:
+		elif str(entry["status"]) == STATUS_DNF or str(entry["status"]) == STATUS_WITHDRAWN:
 			classification["dnf"].append(str(entry["participant_id"]))
 	if classification["finish_order"].size() + classification["dnf"].size() != entries.size():
 		_results.text = "LOCAL CUP RESULT REFUSED\nThe race did not classify all eight participants. No round progress changed."
@@ -1929,7 +1941,21 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 		host_device = _local_controls.device_for_slot(_local_controls.roster().host_slot())
 	var gamepad_host := host_device != null and host_device.kind == PlayerRoster.Device.DeviceKind.GAMEPAD
 	if button_set == ButtonSet.RACING:
-		_add_button("Pause / Resume (Start)" if gamepad_host else "Pause / Resume (P)", "pause")
+		var pause_button := _add_button("Pause / Resume (Start)" if gamepad_host else "Pause / Resume (P)", "pause")
+		if paused and _cup_session != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+			pause_button.grab_focus()
+			for slot: int in _participant_for_slot:
+				if not _can_present_cup_withdrawal(slot):
+					continue
+				var label := "Withdraw P%d (DNF)" % (slot + 1)
+				if _withdraw_confirm_slot == slot:
+					label = "CONFIRM P%d DNF withdrawal" % (slot + 1)
+				elif _local_controls.lifecycle().is_slot_unavailable(slot):
+					label = "Host: Withdraw P%d (DNF)" % (slot + 1)
+				var button := _add_button(label, "withdraw_cup_%d" % slot)
+				button.set_meta(&"cup_withdrawal_slot", slot)
+				if _withdraw_confirm_slot == slot:
+					button.grab_focus()
 		if _time_attack != null:
 			_add_button("Restart Run (R)", "restart_time_attack")
 			if _ghost_playback.is_visible():
@@ -1947,7 +1973,8 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 				retry_label = "Retry (R)"
 			_add_button("Rematch (Y)" if gamepad_host else retry_label, "rematch")
 	var destination := "Return to Menu"
-	if button_set == ButtonSet.RESULTS and _cup_session != null and not local_cup_context.get("result", {}).is_empty():
+	if button_set == ButtonSet.RESULTS and _cup_session != null and not _cup_ended_without_scoring \
+			and not local_cup_context.get("result", {}).is_empty():
 		destination = "Return to Lobby"
 	_add_button(destination + (" (Back)" if gamepad_host else " (Esc)"), "menu")
 
@@ -1983,7 +2010,7 @@ func _update_status() -> void:
 		else:
 			_status.text = "RUN-UP   Cross the start line"
 		return
-	var host_id := str(_participant_for_slot.get(local_config.host_slot, HUMAN_ID)) if local_config != null else HUMAN_ID
+	var host_id := _host_participant()
 	var runtime: Simulation.CarRuntime = simulation.cars[host_id]
 	var participant := simulation.state.participant(host_id)
 	var rank := simulation.state.ranking().find(host_id) + 1
@@ -2117,6 +2144,8 @@ func toggle_pause() -> void:
 	if flow.snapshot()["state"] != Flow.State.RACING or _confirm_open:
 		return
 	if _local_controls != null:
+		if _cup_ended_without_scoring:
+			return
 		var decision := _local_controls.request_resume() if paused else _local_controls.request_pause()
 		_local_notice = "" if bool(decision.get("ok", false)) else str(decision.get("error", "Cannot resume"))
 		_apply_local_pause()
@@ -2143,11 +2172,15 @@ func _pause_for_interruption() -> void:
 
 func _apply_local_pause() -> void:
 	paused = _local_controls.lifecycle().is_paused()
+	if not paused:
+		_clear_cup_withdrawal_confirmation()
 	if paused:
 		for slot: int in _participant_for_slot:
 			_local_camera(slot).hold_rear(false)
 	_sync_audio_state()
 	_update_status()
+	if flow != null and flow.snapshot()["state"] == Flow.State.RACING:
+		_rebuild_buttons(ButtonSet.RACING)
 
 
 func _pause_for_local_input_error(sampled: Dictionary) -> void:
@@ -2180,6 +2213,18 @@ func _handle_local_joy_connection(device: int, connected: bool) -> void:
 func _handle_local_menu_input(event: InputEvent) -> void:
 	if not _initialized:
 		return
+	if _cup_session != null and paused and event is InputEventJoypadButton \
+			and event.pressed and event.button_index == JOY_BUTTON_A and not _confirm_open:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused != null and focused.has_meta(&"cup_withdrawal_slot"):
+			for slot: int in _local_controls.lifecycle().active_human_slots():
+				var device := _local_controls.device_for_slot(slot)
+				if device.kind == PlayerRoster.Device.DeviceKind.GAMEPAD and event.device == device.index \
+						and Input.get_joy_guid(event.device) == device.guid:
+					_request_cup_withdrawal(int(focused.get_meta(&"cup_withdrawal_slot")), slot)
+					break
+			get_viewport().set_input_as_handled()
+			return
 	var host := _local_controls.roster().host_slot()
 	var owner := _local_controls.device_for_slot(host)
 	if owner == null:
@@ -2248,6 +2293,9 @@ func rematch() -> bool:
 ## for confirmation first and a repeated request keeps racing; results return
 ## immediately. return_to_menu() stays the confirmed, programmatic transition.
 func request_menu() -> void:
+	if _cup_ended_without_scoring:
+		return_to_menu()
+		return
 	var state: int = flow.snapshot()["state"]
 	if state == Flow.State.RESULTS:
 		return_to_menu()
@@ -2338,6 +2386,10 @@ func return_to_menu() -> bool:
 	_clear_held_input()
 	_sync_audio_state()
 	_teardown_audio()
+	if _cup_ended_without_scoring:
+		LocalLobbyScreen.reset_cup()
+		_transition_local_cup(MAIN_MENU_SCENE)
+		return true
 	if _cup_session != null:
 		LocalLobbyScreen.active_cup = _cup_session
 		LocalLobbyScreen.cup_controls = _local_controls
@@ -2371,7 +2423,73 @@ func _transition_to_menu() -> void:
 		push_error(last_step_error)
 
 
+func _clear_cup_withdrawal_confirmation() -> void:
+	_withdraw_confirm_slot = -1
+	_withdraw_confirm_actor = -1
+
+
+func _can_present_cup_withdrawal(slot: int) -> bool:
+	var lifecycle := _local_controls.lifecycle()
+	return _participant_for_slot.has(slot) and not lifecycle.is_slot_retired(slot) \
+		and not lifecycle.is_slot_ai(slot) and simulation.state.participant(_participant_for_slot[slot]).status \
+		== Simulation.RaceState.ParticipantStatus.ACTIVE
+
+
+func _request_cup_withdrawal(slot: int, actor_slot: int) -> void:
+	if _cup_session == null or not paused or flow.snapshot()["state"] != Flow.State.RACING \
+			or simulation.state.phase != Simulation.RaceState.Phase.RUNNING or not _can_present_cup_withdrawal(slot):
+		return
+	var lifecycle := _local_controls.lifecycle()
+	if not lifecycle.is_attempt_live() or not lifecycle.active_human_slots().has(actor_slot):
+		return
+	var allowed_slot := lifecycle.host_slot() if lifecycle.is_slot_unavailable(slot) else slot
+	if actor_slot != allowed_slot:
+		_local_notice = "P%d owns this withdrawal choice." % (allowed_slot + 1)
+		_update_status()
+		return
+	if _withdraw_confirm_slot != slot or _withdraw_confirm_actor != actor_slot:
+		_withdraw_confirm_slot = slot
+		_withdraw_confirm_actor = actor_slot
+		_local_notice = "Confirm P%d withdrawal. This round scores DNF. The slot becomes AI next round." % (slot + 1)
+		_rebuild_buttons(ButtonSet.RACING)
+		_update_status()
+		return
+	_clear_cup_withdrawal_confirmation()
+	var queued := _cup_session.withdraw(slot)
+	if not queued["ok"]:
+		_pause_for_local_input_error({"message": queued["error"]})
+		return
+	var retired := lifecycle.retire_slot(slot, "local_cup_withdrawal")
+	if not retired["ok"]:
+		last_step_error = "Local Cup could not retire the confirmed slot: " + str(retired["error"])
+		_pause_for_local_input_error({"message": last_step_error})
+		return
+	var withdrawn := simulation.state.withdraw(str(retired["participant_id"]))
+	if not withdrawn["ok"]:
+		last_step_error = "Local Cup could not classify the withdrawal: " + str(withdrawn["error"])
+		_pause_for_local_input_error({"message": last_step_error})
+		return
+	if lifecycle.active_human_slots().is_empty():
+		var ended := _cup_session.end_without_scoring()
+		if ended["ok"]:
+			_cup_ended_without_scoring = true
+			lifecycle.retire_attempt("last_human_withdrew")
+			local_cup_context["result"] = ended
+			_results.text = "LOCAL CUP ENDED\nNo points this round. Previous rounds are preserved."
+			_results.visible = true
+			_rebuild_buttons(ButtonSet.RESULTS)
+			_sync_audio_state()
+			_update_status()
+			return
+	_local_notice = "P%d withdrew. DNF this round and AI next round." % (slot + 1)
+	_apply_local_pause()
+
+
 func _on_button(action: String) -> void:
+	if action.begins_with("withdraw_cup_"):
+		var keyboard_slot := _local_controls.roster().slot_index_for_device(PlayerRoster.Device.keyboard())
+		_request_cup_withdrawal(action.get_slice("_", 3).to_int(), keyboard_slot)
+		return
 	match action:
 		"pause": toggle_pause()
 		"menu": request_menu()

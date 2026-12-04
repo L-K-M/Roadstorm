@@ -19,6 +19,7 @@ func _initialize() -> void:
 			for humans in range(2, 5):
 				_full_schedule(loaded["catalog"], cup_id, humans)
 		_dnf_withdrawal_and_refusals(loaded["catalog"])
+		_withdrawal_boundary_and_last_human(loaded["catalog"])
 		_stock_snapshot(loaded["catalog"])
 		_binding_refusals(loaded["catalog"])
 	print("LOCAL_CUP_LAB_SUMMARY ", JSON.stringify({"checks": checks, "failures": failures}))
@@ -136,12 +137,59 @@ func _dnf_withdrawal_and_refusals(catalog: Dictionary) -> void:
 	_check(cup.withdraw(0)["code"] == "already-withdrawn", "duplicate withdrawal is refused")
 	var second: Dictionary = cup.event()["event"]
 	_check(second["grid"][0]["controller"] == "human", "withdrawal does not change the live event early")
-	var committed := cup.complete(second["event_id"], second["course_id"], {"finish_order": ids, "dnf": []})
-	_check(committed["ok"] and committed["standings"].filter(func(r: Dictionary) -> bool: return r["participant_id"] == ids[0])[0]["points"] == 10, "withdrawn entrant keeps previous standings and can score as AI")
+	var contradictory := cup.complete(second["event_id"], second["course_id"], {"finish_order": ids, "dnf": []})
+	_check(not contradictory["ok"] and contradictory["code"] == "withdrawal-must-dnf",
+		"a withdrawal cannot be credited with a finish in the live round")
+	var committed := cup.complete(second["event_id"], second["course_id"], {"finish_order": order, "dnf": [ids[0]]})
+	_check(committed["ok"] and committed["standings"].filter(func(r: Dictionary) -> bool: return r["participant_id"] == ids[0])[0]["points"] == 0, "withdrawn entrant keeps prior standings and scores no points as AI")
+	_check(committed["results"][1]["dnf"] == [ids[0]], "withdrawal is committed as this round's DNF")
 	_check(cup.completed_rounds() == 2 and cup.is_complete(), "withdrawal still completes the schedule")
 	var after := cup.snapshot()
 	_check(after["results"][0]["dnf"] == [ids[0]], "committed DNF remains immutable")
 	_check(lifecycle.is_slot_ai(0), "SessionLifecycle confirms conversion at the boundary")
+
+
+func _withdrawal_boundary_and_last_human(catalog: Dictionary) -> void:
+	var fixture := _fixture(catalog, "cup.coastal", 2)
+	var cup: LocalCup = fixture["cup"]["session"]
+	var lifecycle: SessionLifecycle = fixture["lifecycle"]
+	var ids: Array = cup.participant_ids()
+	var first: Dictionary = cup.event()["event"]
+	_check(cup.complete(first["event_id"], first["course_id"], {"finish_order": ids, "dnf": []})["ok"], "prior round commits before withdrawal")
+	var prior_points: int = cup.snapshot()["standings"][0]["points"]
+	var second: Dictionary = cup.event()["event"]
+	var frozen_car: String = second["grid"][0]["car_id"]
+	_check(lifecycle.start_attempt()["ok"], "next live attempt opens before withdrawal")
+	_check(cup.withdraw(0)["ok"], "host withdrawal is queued during a live event")
+	_check(lifecycle.retire_slot(0, "local_cup_withdrawal")["ok"], "host withdrawal retires the exact own slot")
+	_check(lifecycle.host_slot() == 1, "host succession chooses the lowest remaining active human")
+	var contradictory := cup.complete(second["event_id"], second["course_id"], {"finish_order": ids, "dnf": []})
+	_check(not contradictory["ok"] and contradictory["code"] == "withdrawal-must-dnf",
+		"a withdrawal cannot be credited with a finish in the live round")
+	var committed := cup.complete(second["event_id"], second["course_id"], {"finish_order": ids.slice(1), "dnf": [ids[0]]})
+	_check(committed["ok"], "real withdrawn classification commits")
+	_check(committed["results"][1]["dnf"] == [ids[0]], "withdrawn participant is committed as DNF")
+	_check(committed["standings"].filter(func(r: Dictionary) -> bool: return r["participant_id"] == ids[0])[0]["points"] == prior_points, "withdrawn host retains only prior-round points")
+	_check(lifecycle.is_slot_ai(0) and cup.controller_for(ids[0]) == "ai", "accepted boundary converts the same participant to AI")
+	_check(cup.snapshot()["roster"][0]["car_id"] == frozen_car, "AI conversion retains the frozen car")
+
+	var ending := _fixture(catalog, "cup.coastal", 2)
+	var ending_cup: LocalCup = ending["cup"]["session"]
+	var ending_lifecycle: SessionLifecycle = ending["lifecycle"]
+	var ending_ids: Array = ending_cup.participant_ids()
+	var opening: Dictionary = ending_cup.event()["event"]
+	_check(ending_cup.complete(opening["event_id"], opening["course_id"], {"finish_order": ending_ids, "dnf": []})["ok"], "ending fixture preserves one committed round")
+	var before_end := ending_cup.snapshot()
+	_check(ending_lifecycle.start_attempt()["ok"], "ending fixture opens the unscored attempt")
+	for slot in [0, 1]:
+		_check(ending_cup.withdraw(slot)["ok"] and ending_lifecycle.retire_slot(slot, "local_cup_withdrawal")["ok"], "last humans withdraw slot %d" % slot)
+	var ended := ending_cup.end_without_scoring()
+	_check(ended["ok"] and ended["ended_without_scoring"] and ended["complete"], "last human leaving ends the in-memory event")
+	_check(ended["completed_rounds"] == 1 and ended["results"] == before_end["results"], "ending without scoring preserves only prior committed rounds")
+	_check(ended["standings"] == before_end["standings"], "ending without scoring preserves prior standings")
+	_check(ending_cup.event()["code"] == "cup-ended", "ended cup exposes no next event")
+	_check(ending_cup.complete("fabricated", opening["course_id"], {"finish_order": ending_ids, "dnf": []})["code"] == "cup-ended", "ended cup refuses fabricated progress")
+
 
 
 func _stock_snapshot(catalog: Dictionary) -> void:
