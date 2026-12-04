@@ -1519,3 +1519,13 @@ consumed but falls outside the prepared bumper region, so live part damage and
 contact mapping remain unproven. The path stays disabled by default. See
 `docs/evidence/cosmetic-race-integration-20261204.md`. Hosted CI run
 `47382571567` passed all six jobs for `2a50610`.
+
+## 2026-12-04 wall impact contact frame
+
+The impact feed now uses the accepted sweep endpoint for wall contact-local
+coordinates, as required by the event contract. Real-Jolt focused tests and
+two independent reviews support the correction. A low Sparrow wall contact
+still misses the prepared bumper region, so real part damage and the contact
+envelope remain open. The tests do not cover a yaw-changing wall hit. See
+`docs/evidence/wall-contact-frame-20261204.md`. Hosted CI run `47392556289`
+passed all six jobs for `ab109e3`.

@@ -219,7 +219,8 @@
       "service": "Z.ai coding-plan provider through the OpenCode harness",
       "models": [
         "zai-coding-plan/glm-5.4",
-        "zai-coding-plan/glm-5.3"
+        "zai-coding-plan/glm-5.3",
+        "zai-coding-plan/glm-5.3-flash"
       ],
       "terms": [
         "provenance/provider_terms/zai/INTAKE.md",
@@ -227,7 +228,8 @@
       ],
       "identifiers": [
         "zai-coding-plan/glm-5.4",
-        "zai-coding-plan/glm-5.3"
+        "zai-coding-plan/glm-5.3",
+        "zai-coding-plan/glm-5.3-flash"
       ],
       "manifest_keys": [],
       "header_patterns": [

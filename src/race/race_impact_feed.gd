@@ -285,7 +285,7 @@ func _wall_candidates(
 	projected = projected.normalized()
 	var event := _event(
 		"wall:%d:%d:%d" % [selected.collider_id, selected.shape_index, car.id.length()],
-		car.id, "", selected.point_world, segment.from_transform, projected,
+		car.id, "", selected.point_world, segment.to_transform, projected,
 		ImpactEvent.stable_norm(pre - velocity), velocity, Vector3.ZERO, _hull_size, tick
 	)
 	if event == null:
