@@ -1,8 +1,24 @@
 {
   "schema": "roadstorm.learning_toolchain.pin.v1",
-  "status": "intended_development_only_not_installed",
+  "status": "development_only_resolved_interpreter_reconciliation_required",
   "python_requirement": ">=3.11,<3.12",
-  "platform_scope": "development workstation; resolve platform wheels before installation",
+  "platform_scope": "development workstation; resolved lock is macOS arm64 CPython 3.11",
+  "resolved_environment": {
+    "requirements_lock": "tools/learning_pilot/requirements.lock",
+    "requirements_lock_sha256": "e5ad78df6135c4191d419ba8dfc5d9392516e994eb5c5a1a0dcce1919c199464",
+    "environment_record": "tools/learning_pilot/artifacts/environment.json",
+    "environment_record_sha256": "ea287b09b2e4cac03552cd2f857d887662ff01d4869200c8b460559db10e1f24",
+    "installed_package_count": 25,
+    "actual_python": "3.11.18",
+    "actual_python_executable_sha256": "2dbdd6e2fd14df61c675551e8409243fbfbf3910d48cc5c1617a697c81ff6b9a",
+    "actual_python_license_sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+    "interpreter_reconciliation": "required_before_production_training",
+    "publisher_signatures": "not_verified",
+    "gymnasium_checker": "historical_evidence_recorded_rebind_after_environment_and_backend_reconciliation",
+    "bounded_sb3_ppo_smoke": "historical_evidence_recorded_rebind_after_environment_and_backend_reconciliation",
+    "environment_record_refresh": "required_to_remove_stale_residue_and_retain_open_items",
+    "notice_texts": "copied_by_audit_environment_not_yet_reconciled_for_distribution"
+  },
   "packages": [
     {
       "name": "Python",
@@ -45,5 +61,5 @@
       "license_url": "https://github.com/numpy/numpy/blob/v1.26.4/LICENSE.txt"
     }
   ],
-  "install_policy": "Never install in the game environment or CI. After verify.sh --remote and artifact digest review, a future operator may create a private development venv and resolve the complete transitive lock with hashes. No training package is required to generate demonstrations."
+  "install_policy": "Never install in the game environment or CI. The existing private venv matches the 25-package hash lock but uses CPython 3.11.18 rather than the intended 3.11.9. Before production training, either rebuild with the exact interpreter pin or record a technically reviewed 3.11.18 reconciliation with its exact artifact provenance and revalidated checker/smoke evidence. The user's existing plan authorization covers training within the declared caps; this is a technical evidence gate, not an additional approval request. Run verify.py --remote and audit_environment.py --remote for focused evidence. No training package is required to generate demonstrations."
 }

@@ -100,7 +100,7 @@ outputs; they do not embed these libraries.
 
 | Record | Content | SHA-256 |
 | --- | --- | --- |
-| `tools/learning_toolchain/pin.json` | Intended pin (`intended_development_only_not_installed`): Python 3.11.9 (PSF-2.0), PyTorch 2.5.1 (BSD-3-Clause), Stable Baselines3 2.4.0 (MIT), Gymnasium 0.29.1 (MIT), NumPy 1.26.4 (BSD-3-Clause), with upstream and license URLs | `7ef18e02f8748e73a17aa7303f24333e45df002af70098d407c176e766f69607` |
+| `tools/learning_toolchain/pin.json` | Intended pin with resolved-development evidence (`development_only_resolved_interpreter_reconciliation_required`): Python 3.11.9 (PSF-2.0), PyTorch 2.5.1 (BSD-3-Clause), Stable Baselines3 2.4.0 (MIT), Gymnasium 0.29.1 (MIT), NumPy 1.26.4 (BSD-3-Clause); records actual CPython 3.11.18 and the 25-package lock without claiming an exact interpreter match | `244948d76510e6bd934e7c57e87eb23d95d723a0209eb9d0398671f2c6d8f67c` |
 | `tools/learning_pilot/requirements.in` | The four direct package pins from `pin.json` | `60d86dc4a0e33e188dfa1ed65718561317bf738f7f8a853880ba450db4c1c13f` |
 | `tools/learning_pilot/requirements.lock` | `uv pip compile --generate-hashes` resolution: 25 packages with artifact SHA-256 values | `e5ad78df6135c4191d419ba8dfc5d9392516e994eb5c5a1a0dcce1919c199464` |
 | `tools/learning_pilot/artifacts/environment.json` | Installed versions, official artifact URLs and SHA-256 values, wheel tags, license expressions, bundled license-file hashes; interpreter CPython 3.11.18 on macOS 27.0.1 arm64; index `https://pypi.org/simple` | `ea287b09b2e4cac03552cd2f857d887662ff01d4869200c8b460559db10e1f24` |
@@ -145,11 +145,15 @@ expression):
 | tzdata | 2026.6 | Apache-2.0 | transitive |
 
 These are the packages' own metadata as recorded, not a license review. The
-license texts remain inside the private venv; none is copied into
-`licenses/`. Open items for this stack are OI-06 in
-[`OPEN_ITEMS.md`](OPEN_ITEMS.md): unverified publisher signatures, the
-3.11.18 versus 3.11.9 interpreter difference, uncopied notices, and no
-three-seed production preregistration.
+2026-12-04 audit copied 38 package notice files plus the CPython license into
+the ignored agent evidence directory, but they are not yet copied into
+`licenses/` or reconciled against a distribution package. Open items for this
+stack are OI-06 in [`OPEN_ITEMS.md`](OPEN_ITEMS.md): publisher-signature review
+where available, exact interpreter reconciliation between 3.11.9 and 3.11.18,
+a refreshed environment record, distribution notice reconciliation, and a
+measurement-derived production preregistration. Historical Gymnasium checker
+and bounded SB3/PPO smoke evidence exists, but both must be rebound after the
+interpreter, package-lock and production-backend reconciliation.
 
 ### D12: Font tooling (M5 UI font)
 
@@ -200,9 +204,11 @@ per-build reconciliation item below.
   copied into `licenses/` because none of those tools is currently being
   redistributed. Copy them if redistribution becomes relevant.
 - **OI-06:** The training stack is pinned and hash-locked for development
-  (D11), but publisher signatures, the interpreter difference, copied notices
-  and production preregistration remain open. D12 has no font-lab pin of its
-  own.
+  (D11), but publisher-signature review where available, exact interpreter
+  reconciliation, environment-record refresh, distribution notice
+  reconciliation and measurement-derived production preregistration remain
+  open. Historical Gymnasium checker and bounded SB3/PPO smoke evidence must be
+  rebound after environment/backend changes. D12 has no font-lab pin of its own.
 - **No external creative input** has been accepted, so no creative-input terms
   are currently unknown. That changes if any external input is proposed; intake
   must happen before inclusion.

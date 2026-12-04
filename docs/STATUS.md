@@ -1432,3 +1432,18 @@ Commit `186ac92` passed the canonical local strict build and all six hosted CI
 jobs in run `47317321369`, including native Windows and Ubuntu headless
 launches. Two independent committed-source rechecks reproduced the 38-case,
 410-check heading lab. The 4 ms physics target remains open.
+
+## 2026-12-04 learning environment audit
+
+The development learning stack now has a repeatable environment audit. On this
+Mac it checked 25 locked packages, 18,207 installed-file hashes and four actor
+artifacts; it records the actual CPython 3.11.18 interpreter separately from
+the intended 3.11.9 pin. Two independent rechecks passed the revised audit
+and its 11 focused tests. The audit also preserves the user's authorization and
+leaves machine, throughput and per-seed training settings as placeholders until
+the final backend is measured. See
+`docs/evidence/m4b-environment-prerequisites-20261204.md`.
+
+The interpreter mismatch, publisher-signature and notice reconciliation,
+production backend and handling freeze, and measured preregistration remain
+open. No training or final model selection is claimed.
