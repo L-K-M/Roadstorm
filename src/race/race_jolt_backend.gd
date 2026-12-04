@@ -18,6 +18,7 @@ const SupportProbe := preload("res://src/simulation/ground_support_probe.gd")
 const MotorBody := preload("res://src/simulation/motor_body_adapter.gd")
 const Motor := preload("res://src/simulation/arcade_motor.gd")
 const Command := preload("res://src/simulation/driver_command.gd")
+const ImpactFeed := preload("res://src/race/race_impact_feed.gd")
 
 const BACKEND_ID := "roadstorm.race_jolt.v1"
 const STATIC_MASK := 1
@@ -52,6 +53,8 @@ var bodies: Dictionary = {}
 var route: RouteMotion
 var motion: MotionTick
 var last_result: MotionTick.Result
+var impact_feed: ImpactFeed
+var last_impact_report: ImpactFeed.Report
 var setup_error := ""
 var invalid_world_recoveries := 0
 var last_invalid_world_recoveries: Array[String] = []
@@ -69,6 +72,8 @@ func shutdown() -> void:
 	_simulation_ref = null
 	bodies.clear()
 	last_result = null
+	impact_feed = null
+	last_impact_report = null
 	route = null
 	motion = null
 
@@ -92,6 +97,12 @@ func setup(p_world: World3D) -> String:
 	var world_config := WorldPhysics.Config.new()
 	world_config.static_collision_mask = STATIC_MASK
 	motion = MotionTick.new(world_config)
+	impact_feed = ImpactFeed.new(
+		ImpactEvent.Ledger.DEFAULT_PER_TICK_CAPACITY,
+		ImpactEvent.Ledger.DEFAULT_MAX_RETAINED_TICKS,
+		world_config.hull_size_m
+	)
+	last_impact_report = null
 	for raw in owner_simulation().cars:
 		var id := str(raw)
 		var runtime = owner_simulation().cars[id]
@@ -447,12 +458,20 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	if not bool(advanced.get("ok", false)):
 		return advanced
 	_commit_record(advanced["events"])
+	if impact_feed != null:
+		last_impact_report = impact_feed.accept(last_result, false)
 	return {"ok": true}
+
+func reset_impact_feed() -> void:
+	if impact_feed != null:
+		impact_feed.reset()
+	last_impact_report = null
 
 func result_for(id: String) -> MotionTick.CarResult:
 	return last_result.car_for(id) if last_result != null else null
 
 func _step_countdown() -> Dictionary:
+	reset_impact_feed()
 	var inputs: Dictionary = {}
 	for id in owner_simulation().cars:
 		inputs[id] = {"progress_m": owner_simulation().state.participant(id).progress_m, "gate_indices": []}

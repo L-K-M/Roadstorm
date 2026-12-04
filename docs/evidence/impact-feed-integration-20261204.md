@@ -1,0 +1,11 @@
+# Committed impact feed: integration evidence
+
+The optional Jolt backend now records a bounded stream of committed impact events. It handles individually attributable wall and pair responses and disjoint simultaneous contacts; it refuses multi-pair, replanned-wall and overlapping pair/wall responses when the available witnesses do not identify the response. It is not full M1.8 or M5.9 acceptance.
+
+The production code and lab scripts are byte-identical to the sources reviewed independently in the Glyph and Mistral rechecks of patch `95b2ccc35e5e9c3856d6427528f83f0b52893c077542922f89896a1f21b01e57`. The integrated patch `a20a3dc96b4e37487ef00a8877fee5a85adf66452b4b2431c39b1ebf6601427e` changes their validation runner. The runner's scratch snapshot rejects a private parent inside the source tree, preserves result logs, and prints their path before running Godot.
+
+On a fresh `898b700` archive with that patch applied, the pinned engine passed the impact feed lab (9 cases, 69 checks), motion lab (11 cases, 445 checks), and heading lab (38 cases, 410 checks). Enabled and disabled eight-car, 121-tick race traces matched. Both deliberately failing lab cases returned the expected nonzero result. A separate Godot stub returned 73 during import; the runner returned 73, printed its evidence directory, retained the diagnostic log, and removed its disposable source copy. An independent runner review also checked symlinked parent rejection and failure cleanup. The runner redirects its project, temporary and XDG paths; it does not guarantee isolation from macOS user-level Godot writes.
+
+The prior matched eight-car, 1,500-tick benchmark used identical production sources and showed mean 3.774 ms baseline versus 3.794 ms with the feed; the 4 ms p99 target failed in every run. Timings were collected under host load and do not establish release performance. Per-response attribution for ambiguous contacts, production cosmetic presentation, full-race verification, and the 4 ms target remain open.
+
+The coordinator also ran `scripts/build.sh -- --strict-warnings` from the same fresh patched archive. Import, resource scan, tooling self-tests, six discovered engine checks, and deliberate exit-code proofs passed. This is a local pre-integration check; hosted CI and committed-source validation are separate.

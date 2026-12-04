@@ -1447,3 +1447,18 @@ the final backend is measured. See
 The interpreter mismatch, publisher-signature and notice reconciliation,
 production backend and handling freeze, and measured preregistration remain
 open. No training or final model selection is claimed.
+
+## 2026-12-04 bounded committed-impact feed
+
+The optional Jolt backend now publishes a bounded feed for committed impacts
+that have unambiguous velocity samples. The feed refuses ambiguous multi-pair,
+replanned-wall and overlapping pair/wall attribution rather than inventing
+severity. Two independent reviews checked the production code; a separate GLM
+review checked the revised validation runner. A second runner review exhausted
+its response budget, and a replacement review is still pending. See
+`docs/evidence/impact-feed-integration-20261204.md`.
+
+A fresh source archive passed the pinned impact, motion and heading labs,
+enabled/disabled race-trace comparison and the strict local build. The 4 ms
+eight-car p99 target, full contact attribution, cosmetic presentation and
+M1.8/M5.9 acceptance remain open.
