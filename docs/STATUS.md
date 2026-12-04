@@ -1539,3 +1539,12 @@ patch passed focused and compatibility labs, the strict build and two scoped
 independent rechecks. The calibration remains based on one contact sample;
 side-contact, four-view, performance and release acceptance remain open. See
 `docs/evidence/cosmetic-contact-envelope-20261204.md`.
+
+## 2026-12-04 yaw-changing wall contact fixture
+
+A real-Jolt regression verifies the wall-impact collision-time frame when the
+accepted endpoint yaw changes by 0.0002 radians. Its 58 checks and two scoped
+runner rechecks passed, including unsafe-path and cleanup controls. This is
+limited-angle test evidence, not a continuous-rotation or release gate. See
+`docs/evidence/wall-yaw-contact-frame-20261204.md`. Hosted CI run `47409628374`
+passed all six jobs for the preceding `3e5f971` mapping commit.
