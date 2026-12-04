@@ -632,7 +632,7 @@ func _build_ui() -> void:
 	_garage_option.item_selected.connect(_on_garage_selected)
 	settings.add_child(_garage_option)
 	_availability = Label.new()
-	_availability.text = "Classic Only, 8 cars, 3 laps. Garage shares the selected profile’s unlocked cars and saved loadouts."
+	_availability.text = "Classic Only, 8 cars, 3 laps. Garage shares the selected profile's unlocked cars and saved loadouts."
 	_availability.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	settings.add_child(_availability)
 	var transfer_label := Label.new()
@@ -718,7 +718,7 @@ func _refresh() -> void:
 			if _cup_mode and _cup_garage_mode == "garage":
 				var saved: Dictionary = model._displayed_loadout(car_id)
 				var levels: Dictionary = saved["levels"]
-				label += "  E%d T%d C%d · Paint %d" % [levels.engine, levels.tires, levels.chassis, int(saved["paint_index"]) + 1]
+				label += "  E%d T%d C%d  Paint %d" % [levels.engine, levels.tires, levels.chassis, int(saved["paint_index"]) + 1]
 			else:
 				label += " (stock loaner)"
 			car.add_item(label)
