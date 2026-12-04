@@ -2375,6 +2375,176 @@
       }
     },
     {
+      "id": "music.results_theme_candidate_01",
+      "display_name": "Podium Spark",
+      "category": "presentation_theme_music",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M5 original results theme",
+        "prompt_ref": "docs/evidence/j57-menu-results-music-20261204.md",
+        "agent": "menu-results-score-step",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-04",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/music_lab/scores/results_candidate.json"
+        ],
+        "output_paths": [
+          "assets/audio/results_candidate.wav"
+        ],
+        "schema": "roadstorm.race_theme_score.v1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/audio/results_candidate.wav": "sha256:39219451dc32bc9a3439d2d8f937eccbb17839922a8cb30740781876123f0a28"
+      },
+      "generation": {
+        "generator": "tools/music_lab/scores/render_race_theme.py",
+        "generator_version": "1",
+        "recipe_path": "tools/music_lab/scores/results_candidate.json",
+        "seed": 20261205,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/music_lab/scores/render_race_theme.py --score tools/music_lab/scores/results_candidate.json --output assets/audio/results_candidate.wav --report work/results_technical.json",
+        "tool_versions": {
+          "python": "3.15.2",
+          "ffmpeg": "9.0.2",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "bits_per_sample": 16,
+        "channels": 2,
+        "duration_seconds": 16.0,
+        "integrated_lufs": -14.7,
+        "loop_begin_seconds": 0,
+        "loop_end_seconds": 16.0,
+        "sample_peak_dbfs": -1.5002633770788845,
+        "sample_rate": 48000,
+        "true_peak_dbtp": -1.5,
+        "frames": 768000,
+        "source_sha256": {
+          "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
+          "tools/music_lab/scores/render_race_theme.py": "3f4f13ed1ae228915b2803192c6d767d70ded77be7fda03bc8b869d0bb199e29",
+          "tools/music_lab/scores/results_candidate.json": "3dc5e0ec9a92360e25ff0a2f9af755825e59f2a85adb4b16c909a5799478dc5a"
+        },
+        "evidence": "docs/evidence/j57-menu-results-music-20261204.md",
+        "loudness_range_lu": 2.2,
+        "max_boundary_step": 0.001617431640625,
+        "max_boundary_derivative": 0.001617431640625
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original symbolic score and procedural synthesis under the standing project intent. The committed oscillator code is reused. No external samples or new runtime dependency.",
+        "service_terms_ref": "provenance/PROVIDER_TERMS.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Byte-identical regeneration, objective loudness and boundary checks, real menu and race results playback checks.",
+        "perceptual_review": "Independent listening remains open.",
+        "limitations": [
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "music.menu_theme_candidate_01",
+      "display_name": "Open Road Welcome",
+      "category": "presentation_theme_music",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M5 original menu theme",
+        "prompt_ref": "docs/evidence/j57-menu-results-music-20261204.md",
+        "agent": "menu-results-score-step",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-04",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/music_lab/scores/menu_candidate.json"
+        ],
+        "output_paths": [
+          "assets/audio/menu_candidate.wav"
+        ],
+        "schema": "roadstorm.race_theme_score.v1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/audio/menu_candidate.wav": "sha256:a5de5e78378f10595a0248b04d882ac1d5dfdf26663c7b6838ee9d2c9a9fce88"
+      },
+      "generation": {
+        "generator": "tools/music_lab/scores/render_race_theme.py",
+        "generator_version": "1",
+        "recipe_path": "tools/music_lab/scores/menu_candidate.json",
+        "seed": 20261204,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/music_lab/scores/render_race_theme.py --score tools/music_lab/scores/menu_candidate.json --output assets/audio/menu_candidate.wav --report work/menu_technical.json",
+        "tool_versions": {
+          "python": "3.15.2",
+          "ffmpeg": "9.0.2",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "bits_per_sample": 16,
+        "channels": 2,
+        "duration_seconds": 40.0,
+        "integrated_lufs": -14.5,
+        "loop_begin_seconds": 0,
+        "loop_end_seconds": 40.0,
+        "sample_peak_dbfs": -1.5002633770788845,
+        "sample_rate": 48000,
+        "true_peak_dbtp": -1.5,
+        "frames": 1920000,
+        "source_sha256": {
+          "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
+          "tools/music_lab/scores/render_race_theme.py": "3f4f13ed1ae228915b2803192c6d767d70ded77be7fda03bc8b869d0bb199e29",
+          "tools/music_lab/scores/menu_candidate.json": "3db6f8608b746118ec3c24419689bc900d6cc989c97b699da4976fadeec75b55"
+        },
+        "evidence": "docs/evidence/j57-menu-results-music-20261204.md",
+        "loudness_range_lu": 1.3,
+        "max_boundary_step": 0.002899169921875,
+        "max_boundary_derivative": 0.0028839111328125
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original symbolic score and procedural synthesis under the standing project intent. The committed oscillator code is reused. No external samples or new runtime dependency.",
+        "service_terms_ref": "provenance/PROVIDER_TERMS.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Byte-identical regeneration, objective loudness and boundary checks, real menu and race results playback checks.",
+        "perceptual_review": "Independent listening remains open.",
+        "limitations": [
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
       "id": "music.canyon_theme_candidate_01",
       "display_name": "Redline Mesa",
       "category": "race_theme_music",

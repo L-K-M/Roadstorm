@@ -43,6 +43,8 @@ func _run() -> void:
 			var marker := gates.get_child(index)
 			_check(marker.get_meta(&"station_m") == stations[index], "arch aligns with the timed station")
 		_check(gates.find_children("*", "CollisionObject3D", true, false).is_empty(), "timing arches are visual only")
+	var race_theme := race._music_player.stream as AudioStreamWAV
+	var results_theme := load("res://assets/audio/results_candidate.wav") as AudioStreamWAV
 	var timer := race._arcade_rush.timer
 	_check(timer.clock_us == 0 and timer.deadline_us > 0, "standing countdown preserves the initial time")
 	for tick in 190:
@@ -62,6 +64,15 @@ func _run() -> void:
 			captured = true
 			await _capture(race)
 	var accepted := race.flow.accepted_result()
+	var played_results := race._music_player.stream as AudioStreamWAV
+	_check(played_results.data == results_theme.data and played_results != race_theme and not race._music_player.stream_paused,
+		"actual classified result switches the same player to the original results theme")
+	_check(race._audio_director.is_muted() and played_results.loop_begin == 0 and played_results.loop_end ==
+		roundi(results_theme.get_length() * results_theme.mix_rate), "results silence the engines and loop the full soundtrack")
+	race.set_audio_focused(false)
+	_check(race._music_player.stream_paused, "results music pauses on focus loss")
+	race.set_audio_focused(true)
+	_check(not race._music_player.stream_paused, "results music resumes on focus gain")
 	_check(timer.state == ArcadeRushTimer.State.SUCCEEDED and timer.accepted_gates == [0, 1, 2, 3],
 		"real standing lap crosses all three timing gates and the finish")
 	_check(accepted.get("mode_name") == "arcade_rush" and accepted.get("reward_eligible") == false,
@@ -79,6 +90,8 @@ func _run() -> void:
 		_check(equal["ok"] and not equal.has("profile"), "equal run retains the original best")
 	var finish_us := timer.clock_us
 	_check(race.rematch() and race.attempt_id == 2 and race._arcade_rush.timer.clock_us == 0, "retry creates a fresh clock")
+	_check(race._music_player.stream.data == race_theme.data and not race._music_player.stream_paused,
+		"rematch restores the selected course theme")
 	for tick in 6000:
 		if race.flow.snapshot()["state"] == GameFlow.State.RESULTS:
 			break
@@ -86,6 +99,7 @@ func _run() -> void:
 	_check(race._arcade_rush.timer.state == ArcadeRushTimer.State.FAILED
 		and race._results.text.contains("Time expired"), "stationary retry expires visibly")
 	_check(ProfileSession.new().load().generation == recorded.generation, "expiration leaves the best time unchanged")
+	_check(race._music_player.stream.data == results_theme.data, "deadline results use the results theme")
 	_check(race.return_to_menu() and (await _scene(MENU)) != null, "results return to the main menu")
 	print("ARCADE_RUSH_RACE_DETAIL finish_us=%d" % finish_us)
 	_finish()

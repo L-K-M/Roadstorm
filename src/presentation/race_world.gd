@@ -39,6 +39,8 @@ const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 const Director := preload("res://src/audio/audio_director.gd")
 const MixPlayer := preload("res://src/audio/audio_mix_player.gd")
+const MusicLoop := preload("res://src/audio/music_loop.gd")
+const RESULTS_THEME_PATH := "res://assets/audio/results_candidate.wav"
 const COURSE_THEME_PATHS := {
 	"course.riviera_run": "res://assets/audio/race_theme_candidate.wav",
 	"course.alpine_switchback": "res://assets/audio/alpine_theme_candidate.wav",
@@ -180,6 +182,8 @@ var _audio_ids: Array[String] = []
 var _audio_director: Director = null
 var _audio_mix: MixPlayer = null
 var _music_player: AudioStreamPlayer = null
+var _course_music: AudioStreamWAV
+var _results_music: AudioStreamWAV
 var _audio_focused := true
 var _audio_revisions := 0
 var _audio_error := ""
@@ -729,37 +733,19 @@ func _initialize_audio() -> bool:
 	var theme_path: String = COURSE_THEME_PATHS.get(_active_event.course_id, "")
 	if theme_path.is_empty():
 		return _audio_reject("no race theme assigned to " + _active_event.course_id)
-	var imported := load(theme_path) as AudioStreamWAV
-	if imported == null or imported.data.is_empty():
-		return _audio_reject("race theme WAV could not be loaded")
-	# The dummy driver can retain a playback object until process exit. Play a
-	# fresh stream so that object cannot pin the cached imported resource.
-	var stream := AudioStreamWAV.new()
-	stream.format = imported.format
-	stream.mix_rate = imported.mix_rate
-	stream.stereo = imported.stereo
-	stream.data = imported.data
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	# The default WAV import compresses to QOA, so `data` is not PCM and its byte
-	# size says nothing about frames. Derive the frame count from the decoded
-	# stream length, which is valid for PCM, IMA ADPCM and QOA alike.
-	stream.loop_end = int(round(stream.get_length() * float(stream.mix_rate)))
-	if stream.loop_end <= 0:
-		return _audio_reject("race theme has no decodable length")
+	_course_music = MusicLoop.from_wav(theme_path)
+	_results_music = MusicLoop.from_wav(RESULTS_THEME_PATH)
+	if _course_music == null or _results_music == null:
+		return _audio_reject("race or results theme has no decodable audio")
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "RaceTheme"
-	_music_player.stream = stream
-	_music_player.volume_db = _music_db(music)
+	_music_player.stream = _course_music
+	_music_player.volume_db = MusicLoop.volume_db(music)
 	add_child(_music_player)
 	_music_player.play()
 	if flow != null:
 		_sync_audio_state()
 	return true
-
-
-func _music_db(volume: float) -> float:
-	return Director.MIN_VOLUME_DB if volume <= Director.SILENCE_LINEAR else clampf(linear_to_db(volume), Director.MIN_VOLUME_DB, 0.0)
 
 
 func _committed_audio_mix(effects_volume: float) -> Dictionary:
@@ -826,15 +812,20 @@ func set_audio_focused(focused: bool) -> void:
 func _sync_audio_state() -> void:
 	if _audio_director == null or _audio_mix == null or _music_player == null:
 		return
-	var silent: bool = paused or not _audio_focused or flow == null or (flow.snapshot()["state"] != Flow.State.RACING)
+	var state: int = Flow.State.MENU if flow == null else flow.snapshot()["state"]
+	var racing := state == Flow.State.RACING
+	var results := state == Flow.State.RESULTS
 	_audio_director.set_paused(paused)
-	var racing: bool = flow != null and (flow.snapshot()["state"] == Flow.State.RACING)
 	_audio_director.set_muted(not _audio_focused or not racing)
 	if not _audio_mix.apply():
 		_audio_error = _audio_mix.get_last_error()
-	_music_player.stream_paused = silent
-	var music := _profile_volume("music_volume", DEFAULT_MUSIC_VOLUME)
-	_music_player.volume_db = Director.MIN_VOLUME_DB if is_nan(music) else _music_db(music)
+	var theme := _results_music if results else _course_music
+	if _music_player.stream != theme:
+		_music_player.stop()
+		_music_player.stream = theme
+		_music_player.play()
+	_music_player.stream_paused = paused or not _audio_focused or not (racing or results)
+	_music_player.volume_db = MusicLoop.volume_db(_profile_volume("music_volume", DEFAULT_MUSIC_VOLUME))
 
 
 func _audio_reject(reason: String) -> bool:
@@ -852,6 +843,8 @@ func _teardown_audio() -> void:
 		remove_child(_music_player)
 		_music_player.free()
 		_music_player = null
+	_course_music = null
+	_results_music = null
 	if _audio_director != null:
 		_audio_director.teardown()
 		_audio_director = null
@@ -1574,6 +1567,7 @@ func _submit_results() -> void:
 	if not bool(submitted.get("ok", false)):
 		last_step_error = "result submission refused: " + str(submitted.get("error", ""))
 		return
+	_sync_audio_state()
 	if _cup_session != null:
 		_show_local_cup_results(entries)
 		return
@@ -1782,6 +1776,7 @@ func _submit_time_attack_result(timed: Dictionary, reason: String = "") -> bool:
 	if not bool(submitted.get("ok", false)):
 		last_step_error = "Time Attack result refused: " + str(submitted.get("error", ""))
 		return false
+	_sync_audio_state()
 	var lines: Array[String] = [_course_display_name.to_upper(), "TIME ATTACK"]
 	if finished:
 		lines.append("Flying lap  " + _format_race_time(float(elapsed_us) / 1000000.0))
@@ -1817,6 +1812,7 @@ func _submit_arcade_rush_result(reason := "time_limit") -> bool:
 	if not accepted["ok"]:
 		last_step_error = str(accepted["error"])
 		return false
+	_sync_audio_state()
 	var lines: Array[String] = [_course_display_name.to_upper(), "ARCADE RUSH"]
 	if won:
 		lines.append("Finish  " + _format_race_time(float(timer.clock_us) * 0.000001))

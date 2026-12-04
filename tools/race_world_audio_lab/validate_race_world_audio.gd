@@ -158,7 +158,7 @@ func _run() -> void:
 	check(_world.update_audio_mix(slip_mix.listener, slip_mix.cars), "audio mix accepts drift_slip_deg=10")
 	human_car.drift_slip_deg = 0.0
 
-	# Results are also non-racing: music and mix must not continue there.
+	# Abandon returns to the menu and silences the old race audio immediately.
 	_world.flow.apply_event(Flow.Event.ABANDON)
 	_world._sync_audio_state()
 	check(_world._audio_director.is_muted() and _world._music_player.stream_paused, "non-racing state mutes both")
@@ -173,10 +173,27 @@ func _run() -> void:
 	check(_world.ownership_report()["audio"]["mix_players"] == 0, "zero mix players after menu return")
 	check(_world.ownership_report()["audio"]["music_players"] == 0, "zero music players after menu return")
 	check(_count_players(root) == 0, "zero leaked AudioStreamPlayer nodes after menu return")
-	var menu: Node = load("res://scenes/main_menu.tscn").instantiate()
+	var menu := load("res://scenes/main_menu.tscn").instantiate() as MainMenuPlaceholder
 	root.add_child(menu)
 	check(menu.name == "MainMenu", "real main menu instantiated after teardown")
-	check(_count_players(menu) == 0, "menu scene owns zero leaked audio players")
+	check(_count_players(menu) == 1, "menu owns only its original music player")
+	var menu_stream := load("res://assets/audio/menu_candidate.wav") as AudioStreamWAV
+	check(menu._menu_music != null and menu._menu_music.stream.data == menu_stream.data,
+		"menu selects the original menu soundtrack")
+	check(menu._menu_music.stream.loop_end == roundi(menu_stream.get_length() * menu_stream.mix_rate),
+		"menu soundtrack loops through the imported samples")
+	var owner := menu._menu_music
+	menu._garage_button.pressed.emit()
+	check(menu._garage_panel.visible and menu._menu_music == owner and _count_players(menu) == 1,
+		"opening Garage retains the same player")
+	menu._music_slider.value = 0.0
+	check(menu._menu_music.volume_db == Director.MIN_VOLUME_DB, "menu slider mutes immediately")
+	menu._music_slider.value = 0.5
+	check(is_equal_approx(menu._menu_music.volume_db, linear_to_db(0.5)), "menu slider updates playback gain")
+	menu._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(menu._menu_music.stream_paused, "menu pauses on focus loss")
+	menu._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(not menu._menu_music.stream_paused, "menu resumes on focus regain")
 	menu.free()
 	Presentation.profile_snapshot["settings"]["effects_volume"] = "loud"
 	var refused := World.new()

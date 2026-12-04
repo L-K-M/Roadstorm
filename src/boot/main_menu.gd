@@ -16,6 +16,8 @@ const BACKUP_PATH := "user://roadstorm-profile.json.bak"
 const DEFAULT_NAME := "Racer One"
 const PROFILE_SLOT_IDS := ["guest", "player_one", "local_profile_two", "local_profile_three", "local_profile_four"]
 const PROFILE_SLOT_NAMES := ["Guest (read-only)", "Slot 1", "Slot 2", "Slot 3", "Slot 4"]
+const MusicLoop := preload("res://src/audio/music_loop.gd")
+const MENU_THEME_PATH := "res://assets/audio/menu_candidate.wav"
 const DEFAULT_MUSIC := 0.75
 const DEFAULT_EFFECTS := 0.5
 const CATALOG_PATH := "res://content/courses/catalog.json"
@@ -87,6 +89,7 @@ var _selected_slot := 1
 var _guest := false
 var _pending_slot := -1
 var _profile_paths_are_test_seam := false
+var _menu_music: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -132,9 +135,45 @@ func _ready() -> void:
 	_quit_button.pressed.connect(_on_quit_pressed)
 	_save_button.pressed.connect(_on_save_pressed)
 	_profile_slot.grab_focus()
+	_start_menu_music()
 	# Stable ready marker, printed last so it proves _ready completed. The boot
 	# smoke wrapper and the exported-package launch probe require this exact line.
 	print("[menu] main menu ready")
+
+
+func _start_menu_music() -> void:
+	var stream := MusicLoop.from_wav(MENU_THEME_PATH)
+	if stream == null:
+		push_warning("Menu theme has no decodable audio")
+		return
+	_menu_music = AudioStreamPlayer.new()
+	_menu_music.name = "MenuTheme"
+	_menu_music.stream = stream
+	add_child(_menu_music)
+	_music_slider.value_changed.connect(_update_menu_music)
+	_update_menu_music(_music_slider.value)
+	if AudioServer.get_driver_name() != "Dummy":
+		_menu_music.play()
+
+
+func _update_menu_music(volume: float) -> void:
+	if _menu_music != null:
+		_menu_music.volume_db = MusicLoop.volume_db(volume)
+
+
+func _notification(what: int) -> void:
+	if _menu_music == null:
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_menu_music.stream_paused = true
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		_menu_music.stream_paused = false
+
+
+func _exit_tree() -> void:
+	if _menu_music != null:
+		_menu_music.stop()
+		_menu_music.stream = null
 
 
 func _on_local_lobby_pressed() -> void:
@@ -785,6 +824,7 @@ func _apply_profile(profile: Dictionary) -> void:
 	_profile = profile.duplicate(true)
 	_name_edit.text = str(profile["display_name"])
 	_music_slider.set_value_no_signal(float(profile["settings"]["music_volume"]))
+	_update_menu_music(_music_slider.value)
 	_effects_slider.set_value_no_signal(float(profile["settings"]["effects_volume"]))
 	_units_option.select(0 if profile["settings"]["units"] == "metric" else 1)
 	_credits.text = "%d credits" % int(profile.get("credits", 0))
