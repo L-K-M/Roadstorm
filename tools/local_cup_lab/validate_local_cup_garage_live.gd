@@ -56,6 +56,7 @@ func _run() -> void:
 	var session: LocalCup
 	var frozen_grid: Dictionary = {}
 	var receipts: Dictionary = {}
+	var replacement_pad := PlayerRoster.Device.gamepad(1, "live-garage-replacement", "Replacement pad")
 	for round_index in 2:
 		lobby._start_button.pressed.emit()
 		var race := await _scene("res://scenes/race.tscn") as RaceWorld
@@ -86,11 +87,24 @@ func _run() -> void:
 			_check(receipts["car.sparrow"].levels == {"engine": 2, "tires": 1, "chassis": 0}
 				and receipts["car.slidewinder"].levels == {"engine": 1, "tires": 2, "chassis": 0}
 				and receipts["car.balanced_starter"].levels == {"engine": 0, "tires": 0, "chassis": 0}, "first grid uses three distinguishable saved configurations")
+			_check(race._local_controls.device_disconnected(2)["ok"], "P3 disconnects before the first Cup drive")
+			race._apply_local_pause()
+			race._request_device_replacement(2, 0)
+			race._request_device_replacement(2, 0)
+			var controls := race._local_controls
+			_check(controls.pending_replacement_slot() == 2, "host authorizes the selected Cup seat")
+			controls.offer_replacement_button(replacement_pad, JOY_BUTTON_A, false)
+			var paired := controls.offer_replacement_button(replacement_pad, JOY_BUTTON_A, true)
+			_check(bool(paired.get("ok", false)) and controls.device_for_slot(2).matches(replacement_pad),
+				"replacement key reaches the first race without rebuilding the grid")
 			var new_profile := Schema.default_profile("different_profile", "New Racer")
 			var replacement := Schema.seal(new_profile)
 			_check(replacement.ok, "replacement profile is valid")
 			Flow.profile_snapshot = replacement.profile
 
+		if round_index == 1:
+			_check(race._local_controls.device_for_slot(2).matches(replacement_pad),
+				"the next real race retains the replacement controller")
 		await _drive_round(race)
 		_check(race.simulation.state.is_finished and race.last_step_error.is_empty(), "round %d finishes through real physics" % (round_index + 1))
 		_check(race.flow.snapshot().state == GameFlow.State.RESULTS and not race.flow.accepted_result().is_empty(), "actual race submits its classification")
@@ -108,6 +122,8 @@ func _run() -> void:
 		if round_index == 0:
 			_check(lobby.profile.profile_id == "different_profile" and lobby.car_ids().size() == 3
 				and lobby.profile.upgrades["car.sparrow"].equipped.engine == 0, "returned lobby reads a different profile with stock upgrades")
+			_check(lobby.router.roster().device_at(2).matches(replacement_pad),
+				"the intervening lobby keeps the replacement on the same seat")
 			_check(lobby._cup_garage_mode == "garage" and lobby._garage_option.disabled, "returned lobby shows the session’s locked Garage mode")
 			_check(lobby._displayed_loadout("car.sparrow") == receipts["car.sparrow"]
 				and lobby._displayed_loadout("car.slidewinder") == receipts["car.slidewinder"], "returned picker describes each car's own saved configuration")

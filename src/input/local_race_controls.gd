@@ -82,6 +82,8 @@ var _lifecycle := SessionLifecycle.new(_roster)
 var _router := InputRouter.new(_roster, _lifecycle)
 var _frame_validator := InputRouter.new(PlayerRoster.new())
 var _fresh_neutral_slots: Dictionary = {}
+var _replacement_slot := -1
+var _replacement_held: Dictionary = {}
 
 
 func roster() -> PlayerRoster:
@@ -202,8 +204,95 @@ func device_reconnected(p_slot: int) -> Dictionary:
 		return _refuse("invalid_slot", "slot is not configured")
 	var result: Dictionary = _router.reconnect(device).duplicate(true)
 	if bool(result.get("ok", false)):
+		if _replacement_slot == p_slot:
+			cancel_device_replacement()
 		_fresh_neutral_slots[p_slot] = true
 	return result
+
+
+## Begin one explicit pairing selection for a disconnected human seat. The
+## caller owns authorization UI; this gate owns identity, pause and liveness.
+func begin_device_replacement(p_slot: int) -> Dictionary:
+	if _replacement_slot != -1:
+		return _refuse("selection_pending", "cancel the current replacement selection first")
+	if not _configured_slots.has(p_slot) or _lifecycle.participant_for_slot(p_slot).is_empty():
+		return _refuse("invalid_slot", "replacement requires a bound configured seat")
+	if _lifecycle.is_slot_retired(p_slot) or _lifecycle.is_slot_ai(p_slot):
+		return _refuse("seat_unavailable", "live, retired and AI seats cannot be claimed")
+	if not _lifecycle.is_slot_unavailable(p_slot):
+		return _refuse("seat_available", "only a disconnected seat can be replaced")
+	if not _lifecycle.is_attempt_live() or not _lifecycle.is_paused():
+		return _refuse("not_paused", "replacement requires a live paused attempt")
+	_replacement_slot = p_slot
+	_replacement_held.clear()
+	_seed_replacement_buttons()
+	return _replacement_ok("selected", "P%d selected. Press A on the replacement controller after releasing it." % (p_slot + 1))
+
+
+func cancel_device_replacement() -> void:
+	_replacement_slot = -1
+	_replacement_held.clear()
+
+
+func pending_replacement_slot() -> int:
+	return _replacement_slot
+
+
+## Routing indices can be reused after hot-plug. The prior fingerprint
+## is still reserved for reconnect, and only its selected seat can be replaced.
+func can_offer_replacement(p_device: PlayerRoster.Device) -> bool:
+	if _replacement_slot == -1 or p_device == null or not p_device.is_valid():
+		return false
+	if p_device.kind != PlayerRoster.Device.DeviceKind.GAMEPAD:
+		return false
+	var slot := _roster.slot_index_for_device(p_device)
+	return slot == -1 or (slot == _replacement_slot and not _roster.device_at(slot).matches(p_device))
+
+
+## Claim only on a fresh A edge. A controller connected after selection
+## first has to release A to avoid treating a held button as consent.
+func offer_replacement_button(p_device: PlayerRoster.Device, p_button: int, pressed: bool) -> Dictionary:
+	if p_button != JOY_BUTTON_A or not can_offer_replacement(p_device):
+		return _refuse("device_unowned", "press A on an unowned connected controller")
+	if not _lifecycle.is_attempt_live() or not _lifecycle.is_paused():
+		cancel_device_replacement()
+		return _refuse("selection_stale", "replacement requires a live paused attempt")
+	var slot := _replacement_slot
+	if not _lifecycle.is_slot_unavailable(slot) or _lifecycle.is_slot_retired(slot) or _lifecycle.is_slot_ai(slot):
+		cancel_device_replacement()
+		return _refuse("selection_stale", "the selected seat is no longer disconnected")
+	var key := _replacement_fingerprint(p_device)
+	var was_held := bool(_replacement_held.get(key, true))
+	_replacement_held[key] = pressed
+	if not pressed or was_held:
+		return _replacement_ok("waiting", "Release A, then press it to claim this seat.")
+	var result := _router.replace_device(slot, p_device)
+	if not bool(result.get("ok", false)):
+		return result
+	# Rebuild every validation identity after a slot's routing key or GUID changes.
+	_frame_validator = InputRouter.new(PlayerRoster.new())
+	for configured in _configured_slots:
+		var owner := device_for_slot(configured)
+		if owner != null:
+			_frame_validator.attach_device(owner)
+	_fresh_neutral_slots[slot] = true
+	cancel_device_replacement()
+	return result
+
+
+func _replacement_fingerprint(device: PlayerRoster.Device) -> String:
+	return device.id() + ":" + device.guid
+
+
+func _seed_replacement_buttons() -> void:
+	for index: int in Input.get_connected_joypads():
+		var device := PlayerRoster.Device.gamepad(index, Input.get_joy_guid(index), Input.get_joy_name(index))
+		if can_offer_replacement(device):
+			_replacement_held[_replacement_fingerprint(device)] = Input.is_joy_button_pressed(index, JOY_BUTTON_A)
+
+
+func _replacement_ok(p_code: String, p_message: String) -> Dictionary:
+	return {"ok": true, "code": p_code, "message": p_message, "slot": _replacement_slot}
 
 
 ## Explicit OS focus notifications, forwarded to the existing lifecycle.

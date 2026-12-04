@@ -1329,8 +1329,10 @@ Jolt validation.
 
 - `a565eff` repaired host authority when the last connected Local Cup
   host withdraws and another seat reconnects. The 35-check real scene and
-  909 lifecycle checks passed. Active in-race controller replacement is
-  still being verified in a private stage.
+  909 lifecycle checks passed. The pause menu now supports confirmed
+  controller replacement. The live replacement lab passed 48 checks and
+  the two-round Garage Cup lab passed 93. Physical hot-plug remains open.
+  [Replacement evidence](evidence/j50-in-race-controller-replacement-20261204.md).
 - `6fd0026` animated Alpine's cable cars and `a76cb1d` Stormpeak's
   turbines. Scoped independent reviews passed at `a76cb1d` on game
   state, scenic pause, clearance and kinematic drift scoring.
