@@ -1297,3 +1297,30 @@ Jolt validation.
   Its best candidate p99 was 5.285 ms against the 4.0 ms target. The
   trial remains out of production and optimization training remains
   held.
+
+## 2026-12-04 Stock and Garage, scenery and desktop build
+
+- Solo Quick Race and Time Attack offer Stock or Garage. In the real
+  76-check lab, Garage Time Attack finished a lap, saved a best time and
+  reloaded its matching ghost. The Stock rules retain standalone records
+  and targets. [Solo evidence](evidence/solo-stock-garage-20261204.md).
+- Local Cup Garage passed 159 rules checks and 88 checks over two real
+  three-lap Coastal rounds. Every grid entry used its frozen upgrades and
+  paint. Stock Cup rules passed 914 checks, lobby routing 107 and
+  confirmed withdrawal 34.
+  [Garage evidence](evidence/j50-local-cup-garage-20261204.md).
+- The race scene now places authored scenery on all six circuits.
+  Emerald passed 33 checks, Canyon 33, Metro 42 and Stormpeak 52.
+  The Metro bridge and Stormpeak portal rejected deliberately lowered
+  geometry. [Metro and Stormpeak evidence](evidence/j51-metro-stormpeak-landmarks-20261204.md).
+- The `95075da` snapshot produced macOS, Windows and Linux smoke
+  packages with validated inventories and legal texts. The ad hoc
+  macOS app passed native headless and windowed launch on Apple Silicon.
+  Windows and Linux were cross-exports in this local run. The Linux
+  release-purpose control exited 1. It found 15 packaged candidate
+  assets flagged for exclusion, in 102 paths.
+- Combining grounded follower reuse and staggered Classic planning in
+  a private Jolt trial yielded 5.104 and 5.099 ms p99. Two same-stage
+  controls measured 5.412 and 5.385 ms. All four eight-car runs passed
+  54 functional checks. The phased plans changed paths, exceeded the
+  4.0 ms gate and remain a private experiment.

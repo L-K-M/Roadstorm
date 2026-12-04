@@ -7,10 +7,16 @@
 
 An original, colorful arcade racer inspired by the energy of early polygonal racing games: generous drifting, memorable roads, lively scenery, assertive opponents, and four-player local split-screen.
 
-The development build includes solo Quick Race, Time Attack with local
-personal-best ghosts, and local exhibitions for up to four players. The
-pinned macOS development package has passed a native headless launch.
-See [current status](docs/STATUS.md) for play checks and remaining release gates.
+The development build has six circuits, twelve cars, a tutorial,
+Practice, Quick Race, Time Attack with local ghosts, and Arcade Rush.
+Save a profile to play Coastal and Highlands Career cups or equip
+Garage upgrades. The local lobby supports up to four players. All four
+Local Cup schedules are available with Stock loaners or the selected
+saved profile's Garage cars. Current opponents use Classic AI.
+
+The macOS development package has passed native headless and windowed
+launch. See [current status](docs/STATUS.md) for verification and
+remaining release gates.
 
 ## Implementation execution
 

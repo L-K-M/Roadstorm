@@ -131,3 +131,14 @@ This is an interim log, not an assertion that any M0–M9 gate has passed.
 
 2026-11-29 00:05 UTC — Continued the M1/M2 implementation batch. Committed the M1.3 drift motor kernel (`bd46949`, 21 cases / 5359 checks), the DriveLab drift wiring (`b42ab74`, 18 / 6670), the handling-comparison drift leg (`ecb4e74`, 7 / 216), the authored drift-coefficient mapping (`bdc9f93`, comparison 279 / data lab 805 / car-draft 571 / pure motor 21 / 5359), the closed-loop transported-frame slice (`e997c10`, 8 / 2191), the closed strip baker and closure-seam measurement (`873365d`, strip 9 / 761, seam 42 / 130 over 4318 poses), the surge kernel (`f9d5658`, 27 / 5508), the DriveLab surge trigger wiring (`dede316`, 19 / 10948), the surge-on/off and candidate measurement (`0acaa9c`, 10 / 457), and the drafting model with a two-car measurement (`a858123`, 10 / 299). Each was independently reproduced by the coordinator from a frozen archive.
 2026-11-29 00:05 UTC — Completed the overdue independent dual checkpoint review of exact `6acbec5` (base `3aa24da`) with LongCat 2.5 and StepFun 5 Preview on separate immutable archives. Both returned pass and reproduced every coordinator number. Dispositioned in `cbf32a7`: fixed the stale drift README claims and the unimplemented drift/grip ratio gate wording; disabled the surge in the drift leg so the elapsed comparison isolates the drift response; added a public DriveLab `set_measurement_axis` instead of writing a private field; recorded the surge top-speed cap and the drafting maximum-speed allowance as open integration items; refreshed the STATUS lease line. The comparison passes 457 checks after the changes. Remaining optional findings (IMPLEMENTATION_LOG gap, carried-over seam-spacing breadth, harness-only failure probe, dead constant, TMPDIR scratch default) are deferred with reasons.
+
+## 2026-12-04 Local Cup Garage and roadside scenes
+
+Codex coordinated the `f7c475f` Local Cup Garage and `95075da`
+Metro and Stormpeak integrations. StepFun 5 Preview through Pi authored
+the initial Garage implementation and the scenery geometry. The
+coordinator revised the Garage authority and verified two real rounds,
+reviewed renderer captures, refined the two course scenes and exercised
+overhead-clearance failure controls. The scoped Garage audit used
+Reflection Beam Contributor through Command Code. Evidence and current
+release gates are in the [status log](STATUS.md).
