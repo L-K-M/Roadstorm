@@ -1076,6 +1076,7 @@ func _begin_attempt() -> void:
 		last_step_error = "simulation restore refused"
 		return
 	var next_simulation: Simulation = restored["simulation"]
+	next_simulation.set_live_telemetry_limit(Simulation.PRACTICE_TELEMETRY_LIMIT)
 	if _drift_style_zones != null and not next_simulation.enable_style_scoring(HUMAN_ID, _drift_style_zones):
 		last_step_error = "Style setup refused"
 		return

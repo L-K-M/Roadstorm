@@ -95,6 +95,9 @@ var personality := ClassicPlanner.Personality.BALANCED
 var seed_value := 0
 var max_ticks := DEFAULT_MAX_TICKS
 var telemetry: Array[Dictionary] = []
+## Zero retains complete offline/replay history. Interactive scenes may opt
+## into a recent diagnostic window without changing any committed race state.
+var _telemetry_limit := 0
 var diagnostic := ""
 var last_refusal: Dictionary = {}
 var _frame_index := 0
@@ -235,6 +238,8 @@ static func build(
 	if not bool(built_state["ok"]):
 		return built_state
 	sim.state = built_state["state"]
+	if sim.state.finish_policy == RaceState.FinishPolicy.FREE_RUN:
+		sim.set_live_telemetry_limit(PRACTICE_TELEMETRY_LIMIT)
 	var built_rules := RaceRules.build(p_progress, {"tick_rate_hz": sim.state.tick_rate_hz})
 	if not bool(built_rules["ok"]):
 		return built_rules["refusal"]
@@ -348,6 +353,24 @@ func _grid_state() -> Dictionary:
 		var runtime: CarRuntime = cars[id]
 		out[id] = {"station_m": runtime.station_m, "lateral_m": runtime.lateral_m, "distance_m": runtime.distance_m, "grid_slot": state.participant(id).grid_slot, "personality": runtime.personality_name}
 	return out
+
+
+## Runtime-only interactive history bound. Zero restores complete recording;
+## this is deliberately absent from initial-state/replay options and schemas.
+func set_live_telemetry_limit(p_limit: int) -> bool:
+	if p_limit < 0:
+		return false
+	_telemetry_limit = p_limit
+	if _telemetry_limit > 0:
+		while telemetry.size() > _telemetry_limit:
+			telemetry.pop_front()
+	return true
+
+
+func _append_telemetry(p_record: Dictionary) -> void:
+	if _telemetry_limit > 0 and telemetry.size() >= _telemetry_limit:
+		telemetry.pop_front()
+	telemetry.append(p_record)
 
 
 ## Runs to completion or the explicit tick cap. Optional per-tick command
@@ -507,12 +530,7 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		"events": advanced["events"].duplicate(true),
 		"proximity_pairs": proximity,
 	}
-	if state.finish_policy == RaceState.FinishPolicy.FREE_RUN:
-		# Interactive Practice streams indefinitely. Keep only a bounded recent
-		# diagnostic window rather than retaining every committed tick.
-		if telemetry.size() >= PRACTICE_TELEMETRY_LIMIT:
-			telemetry.pop_front()
-	telemetry.append(tick_record)
+	_append_telemetry(tick_record)
 	return {"ok": true}
 
 

@@ -457,7 +457,7 @@ func _step_countdown() -> Dictionary:
 	return {"ok": true}
 
 func _commit_record(p_events: Array) -> void:
-	owner_simulation().telemetry.append({
+	owner_simulation()._append_telemetry({
 		"tick": owner_simulation().state.race_ticks,
 		"phase_before": "running" if owner_simulation().state.phase == RaceState.Phase.RUNNING else "countdown",
 		"backend": BACKEND_ID,

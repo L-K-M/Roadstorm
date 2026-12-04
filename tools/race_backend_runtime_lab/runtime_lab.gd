@@ -2,6 +2,7 @@ extends SceneTree
 ## Real RaceWorld scene, actual CourseSceneInstance collision and explicit Jolt.
 const RACE_PATH := "res://scenes/race.tscn"
 const WorldScript := preload("res://src/presentation/race_world.gd")
+const Simulation := preload("res://src/race/race_simulation.gd")
 const Replay := preload("res://src/race/race_replay.gd")
 const MotionTick := preload("res://src/race/race_motion_tick.gd")
 const MotorBody := preload("res://src/simulation/motor_body_adapter.gd")
@@ -86,6 +87,7 @@ func _run() -> void:
 		_finish()
 		return
 	var sim = world.simulation
+	_check(sim._telemetry_limit == Simulation.PRACTICE_TELEMETRY_LIMIT, "RaceWorld opts into live telemetry bound")
 	_check(sim.jolt_backend != null, "explicit Jolt backend attached")
 	_check(Replay.capture(sim, {}).get("code") == Replay.Refusal.BAD_SCHEMA, "kinematic replay capture refuses attached Jolt")
 	_check(not sim.attach_jolt_backend(world.get_world_3d()).get("ok", false), "duplicate Jolt attachment refuses")
@@ -205,6 +207,12 @@ func _run() -> void:
 			active += 1
 	_check(active == 8, "eight racers remain active through the scripted case")
 	_check(sim.telemetry.all(func(record: Dictionary) -> bool: return record.get("backend", "") == sim.jolt_backend.BACKEND_ID), "telemetry identifies new backend")
+	_check(sim.telemetry.size() == Simulation.PRACTICE_TELEMETRY_LIMIT, "1500-tick Jolt live trace remains bounded")
+	_check(int(sim.telemetry.front()["tick"]) == sim.state.race_ticks - Simulation.PRACTICE_TELEMETRY_LIMIT + 1
+		and int(sim.telemetry.back()["tick"]) == sim.state.race_ticks, "Jolt bound retains newest committed tick witness")
+	metrics["telemetry_records"] = sim.telemetry.size()
+	metrics["telemetry_first_tick"] = int(sim.telemetry.front()["tick"])
+	metrics["telemetry_last_tick"] = int(sim.telemetry.back()["tick"])
 	durations.sort()
 	var p99 := durations[int(ceil(durations.size() * 0.99)) - 1] if not durations.is_empty() else INF
 	metrics["sequential_ticks"] = completed_ticks
