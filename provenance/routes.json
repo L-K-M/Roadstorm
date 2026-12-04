@@ -511,13 +511,15 @@
       ],
       "identifiers": [
         "vibe:mistral-large-4",
-        "vibe:mistral-large-4-0-3"
+        "vibe:mistral-large-4-0-3",
+        "mistral/mistral-large-4"
       ],
       "manifest_keys": [],
       "header_patterns": [
         "Mistral Vibe",
         "VIBE_ACTIVE_MODEL=",
-        "through Vibe"
+        "through Vibe",
+        "Mistral Large 4 via Vibe"
       ]
     },
     {
@@ -608,6 +610,44 @@
       "identifiers": [],
       "manifest_keys": [],
       "header_patterns": []
+    },
+    {
+      "id": "command-code-reflection-beam",
+      "status": "UNKNOWN/BLOCKING",
+      "roles": [
+        "review"
+      ],
+      "family": null,
+      "service": "Reflection Beam Contributor hosted preview through Command Code",
+      "models": [
+        "reflection/beam-contributor:free"
+      ],
+      "terms": [
+        "provenance/provider_terms/command-code/INTAKE.md"
+      ],
+      "identifiers": [
+        "reflection/beam-contributor:free"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "Reflection Beam Contributor (?:via|through) Command Code"
+      ]
+    },
+    {
+      "id": "unknown-j47-glm54",
+      "status": "UNKNOWN/BLOCKING",
+      "roles": [
+        "review"
+      ],
+      "family": "glm",
+      "service": "Unverified route for the J47 local exhibition checkpoint",
+      "models": [
+        "GLM 5.4"
+      ],
+      "terms": [],
+      "identifiers": [],
+      "manifest_keys": [],
+      "header_patterns": []
     }
   ],
   "review_attributions": {
@@ -634,6 +674,34 @@
     "review/implementation/m4b-v2-recheck-claude-opus-5-5-cdfa93f.md": {
       "route": "claude-code-owner-personal",
       "basis": "The report states it ran as Claude Code workflow subagents. docs/STATUS.md (2026-12-03 coordinator takeover) and docs/evidence/m4b-v2-recheck-decision-20261203.md place that run under the coordinator's Claude Code session on the owner's personal Claude account."
+    },
+    "review/implementation/checkpoint-3742bf3-step-5-preview.md": {
+      "route": "pi-stepfun",
+      "basis": "The reviewer line explicitly identifies Pi, the stepfun provider and the step-5-preview model."
+    },
+    "review/implementation/checkpoint-61cdd1c-stepfun.md": {
+      "route": "pi-stepfun",
+      "basis": "The report's route line identifies Pi and StepFun 5 Preview."
+    },
+    "review/implementation/checkpoint-edd3c91-step-5-preview.md": {
+      "route": "pi-stepfun",
+      "basis": "The report's route line identifies Pi and stepfun/step-5-preview."
+    },
+    "review/implementation/j16-j07-glm-5-3-845cc44.md": {
+      "route": "pi-zai-glm",
+      "basis": "The report's model/provider line specifies direct Z.ai GLM 5.3 through the Pi harness."
+    },
+    "review/implementation/playable-9415859-glm-5-3.md": {
+      "route": "pi-zai-glm",
+      "basis": "The report identifies the Pi harness and Z.ai provider. Its coding-plan wording describes the provider plan, not the client. The coordinator's checkpoint record specifies Pi."
+    },
+    "review/implementation/playable-e1f4a24-glm-5-3.md": {
+      "route": "pi-zai-glm",
+      "basis": "The report explicitly identifies the coordinator-verified direct Z.ai Pi invocation."
+    },
+    "review/implementation/j47-local-exhibition-6ad623e-glm-5-4.md": {
+      "route": "unknown-j47-glm54",
+      "basis": "The coordinator disposition attributes the model to GLM 5.4. The review and disposition do not identify its harness or user account."
     }
   }
 }
