@@ -1411,3 +1411,9 @@ The coordinator preserved existing asset-manifest key order during integration.
 This does not implement impact events, runtime part assembly, debris, visual
 approval or M5.9/M7.8 acceptance. See
 `docs/evidence/cosmetic-part-prep-integration-90ee1ae.md`.
+
+Commit `59f405f` passed the canonical local strict build and hosted CI run
+`47314105166`, including native headless Windows and Ubuntu launches. A
+committed-source Mistral review independently verified the 139 hashes and ran
+the full cosmetic acceptance entry. The Glyph committed-source recheck was
+limited to static inspection by an automatic shell permission rejection.
