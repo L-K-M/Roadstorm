@@ -12,6 +12,7 @@ checkout. From the snapshot root:
 ```sh
 godot --headless --editor --import --quit
 godot --headless --script res://tools/alpine_landmarks_lab/validate_alpine_landmarks_lab.gd
+godot --headless --script res://tools/alpine_cable_car_lab/validate_alpine_cable_car.gd
 godot --headless --script res://tools/riviera_landmarks_lab/validate_riviera_landmarks_lab.gd
 ```
 
@@ -27,6 +28,12 @@ Recorded anchors: waterfall `550 m`, cable-car line `2036 m`, snow peaks and
 viaduct frame `2378 m`. The latter is a distant authored arcade viaduct echo;
 the road's actual deck and piers remain owned by `CourseSceneBaker` and its
 32 m Alpine bridge override.
+
+The cable-car proof advances the actual world's single owner through a
+40-second cycle at 0.5-second samples, checks opposing travel on separate
+cables, local and sampled road/shoulder clearance, authored footprints,
+RaceWorld pause/resume propagation, collision absence, scene cost and detached
+canonical rebuild/sample parity. The static 26-check proof is unchanged.
 
 ## Coordinator capture
 
@@ -47,4 +54,5 @@ and capture approaches to stations 550, 2036 and 2378 m, plus a rearward view
 of the viaduct descent. The landmark root is
 `world.course_root/AlpineAuthoredLandmarks`; its
 `course_landmark_summary` metadata carries world positions and anchors.
-No new pause, animation or process owner is introduced.
+No GUI renderer is used by these checks. They do not establish perceptual
+quality or final performance.

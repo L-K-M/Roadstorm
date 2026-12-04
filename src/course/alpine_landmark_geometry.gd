@@ -1,8 +1,11 @@
 class_name AlpineLandmarkGeometry
 extends RefCounted
 
-## Authored visual silhouettes for Alpine Switchback. Static only: no process
-## owner, animation, collision or mutation of the generated viaduct deck/piers.
+## Authored visual silhouettes for Alpine Switchback. Cables/supports remain
+## static; the two cabins have one separate deterministic visual owner. Nothing
+## here adds collision or mutates the generated viaduct deck/piers.
+
+const CableCarAnimation := preload("res://src/course/alpine_cable_car_animation.gd")
 
 const PINE := Color("#173f38")
 const COBALT := Color("#2559a8")
@@ -79,11 +82,13 @@ static func _cable_line(parent: Node3D, placement: Dictionary) -> void:
 		_box(parent, Vector3(8, 0.8, 1.4), Vector3(x, height - 0.4, 0), COBALT)
 	for z in [-2.2, 2.2]:
 		_box(parent, Vector3(across * 0.88, 0.22, 0.22), Vector3(0, -0.2, z), PINE)
-	for x in [-across * 0.22, across * 0.2]:
-		_cylinder(parent, 0.12, 23.0, Vector3(x, -11.5, -2.2), PINE)
-		_box(parent, Vector3(4.2, 3.2, 3.2), Vector3(x, -25.5, -2.2), CABIN)
-		_box(parent, Vector3(4.4, 0.35, 3.4), Vector3(x, -23.55, -2.2), SNOW)
-		_box(parent, Vector3(3.4, 1.0, 0.1), Vector3(x, -24.9, -0.55), COBALT)
+
+static func add_cable_car_animation(parent: Node3D, placement: Dictionary, period_s: float) -> AlpineCableCarAnimation:
+	var animation := CableCarAnimation.new()
+	animation.name = "CableCarAnimation"
+	parent.add_child(animation)
+	animation.configure(float(placement["across_m"]), period_s)
+	return animation
 
 static func _peaks_and_viaduct(parent: Node3D, placement: Dictionary) -> void:
 	var height := float(placement["height_m"])

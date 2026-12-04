@@ -1,10 +1,8 @@
 class_name CourseLandmarkBuilder
 extends RefCounted
 
-## Bounded visual-only Riviera, Alpine Switchback and Emerald Rally landmarks. Consumes CourseScenerySource's
-## resolved station anchors and canonical transported road frames. It never
-## adds collision, changes road/checkpoint data, or stages other course kits,
-## spectacle animation, audio or environment settings.
+## Builds visual landmarks at resolved station anchors. The Alpine cable-car
+## animation shares the same transported frames. Landmarks add no collision.
 
 const Scenery := preload("res://src/course/course_scenery_source.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
@@ -56,9 +54,10 @@ static func build_for_course(p_scenery_text: String, p_road: RoadSourceDocument)
 	var transported := Frames.build_closed_frame_table(sampled["table"])
 	if not transported["ok"]:
 		return _refuse("canonical frame transport failed")
-	return build(resolved["resolution"], transported["frame_table"], parsed["recipe"].to_dictionary()["landmarks"])
+	var recipe: Dictionary = parsed["recipe"].to_dictionary()
+	return build(resolved["resolution"], transported["frame_table"], recipe["landmarks"], recipe["spectacles"])
 
-static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks: Array) -> Dictionary:
+static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks: Array, p_spectacles: Array = []) -> Dictionary:
 	if typeof(p_resolution) != TYPE_OBJECT or not p_resolution is Scenery.Resolution:
 		return _refuse("expected CourseScenerySource.Resolution")
 	if typeof(p_frames) != TYPE_OBJECT or not p_frames is Frames.FrameTable:
@@ -70,6 +69,7 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 	root.name = str(profile["root"])
 	var records: Array = []
 	var triangles := 0
+	var cable_car: AlpineCableCarAnimation
 	for landmark in p_resolution.to_dictionary()["landmarks"]:
 		if not (profile["kinds"] as Array).has(str(landmark["kind"])):
 			continue
@@ -145,6 +145,14 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 					minf(1.0, float(placement["height_m"]) / bounds.end.y),
 					minf(1.0, float(placement["along_m"]) * 0.5 / maxf(absf(bounds.position.z), absf(bounds.end.z)))
 				)
+		if kind == "cable_car_line":
+			cable_car = AlpineGeometry.add_cable_car_animation(root, placement, _cable_car_period(p_spectacles))
+			cable_car.transform = group.transform
+			var travel := float(cable_car.get_meta(&"travel_half_span_m"))
+			if not _check_bridge_clearance(cable_car, p_frames, placement, 6.0, travel * 2.0):
+				root.free()
+				return _refuse("cable car travel enters the road clearance envelope")
+			triangles += _triangle_count(cable_car)
 		var mesh_triangles := _triangle_count(group)
 		var surface_count := _batch_by_material(group)
 		var record := {
@@ -162,7 +170,14 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 		"resolution_sha256": p_resolution.canonical_sha256,
 		"triangles": triangles, "landmarks": records,
 	})
-	return {"ok": true, "root": root, "summary": root.get_meta(&"course_landmark_summary")}
+	return {"ok": true, "root": root, "summary": root.get_meta(&"course_landmark_summary"), "cable_car": cable_car}
+
+static func _cable_car_period(spectacles: Array) -> float:
+	for record: Dictionary in spectacles:
+		if record["kind"] == "cable_car":
+			return float(record["period_s"])
+	return AlpineCableCarAnimation.PERIOD_S
+
 
 static func _pose(p_frames: Frames.FrameTable, station: float, landmark: Dictionary) -> Dictionary:
 	var frames := p_frames.frames
@@ -185,7 +200,7 @@ static func _pose(p_frames: Frames.FrameTable, station: float, landmark: Diction
 ## Measure the rendered beam and post bounds against the local road and
 ## shoulder envelope. Posts outside that envelope can extend into the ground.
 static func _check_bridge_clearance(
-	group: Node3D, table: Frames.FrameTable, placement: Dictionary, required_clearance_m: float
+	group: Node3D, table: Frames.FrameTable, placement: Dictionary, required_clearance_m: float, travel_m := 0.0
 ) -> bool:
 	var station := float(placement["anchor_s"])
 	var span := float(placement["along_m"]) * 0.5 + table.sample_spacing_m
@@ -208,7 +223,7 @@ static func _check_bridge_clearance(
 	var clearance := INF
 	for piece: MeshInstance3D in group.get_children():
 		var bounds := piece.transform * piece.mesh.get_aabb()
-		if bounds.position.x <= right and bounds.end.x >= left:
+		if bounds.position.x - travel_m <= right and bounds.end.x + travel_m >= left:
 			clearance = minf(clearance, bounds.position.y - high_point)
 	group.set_meta(&"bridge_corridor_clearance_m", clearance)
 	return is_finite(clearance) and clearance >= required_clearance_m

@@ -84,7 +84,12 @@ var _minimap: Minimap = null
 var _race_ui_theme: Theme = null
 var flow: Flow = null
 var attempt_id := 0
-var paused := false
+var paused := false:
+	set(value):
+		paused = value
+		if _alpine_cable_car != null:
+			_alpine_cable_car.set_scenic_paused(value)
+var _alpine_cable_car: AlpineCableCarAnimation
 var lab_driver_enabled := false
 var setup_error := ""
 var last_step_error := ""
@@ -369,6 +374,9 @@ func _initialize() -> bool:
 			return false
 		if landmarks["root"] != null:
 			instantiated["root"].add_child(landmarks["root"])
+			_alpine_cable_car = landmarks.get("cable_car")
+			if _alpine_cable_car != null:
+				_alpine_cable_car.set_scenic_paused(paused)
 	_course = instantiated["root"]
 	_course.name = _course_display_name
 	_course_scene_digest = str(instantiated["summary"]["digest"])
