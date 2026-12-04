@@ -1474,3 +1474,8 @@ remains significant, and the timing sample predates a final error-message
 fix; it is not evidence that the 4 ms race budget is met. See
 `docs/evidence/ordered-response-witness-20261204.md`. Full contact
 attribution, damage presentation and release acceptance remain open.
+
+Commit `0c944e7` passed hosted CI run `47340608858`, including all six jobs
+and native headless launches on Ubuntu and Windows. The coordinator also
+reran the 273-check witness lab from a fresh archive of the committed source.
+The 4 ms race budget and full contact attribution remain open.
