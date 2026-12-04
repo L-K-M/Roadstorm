@@ -12,7 +12,9 @@ origins. A no-hit continues ballistic motion; a refused query freezes motion
 for that tick without accumulating hidden gravity. Queries are bounded, and
 dynamic, animated and unsupported surfaces do not become a guessed floor. The
 ray-only sampler cannot find a static surface behind a rejected hit. Spark
-direction still uses a world-horizontal approximation on banks.
+direction in this candidate used a world-horizontal approximation on banks;
+the subsequent [banked-spark slice](banked-sparks-20261204.md) changes that
+direction while leaving visual acceptance open.
 
 ## Validation
 

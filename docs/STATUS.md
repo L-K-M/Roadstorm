@@ -1576,5 +1576,14 @@ physics ticks. Focused Jolt, RaceWorld, legacy visual and spark labs passed,
 as did the strict local build and two static scoped rechecks. A separate
 controlled wall-impact fixture observed published impact, detachment and
 landing on Riviera's baked road. The flags remain off by default; terrain
-rendering, banked spark direction, audio, four-view and 24-piece performance
+rendering, banked spark appearance, audio, four-view and 24-piece performance
 remain open. See [terrain evidence](evidence/terrain-aware-debris-20261204.md).
+
+## 2026-12-04 banked-spark preparation
+
+The development terrain path supplies support-plane slide direction and speed
+to the shared spark pool while retaining flat-mode behavior. Focused labs and
+the strict local build passed. One scoped review passed; the unavailable
+second review was waived by the user after alternate routes failed. Rendered
+appearance, audio, four-view, performance and release acceptance remain open.
+See [banked-spark evidence](evidence/banked-sparks-20261204.md).

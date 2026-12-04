@@ -67,6 +67,9 @@ func run_all(root: Node3D) -> Dictionary:
 		Callable(self, "_case_disabled_before_teardown_reconfigure_settings"),
 		Callable(self, "_case_deterministic_no_physics_no_rng"),
 		Callable(self, "_case_controller_integration_sparks_on_sliding_debris"),
+		Callable(self, "_case_banked_support_plane_emission"),
+		Callable(self, "_case_banked_invalid_vectors_fail_safe"),
+		Callable(self, "_case_flat_support_normal_parity"),
 	]:
 		_case_results.append(call.call())
 	var checks := 0
@@ -94,6 +97,7 @@ func run_all(root: Node3D) -> Dictionary:
 		"limitations": [
 			"Presentational only; no collision bodies, simulation mutation, race RNG, audio or scrape sound.",
 			"Sliding uses the controller's visual-only flat-ground approximation; no road/terrain handling is claimed.",
+			"Optional support normals preserve plane-tangent sliding in terrain mode; they do not change physics or collision queries.",
 			"Deterministic tests assert structure/caps/ordering, not perceptual visual approval or performance.",
 			"Conservative visibility: invalid/stale/omitted samples never spawn sparks; debris itself stays conservatively visible.",
 		],
@@ -608,6 +612,92 @@ func _case_controller_integration_sparks_on_sliding_debris() -> Dictionary:
 	case.check(world.find_children("*", "PhysicsBody3D", true, false).is_empty(), "no physics bodies in controller")
 	case.check(world.find_children("*", "CollisionShape3D", true, false).is_empty(), "no collision shapes in controller")
 	world.free()
+	return case.result()
+
+
+func _case_banked_support_plane_emission() -> Dictionary:
+	var case := Case.new()
+	case.name = "banked_support_plane_emission"
+	var pool := _pool()
+	var angle := deg_to_rad(20.0)
+	var normal := Vector3(-sin(angle), cos(angle), 0.0)
+	var direction := Vector3(cos(angle), sin(angle), 0.0)
+	var origin := Vector3(2.0, 3.0, -1.0)
+	var source := _source(1, 6.0, origin, direction)
+	source["support_normal"] = normal
+	var emitted := pool.feed_sources([source], 1.0, false)
+	case.check(emitted > 0, "banked tangent source emits sparks")
+	var snap := pool.snapshot()
+	case.check(not snap["sparks"].is_empty(), "banked source creates a spark record")
+	if not snap["sparks"].is_empty():
+		var expected_origin := origin + Vector3.UP * Pool.SPARK_ORIGIN_HEIGHT_M - direction * Pool.SPARK_BACK_OFFSET_M
+		var position := Vector3(snap["sparks"][0]["global_position"][0], snap["sparks"][0]["global_position"][1], snap["sparks"][0]["global_position"][2])
+		var velocity := Vector3(snap["sparks"][0]["velocity_m_s"][0], snap["sparks"][0]["velocity_m_s"][1], snap["sparks"][0]["velocity_m_s"][2])
+		case.check(position.distance_to(expected_origin) < 0.000001, "spark back offset follows the bank tangent, including its vertical component")
+		var phase := pool._deterministic_phase(1, int(snap["sparks"][0]["serial"]))
+		var back_speed := Pool.SPARK_BACK_SPEED_M_S * (0.55 + 0.45 * (1.0 + cos(phase)) * 0.5)
+		var up_speed := Pool.SPARK_UP_SPEED_M_S * (0.6 + 0.4 * (1.0 + sin(phase * 1.7)) * 0.5)
+		case.check(absf((velocity - Vector3.UP * up_speed).dot(normal)) < 0.000001, "lateral spark variation has no support-normal component")
+		var lateral := sin(phase) * Pool.SPARK_LATERAL_SPEED_M_S
+		var expected_velocity := -direction * back_speed + direction.cross(normal) * lateral + Vector3.UP * up_speed
+		case.check(velocity.distance_to(expected_velocity) < 0.000001, "bank tangent controls back offset and lateral emission while world-up kick is preserved")
+	pool.free()
+	return case.result()
+
+
+func _case_banked_invalid_vectors_fail_safe() -> Dictionary:
+	var case := Case.new()
+	case.name = "banked_invalid_vectors_fail_safe"
+	var pool := _pool()
+	var normal := Vector3(-0.3420201433, 0.9396926208, 0.0)
+	var direction := Vector3(0.9396926208, 0.3420201433, 0.0)
+	var invalid_normals := [Vector3.ZERO, Vector3(INF, 0.0, 0.0), Vector3(NAN, 0.0, 0.0), "not-a-vector"]
+	for bad_normal in invalid_normals:
+		var source := _source(1, 6.0, Vector3.ZERO, direction)
+		source["support_normal"] = bad_normal
+		pool.clear()
+		var emitted := pool.feed_sources([source], 1.0, false)
+		case.equal(emitted, 0, "invalid support normal skipped: " + str(bad_normal))
+		case.equal(pool.sliding_source_count(), 0, "invalid support normal source not counted")
+		case.equal(pool.spark_count(), 0, "invalid support normal creates no spark")
+	var inconsistent := [
+		_source(1, 6.0, Vector3.ZERO, normal),  # normal is not a tangent direction
+		_source(1, 6.0, Vector3.ZERO, Vector3.ZERO),
+		_source(1, 6.0, Vector3.ZERO, Vector3(INF, 0.0, 0.0)),
+		_source(1, 6.0, Vector3.ZERO, Vector3(NAN, 0.0, 0.0)),
+	]
+	for index in range(inconsistent.size()):
+		inconsistent[index]["support_normal"] = normal
+	pool.clear()
+	case.equal(pool.feed_sources(inconsistent, 1.0, false), 0, "zero, nonfinite and non-tangent directions skipped")
+	case.equal(pool.sliding_source_count(), 0, "inconsistent vectors not counted")
+	case.equal(pool.spark_count(), 0, "inconsistent vectors create no spark")
+	var valid := _source(2, 6.0, Vector3.ZERO, direction)
+	valid["support_normal"] = normal
+	case.check(pool.feed_sources(inconsistent + [valid], 1.0, false) > 0, "valid banked source survives alongside invalid vectors")
+	pool.free()
+	return case.result()
+
+
+func _case_flat_support_normal_parity() -> Dictionary:
+	var case := Case.new()
+	case.name = "flat_support_normal_parity"
+	var legacy := _pool()
+	var explicit_flat := _pool()
+	var sources := [_source(1, 4.0, Vector3.ZERO, Vector3.RIGHT), _source(2, 3.0, Vector3(5.0, 0.0, 0.0), Vector3(0.0, 0.0, 1.0))]
+	var with_normals := sources.duplicate(true)
+	for source in with_normals:
+		source["support_normal"] = Vector3.UP
+	var dt := 1.0 / 60.0
+	for _i in range(40):
+		legacy.feed_sources(sources, dt, false)
+		legacy.advance(dt)
+		explicit_flat.feed_sources(with_normals, dt, false)
+		explicit_flat.advance(dt)
+	case.equal(explicit_flat.snapshot(), legacy.snapshot(), "omitted normal and explicit world-up produce identical flat sparks")
+	case.check(explicit_flat.spark_count() > 0, "flat parity control emits sparks")
+	legacy.free()
+	explicit_flat.free()
 	return case.result()
 
 

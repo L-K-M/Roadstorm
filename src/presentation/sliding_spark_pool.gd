@@ -12,9 +12,10 @@ extends Node3D
 ## source serial and spark serial, so identical inputs always produce identical
 ## output. Invalid, nonfinite, stale, ineligible or excess inputs are dropped
 ## (fail safe for visual spawning); spawning at capacity skips new sparks rather
-## than evicting. Sliding sources are evaluated on the visual-only flat-ground
-## approximation owned by `CosmeticDamageController`; this is not road/terrain
-## handling.
+## than evicting. Terrain-mode sources may supply an optional finite, nonzero
+## `support_normal`; their `slide_direction` must be a finite nonzero tangent to
+## that plane. The pool projects neither invalid vectors nor gameplay physics.
+## Flat sources keep the historical world-X/Z interpretation.
 ##
 ## Source controls (deterministic; used by callers and tests):
 ##   * `feed_sources(sources, delta_seconds, reduced_sparks)`
@@ -28,9 +29,11 @@ extends Node3D
 ##
 ## Sliding source inputs are plain dictionaries; extra keys are ignored. A
 ## source is accepted only when `source_serial` is a nonnegative int,
-## `origin` is a finite `Vector3`, `slide_direction` is a finite horizontal
-## `Vector3` that normalizes to a nonzero length, and `slide_speed_m_s` is
-## finite and at least `SLIDE_MIN_SPEED_M_S`. Sources are deduplicated by
+## `origin` is a finite `Vector3`, `slide_direction` is finite and nonzero,
+## and `slide_speed_m_s` is finite and at least `SLIDE_MIN_SPEED_M_S`. Without
+## `support_normal`, direction uses the historical horizontal X/Z projection.
+## With it, the normal must be a finite nonzero `Vector3` and the direction
+## must already be tangent to that plane. Sources are deduplicated by
 ## `source_serial`, sorted ascending, and truncated to `MAX_SLIDING_SOURCES`.
 ## Invalid entries are skipped, never counted, never spawn. Eligibility for a
 ## real sliding debris piece (grounded on flat ground, horizontal speed,
@@ -65,6 +68,7 @@ class SparkSource:
 	var origin := Vector3.ZERO
 	var slide_direction := Vector3.RIGHT
 	var slide_speed_m_s := 0.0
+	var support_normal := Vector3.UP
 
 class SparkRecord:
 	var serial := 0
@@ -285,8 +289,24 @@ func _coerce_source(entry: Variant) -> SparkSource:
 	var direction_value: Variant = record.get("slide_direction", Vector3.ZERO)
 	if not direction_value is Vector3 or not direction_value.is_finite():
 		return null
-	var horizontal := Vector3(direction_value.x, 0.0, direction_value.z)
-	if horizontal.length() < 0.000001:
+	var direction: Vector3 = direction_value
+	var support_normal := Vector3.UP
+	if record.has("support_normal"):
+		var normal_value: Variant = record["support_normal"]
+		if not normal_value is Vector3 or not normal_value.is_finite():
+			return null
+		support_normal = normal_value.normalized()
+		if support_normal.length_squared() < 0.5:
+			return null
+		if absf(direction.dot(support_normal)) > 0.00001:
+			return null
+		direction = direction - support_normal * direction.dot(support_normal)
+	else:
+		direction = Vector3(direction.x, 0.0, direction.z)
+	if direction.length() < 0.000001:
+		return null
+	direction = direction.normalized()
+	if not direction.is_finite():
 		return null
 	var speed_value: Variant = record.get("slide_speed_m_s", 0.0)
 	if not speed_value is float and not speed_value is int:
@@ -297,8 +317,9 @@ func _coerce_source(entry: Variant) -> SparkSource:
 	var source := SparkSource.new()
 	source.source_serial = int(serial_value)
 	source.origin = origin_value
-	source.slide_direction = horizontal.normalized()
+	source.slide_direction = direction
 	source.slide_speed_m_s = speed
+	source.support_normal = support_normal
 	return source
 
 
@@ -327,7 +348,7 @@ func _spawn_spark(source: SparkSource) -> bool:
 	var slide := source.slide_direction
 	var origin := source.origin + Vector3(0.0, SPARK_ORIGIN_HEIGHT_M, 0.0) - slide * SPARK_BACK_OFFSET_M
 	# Deterministic per-spark variation; no race RNG, no time seed.
-	var tangent := Vector3(-slide.z, 0.0, slide.x)
+	var tangent := slide.cross(source.support_normal)
 	var phase := _deterministic_phase(source.source_serial, _spark_serial)
 	var lateral := sin(phase) * SPARK_LATERAL_SPEED_M_S
 	var back_speed := SPARK_BACK_SPEED_M_S * (0.55 + 0.45 * (1.0 + cos(phase)) * 0.5)

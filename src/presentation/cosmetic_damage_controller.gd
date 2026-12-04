@@ -16,8 +16,9 @@ const DEBRIS_GRAVITY_M_S2 := 9.81
 ## Presentational sliding sparks share one global pool on this single shared
 ## controller; see `SlidingSparkPool`. These caps are additive to MAX_DEBRIS
 ## and create no per-camera copies, collision bodies, simulation mutations or
-## race RNG. Sliding uses the same support approximation as debris; flat mode
-## is not road/terrain handling. Terrain-aware support is a separate opt-in.
+## race RNG. Flat mode uses the visual-only flat-ground approximation. Terrain
+## mode passes the accepted support normal and full tangent slide velocity to
+## the spark pool without changing debris physics or collision queries.
 const MAX_SPARKS_GLOBAL := SparkPool.MAX_SPARKS_GLOBAL
 const MAX_SLIDING_SOURCES := SparkPool.MAX_SLIDING_SOURCES
 const SLIDE_MIN_SPEED_M_S := SparkPool.SLIDE_MIN_SPEED_M_S
@@ -1003,9 +1004,11 @@ func _ensure_spark_pool() -> void:
 
 ## Presentational sliding sparks. Conservative: a source must have fresh,
 ## valid, complete visibility this frame and be reported visible in at least one
-## view; invalid or stale visibility never spawns. Only grounded (flat-ground)
-## sliding debris counts. Effects disabled and paused suppress spawning. No
-## per-camera duplication. Deterministic; no race RNG; no simulation writes.
+## view; invalid or stale visibility never spawns. Only grounded sliding debris
+## counts. Terrain mode measures the full velocity tangent to the grounded
+## support plane; flat mode retains the historical world-X/Z approximation.
+## Effects disabled and paused suppress spawning. No per-camera duplication.
+## Deterministic; no race RNG; no simulation writes.
 func _update_sliding_sparks(delta_seconds: float) -> void:
 	_ensure_spark_pool()
 	# Re-sync the single pool's settings every advance so it can never diverge
@@ -1034,19 +1037,26 @@ func _sliding_spark_sources() -> Array:
 		if not _spark_source_eligible(record):
 			continue
 		var position := record.node.global_position
-		var slide := Vector3(record.velocity.x, 0.0, record.velocity.z)
+		var slide := _spark_slide_velocity(record)
 		var slide_speed := slide.length()
 		var minimum_y := _ground_y_m + record.rest_height_m
 		var spark_origin := Vector3(position.x, minimum_y, position.z)
-		if _terrain_sampler != null:
-			spark_origin = record.last_ground_position + record.support_normal * 0.02
-		sources.append({
+		var source := {
 			"source_serial": record.serial,
 			# Last accepted support point, or the flat approximation. No query.
 			"origin": spark_origin,
 			"slide_direction": slide / slide_speed,
 			"slide_speed_m_s": slide_speed,
-		})
+		}
+		if _terrain_sampler != null:
+			var normal := record.support_normal
+			if not normal.is_finite() or normal.length_squared() < 0.5:
+				continue
+			normal = normal.normalized()
+			spark_origin = record.last_ground_position + normal * 0.02
+			source["origin"] = spark_origin
+			source["support_normal"] = normal
+		sources.append(source)
 	sources.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		return int(left["source_serial"]) < int(right["source_serial"])
 	)
@@ -1071,10 +1081,20 @@ func _spark_source_eligible(record: DebrisRecord) -> bool:
 		return false
 	if not record.node.global_position.is_finite() or not record.velocity.is_finite():
 		return false
-	var slide_speed := Vector3(record.velocity.x, 0.0, record.velocity.z).length()
+	var slide_speed := _spark_slide_velocity(record).length()
 	if slide_speed < SLIDE_MIN_SPEED_M_S:
 		return false
 	return true
+
+
+func _spark_slide_velocity(record: DebrisRecord) -> Vector3:
+	if _terrain_sampler == null:
+		return Vector3(record.velocity.x, 0.0, record.velocity.z)
+	var normal := record.support_normal
+	if not normal.is_finite() or normal.length_squared() < 0.5:
+		return Vector3.ZERO
+	normal = normal.normalized()
+	return record.velocity - normal * record.velocity.dot(normal)
 
 
 func _load_mesh(path: String, label: String) -> Dictionary:

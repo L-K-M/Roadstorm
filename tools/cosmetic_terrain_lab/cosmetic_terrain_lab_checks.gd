@@ -21,6 +21,7 @@ func run_all() -> Dictionary:
 	await _case_banked_surface()
 	await _case_repeated_bank_orientation()
 	await _case_bank_plane_friction()
+	await _case_banked_spark_sliding()
 	await _case_exact_surface_consecutive_contacts()
 	await _case_overpass_support_change()
 	await _case_missing_ground()
@@ -211,6 +212,59 @@ func _case_bank_plane_friction() -> void:
 		previous = expected
 	_check(mismatches == 0, "bank response damps only the support-plane tangent component")
 	_fixture_free(fixture)
+
+
+func _case_banked_spark_sliding() -> void:
+	_cases += 1
+	var fixture := _fixture(null)
+	var angle := deg_to_rad(20.0)
+	_box(fixture, "SparkBank", Vector3(20, 1, 8), Vector3(0, 3.5, 0), Vector3(0, 0, angle))
+	var controller: Controller = fixture["controller"]
+	controller.set_terrain_aware_sampler(_sampler(fixture))
+	_detach(controller, fixture, Vector3(2.0, 0.0, 0.0))
+	for _tick in range(45):
+		await _physics_tick()
+		controller.advance_physics_visuals(1.0 / 60.0)
+	_check(controller._debris[0].grounded, "banked spark fixture rests on real support")
+	# A world-horizontal velocity on the bank has an upward tangent component.
+	controller._debris[0].velocity = Vector3(8.0, 0.0, 0.0)
+	controller._debris[0].angular_velocity = Vector3.ZERO
+	_mark_sparks_visible(controller)
+	var sources: Array = controller._sliding_spark_sources()
+	await _physics_tick()
+	controller.advance_physics_visuals(1.0 / 60.0)
+	for _tick in range(2):
+		_mark_sparks_visible(controller)
+		await _physics_tick()
+		controller.advance_physics_visuals(1.0 / 60.0)
+	var normal := _snapshot_vector(controller.snapshot()["debris"][0]["support_normal"])
+	var velocity := _snapshot_vector(controller.snapshot()["debris"][0]["velocity_m_s"])
+	_check(velocity.y > 0.1, "banked debris has upward slope velocity before spark sourcing")
+	var expected_velocity := Vector3(8.0, 0.0, 0.0)
+	_check(sources.size() == 1, "grounded banked slider supplies one spark source")
+	if sources.size() == 1:
+		var source: Dictionary = sources[0]
+		var source_normal: Vector3 = source.get("support_normal", Vector3.ZERO)
+		var direction: Vector3 = source["slide_direction"]
+		var tangent_velocity := expected_velocity - normal * expected_velocity.dot(normal)
+		var expected := tangent_velocity.normalized()
+		_check(source_normal.distance_to(normal) < 0.000001, "spark source carries the grounded support normal")
+		_check(direction.distance_to(expected) < 0.000001, "spark source preserves the full slope-tangent direction")
+		_check(direction.y > 0.1, "spark source retains the upward slope component")
+		_check(absf(float(source["slide_speed_m_s"]) - tangent_velocity.length()) < 0.000001, "spark speed is the full projected slope speed, including its vertical component")
+		_check(absf(direction.dot(normal)) < 0.000001, "spark direction is tangent to the support plane")
+	var spark_count := int(controller.spark_snapshot()["spark_serial_total"])
+	_check(spark_count > 0, "banked support with slope velocity emits sparks")
+	print("BANKED_SPARK_MEASUREMENT ", JSON.stringify({"normal": [normal.x, normal.y, normal.z], "velocity": [velocity.x, velocity.y, velocity.z], "spark_serial_total": spark_count}))
+	_fixture_free(fixture)
+
+
+func _mark_sparks_visible(controller: Controller) -> void:
+	var batch := {}
+	for debris in controller.snapshot()["debris"]:
+		batch[int(debris["serial"])] = [true]
+	var accepted := controller.update_debris_visibility(1, batch)
+	_check(accepted, "banked spark fixture visibility accepted")
 
 
 func _case_exact_surface_consecutive_contacts() -> void:
