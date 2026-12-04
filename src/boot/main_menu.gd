@@ -9,6 +9,7 @@ const LOBBY_SCENE_PATH := "res://scenes/lobby.tscn"
 const LICENSES_SCENE_PATH := "res://scenes/licenses.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const ProfileSessionScript := preload("res://src/save/profile_session.gd")
+const GaragePanelScript := preload("res://src/boot/garage_panel.gd")
 const Recovery := preload("res://src/save/snapshot_recovery.gd")
 const PROFILE_PATH := "user://roadstorm-profile.json"
 const BACKUP_PATH := "user://roadstorm-profile.json.bak"
@@ -43,6 +44,7 @@ const CupCatalog := preload("res://src/progression/cup_catalog.gd")
 @onready var _car_option: OptionButton = %Car
 @onready var _car_status: Label = %CarStatus
 @onready var _save_button: Button = %SaveButton
+@onready var _garage_button: Button = %GarageButton
 @onready var _profile_status: Label = %ProfileStatus
 
 # Test seams keep all production I/O in ProfileStore while allowing an isolated
@@ -74,6 +76,8 @@ var _career_note: Label
 var _cup_catalog: Dictionary = {}
 var _cup_catalog_error := ""
 var _career_refusal := ""
+var _garage_panel: GaragePanel
+var _garage_open := false
 
 
 func _ready() -> void:
@@ -94,7 +98,10 @@ func _ready() -> void:
 	_publish_profile_snapshot(false)
 	_build_recovery_controls()
 	_build_career_controls()
+	_build_garage_controls()
 	_load_profile()
+	_car_option.item_selected.connect(func(_index: int) -> void: _refresh_garage())
+	_garage_button.pressed.connect(_toggle_garage)
 	_race_graybox_button.pressed.connect(_on_race_graybox_pressed)
 	_time_attack_button.pressed.connect(_on_time_attack_pressed)
 	_arcade_rush_button.pressed.connect(_on_arcade_rush_pressed)
@@ -240,6 +247,7 @@ func _load_profile() -> void:
 		_publish_profile_snapshot(false)
 		_profile_status.text = "Profile refused: %s. Last usable values kept; the corrupt profile is never deleted." % result.message
 	_refresh_career()
+	_refresh_garage()
 
 ## Career entry: cup selection, visible standings/round statuses and the one
 ## course-independent start/resume button. Built here so main_menu.tscn is
@@ -293,6 +301,87 @@ func _build_career_controls() -> void:
 		_cup_catalog = {}
 		_cup_catalog_error = "Cup catalog unavailable (%s): %s" % [str(loaded.get("code", "failed")), str(loaded.get("error", ""))]
 		_career_cup.add_item("No cups")
+
+func _build_garage_controls() -> void:
+	_garage_panel = GaragePanelScript.new()
+	_garage_panel.mutation_requested.connect(_on_garage_mutation)
+	_garage_panel.paint_requested.connect(_on_garage_paint)
+	var panel := get_node("Center/Panel")
+	panel.add_child(_garage_panel)
+	panel.move_child(_garage_panel, _save_button.get_index())
+	_refresh_garage()
+
+
+func _refresh_garage() -> void:
+	if _garage_panel == null:
+		return
+	var car_id := _selected_car_id()
+	var display_name := car_id
+	for entry in _car_catalog:
+		if str(entry["car_id"]) == car_id:
+			display_name = str(entry["display_name"])
+	var unlocked: bool = _profile.get("unlocked_car_ids", []).has(car_id)
+	_garage_button.disabled = not unlocked
+	_garage_button.text = "Close Garage" if _garage_open and unlocked else "Garage"
+	_garage_panel.visible = _garage_open and unlocked
+	if _garage_panel.visible:
+		_garage_panel.refresh(_profile, car_id, display_name, _has_valid_profile and not _profile_write_refused and not _profile_load_refused)
+
+
+func _toggle_garage() -> void:
+	_garage_open = not _garage_open
+	_refresh_garage()
+	if _garage_panel.visible:
+		_garage_panel.focus_first()
+	else:
+		_garage_button.grab_focus()
+
+
+func _save_garage_candidate(candidate: Dictionary, success: String) -> void:
+	if not _has_valid_profile or _profile_write_refused or _profile_load_refused:
+		_garage_panel.set_status("Not saved: load a writable profile first.")
+		return
+	_session.filesystem = _filesystem if _filesystem != null else Recovery.FileSystem.new()
+	var saved := _session.save(candidate, _recovered_primary)
+	if not saved.ok:
+		_garage_panel.set_status("Not saved (%s): %s" % [saved.code, saved.message])
+		if saved.code in [ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, ProfileSession.CONTESTED, ProfileSession.READ_ONLY, "identity_mismatch"]:
+			_refuse_writes(saved)
+		_refresh_garage()
+		return
+	_recovered_primary = false
+	_profile = saved.profile.duplicate(true)
+	_credits.text = "%d credits" % int(_profile["credits"])
+	_refresh_garage()
+	_publish_profile_snapshot(true)
+	_garage_panel.set_status("Saved. " + success)
+	_profile_status.text = "Garage saved. Generation %d." % int(saved.profile["generation"])
+	_refresh_career()
+
+
+func _on_garage_mutation(category: int, level: int) -> void:
+	var car_id := _selected_car_id()
+	if car_id.is_empty():
+		return
+	var result := GarageLoadout.purchase(_profile, car_id, category) if level < 0 else GarageLoadout.equip(_profile, car_id, category, level)
+	if not result.ok:
+		_refresh_garage()
+		_garage_panel.set_status("Not saved: " + result.message)
+		return
+	_save_garage_candidate(result.profile, "%s %s." % [GarageLoadout.CATEGORY_NAMES[category].capitalize(), "purchased" if level < 0 else "equipped"])
+
+
+func _on_garage_paint(paint_index: int) -> void:
+	var car_id := _selected_car_id()
+	if car_id.is_empty():
+		return
+	var result := GarageLoadout.select_paint(_profile, car_id, paint_index)
+	if not result.ok:
+		_refresh_garage()
+		_garage_panel.set_status("Not saved: " + result.message)
+		return
+	_save_garage_candidate(result.profile, "Paint selected.")
+
 
 func _selected_cup_id() -> String:
 	if _cup_catalog.is_empty() or _career_cup == null or _career_cup.selected < 0:
@@ -556,6 +645,7 @@ func _apply_profile(profile: Dictionary) -> void:
 	_effects_slider.set_value_no_signal(float(profile["settings"]["effects_volume"]))
 	_units_option.select(0 if profile["settings"]["units"] == "metric" else 1)
 	_credits.text = "%d credits" % int(profile.get("credits", 0))
+	_refresh_garage()
 
 
 func _on_save_pressed() -> void:

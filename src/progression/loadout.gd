@@ -74,6 +74,8 @@ static func purchase(profile: Dictionary, car_id: String, category: int) -> Resu
 	var candidate: Dictionary = checked.profile
 	if not _category_valid(category):
 		return _fail(result, "invalid-category", "category must be engine, tires or chassis")
+	if category == Category.CHASSIS:
+		return _fail(result, "unrepresentable-effects", "Chassis purchase is pending until its physics effects are represented")
 	if not _unlocked(candidate, car_id):
 		return _fail(result, "car-locked", "car is not unlocked: " + car_id)
 	var category_name := CATEGORY_NAMES[category]
@@ -108,6 +110,8 @@ static func equip(profile: Dictionary, car_id: String, category: int, level: int
 	var entry: Dictionary = candidate["upgrades"][car_id]
 	if level > int(entry["purchased"][category_name]):
 		return _fail(result, "not-purchased", "equipped level exceeds purchased level")
+	if category == Category.CHASSIS and level > 0:
+		return _fail(result, "unrepresentable-effects", "Chassis equip is pending until its physics effects are represented")
 	if int(entry["equipped"][category_name]) == level:
 		result.ok = true
 		result.code = CODE_UNCHANGED

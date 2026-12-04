@@ -261,6 +261,15 @@ func _initialize() -> bool:
 		setup_error = str(human_car.get("error", "human car setup failed"))
 		return false
 	_human_car = human_car
+	if local_config == null and _active_event.mode == "career":
+		var stock_top_speed := float(human_car["source"].get("engine", {}).get("top_speed_kmh", 0.0)) / 3.6
+		var garage := Loadout.resolve_motor(_solo_profile, _active_event.car_id, Loadout.Context.CAREER, human_car["tuning"], -1, stock_top_speed)
+		if not garage.ok:
+			setup_error = "Career Garage: " + garage.message
+			return false
+		human_car["tuning"] = garage.motor
+		human_car["garage_effects"] = garage.effects
+		human_car["garage_configuration_hash"] = garage.configuration_hash
 	var course_id := _active_event.course_id
 	var catalog := CourseCatalog.load_catalog(FileAccess.get_file_as_string(CATALOG_PATH), "res://")
 	if not bool(catalog.get("ok", false)):

@@ -128,15 +128,19 @@ func _purchase_and_equip() -> void:
 
 func _full_ladder() -> void:
 	var profile := _profile(7200)
-	for category in [Loadout.Category.ENGINE, Loadout.Category.TIRES, Loadout.Category.CHASSIS]:
+	for category in [Loadout.Category.ENGINE, Loadout.Category.TIRES]:
 		for _level in range(2):
 			var bought := Loadout.purchase(profile, "car.balanced_starter", category)
-			_check(bought.ok, "full-ladder purchase succeeds")
+			_check(bought.ok, "represented-tree purchase succeeds")
 			if bought.ok:
 				profile = bought.profile
-	_check(profile["credits"] == 0, "full three-tree ladder costs exactly 7200")
-	for category_name in Loadout.CATEGORY_NAMES:
-		_check(profile["upgrades"]["car.balanced_starter"]["purchased"][category_name] == 2, "each tree reaches level 2")
+	_check(profile["credits"] == 2400, "represented Engine and Tires trees cost 4800")
+	for category_name in ["engine", "tires"]:
+		_check(profile["upgrades"]["car.balanced_starter"]["purchased"][category_name] == 2, "%s reaches level 2" % category_name)
+	var before_chassis := profile.duplicate(true)
+	var chassis := Loadout.purchase(profile, "car.balanced_starter", Loadout.Category.CHASSIS)
+	_check(not chassis.ok and chassis.code == "unrepresentable-effects", "Chassis purchase is pending and refused")
+	_check(profile == before_chassis and chassis.credits_spent == 0, "pending Chassis spends no credits or generation")
 	var economy := Loadout.economy_reference()
 	_check(economy["ok"] and economy["mean_credits_per_finish"] == 975.0 and economy["finishes"] == 8, "RewardRules economy reference reaches 7200 in eight finishes")
 

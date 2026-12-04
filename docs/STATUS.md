@@ -1256,3 +1256,33 @@ Jolt validation.
   views were captured in the Compatibility renderer. Broader scenery
   and lighting still need a full race review.
   [Riviera landmark evidence](evidence/j51-riviera-landmarks-20261204.md).
+
+## 2026-12-04 Career replay, Local Cup and Garage
+
+- `1f95bff` preserves the best Career result and prior awards during
+  replay. Rules and save checks passed 158 cases. The real Career
+  scene passed 74 checks. Reflection Beam Contributor independently
+  passed its scoped review, including 12 additional controls. Hosted
+  [CI passed](https://github.com/L-K-M/Roadstorm/actions/runs/47235640895).
+  [Replay evidence](evidence/j49-career-replay-20261204.md).
+- `7afa7b0` adds the Alpine waterfall, cable cars and snowy peaks.
+  The real scene passed 26 checks and four approach captures were
+  reviewed. [Alpine evidence](evidence/j51-alpine-landmarks-20261204.md).
+- `e1f4a24` connects Local Cup's stock roster to live races. The full
+  Coastal run passed 45 checks, and the final transition and results
+  checks passed 47. It retains the fixed slots and applies a player's
+  between-round car choice. The current mode uses Classic opponents.
+  [Local Cup evidence](evidence/j50-local-cup-races-20261204.md).
+- Two independent checkpoint reviews on `e1f4a24` are in progress.
+  Its frozen development smoke exported three desktop packages. The
+  macOS package reached the menu headlessly with an ad hoc signature.
+  Windows and Linux were cross-exports. The stamp remains
+  NOT_FOR_DISTRIBUTION.
+- Garage purchases and equips now reach the human-driven Career car.
+  The real menu/profile/race lab passed 30 checks. Chassis, Skyline
+  and Storm Tour races remain open.
+  [Garage evidence](evidence/j45-playable-garage-20261204.md).
+- Pure style scoring passed 40 checks, and four authored Riviera zones
+  passed 49 checks. The committed race tick and reward path still need
+  integration. [Style policy](evidence/j54-drift-style-policy-20261204.md)
+  and [Riviera zones](evidence/j54-riviera-drift-zones-20261204.md).

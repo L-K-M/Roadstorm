@@ -179,6 +179,11 @@ theme_override_font_sizes/font_size = 12
 text = "Loading car catalog..."
 autowrap_mode = 3
 
+[node name="GarageButton" type="Button" parent="Center/Panel/Content/RaceCourses"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Garage"
+
 [node name="CourseStatus" type="Label" parent="Center/Panel/Content/RaceCourses"]
 unique_name_in_owner = true
 layout_mode = 2

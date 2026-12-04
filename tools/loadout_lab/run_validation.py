@@ -99,12 +99,14 @@ def checks_failed(output):
     return (int(found[-1][0]), int(found[-1][1])) if found else (None, None)
 
 
-def build_stage(run_dir, name, mutation=None):
+def build_stage(run_dir, name, mutation=None, full_project=False):
     stage = run_dir / name
     (stage / LAB_REL).mkdir(parents=True)
-    shutil.copy2(LAB / "lab_project.godot", stage / "project.godot")
+    shutil.copy2(ROOT / ("project.godot" if full_project else "tools/loadout_lab/lab_project.godot"), stage / "project.godot")
     shutil.copytree(ROOT / "src", stage / "src")
-    for script in ("validate_loadout.gd", "failure_probe.gd"):
+    for directory in ("scenes", "assets", "content"):
+        shutil.copytree(ROOT / directory, stage / directory)
+    for script in ("validate_loadout.gd", "validate_garage.gd", "failure_probe.gd"):
         shutil.copy2(LAB / script, stage / LAB_REL / script)
     if mutation:
         _, relative, old, new = mutation
@@ -171,6 +173,20 @@ def run(args, run_dir):
         print(f"validator rc={code} checks={total} failed={failed} pass={ok}")
         if not ok:
             print(output[-5000:])
+            status = 1
+        garage_stage = build_stage(run_dir, "garage-stage", full_project=True)
+        import_code, import_output = run_engine([engine, "--headless", "--editor", "--path", str(garage_stage), "--import"], env, args.timeout, run_dir / "garage-import.log")
+        if import_code != 0 or has_error(import_output):
+            print(import_output[-8000:])
+            raise SetupError(f"garage import failed rc={import_code}")
+        audio_driver = "CoreAudio" if sys.platform == "darwin" else "Dummy"
+        code, output = run_engine([engine, "--headless", "--audio-driver", audio_driver, "--fixed-fps", "60", "--path", str(garage_stage), "--script", f"res://{LAB_REL}/validate_garage.gd"], env, args.timeout, run_dir / "garage.log")
+        total, failed = checks_failed(output)
+        ok = code == 0 and failed == 0 and '"pass":true' in output and not has_error(output) and "WARNING:" not in output
+        report["garage"] = {"rc": code, "checks": total, "failed": failed, "pass": ok}
+        print(f"garage rc={code} checks={total} failed={failed} pass={ok}")
+        if not ok:
+            print(output[-8000:])
             status = 1
         code, output = run_engine([engine, "--headless", "--path", str(stage), "--script", f"res://{LAB_REL}/failure_probe.gd"], env, args.timeout, run_dir / "failure_probe.log")
         total, failed = checks_failed(output)
