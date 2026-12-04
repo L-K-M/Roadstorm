@@ -12,7 +12,7 @@ matching the same release's published SHA256SUMS file. Streaming its
 the same digest as `work/learning-venv/bin/python`. No interpreter from the
 archive was executed and no installed environment was modified.
 
-This establishes a byte match for the interpreter executable to a currently
+This establishes a SHA-256 match for the interpreter executable to a currently
 published archive, not the identity of the originally downloaded archive or
 all files in the installed environment. The archive checksum is not a publisher
 signature; none was verified. The original intended 3.11.9 source pin and the

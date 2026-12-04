@@ -253,7 +253,7 @@ recorded as evidence of drift, not treated as an environment failure.
 
 After the audit above, the coordinator downloaded the candidate CPython 3.11.18
 standalone archive and checked its published checksum. Its interpreter
-executable matches the installed executable byte for byte. The original archive,
+executable has the same SHA-256 as the installed executable. The original archive,
 full installed environment, signatures and the 3.11.9-versus-3.11.18 technical
 reconciliation remain unverified. See
 [interpreter evidence](m4b-interpreter-executable-20261205.md). The earlier
