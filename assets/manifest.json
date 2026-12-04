@@ -2205,6 +2205,176 @@
       }
     },
     {
+      "id": "music.stormpeak_theme_candidate_01",
+      "display_name": "Stormpeak Finale: Thunder Meridian",
+      "category": "race_theme_music",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M7 original race theme for stormpeak_finale",
+        "prompt_ref": "docs/evidence/j57-metro-stormpeak-themes-20261204.md",
+        "agent": "stormpeak-metro-score-step",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-04",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/music_lab/scores/stormpeak_finale_candidate.json"
+        ],
+        "output_paths": [
+          "assets/audio/stormpeak_finale_candidate.wav"
+        ],
+        "schema": "roadstorm.race_theme_score.v1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/audio/stormpeak_finale_candidate.wav": "sha256:83adec50bf2efe40483b61657b1f029acc82acc3794e40fb26cded6c9c8e08cd"
+      },
+      "generation": {
+        "generator": "tools/music_lab/scores/render_race_theme.py",
+        "generator_version": "1",
+        "recipe_path": "tools/music_lab/scores/stormpeak_finale_candidate.json",
+        "seed": 314159,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/music_lab/scores/render_race_theme.py --score tools/music_lab/scores/stormpeak_finale_candidate.json --output assets/audio/stormpeak_finale_candidate.wav --report work/stormpeak_finale_technical.json",
+        "tool_versions": {
+          "python": "3.15.2",
+          "ffmpeg": "9.0.2",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "bits_per_sample": 16,
+        "channels": 2,
+        "duration_seconds": 58.1818125,
+        "integrated_lufs": -16.0,
+        "loop_begin_seconds": 0,
+        "loop_end_seconds": 58.1818125,
+        "sample_peak_dbfs": -1.5002633770788845,
+        "sample_rate": 48000,
+        "true_peak_dbtp": -1.4,
+        "frames": 2792727,
+        "source_sha256": {
+          "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
+          "tools/music_lab/scores/render_race_theme.py": "3f4f13ed1ae228915b2803192c6d767d70ded77be7fda03bc8b869d0bb199e29",
+          "tools/music_lab/scores/stormpeak_finale_candidate.json": "df7b7a5e7d46f066cf346d5510e25b101e3497897cf60da063aa545981d9569d"
+        },
+        "evidence": "docs/evidence/j57-metro-stormpeak-themes-20261204.md",
+        "loudness_range_lu": 3.2,
+        "max_boundary_step": 0.00054931640625,
+        "max_boundary_derivative": 0.0008087158203125
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original symbolic score and procedural synthesis under the standing project intent. The committed oscillator code is reused. No external samples or new runtime dependency.",
+        "service_terms_ref": "provenance/PROVIDER_TERMS.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
+        "perceptual_review": "Independent listening remains open.",
+        "limitations": [
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "music.metro_theme_candidate_01",
+      "display_name": "Metro Harbor Rush",
+      "category": "race_theme_music",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M7 original race theme for metro_sunset",
+        "prompt_ref": "docs/evidence/j57-metro-stormpeak-themes-20261204.md",
+        "agent": "stormpeak-metro-score-step",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-04",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/music_lab/scores/metro_sunset_candidate.json"
+        ],
+        "output_paths": [
+          "assets/audio/metro_sunset_candidate.wav"
+        ],
+        "schema": "roadstorm.race_theme_score.v1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/audio/metro_sunset_candidate.wav": "sha256:24d18179bdec8458d1b3ec2861963cf5bc2c0720c5f6495d1f29644a2be07ff5"
+      },
+      "generation": {
+        "generator": "tools/music_lab/scores/render_race_theme.py",
+        "generator_version": "1",
+        "recipe_path": "tools/music_lab/scores/metro_sunset_candidate.json",
+        "seed": 161803,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/music_lab/scores/render_race_theme.py --score tools/music_lab/scores/metro_sunset_candidate.json --output assets/audio/metro_sunset_candidate.wav --report work/metro_sunset_technical.json",
+        "tool_versions": {
+          "python": "3.15.2",
+          "ffmpeg": "9.0.2",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "bits_per_sample": 16,
+        "channels": 2,
+        "duration_seconds": 68.5714375,
+        "integrated_lufs": -16.6,
+        "loop_begin_seconds": 0,
+        "loop_end_seconds": 68.5714375,
+        "sample_peak_dbfs": -1.5002633770788845,
+        "sample_rate": 48000,
+        "true_peak_dbtp": -1.5,
+        "frames": 3291429,
+        "source_sha256": {
+          "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
+          "tools/music_lab/scores/render_race_theme.py": "3f4f13ed1ae228915b2803192c6d767d70ded77be7fda03bc8b869d0bb199e29",
+          "tools/music_lab/scores/metro_sunset_candidate.json": "9b51bb5a2f4829924fb5fea9a517bc7b3580042826c7ea6fcd4fd49db8df9632"
+        },
+        "evidence": "docs/evidence/j57-metro-stormpeak-themes-20261204.md",
+        "loudness_range_lu": 2.2,
+        "max_boundary_step": 0.000244140625,
+        "max_boundary_derivative": 0.000274658203125
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original symbolic score and procedural synthesis under the standing project intent. The committed oscillator code is reused. No external samples or new runtime dependency.",
+        "service_terms_ref": "provenance/PROVIDER_TERMS.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
+        "perceptual_review": "Independent listening remains open.",
+        "limitations": [
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
       "id": "model.style_surge_ppo",
       "display_name": "Surge learned style PPO actor and model card",
       "category": "learned_opponent_model",

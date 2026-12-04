@@ -9,15 +9,23 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var alpine := "res://assets/audio/alpine_theme_candidate.wav"
-	var riviera := "res://assets/audio/race_theme_candidate.wav"
-	var alpine_stream := load(alpine) as AudioStreamWAV
-	var riviera_stream := load(riviera) as AudioStreamWAV
-	_check(alpine_stream != null and riviera_stream != null, "both original themes import")
-	if alpine_stream != null and riviera_stream != null:
-		_check(alpine_stream.data != riviera_stream.data, "the two themes have distinct imported streams")
-		await _verify_race("course.alpine_switchback", alpine_stream)
-		await _verify_race("course.riviera_run", riviera_stream)
+	var theme_paths := {
+		"course.riviera_run": "res://assets/audio/race_theme_candidate.wav",
+		"course.alpine_switchback": "res://assets/audio/alpine_theme_candidate.wav",
+		"course.metro_sunset": "res://assets/audio/metro_sunset_candidate.wav",
+		"course.stormpeak_finale": "res://assets/audio/stormpeak_finale_candidate.wav",
+	}
+	var seen := {}
+	for course_id: String in theme_paths:
+		var candidate := load(theme_paths[course_id]) as AudioStreamWAV
+		_check(candidate != null, course_id + " imports its race theme")
+		if candidate == null:
+			continue
+		_check(candidate.format == AudioStreamWAV.FORMAT_QOA, course_id + " uses the default QOA import")
+		var digest := candidate.data.hex_encode().sha256_text()
+		_check(not seen.has(digest), course_id + " imports distinct audio data")
+		seen[digest] = true
+		await _verify_race(course_id, candidate)
 	print("RACE_THEME_SELECTION ", JSON.stringify({"checks": checks, "failures": failures}))
 	quit(0 if failures.is_empty() else 1)
 
@@ -39,7 +47,7 @@ func _verify_race(course_id: String, expected: AudioStreamWAV) -> void:
 		return
 	var played := world._music_player.stream as AudioStreamWAV
 	_check(played != null and played.data == expected.data, course_id + " selects the expected soundtrack")
-	_check(played.loop_mode == AudioStreamWAV.LOOP_FORWARD and played.loop_begin == 0
+	_check(played != null and played.loop_mode == AudioStreamWAV.LOOP_FORWARD and played.loop_begin == 0
 		and played.loop_end == roundi(expected.get_length() * expected.mix_rate), course_id + " loops the full imported duration")
 	for _tick in 181:
 		world.advance_fixed_tick()
