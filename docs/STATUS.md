@@ -1273,16 +1273,27 @@ Jolt validation.
   checks passed 47. It retains the fixed slots and applies a player's
   between-round car choice. The current mode uses Classic opponents.
   [Local Cup evidence](evidence/j50-local-cup-races-20261204.md).
-- Two independent checkpoint reviews on `e1f4a24` are in progress.
-  Its frozen development smoke exported three desktop packages. The
-  macOS package reached the menu headlessly with an ad hoc signature.
-  Windows and Linux were cross-exports. The stamp remains
-  NOT_FOR_DISTRIBUTION.
+- Two independent reviews passed the scoped `e1f4a24` checkpoint.
+  One review reproduced all 49 Local Cup assertions and stopped its
+  process after the passing summary when it failed to exit.
+  [Checkpoint decision](evidence/playable-e1f4a24-checkpoint-20261204.md).
 - Garage purchases and equips now reach the human-driven Career car.
   The real menu/profile/race lab passed 30 checks. Chassis, Skyline
   and Storm Tour races remain open.
   [Garage evidence](evidence/j45-playable-garage-20261204.md).
-- Pure style scoring passed 40 checks, and four authored Riviera zones
-  passed 49 checks. The committed race tick and reward path still need
-  integration. [Style policy](evidence/j54-drift-style-policy-20261204.md)
-  and [Riviera zones](evidence/j54-riviera-drift-zones-20261204.md).
+- `a78abbf` adds four independent profile slots and a temporary Guest.
+  The profile recovery, menu and slot suites passed 92, 44 and 37
+  checks. [Slot evidence](evidence/j55-local-profiles-20261204.md).
+  [Hosted CI passed](https://github.com/L-K-M/Roadstorm/actions/runs/47242486919).
+- `760d373` scores Riviera drifts in solo Quick Race and Career.
+  A scripted Sparrow completed the circuit with 18 style points and
+  four recoveries. The focused drive, eight-car scene and replay passed
+  211, 6 and 57 checks. [Scoring evidence](evidence/j54-live-riviera-style-20261204.md).
+- The frozen `760d373` smoke exported macOS, Windows and Linux. The
+  ad hoc macOS package passed headless and windowed launch. The other
+  two packages were cross-exports. The package stamp is
+  NOT_FOR_DISTRIBUTION. [Hosted CI passed](https://github.com/L-K-M/Roadstorm/actions/runs/47244615812).
+- The optional Jolt trial kept identical 1,500-tick traces in six runs.
+  Its best candidate p99 was 5.285 ms against the 4.0 ms target. The
+  trial remains out of production and optimization training remains
+  held.
