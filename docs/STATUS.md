@@ -1427,3 +1427,8 @@ heading guard must stay in place. Two independent reviews checked the revised
 patch, and the lab passes 38 cases and 410 checks on a plain source archive.
 The 4 ms eight-car physics gate remains open. See
 `docs/evidence/jolt-heading-reuse-20261204.md`.
+
+Commit `186ac92` passed the canonical local strict build and all six hosted CI
+jobs in run `47317321369`, including native Windows and Ubuntu headless
+launches. Two independent committed-source rechecks reproduced the 38-case,
+410-check heading lab. The 4 ms physics target remains open.

@@ -41,3 +41,105 @@ Full command log is in `work/agents/release-resume-jolt-third-review/COMMANDS.md
 - **Physics performance gate: not passed and not claimed.** All measured runs in `timed-comparison.json` have `budget_pass:false` (p99 > 4 ms), and my own runtime runs show `eight_car_tick_budget_pass:false` (p99 5.41 ms plain, 4.612 ms patched — one run each, no gate conclusion).
 
 Evidence and logs are preserved under `work/agents/release-resume-jolt-third-review/` (`COMMANDS.md`, `runs/*/output.log`, `source-plain`/`source-patched`/`source-baseline-lab`/`source-mutant`).
+
+## Committed-source recheck
+
+# Scoped final recheck: committed 186ac92 vs b2b3156
+
+Follow-up to the third independent review (`../output.log`), which reviewed
+candidate patch SHA-256 `67c565cd11c6bd412cae616ff389f7d9c032008397e52ab84fa8b0994b95c9ab`
+against base `1265fc5`. This recheck verifies that the **committed** revision
+`186ac92` ("Reduce repeated Jolt follower work") contains exactly the reviewed
+candidate's production changes and lab files, using only plain `git archive`
+copies under this `final/` directory. No git mutation, no worktree, no agents,
+no shared files touched (`/work/` is git-ignored; `git status` clean, no
+stashes, HEAD still `186ac92`).
+
+Repo: `/Volumes/PaseoData/TrueNAS/paseo-home/workspace/Roadstorm`
+Godot: `/opt/homebrew/bin/godot` = `4.7.2.stable.official.ed1daf0bf` (matches pin).
+
+## Commands and findings
+
+### 1. Patch identity
+- `sha256sum ../candidate-production.patch` =
+  `67c565cd11c6bd412cae616ff389f7d9c032008397e52ab84fa8b0994b95c9ab` (22338 bytes) — matches the reviewed SHA.
+- `git diff --name-only b2b3156 186ac92` = 11 files: the 7 candidate files
+  (`src/race/race_jolt_backend.gd`, `src/race/classic_planner.gd`,
+  `tools/race_motion_tick_lab/race_motion_tick_lab.gd`,
+  `heading_reuse_lab.gd` (+`.uid`), `heading_reuse_lab_entry.gd` (+`.uid`))
+  plus 4 documentation-only files (`docs/STATUS.md`,
+  `docs/evidence/jolt-heading-reuse-20261204.md`,
+  `review/implementation/jolt-candidate-{glyph,mistral}-20261204.md`).
+  No other production code changed.
+- `git diff 1265fc5 b2b3156 -- <7 files>` is empty, so the review base and the
+  commit parent are identical on all patched paths.
+
+### 2. Per-file content equality (committed vs reviewed candidate)
+- For each of the 7 files, `git show 186ac92:<path> | sha256sum` matches the
+  candidate manifest's `clean_candidate_sha256` exactly (all 7 MATCH):
+  `classic_planner.gd b7bd22c3…`, `race_jolt_backend.gd f1ac5eb3…`,
+  `race_motion_tick_lab.gd 1dbf829f…`, `heading_reuse_lab.gd 384fb597…`,
+  `heading_reuse_lab.gd.uid e0bedef6…`, `heading_reuse_lab_entry.gd a82ebb23…`,
+  `heading_reuse_lab_entry.gd.uid 880f1f3a…`.
+- `src/race/race_motion_tick.gd` is byte-identical across `1265fc5`, `b2b3156`,
+  `186ac92` (`f271bed3…`) — the patch does not touch it.
+- `git archive 1265fc5` + `git apply` of the candidate patch
+  (`final/source-candidate-1265fc5`): all 7 resulting files are `cmp`-identical
+  to `git archive 186ac92` (`final/source-committed-186ac92`).
+- `git diff b2b3156 186ac92 -- <7 files>` (`final/committed-code-lab-186ac92.patch`)
+  has numstat identical to the candidate patch per file (26/15, 3/1, 17/0,
+  348/0, 1/0, 9/0, 1/0); hunk bodies are identical modulo `@@` header
+  annotations and one context-line attribution in `race_motion_tick_lab.gd`
+  (resulting files byte-identical). Applying it to a plain `b2b3156` archive
+  (`git apply --directory=…` from the repo root) reproduces all 7 files of the
+  `186ac92` archive byte-for-byte (`final/source-replayed2`).
+
+### 3. Targeted engine checks on the isolated plain archive of 186ac92
+All run with isolated `HOME`/`TMPDIR`/`XDG_*`, `timeout -k 5 900`,
+`godot --headless --fixed-fps 60 --path final/source-committed-186ac92 …`
+via `final/run_lab.sh` (logs in `final/runs/*/output.log`, driver log
+`final/checks.log`):
+
+| check | command (script) | result |
+|---|---|---|
+| import | `godot --headless --path … --editor --import --quit` | rc=0, 0 engine errors |
+| heading reuse lab | `… --script res://tools/race_motion_tick_lab/heading_reuse_lab_entry.gd` | rc=0, `HEADING_REUSE_SUMMARY cases=38 checks=410 failed=0 pass=true` |
+| tick lab | `… --script res://tools/race_motion_tick_lab/race_motion_tick_lab_entry.gd` | rc=0, `RACE_MOTION_TICK_SUMMARY cases=11 checks=445 failed=0 pass=true` |
+| negative control | same + `-- --fail-case=orientation_wall_refusal` | rc=1, `pass=false failed=3` (lab has teeth) |
+| drift jolt (real Jolt) | `… --script res://tests/handling/race_drift_jolt.gd` | rc=0 |
+| 1500-tick runtime lab | `… --script res://tools/race_backend_runtime_lab/runtime_lab.gd` | rc=0, 54/54 `pass=true`, `eight_car_tick_budget_pass=false`, p99 5.23 ms vs 4.0 ms budget, `performance_claim=false` |
+
+Comparison against the prior review's preserved runs (`../runs/`):
+`HEADING_REUSE_CASE` lines (38) identical to `patched-heading`; tick-lab
+summary and case lines identical to `patched-ticklab`; fail-case output
+identical to `patched-ticklab-failcase`; `JOLT_DRIFT_*` lines identical to both
+`patched-driftjolt` and `plain-driftjolt`; runtime summary identical to
+`patched-runtime` except p99 (5.23 ms here vs 4.612 ms there — run-to-run
+variation, both above the 4 ms budget).
+
+### 4. Hygiene
+- `git status`: no tracked changes; `git stash list` empty; HEAD `186ac92`.
+- Everything created lives under the git-ignored
+  `work/agents/release-resume-jolt-third-review/final/` (archives
+  `source-base-b2b3156`, `source-base-1265fc5`, `source-candidate-1265fc5`,
+  `source-committed-186ac92`, `source-replayed2`, patch copies, `runs/`,
+  `checks.log`, this report). No shared `.godot/` cache touched (each run used
+  its own isolated HOME/XDG dirs).
+
+## Verdict
+
+**Match confirmed.** The committed revision `186ac92` vs `b2b3156` carries
+exactly the reviewed candidate patch (SHA-256
+`67c565cd11c6bd412cae616ff389f7d9c032008397e52ab84fa8b0994b95c9ab`) for all
+production changes (`race_jolt_backend.gd`, `classic_planner.gd`) and lab files
+(`race_motion_tick_lab.gd` + new `heading_reuse_lab*` + uids), proven by
+per-file SHA-256 equality with the candidate manifest and by byte-identical
+replay of the committed diff onto a plain `b2b3156` archive. The only extra
+files in the commit are documentation (`docs/`, `review/`). Targeted checks on
+an isolated plain archive of `186ac92` reproduce the prior review's results
+exactly (heading lab 38/410 pass, tick lab 11/445 pass, fail-case rc=1,
+drift-jolt identical to baseline, runtime 54/54 pass).
+
+**The 4 ms gate remains open**: `eight_car_tick_budget_pass=false`
+(p99 5.23 ms > 4.0 ms budget, `performance_claim=false`), consistent with the
+prior review — no performance pass is claimed.
