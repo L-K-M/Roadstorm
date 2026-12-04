@@ -1,5 +1,16 @@
 # Open and unverified items
 
+## Owner direction on model output, 2026-12-04
+
+The owner states that all models available to the project allow generated
+assets to be used in this project and directs that individual model routes
+need not be submitted for separate approval. The owner also directed that
+the existing engine sounds, Claude contributions and Z.ai code be kept,
+and extended the earlier LongCat and StepFun acceptance to other tools.
+This supersedes the requests for individual route-acceptance decisions below.
+Retain actual route attribution and captured terms as provenance evidence.
+Account details not supplied by the owner remain unverified.
+
 Consolidated initial M0.3 status, prepared 2026-11-26 from input revision
 `0ea596a4fa85ade19375e130313f020ed6010619`. Revised 2026-11-26 by audit job
 `a67680d9-2923-4992-a350-5804f0fcc193` (StepFun `step-5-preview` through Pi):
@@ -11,10 +22,9 @@ and the review-report material-scope question. Reconciled 2026-12-03 by job
 J30 (Claude Code, `claude-opus-5-5`, owner's personal Claude account, from
 source `d508477`): OI-04, OI-06, OI-10 and OI-12 residues were brought up to
 date, OI-13 was added for authoring routes without a disposition, and the
-owner decisions these items need are listed as explicit questions in
-[Owner decisions required](#owner-decisions-required). These items are
-unresolved and must not be treated as closed by agent-authored text or a
-successful local command.
+owner questions were listed in [Historical owner questions](#historical-owner-questions).
+The table records the earlier audit status and should be read alongside the
+owner direction above and subsequent evidence.
 
 | ID | Item | Why open | Blocks | Close condition |
 | --- | --- | --- | --- | --- |
@@ -66,11 +76,11 @@ Conditions, all of which must hold:
 The register rows, this file, and the evidence record agree. OI-01, OI-12,
 OI-13 and the other rows above remain open.
 
-## Owner decisions required
+## Historical owner questions
 
-These are open questions for the repository owner. No agent can answer them,
-and nothing in this file presumes the answer. Each names the open item it
-would help resolve.
+The owner direction recorded above supersedes the requests for separate
+model-route acceptance. The questions are retained as historical context.
+Account and terms details remain unverified where they were not supplied.
 
 1. **DeepSeek through OpenCode (OI-13).** The engine-family loops were
    authored through `opencode/deepseek-v4.1-flash-free`. Was that an unpaid or
