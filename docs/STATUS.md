@@ -1479,3 +1479,13 @@ Commit `0c944e7` passed hosted CI run `47340608858`, including all six jobs
 and native headless launches on Ubuntu and Windows. The coordinator also
 reran the 273-check witness lab from a fresh archive of the committed source.
 The 4 ms race budget and full contact attribution remain open.
+
+## 2026-12-04 preparatory cosmetic visual controller
+
+An isolated controller displays prepared detachable parts from committed events
+and preserves world-space debris through repair until expiry. Focused labs,
+the reducer regression and strict build passed. Two independent scoped reviews
+checked the expiry and nonfinite-test fixes. It is not wired into the race;
+release-excluded assets, off-screen debris recycling, integrated effects,
+split-screen readability and performance remain open. See
+`docs/evidence/visual-controller-preparation-20261204.md`.
