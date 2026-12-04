@@ -1,0 +1,170 @@
+class_name MetroLandmarkGeometry
+extends RefCounted
+
+## Static Metro Sunset silhouettes in local metres. No animation, collision,
+## terrain or road ownership. The harbour includes a stationary cargo ship:
+## the recipe's continuous ship spectacle remains a separate later job.
+
+const VIOLET := Color("#49345f")
+const DEEP_VIOLET := Color("#241d38")
+const ORANGE := Color("#f29a52")
+const PALE_ORANGE := Color("#ffd09a")
+const CYAN := Color("#36c6cf")
+const WATER := Color("#294d68")
+const STEEL := Color("#78899c")
+const CONCRETE := Color("#b5a7b5")
+
+static func generate(parent: Node3D, kind: String, placement: Dictionary) -> void:
+	match kind:
+		"container_cranes":
+			_harbour(parent, placement)
+		"suspension_bridge":
+			parent.set_meta(&"support_bottom_y_m", -14.0)
+			parent.set_meta(&"traffic_underside_y_m", 0.3)
+			_bridge(parent, placement)
+		"skyline":
+			_skyline(parent, placement)
+
+static func _material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.88
+	if color in [CYAN, PALE_ORANGE, ORANGE]:
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = 0.45 if color != ORANGE else 0.18
+	return material
+
+static func _mesh(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = _material(color)
+	instance.position = at
+	parent.add_child(instance)
+	return instance
+
+static func _box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	return _mesh(parent, mesh, at, color)
+
+static func _beam(parent: Node3D, start: Vector3, finish: Vector3, width: float, color: Color) -> MeshInstance3D:
+	var direction := finish - start
+	var beam := _box(parent, Vector3(width, direction.length(), width), (start + finish) * 0.5, color)
+	beam.basis = Basis(Quaternion(Vector3.UP, direction.normalized()))
+	return beam
+
+static func _harbour(parent: Node3D, placement: Dictionary) -> void:
+	var along := float(placement["along_m"])
+	var across := float(placement["across_m"])
+	# Quay and water share the resolved road elevation. The ship's waterline
+	# and every crane foot terminate at this grounded plane.
+	_box(parent, Vector3(across * 0.65, 1.0, along), Vector3(-across * 0.175, -0.5, 0), CONCRETE)
+	_box(parent, Vector3(across * 0.35, 0.25, along), Vector3(across * 0.325, -0.65, 0), WATER)
+	for z in [-along * 0.30, 0.0, along * 0.30]:
+		_box(parent, Vector3(across * 0.12, 2.2, along * 0.12), Vector3(-across * 0.30, 1.1, z), VIOLET)
+		for i in range(3):
+			_box(parent, Vector3(6.0, 2.6, 12.0), Vector3(-across * 0.17, 1.3, z - 20.0 + float(i) * 17.0),
+				[ORANGE, CYAN, STEEL][i])
+	# A low-poly hull, raked bow, container stacks, bridge and funnel make the
+	# ship legible without reproducing any existing vessel design.
+	_box(parent, Vector3(13.0, 4.0, along * 0.58), Vector3(across * 0.33, 1.1, 0), DEEP_VIOLET)
+	var bow := _box(parent, Vector3(9.0, 3.0, 13.0), Vector3(across * 0.33, 0.9, along * 0.32), VIOLET)
+	bow.rotation.y = -0.42
+	_box(parent, Vector3(11.2, 0.5, along * 0.55), Vector3(across * 0.33, 3.35, 0), ORANGE)
+	for row in range(3):
+		for column in range(6):
+			if (row + column) % 5 == 0:
+				continue
+			var stack_height := 1.0 + float((row * 3 + column) % 3)
+			_box(parent, Vector3(3.0, stack_height * 2.4, 8.0),
+				Vector3(across * 0.24 + float(row) * 3.15, 4.65 + stack_height * 1.2, -along * 0.22 + float(column) * 8.4),
+				[ORANGE, CYAN, STEEL, VIOLET][(row + column) % 4])
+	_box(parent, Vector3(10.0, 7.0, 10.0), Vector3(across * 0.33, 7.0, -along * 0.22), CONCRETE)
+	_box(parent, Vector3(11.0, 1.0, 5.0), Vector3(across * 0.33, 10.6, -along * 0.25), CYAN)
+	_box(parent, Vector3(3.0, 5.0, 4.0), Vector3(across * 0.33, 12.0, -along * 0.19), ORANGE)
+	# Two portal cranes frame the vessel. Booms project over the water, with
+	# grounded legs and a hanging static spreader rather than runtime motion.
+	for z in [-along * 0.35, along * 0.35]:
+		var x := -across * 0.27
+		for side in [-1.0, 1.0]:
+			_box(parent, Vector3(2.0, 40.0, 2.0), Vector3(x + side * 5.0, 20.0, z), ORANGE)
+			_box(parent, Vector3(5.0, 1.4, 5.0), Vector3(x + side * 5.0, 0.7, z), CONCRETE)
+		_box(parent, Vector3(13.0, 2.2, 2.4), Vector3(x, 39.0, z), ORANGE)
+		_beam(parent, Vector3(x, 40.0, z), Vector3(across * 0.36, 43.0, z), 1.5, PALE_ORANGE)
+		_beam(parent, Vector3(x, 43.0, z), Vector3(x, 31.0, z - along * 0.12), 0.7, STEEL)
+		_box(parent, Vector3(0.18, 18.0, 0.18), Vector3(across * 0.29, 32.0, z), CYAN)
+		_box(parent, Vector3(8.0, 0.6, 2.0), Vector3(across * 0.29, 23.0, z), CYAN)
+		_box(parent, Vector3(3.0, 2.0, 2.5), Vector3(x, 35.0, z + 1.5), VIOLET)
+		_box(parent, Vector3(1.2, 1.2, 0.3), Vector3(x, 35.2, z + 2.8), PALE_ORANGE)
+
+static func _bridge(parent: Node3D, placement: Dictionary) -> void:
+	var across := float(placement["across_m"])
+	var along := float(placement["along_m"])
+	# Local Y=0 is exactly the declared 12 m clearance plane. No deck,
+	# truss, hanger or cable vertex lies below that plane inside the corridor.
+	_box(parent, Vector3(across, 1.2, along * 0.72), Vector3(0, 0.9, 0), DEEP_VIOLET)
+	_box(parent, Vector3(across, 0.35, along * 0.76), Vector3(0, 1.68, 0), CONCRETE)
+	for x in [-across * 0.4375, across * 0.4375]:
+		_box(parent, Vector3(2.4, 80.0, 3.2), Vector3(x, 26.0, 0), VIOLET)
+		_box(parent, Vector3(4.0, 2.0, 7.0), Vector3(x, -13.0, 0), CONCRETE)
+		_box(parent, Vector3(4.6, 1.0, 4.0), Vector3(x, 12.5, 0), ORANGE)
+		_box(parent, Vector3(1.0, 1.0, 1.0), Vector3(x, 65.5, 0), PALE_ORANGE)
+		_beam(parent, Vector3(x, 64.0, -along * 0.36), Vector3(x, 64.0, along * 0.36), 0.7, VIOLET)
+	# Segmented main cables and hangers are above the traffic envelope. Their
+	# individual transformed bounds are checked by CourseLandmarkBuilder.
+	for z in [-along * 0.36, along * 0.36]:
+		var points: Array[Vector3] = []
+		for i in range(9):
+			var t := float(i) / 4.0 - 1.0
+			var y := 20.0 + t * t * 44.0
+			points.append(Vector3(t * across * 0.4375, y, z))
+		for i in range(points.size() - 1):
+			_beam(parent, points[i], points[i + 1], 0.45, PALE_ORANGE)
+		for i in range(1, 8):
+			_box(parent, Vector3(0.18, points[i].y - 1.5, 0.18), Vector3(points[i].x, (points[i].y + 1.5) * 0.5, points[i].z), CYAN)
+	for z in [-along * 0.34, along * 0.34]:
+		_box(parent, Vector3(across * 0.9, 0.45, 0.45), Vector3(0, 3.0, z), ORANGE)
+		_box(parent, Vector3(across * 0.9, 0.18, 0.25), Vector3(0, 2.2, z), CYAN)
+	for i in range(11):
+		var x := -across * 0.4 + float(i) * across * 0.08
+		_box(parent, Vector3(0.22, 1.5, 0.22), Vector3(x, 2.2, -along * 0.36), PALE_ORANGE)
+		_box(parent, Vector3(0.22, 1.5, 0.22), Vector3(x, 2.2, along * 0.36), PALE_ORANGE)
+
+static func _skyline(parent: Node3D, placement: Dictionary) -> void:
+	var across := float(placement["across_m"])
+	var along := float(placement["along_m"])
+	var height := float(placement["height_m"])
+	# Distant towers step back from the road-facing quay, all on one ground
+	# plane. The offset landmark remains a silhouette, not local city detail.
+	_box(parent, Vector3(across * 0.92, 2.0, along * 0.92), Vector3(-across * 0.04, -1.0, 0), DEEP_VIOLET)
+	for row in range(3):
+		for column in range(9):
+			var seed := row * 11 + column * 7
+			var x := -across * 0.34 + float(row) * across * 0.27 + sin(float(seed)) * across * 0.035
+			var z := -along * 0.39 + float(column) * along * 0.097
+			var tower_height := height * (0.16 + float(seed % 6) * 0.065 + float(row) * 0.035)
+			var width := across * (0.045 + float(seed % 3) * 0.008)
+			var depth := along * (0.025 + float((seed + 1) % 3) * 0.005)
+			_box(parent, Vector3(width, tower_height, depth), Vector3(x, tower_height * 0.5, z),
+				[VIOLET, DEEP_VIOLET, STEEL][(row + column) % 3])
+			_box(parent, Vector3(width * 0.72, tower_height * 0.10, depth * 0.72),
+				Vector3(x, tower_height * 1.05, z), VIOLET)
+			for floor_index in range(3):
+				_box(parent, Vector3(width * 0.74, 0.8, 0.25),
+					Vector3(x, tower_height * (0.30 + float(floor_index) * 0.19), z + depth * 0.51), CYAN if seed % 2 == 0 else PALE_ORANGE)
+	# A stepped central tower supplies the distinctive 250 m skyline crown.
+	var cx := -across * 0.08
+	var cz := along * 0.04
+	_box(parent, Vector3(across * 0.085, height * 0.58, along * 0.055), Vector3(cx, height * 0.29, cz), STEEL)
+	_box(parent, Vector3(across * 0.065, height * 0.25, along * 0.045), Vector3(cx, height * 0.70, cz), VIOLET)
+	_box(parent, Vector3(across * 0.045, height * 0.12, along * 0.032), Vector3(cx, height * 0.885, cz), DEEP_VIOLET)
+	_box(parent, Vector3(1.8, height * 0.05, 1.8), Vector3(cx, height * 0.975, cz), PALE_ORANGE)
+	for y in [0.42, 0.61, 0.79]:
+		_box(parent, Vector3(across * 0.072, 1.2, along * 0.060), Vector3(cx, height * y, cz), CYAN)
+	# Low waterfront blocks and a lit pier make the distant ground edge read.
+	for i in range(7):
+		var z := -along * 0.42 + float(i) * along * 0.14
+		_box(parent, Vector3(across * 0.09, height * 0.055, along * 0.085),
+			Vector3(across * 0.34, height * 0.0275, z), CONCRETE if i % 2 == 0 else VIOLET)
+		_box(parent, Vector3(across * 0.095, 1.0, along * 0.09), Vector3(across * 0.34, height * 0.058, z), ORANGE)

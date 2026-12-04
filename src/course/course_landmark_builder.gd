@@ -12,6 +12,8 @@ const Sampler := preload("res://src/course/road_arc_sampler.gd")
 const AlpineGeometry := preload("res://src/course/alpine_landmark_geometry.gd")
 const EmeraldGeometry := preload("res://src/course/emerald_landmark_geometry.gd")
 const CanyonGeometry := preload("res://src/course/canyon_landmark_geometry.gd")
+const MetroGeometry := preload("res://src/course/metro_landmark_geometry.gd")
+const StormpeakGeometry := preload("res://src/course/stormpeak_landmark_geometry.gd")
 const BRIDGE_VERGE_ALLOWANCE_M := 2.5
 const COURSE_ID := "course.riviera_run"
 const ROOT_NAME := "RivieraAuthoredLandmarks"
@@ -29,6 +31,14 @@ const PROFILES := {
 	"course.canyon_voltage": {
 		"root": "CanyonAuthoredLandmarks",
 		"kinds": ["wind_farm", "rail_bridge", "canyon_overlook"],
+	},
+	"course.metro_sunset": {
+		"root": "MetroAuthoredLandmarks",
+		"kinds": ["container_cranes", "suspension_bridge", "skyline"],
+	},
+	"course.stormpeak_finale": {
+		"root": "StormpeakAuthoredLandmarks",
+		"kinds": ["dam", "tunnel_portal", "storm_vista", "turbine_ridge", "summit"],
 	},
 }
 
@@ -84,13 +94,18 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 		group.set_meta(&"authored_anchor_s", float(landmark["anchor_s"]))
 		group.set_meta(&"visual_only", true)
 		root.add_child(group)
-		match str(landmark["kind"]):
+		var kind := str(landmark["kind"])
+		var stormpeak_portal := kind == "tunnel_portal" and str(p_resolution.course_id) == "course.stormpeak_finale"
+		match kind:
 			"marina":
 				_marina(group)
 			"village":
 				_village(group)
 			"tunnel_portal":
-				_portal(group, placement)
+				if stormpeak_portal:
+					StormpeakGeometry.generate(group, kind, placement)
+				else:
+					_portal(group, placement)
 			"snow_peaks":
 				AlpineGeometry.generate(group, "snow_peaks", placement)
 			"waterfall":
@@ -105,11 +120,15 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 				EmeraldGeometry.generate(group, "cascade", placement)
 			"wind_farm", "rail_bridge", "canyon_overlook":
 				CanyonGeometry.generate(group, str(landmark["kind"]), placement)
+			"container_cranes", "suspension_bridge", "skyline":
+				MetroGeometry.generate(group, str(landmark["kind"]), placement)
+			"dam", "storm_vista", "turbine_ridge", "summit":
+				StormpeakGeometry.generate(group, kind, placement)
 		var primitive_count := group.get_child_count()
 		if placement["side"] != "overhead":
 			_fit_side_footprint(group, float(landmark["across_m"]), float(landmark["along_m"]), float(landmark["height_m"]))
-		elif placement["kind"] in ["timber_bridge", "rail_bridge"]:
-			var required_clearance := float(placement["clearance_m"]) if placement["kind"] == "rail_bridge" else 6.0
+		elif stormpeak_portal or kind in ["timber_bridge", "rail_bridge", "suspension_bridge"]:
+			var required_clearance := 6.0 if placement["kind"] == "timber_bridge" else float(placement["clearance_m"])
 			if not _check_bridge_clearance(group, p_frames, placement, required_clearance):
 				root.free()
 				return _refuse("%s geometry enters the road clearance envelope" % str(placement["kind"]).replace("_", " "))
