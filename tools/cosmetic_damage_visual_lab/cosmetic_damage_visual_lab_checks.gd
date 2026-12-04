@@ -68,6 +68,14 @@ func run_all(root: Node3D, work_dir: String) -> Dictionary:
 		Callable(self, "_case_clear_debris_is_explicit_teardown"),
 		Callable(self, "_case_debris_motion_fade_and_lifetime"),
 		Callable(self, "_case_debris_expiry_clears_part_reference"),
+		Callable(self, "_case_debris_all_camera_visibility_and_fade"),
+		Callable(self, "_case_debris_pool_recycles_oldest_offscreen"),
+		Callable(self, "_case_debris_pool_all_visible_skips_and_redetaches"),
+		Callable(self, "_case_debris_visibility_missing_invalid_nonfinite"),
+		Callable(self, "_case_debris_visibility_freshness_and_camera_changes"),
+		Callable(self, "_case_debris_visibility_rejects_partial_batches_atomically"),
+		Callable(self, "_case_debris_visibility_event_spawn_and_reset_order"),
+		Callable(self, "_case_debris_visibility_multiple_events_use_fresh_sample"),
 		Callable(self, "_case_missing_asset_controls_are_atomic"),
 		Callable(self, "_case_invalid_asset_controls_are_atomic"),
 		Callable(self, "_case_invalid_and_uncommitted_events_are_refused"),
@@ -103,8 +111,9 @@ func run_all(root: Node3D, work_dir: String) -> Dictionary:
 			"Preparatory generated assets remain release_inclusion=false.",
 			"No live RaceWorld or race simulation integration is present.",
 			"The first damaged state swaps intact art for the preparatory body/part partition, which can add bumper shells and pop.",
-			"No rattle, sparks, scrape audio, static-world shape queries, global pool saturation, four-view or performance acceptance is claimed.",
-			"At capacity the controller always skips new debris; off-screen oldest-piece recycling and leave-all-views fading are not implemented.",
+			"No rattle, sparks, scrape audio, static-world shape queries, race-owned multi-controller pool, four-view or performance acceptance is claimed.",
+			"Visibility is explicit complete-snapshot caller input; invalid, incomplete, omitted, or stale samples count as visible, and no camera frustum queries are performed.",
+			"Off-screen fading uses one second and does not shorten the six-second debris lifetime.",
 			"Debris uses a visual-only flat-ground approximation and is not authoritative physics.",
 			"Visual reset preserves earlier debris until expiry; clear_debris is the explicit teardown operation.",
 			"Live integration must explicitly sync transforms after RaceWorld pose interpolation in the same frame.",
@@ -346,14 +355,14 @@ func _case_effects_toggle_keeps_visual_state() -> Dictionary:
 	case.equal(int((disabled["outcome"]["actions"] as Array).size()), 0, "disabled-effects emits no action")
 	case.equal(_condition(controller, "car-a", FRONT), "detached", "disabled-effects still updates reducer condition")
 	case.equal(controller.debris_count(), 1, "disabled-effects still updates visible detachment")
-	var disabled_snapshot := controller.snapshot()
+	var disabled_snapshot := _snapshot_without_debris_serials(controller)
 	case.check(controller.reset_car("car-a"), "reset after disabled-effects detach")
 	controller.clear_debris()
 	controller.set_effects_enabled(true)
 	var enabled := controller.consume_committed_event(event.copy())
 	case.check(bool(enabled["outcome"]["accepted"]), "reset clears identity for enabled replay")
 	case.equal(int((enabled["outcome"]["actions"] as Array).size()), 1, "enabled replay emits detach action")
-	case.check(controller.snapshot() == disabled_snapshot, "effects toggle leaves visible state identical")
+	case.check(_snapshot_without_debris_serials(controller) == disabled_snapshot, "effects toggle leaves visible state identical")
 	_fixture_free(fixture)
 	return case.result()
 
@@ -574,6 +583,423 @@ func _case_debris_expiry_clears_part_reference() -> Dictionary:
 	return case.result()
 
 
+func _case_debris_all_camera_visibility_and_fade() -> Dictionary:
+	var case := Case.new()
+	case.name = "debris_all_camera_visibility_and_fade"
+	var fixture := _comet_fixture()
+	var controller := fixture["controller"] as CosmeticDamageController
+	if not _require_debris_visibility_api(case, controller):
+		_fixture_free(fixture)
+		return case.result()
+	var record := Support.part_record(COMET, "front_bumper")
+	var event := Support.make_event("visibility-fade", "car-a", 0, 5.0, Support.part_local_point(record), Impact.ContactRegion.FRONT, "visibility-fade-contact", "", Vector3.ZERO, fixture["root"])
+	controller.consume_committed_event(event)
+	var initial: Dictionary = controller.snapshot()["debris"][0]
+	var serial := int(initial["serial"])
+	case.equal(serial, 1, "first debris receives stable serial one")
+	case.equal(str(initial["visibility_input"]), "missing", "new debris starts without visibility input")
+	case.check(bool(initial["visible_in_any_view"]), "missing visibility is conservatively visible")
+	case.near_float(float(initial["offscreen_seconds"]), 0.0, "missing visibility starts no off-screen fade")
+	case.near_float(float(initial["alpha"]), 1.0, "new debris starts opaque")
+	case.equal(controller.call("update_debris_visibility", 2, _visibility_batch([serial], [], 2)), true, "two-camera batch is accepted")
+	var any_view: Dictionary = _debris_record(controller, serial)
+	case.equal(str(any_view["visibility_input"]), "valid", "two-camera sample is valid")
+	case.check(bool(any_view["visible_in_any_view"]), "one visible camera keeps the shared piece visible")
+	controller.advance_visuals(0.5)
+	case.near_float(float(_debris_record(controller, serial)["offscreen_seconds"]), 0.0, "visible piece accrues no off-screen time")
+	case.near_float(float(_debris_record(controller, serial)["alpha"]), 1.0, "visible piece stays opaque")
+	case.equal(controller.call("update_debris_visibility", 4, _visibility_batch([serial], [serial], 4)), true, "four-camera batch is accepted")
+	controller.advance_visuals(0.25)
+	var fading: Dictionary = _debris_record(controller, serial)
+	case.check(not bool(fading["visible_in_any_view"]), "four false samples mean off-screen")
+	case.near_float(float(fading["offscreen_seconds"]), 0.25, "off-screen time advances deterministically")
+	case.near_float(float(fading["alpha"]), 0.75, "leaving all views fades over one second")
+	case.equal(controller.call("update_debris_visibility", 4, _visibility_batch([serial], [], 4)), true, "camera re-entry batch is accepted")
+	var returned: Dictionary = _debris_record(controller, serial)
+	case.check(bool(returned["visible_in_any_view"]), "one returning camera restores shared visibility")
+	case.near_float(float(returned["offscreen_seconds"]), 0.0, "camera re-entry cancels off-screen time")
+	case.near_float(float(returned["alpha"]), 1.0, "camera re-entry restores opacity")
+	controller.call("update_debris_visibility", 4, _visibility_batch([serial], [serial], 4))
+	controller.advance_visuals(1.0)
+	case.near_float(float(_debris_record(controller, serial)["alpha"]), 0.0, "one continuous off-screen second reaches zero alpha")
+	case.equal(controller.debris_count(), 1, "off-screen fade does not change the six-second lifetime")
+	case.equal(controller.call("update_debris_visibility", 2, {}), false, "empty batch is incomplete for active debris")
+	case.equal(_visibility_error(controller), "incomplete_visibility_batch", "incomplete batch reports its failure")
+	var missing: Dictionary = _debris_record(controller, serial)
+	case.equal(str(missing["visibility_input"]), "invalid", "incomplete batch invalidates visibility")
+	case.check(bool(missing["visible_in_any_view"]), "incomplete batch cancels fading conservatively")
+	case.near_float(float(missing["alpha"]), 1.0, "incomplete batch restores lifetime opacity")
+	var invalid_batch := {serial: [true, NAN]}
+	case.equal(controller.call("update_debris_visibility", 2, invalid_batch), false, "malformed camera sample is rejected")
+	var invalid: Dictionary = _debris_record(controller, serial)
+	case.equal(str(invalid["visibility_input"]), "invalid", "nonfinite camera sample is invalid")
+	case.equal(_visibility_error(controller), "invalid_camera_visibility", "malformed camera sample reports its failure")
+	case.check(bool(invalid["visible_in_any_view"]), "invalid visibility is conservatively visible")
+	case.near_float(float(invalid["offscreen_seconds"]), 0.0, "invalid visibility clears off-screen time")
+	controller.call("update_debris_visibility", 4, _visibility_batch([serial], [serial], 4))
+	controller.advance_visuals(6.0)
+	case.equal(controller.debris_count(), 0, "off-screen debris still expires on its six-second clock")
+	_fixture_free(fixture)
+	return case.result()
+
+
+func _case_debris_pool_recycles_oldest_offscreen() -> Dictionary:
+	var case := Case.new()
+	case.name = "debris_pool_recycles_oldest_offscreen"
+	var fixture := _fixture()
+	var controller := fixture["controller"] as CosmeticDamageController
+	if not _require_debris_visibility_api(case, controller):
+		_fixture_free(fixture)
+		return case.result()
+	_fill_debris_pool(case, controller, fixture["world"] as Node3D)
+	case.equal(controller.debris_count(), 24, "one controller fills the global cap")
+	var serials := _debris_serials(controller)
+	case.equal(serials.size(), 24, "cap contains 24 stable serials")
+	for index in range(24):
+		case.equal(serials[index] if index < serials.size() else -1, index + 1, "serial %d follows insertion order" % (index + 1))
+	var batch := _visibility_batch(serials, [], 2)
+	batch[7] = [false, false]
+	batch[19] = [false, false]
+	case.equal(controller.call("update_debris_visibility", 2, batch), true, "mixed visibility batch is accepted")
+	case.check(controller.reset_car("pool-02"), "reset repairs the car that owns the oldest off-screen piece")
+	case.equal(controller.debris_count(), 24, "reset preserves all earlier debris")
+	var wing := Support.part_record(SLIDEWINDER, "rear_wing")
+	var redetach := Support.make_event("pool-02-wing-redetach", "pool-02", 90, 5.0, Support.part_local_point(wing), Impact.ContactRegion.REAR, "pool-02-wing-redetach-contact", "", Vector3.ZERO, _pool_car_root(fixture["world"] as Node3D, "pool-02"))
+	var outcome := controller.consume_committed_event(redetach)
+	case.check(bool(outcome["outcome"]["accepted"]), "post-reset redetach is accepted")
+	case.equal(controller.debris_count(), 24, "redetach recycles instead of exceeding the cap")
+	var expected: Array[int] = []
+	for serial in range(1, 26):
+		if serial != 7:
+			expected.append(serial)
+	case.equal(_debris_serials(controller), expected, "oldest off-screen serial seven alone is replaced")
+	case.check(_debris_record(controller, 19).has("serial"), "younger off-screen serial nineteen is retained")
+	case.check(_debris_record(controller, 25).has("serial"), "new fragment receives the next serial")
+	var pool_car: Dictionary = controller.snapshot()["cars"].get("pool-02", {})
+	var pool_parts: Dictionary = pool_car.get("parts", {})
+	case.check(pool_parts.has("wing"), "pool-02 retains its wing slot: " + str(pool_parts.keys()))
+	if pool_parts.has("wing"):
+		case.check(bool(pool_parts["wing"]["has_debris"]), "recycling the old fragment preserves the new part reference")
+	case.check(not bool(pool_parts.get("front_bumper", {}).get("has_debris", true)), "reset leaves the repaired front part without a debris reference")
+	case.check(not bool(pool_parts.get("rear_bumper", {}).get("has_debris", true)), "reset leaves the repaired rear part without a debris reference")
+	controller.advance_visuals(6.0)
+	case.equal(controller.debris_count(), 0, "recycled and retained fragments keep normal expiry")
+	_fixture_free(fixture)
+	return case.result()
+
+
+func _case_debris_pool_all_visible_skips_and_redetaches() -> Dictionary:
+	var case := Case.new()
+	case.name = "debris_pool_all_visible_skips_and_redetaches"
+	var fixture := _fixture()
+	var world := fixture["world"] as Node3D
+	var controller := fixture["controller"] as CosmeticDamageController
+	if not _require_debris_visibility_api(case, controller):
+		_fixture_free(fixture)
+		return case.result()
+	_fill_debris_pool(case, controller, world)
+	var serials := _debris_serials(controller)
+	case.equal(controller.call("update_debris_visibility", 2, _visibility_batch(serials, [], 2)), true, "all-visible batch is accepted")
+	var extra := Support.configure_car(controller, world, "pool-extra", SLIDEWINDER, "slidewinder", 0, Vector3(24.0, 0.0, 0.0))
+	case.check(bool(extra.get("ok", false)), "extra car configures at capacity")
+	if not bool(extra.get("ok", false)):
+		_fixture_free(fixture)
+		return case.result()
+	var front := Support.part_record(SLIDEWINDER, "front_bumper")
+	var event := Support.make_event("pool-extra-front", "pool-extra", 0, 5.0, Support.part_local_point(front), Impact.ContactRegion.FRONT, "pool-extra-front-contact", "", Vector3.ZERO, extra["root"])
+	var skipped := controller.consume_committed_event(event)
+	case.check(bool(skipped["outcome"]["accepted"]), "all-visible detachment is accepted")
+	case.equal(_condition(controller, "pool-extra", FRONT), "detached", "skip preserves the correct detached state")
+	case.equal(controller.debris_count(), 24, "all-visible capacity skips the new fragment")
+	case.equal(_debris_serials(controller), serials, "skip leaves every existing record untouched")
+	case.check(not bool(controller.snapshot()["cars"]["pool-extra"]["parts"]["front_bumper"]["has_debris"]), "skipped fragment has no part reference")
+	var attached := world.find_child("FrontBumper_pool-extra", true, false) as MeshInstance3D
+	case.check(attached != null and not attached.visible, "skip still hides the detached attached part")
+	case.check(controller.reset_car("pool-extra"), "extra car resets after a skipped fragment")
+	var batch := _visibility_batch(serials, [3], 4)
+	case.equal(controller.call("update_debris_visibility", 4, batch), true, "single off-screen candidate batch is accepted")
+	var recycled := controller.consume_committed_event(event.copy())
+	case.check(bool(recycled["outcome"]["accepted"]), "post-reset replay is accepted after visibility changes")
+	case.equal(controller.debris_count(), 24, "off-screen capacity recycles without growing the pool")
+	case.check(not _debris_record(controller, 3).has("serial"), "oldest off-screen serial three is recycled")
+	case.check(_debris_record(controller, 25).has("serial"), "replacement fragment is appended")
+	case.check(bool(controller.snapshot()["cars"]["pool-extra"]["parts"]["front_bumper"]["has_debris"]), "replacement fragment is referenced by the detached part")
+	case.check(controller.reset_car("pool-extra"), "extra car resets after recycling")
+	var before_missing_skip := _debris_serials(controller)
+	case.equal(controller.call("update_debris_visibility", 2, {}), false, "missing batch is rejected as incomplete")
+	case.equal(_visibility_error(controller), "incomplete_visibility_batch", "missing batch reports its failure")
+	var missing_skip := controller.consume_committed_event(event.copy())
+	case.check(bool(missing_skip["outcome"]["accepted"]), "post-reset replay remains accepted with missing visibility")
+	case.equal(_debris_serials(controller), before_missing_skip, "missing visibility prevents speculative recycling")
+	case.equal(_condition(controller, "pool-extra", FRONT), "detached", "missing-visibility skip preserves detached state")
+	_fixture_free(fixture)
+	return case.result()
+
+
+func _case_debris_visibility_missing_invalid_nonfinite() -> Dictionary:
+	var case := Case.new()
+	case.name = "debris_visibility_missing_invalid_nonfinite"
+	var fixture := _fixture()
+	var world := fixture["world"] as Node3D
+	var controller := fixture["controller"] as CosmeticDamageController
+	if not _require_debris_visibility_api(case, controller):
+		_fixture_free(fixture)
+		return case.result()
+	_fill_debris_pool(case, controller, world)
+	var serials := _debris_serials(controller)
+	case.equal(controller.call("update_debris_visibility", 2, []), false, "non-dictionary visibility root is rejected")
+	case.equal(controller.call("update_debris_visibility", 0, {}), false, "zero-camera input is rejected")
+	case.equal(controller.call("update_debris_visibility", 5, {}), false, "five-camera input is rejected")
+	case.equal(str(_debris_record(controller, 1)["visibility_input"]), "invalid", "invalid camera count marks debris invalid")
+	for serial in serials:
+		var record := _debris_record(controller, serial)
+		case.equal(str(record["visibility_input"]), "invalid", "invalid root marks serial %d invalid" % serial)
+		case.check(bool(record["visible_in_any_view"]), "invalid root treats serial %d as visible" % serial)
+	var extra := Support.configure_car(controller, world, "pool-extra", SLIDEWINDER, "slidewinder", 0, Vector3(24.0, 0.0, 0.0))
+	case.check(bool(extra.get("ok", false)), "extra car configures for invalid-input control")
+	if not bool(extra.get("ok", false)):
+		_fixture_free(fixture)
+		return case.result()
+	var front := Support.part_record(SLIDEWINDER, "front_bumper")
+	var event := Support.make_event("pool-extra-front", "pool-extra", 0, 5.0, Support.part_local_point(front), Impact.ContactRegion.FRONT, "pool-extra-front-contact", "", Vector3.ZERO, extra["root"])
+	controller.consume_committed_event(event)
+	case.equal(_debris_serials(controller), serials, "invalid root prevents recycling at capacity")
+	case.check(controller.reset_car("pool-extra"), "extra car resets after invalid-root skip")
+	var batch := _visibility_batch(serials, [], 2)
+	batch[4] = [true, NAN]
+	batch[5] = [INF]
+	batch[6] = []
+	batch[7] = [true, true, true, true, true]
+	batch[8] = [false]
+	case.equal(controller.call("update_debris_visibility", 2, batch), false, "dictionary with invalid entries is rejected atomically")
+	case.equal(_visibility_error(controller), "invalid_camera_visibility", "invalid entries report their failure")
+	controller.consume_committed_event(event.copy())
+	case.equal(_debris_serials(controller), serials, "invalid entries are not eligible for recycling")
+	for serial in serials:
+		var record := _debris_record(controller, serial)
+		case.equal(str(record["visibility_input"]), "invalid", "serial %d is invalidated by the rejected batch" % serial)
+		case.check(bool(record["visible_in_any_view"]), "serial %d remains conservatively visible" % serial)
+	case.check(controller.reset_car("pool-extra"), "extra car resets after invalid-entry skip")
+	batch = _visibility_batch(serials, [4], 4)
+	case.equal(controller.call("update_debris_visibility", 4, batch), true, "valid off-screen control is accepted")
+	var before: Array = controller.snapshot()["debris"]
+	for delta in [NAN, INF, -1.0, 0.0]:
+		controller.advance_visuals(delta)
+		case.check(controller.snapshot()["debris"] == before, "nonpositive or nonfinite delta %s changes no debris" % str(delta))
+	controller.advance_visuals(0.5)
+	var fading := _debris_record(controller, 4)
+	case.near_float(float(fading["offscreen_seconds"]), 0.5, "valid off-screen time advances after invalid deltas")
+	case.near_float(float(fading["alpha"]), 0.5, "valid off-screen fade advances after invalid deltas")
+	case.equal(controller.call("update_debris_visibility", 4, {4: [NAN]}), false, "single-record partial batch is rejected")
+	case.equal(_visibility_error(controller), "incomplete_visibility_batch", "partial batch reports its failure")
+	var recovered := _debris_record(controller, 4)
+	case.equal(str(recovered["visibility_input"]), "invalid", "partial batch invalidates the supplied record")
+	case.check(bool(recovered["visible_in_any_view"]), "partial batch conservatively restores visibility")
+	case.near_float(float(recovered["offscreen_seconds"]), 0.0, "partial batch clears off-screen time")
+	case.near_float(float(recovered["alpha"]), 1.0, "partial batch restores opacity")
+	case.check(is_finite(float(recovered["age_seconds"])) and is_finite(float(recovered["offscreen_seconds"])) and is_finite(float(recovered["alpha"])), "retained debris numeric state stays finite")
+	var missing_peer := _debris_record(controller, 5)
+	case.equal(str(missing_peer["visibility_input"]), "invalid", "partial batch invalidates omitted records too")
+	case.check(bool(missing_peer["visible_in_any_view"]), "partial batch treats omitted records conservatively")
+	_fixture_free(fixture)
+	return case.result()
+
+
+func _case_debris_visibility_freshness_and_camera_changes() -> Dictionary:
+	var case := Case.new()
+	case.name = "debris_visibility_freshness_and_camera_changes"
+	var fixture := _comet_fixture()
+	var controller := fixture["controller"] as CosmeticDamageController
+	if not _require_debris_visibility_api(case, controller):
+		_fixture_free(fixture)
+		return case.result()
+	var record := Support.part_record(COMET, "front_bumper")
+	var event := Support.make_event("freshness", "car-a", 0, 5.0, Support.part_local_point(record), Impact.ContactRegion.FRONT, "freshness-contact", "", Vector3.ZERO, fixture["root"])
+	controller.consume_committed_event(event)
+	var serial := int(controller.snapshot()["debris"][0]["serial"])
+	case.equal(controller.call("update_debris_visibility", 1, _visibility_batch([serial], [serial], 1)), true, "one-camera off-screen sample is accepted")
+	case.check(_visibility_current(controller), "valid update marks the frame current")
+	controller.advance_visuals(0.5)
+	case.near_float(float(_debris_record(controller, serial)["alpha"]), 0.5, "fresh off-screen sample fades")
+	case.check(not _visibility_current(controller), "advance consumes frame freshness")
+	controller.advance_visuals(0.5)
+	var stale := _debris_record(controller, serial)
+	case.equal(str(stale["visibility_input"]), "stale", "omitted frame invalidates stale visibility")
+	case.check(bool(stale["visible_in_any_view"]), "omitted frame conservatively restores visibility")
+	case.near_float(float(stale["offscreen_seconds"]), 0.0, "omitted frame clears off-screen time")
+	case.near_float(float(stale["alpha"]), 1.0, "omitted frame cannot continue stale fading")
+	case.equal(_visibility_error(controller), "stale_visibility_frame", "omitted frame reports stale visibility")
+	case.equal(controller.call("update_debris_visibility", 2, {serial: [false]}), false, "changed camera count rejects a short array")
+	case.equal(_visibility_error(controller), "invalid_camera_visibility", "short camera array reports its failure")
+	case.equal(controller.call("update_debris_visibility", 2, _visibility_batch([serial], [], 2)), true, "full two-camera sample is accepted")
+	case.equal(_visibility_error(controller), "", "successful update clears the visibility error")
+	controller.advance_visuals(0.25)
+	case.equal(controller.call("update_debris_visibility", 4, _visibility_batch([serial], [serial], 4)), true, "full four-camera sample is accepted")
+	controller.advance_visuals(0.25)
+	case.near_float(float(_debris_record(controller, serial)["alpha"]), 0.75, "four-camera off-screen sample fades")
+	case.equal(controller.call("update_debris_visibility", 1, {serial: [true]}), true, "full one-camera sample accepts a changed count")
+	var returned := _debris_record(controller, serial)
+	case.check(bool(returned["visible_in_any_view"]), "re-entry after camera-count change restores visibility")
+	case.near_float(float(returned["offscreen_seconds"]), 0.0, "re-entry clears off-screen time")
+	case.near_float(float(returned["alpha"]), 1.0, "re-entry restores opacity")
+	controller.advance_visuals(0.1)
+	case.equal(controller.call("update_debris_visibility", 4, _visibility_batch([serial], [serial], 4)), true, "four-camera off-screen sample is accepted again")
+	controller.advance_visuals(0.2)
+	case.near_float(float(_debris_record(controller, serial)["alpha"]), 0.8, "new off-screen interval starts from zero")
+	_fixture_free(fixture)
+	return case.result()
+
+
+func _case_debris_visibility_rejects_partial_batches_atomically() -> Dictionary:
+	var case := Case.new()
+	case.name = "debris_visibility_rejects_partial_batches_atomically"
+	var fixture := _comet_fixture()
+	var controller := fixture["controller"] as CosmeticDamageController
+	if not _require_debris_visibility_api(case, controller):
+		_fixture_free(fixture)
+		return case.result()
+	var front := Support.part_record(COMET, "front_bumper")
+	var rear := Support.part_record(COMET, "rear_bumper")
+	controller.consume_committed_event(Support.make_event("partial-front", "car-a", 0, 5.0, Support.part_local_point(front), Impact.ContactRegion.FRONT, "partial-front-contact", "", Vector3.ZERO, fixture["root"]))
+	controller.consume_committed_event(Support.make_event("partial-rear", "car-a", 30, 5.0, Support.part_local_point(rear), Impact.ContactRegion.REAR, "partial-rear-contact", "", Vector3.ZERO, fixture["root"]))
+	var serials := _debris_serials(controller)
+	case.equal(serials.size(), 2, "two debris records exercise batch completeness")
+	var batch := _visibility_batch(serials, [serials[0]], 2)
+	case.equal(controller.call("update_debris_visibility", 2, batch), true, "complete batch establishes one off-screen record")
+	controller.advance_visuals(0.5)
+	case.near_float(float(_debris_record(controller, serials[0])["alpha"]), 0.5, "first record fades before the invalid batch")
+	case.equal(controller.call("update_debris_visibility", 2, {serials[0]: [false, false]}), false, "partial batch is rejected")
+	case.equal(_visibility_error(controller), "incomplete_visibility_batch", "partial batch reports incompleteness")
+	for serial in serials:
+		var record := _debris_record(controller, serial)
+		case.equal(str(record["visibility_input"]), "invalid", "serial %d is invalidated by the partial batch" % serial)
+		case.check(bool(record["visible_in_any_view"]), "serial %d cannot retain partial false state" % serial)
+		case.near_float(float(record["offscreen_seconds"]), 0.0, "serial %d clears off-screen time" % serial)
+		case.near_float(float(record["alpha"]), 1.0, "serial %d restores opacity" % serial)
+	batch = _visibility_batch(serials, [serials[0]], 2)
+	case.equal(controller.call("update_debris_visibility", 2, batch), true, "complete batch is accepted again")
+	controller.advance_visuals(0.25)
+	batch[serials[1]] = [true, NAN]
+	case.equal(controller.call("update_debris_visibility", 2, batch), false, "malformed full batch is rejected atomically")
+	case.equal(_visibility_error(controller), "invalid_camera_visibility", "malformed full batch reports its failure")
+	for serial in serials:
+		var record := _debris_record(controller, serial)
+		case.equal(str(record["visibility_input"]), "invalid", "serial %d is invalidated by malformed data" % serial)
+		case.check(bool(record["visible_in_any_view"]), "serial %d cannot retain partial false state" % serial)
+		case.near_float(float(record["alpha"]), 1.0, "serial %d restores opacity after malformed data" % serial)
+	batch = _visibility_batch(serials, [serials[0]], 2)
+	batch[999] = [true, true]
+	case.equal(controller.call("update_debris_visibility", 2, batch), false, "unknown extra serial rejects the batch")
+	case.equal(_visibility_error(controller), "incomplete_visibility_batch", "unknown serial reports an incomplete snapshot")
+	case.equal(controller.call("update_debris_visibility", 2, []), false, "non-dictionary root rejects the batch")
+	case.equal(controller.call("update_debris_visibility", 0, {}), false, "invalid camera count rejects the batch")
+	batch = _visibility_batch(serials, [serials[0]], 2)
+	case.equal(controller.call("update_debris_visibility", 2, batch), true, "valid complete batch recovers after failures")
+	case.equal(_visibility_error(controller), "", "valid batch clears prior errors")
+	case.check(_visibility_current(controller), "valid complete batch marks the frame current")
+	_fixture_free(fixture)
+	return case.result()
+
+
+func _case_debris_visibility_event_spawn_and_reset_order() -> Dictionary:
+	var case := Case.new()
+	case.name = "debris_visibility_event_spawn_and_reset_order"
+	var fixture := _fixture()
+	var world := fixture["world"] as Node3D
+	var controller := fixture["controller"] as CosmeticDamageController
+	if not _require_debris_visibility_api(case, controller):
+		_fixture_free(fixture)
+		return case.result()
+	_fill_debris_pool(case, controller, world)
+	var serials := _debris_serials(controller)
+	var extra := Support.configure_car(controller, world, "pool-extra", SLIDEWINDER, "slidewinder", 0, Vector3(24.0, 0.0, 0.0))
+	case.check(bool(extra.get("ok", false)), "extra car configures for event-order checks")
+	if not bool(extra.get("ok", false)):
+		_fixture_free(fixture)
+		return case.result()
+	var front := Support.part_record(SLIDEWINDER, "front_bumper")
+	var event := Support.make_event("pool-extra-front", "pool-extra", 0, 5.0, Support.part_local_point(front), Impact.ContactRegion.FRONT, "pool-extra-front-contact", "", Vector3.ZERO, extra["root"])
+	var batch := _visibility_batch(serials, [3], 2)
+	case.equal(controller.call("update_debris_visibility", 2, batch), true, "pre-event sample marks serial three off-screen")
+	controller.advance_visuals(0.25)
+	case.check(not _visibility_current(controller), "advance makes the pre-event sample stale")
+	case.check(bool(controller.consume_committed_event(event)["outcome"]["accepted"]), "stale-cap event is accepted")
+	case.equal(_debris_serials(controller), serials, "stale off-screen state cannot recycle at capacity")
+	case.check(not bool(controller.snapshot()["cars"]["pool-extra"]["parts"]["front_bumper"]["has_debris"]), "stale-cap event leaves the fragment skipped")
+	case.check(controller.reset_car("pool-extra"), "reset clears the skipped detachment")
+	batch = _visibility_batch(serials, [3], 2)
+	case.equal(controller.call("update_debris_visibility", 2, batch), true, "fresh pre-event sample marks serial three off-screen")
+	case.check(bool(controller.consume_committed_event(event.copy())["outcome"]["accepted"]), "fresh-cap event is accepted")
+	var after_spawn := _debris_serials(controller)
+	case.equal(after_spawn.size(), 24, "fresh event recycles without exceeding the cap")
+	case.check(not after_spawn.has(3) and after_spawn.has(25), "fresh event replaces oldest off-screen serial three")
+	case.check(_visibility_current(controller), "unchanged records keep the fresh pre-event sample")
+	case.check(_visibility_requires_resample(controller), "new serial requires a post-event sample")
+	case.equal(_visibility_error(controller), "", "successful event spawn is not a visibility error")
+	case.equal(str(_debris_record(controller, 25)["visibility_input"]), "missing", "new serial starts conservatively missing")
+	case.check(bool(_debris_record(controller, 25)["visible_in_any_view"]), "new serial stays conservatively visible")
+	case.check(bool(controller.snapshot()["cars"]["pool-extra"]["parts"]["front_bumper"]["has_debris"]), "fresh event attaches the new debris reference")
+	batch = _visibility_batch(after_spawn, [25], 2)
+	case.equal(controller.call("update_debris_visibility", 2, batch), true, "post-event full sample includes the new serial")
+	case.check(not _visibility_requires_resample(controller), "post-event sample clears the resample requirement")
+	controller.advance_visuals(0.25)
+	case.near_float(float(_debris_record(controller, 25)["alpha"]), 0.75, "post-event sample controls the new fragment")
+	case.check(controller.reset_car("pool-extra"), "reset preserves the active replacement debris")
+	case.check(bool(controller.consume_committed_event(event.copy())["outcome"]["accepted"]), "stale post-reset event is accepted")
+	case.equal(_debris_serials(controller), after_spawn, "stale post-reset off-screen state cannot recycle")
+	case.check(not bool(controller.snapshot()["cars"]["pool-extra"]["parts"]["front_bumper"]["has_debris"]), "stale post-reset fragment is skipped")
+	case.check(controller.reset_car("pool-extra"), "second reset clears the skipped detachment")
+	batch = _visibility_batch(after_spawn, [25], 2)
+	case.equal(controller.call("update_debris_visibility", 2, batch), true, "fresh post-reset sample marks serial twenty-five off-screen")
+	case.check(bool(controller.consume_committed_event(event.copy())["outcome"]["accepted"]), "fresh post-reset event is accepted")
+	case.equal(_debris_serials(controller).size(), 24, "fresh post-reset event keeps the cap")
+	case.check(not _debris_serials(controller).has(25) and _debris_serials(controller).has(26), "fresh post-reset event recycles serial twenty-five")
+	case.check(bool(controller.snapshot()["cars"]["pool-extra"]["parts"]["front_bumper"]["has_debris"]), "fresh post-reset event attaches serial twenty-six")
+	case.check(_visibility_requires_resample(controller), "post-reset spawn also requires a post-event sample")
+	_fixture_free(fixture)
+	return case.result()
+
+
+func _case_debris_visibility_multiple_events_use_fresh_sample() -> Dictionary:
+	var case := Case.new()
+	case.name = "debris_visibility_multiple_events_use_fresh_sample"
+	var fixture := _fixture()
+	var world := fixture["world"] as Node3D
+	var controller := fixture["controller"] as CosmeticDamageController
+	if not _require_debris_visibility_api(case, controller):
+		_fixture_free(fixture)
+		return case.result()
+	_fill_debris_pool(case, controller, world)
+	var serials := _debris_serials(controller)
+	var extra_a := Support.configure_car(controller, world, "pool-extra-a", SLIDEWINDER, "slidewinder", 0, Vector3(24.0, 0.0, 0.0))
+	var extra_b := Support.configure_car(controller, world, "pool-extra-b", SLIDEWINDER, "slidewinder", 1, Vector3(27.0, 0.0, 0.0))
+	case.check(bool(extra_a.get("ok", false)) and bool(extra_b.get("ok", false)), "two extra cars configure for same-frame events")
+	if not bool(extra_a.get("ok", false)) or not bool(extra_b.get("ok", false)):
+		_fixture_free(fixture)
+		return case.result()
+	var front := Support.part_record(SLIDEWINDER, "front_bumper")
+	var event_a := Support.make_event("pool-extra-a-front", "pool-extra-a", 0, 5.0, Support.part_local_point(front), Impact.ContactRegion.FRONT, "pool-extra-a-contact", "", Vector3.ZERO, extra_a["root"])
+	var event_b := Support.make_event("pool-extra-b-front", "pool-extra-b", 0, 5.0, Support.part_local_point(front), Impact.ContactRegion.FRONT, "pool-extra-b-contact", "", Vector3.ZERO, extra_b["root"])
+	case.equal(controller.call("update_debris_visibility", 2, _visibility_batch(serials, [3, 19], 2)), true, "pre-event sample marks two off-screen records")
+	case.check(bool(controller.consume_committed_event(event_a)["outcome"]["accepted"]), "first same-frame event is accepted")
+	case.check(_visibility_current(controller), "first spawn preserves freshness for unchanged records")
+	case.check(not _debris_serials(controller).has(3) and _debris_serials(controller).has(25), "first event recycles serial three")
+	case.check(bool(controller.consume_committed_event(event_b)["outcome"]["accepted"]), "second same-frame event is accepted")
+	case.check(_visibility_current(controller), "second spawn still uses the fresh unchanged-record sample")
+	case.equal(controller.debris_count(), 24, "two same-frame events keep the cap")
+	case.check(not _debris_serials(controller).has(19) and _debris_serials(controller).has(26), "second event recycles serial nineteen")
+	case.equal(str(_debris_record(controller, 25)["visibility_input"]), "missing", "first new serial remains conservatively missing")
+	case.equal(str(_debris_record(controller, 26)["visibility_input"]), "missing", "second new serial remains conservatively missing")
+	case.check(bool(_debris_record(controller, 25)["visible_in_any_view"]) and bool(_debris_record(controller, 26)["visible_in_any_view"]), "both new serials remain conservatively visible")
+	case.check(_visibility_requires_resample(controller), "same-frame spawns require one post-event full sample")
+	case.equal(controller.call("update_debris_visibility", 2, _visibility_batch(_debris_serials(controller), [25, 26], 2)), true, "one post-event sample covers both new serials")
+	controller.advance_visuals(0.25)
+	case.near_float(float(_debris_record(controller, 25)["alpha"]), 0.75, "first new serial fades after its post-event sample")
+	case.near_float(float(_debris_record(controller, 26)["alpha"]), 0.75, "second new serial fades after its post-event sample")
+	_fixture_free(fixture)
+	return case.result()
+
+
 func _case_missing_asset_controls_are_atomic() -> Dictionary:
 	var case := Case.new()
 	case.name = "missing_asset_controls_are_atomic"
@@ -670,6 +1096,81 @@ func _case_invalid_and_uncommitted_events_are_refused() -> Dictionary:
 	case.check(controller.snapshot() == before, "unmatched contact changes no state")
 	_fixture_free(fixture)
 	return case.result()
+
+
+func _require_debris_visibility_api(case: Case, controller: CosmeticDamageController) -> bool:
+	var available := controller.has_method("update_debris_visibility")
+	case.check(available, "explicit all-camera debris visibility API is available")
+	return available
+
+
+func _visibility_current(controller: CosmeticDamageController) -> bool:
+	return bool(controller.snapshot().get("visibility_frame_current", false))
+
+
+func _visibility_error(controller: CosmeticDamageController) -> String:
+	if not controller.has_method("visibility_error"):
+		return ""
+	return str(controller.call("visibility_error"))
+
+
+func _visibility_requires_resample(controller: CosmeticDamageController) -> bool:
+	if not controller.has_method("debris_visibility_requires_resample"):
+		return false
+	return bool(controller.call("debris_visibility_requires_resample"))
+
+
+func _visibility_batch(serials: Array, offscreen_serials: Array = [], camera_count: int = 2) -> Dictionary:
+	var batch := {}
+	for value in serials:
+		var serial := int(value)
+		var cameras: Array[bool] = []
+		for _index in range(camera_count):
+			cameras.append(not offscreen_serials.has(serial))
+		batch[serial] = cameras
+	return batch
+
+
+func _debris_serials(controller: CosmeticDamageController) -> Array[int]:
+	var serials: Array[int] = []
+	for record in controller.snapshot()["debris"]:
+		serials.append(int(record["serial"]))
+	return serials
+
+
+func _snapshot_without_debris_serials(controller: CosmeticDamageController) -> Dictionary:
+	var snapshot := controller.snapshot()
+	for record in snapshot["debris"]:
+		record.erase("serial")
+	return snapshot
+
+
+func _debris_record(controller: CosmeticDamageController, serial: int) -> Dictionary:
+	for record in controller.snapshot()["debris"]:
+		if int(record["serial"]) == serial:
+			return record
+	return {}
+
+
+func _fill_debris_pool(case: Case, controller: CosmeticDamageController, world: Node3D) -> void:
+	for index in range(8):
+		var car_id := "pool-%02d" % index
+		var car := Support.configure_car(controller, world, car_id, SLIDEWINDER, "slidewinder", index % 4, Vector3(float(index) * 3.0, 0.0, 0.0))
+		case.check(bool(car.get("ok", false)), "%s configures for the shared pool" % car_id)
+		if not bool(car.get("ok", false)):
+			continue
+		var tick := 0
+		for slot_name in ["front_bumper", "rear_bumper", "rear_wing"]:
+			var part := Support.part_record(SLIDEWINDER, slot_name)
+			var region := Impact.ContactRegion.FRONT if slot_name == "front_bumper" else Impact.ContactRegion.REAR
+			var event := Support.make_event("%s-%s" % [car_id, slot_name], car_id, tick, 5.0, Support.part_local_point(part), region, "%s-%s-contact" % [car_id, slot_name], "", Vector3.ZERO, car["root"])
+			var outcome := controller.consume_committed_event(event)
+			case.check(bool(outcome["outcome"]["accepted"]), "%s detaches through a committed event" % slot_name)
+			tick += 30
+
+
+func _pool_car_root(world: Node3D, car_id: String) -> Node3D:
+	return world.find_child("CarRoot_" + car_id, true, false) as Node3D
 
 
 func _fixture() -> Dictionary:

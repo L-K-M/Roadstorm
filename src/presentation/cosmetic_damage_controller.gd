@@ -8,6 +8,8 @@ const DEFAULT_ASSET_ROOT := "res://assets/cars/cosmetic_prep"
 const MAX_DEBRIS := 24
 const DEBRIS_LIFETIME_SECONDS := 6.0
 const DEBRIS_FADE_SECONDS := 1.0
+const DEBRIS_OFFSCREEN_FADE_SECONDS := 1.0
+const MAX_CAMERA_VIEWS := 4
 const DEBRIS_GRAVITY_M_S2 := 9.81
 const BODY_SURFACES: Array[String] = ["body", "glass", "tire", "trim"]
 const PART_SURFACES: Array[String] = ["body"]
@@ -44,6 +46,10 @@ class DebrisRecord:
 	var age_seconds := 0.0
 	var rest_height_m := 0.0
 	var materials: Array[StandardMaterial3D] = []
+	var serial := 0
+	var visible_in_any_view := true
+	var visibility_input := "missing"
+	var offscreen_seconds := 0.0
 
 class PartBinding:
 	var slot: int = Reducer.PartSlot.FRONT_BUMPER
@@ -72,6 +78,10 @@ var _debris_root: Node3D
 var _ground_y_m := 0.0
 var _last_error := ""
 var _debris_serial := 0
+var _visibility_frame_current := false
+var _visibility_camera_count := 0
+var _visibility_error := ""
+var _visibility_resample_required := false
 
 
 func _ready() -> void:
@@ -201,6 +211,10 @@ func reset_all() -> void:
 
 func clear_debris() -> void:
 	_clear_all_debris()
+	_visibility_frame_current = false
+	_visibility_camera_count = 0
+	_visibility_error = ""
+	_visibility_resample_required = false
 	for car_id in _cars:
 		var binding := _cars[car_id] as CarBinding
 		for slot in binding.parts:
@@ -229,15 +243,57 @@ func set_ground_y(height_m: float) -> bool:
 	return true
 
 
+func update_debris_visibility(camera_count: int, visibility_by_serial: Variant) -> bool:
+	var validation_error := _visibility_batch_error(camera_count, visibility_by_serial)
+	if not validation_error.is_empty():
+		_set_all_debris_visibility("invalid", validation_error)
+		return false
+	var input := visibility_by_serial as Dictionary
+	for record in _debris:
+		var camera_visibility: Variant = input[record.serial]
+		record.visibility_input = "valid"
+		record.visible_in_any_view = false
+		for visible in camera_visibility as Array:
+			if bool(visible):
+				record.visible_in_any_view = true
+				break
+		if record.visible_in_any_view:
+			record.offscreen_seconds = 0.0
+		_apply_debris_alpha(record)
+	_visibility_frame_current = true
+	_visibility_camera_count = camera_count
+	_visibility_error = ""
+	_visibility_resample_required = false
+	return true
+
+
+func debris_visibility_is_current() -> bool:
+	return _visibility_frame_current
+
+
+func debris_visibility_requires_resample() -> bool:
+	return _visibility_resample_required
+
+
+func visibility_error() -> String:
+	return _visibility_error
+
+
 func advance_visuals(delta_seconds: float) -> void:
 	if not is_finite(delta_seconds) or delta_seconds <= 0.0:
 		return
+	if not _visibility_frame_current and not _debris.is_empty():
+		_set_all_debris_visibility("stale", "stale_visibility_frame")
 	for index in range(_debris.size() - 1, -1, -1):
 		var record := _debris[index]
 		record.age_seconds += delta_seconds
 		if record.age_seconds >= DEBRIS_LIFETIME_SECONDS:
 			_remove_debris(index)
 			continue
+		if record.visible_in_any_view:
+			record.offscreen_seconds = 0.0
+		else:
+			record.offscreen_seconds += delta_seconds
 		record.velocity.y -= DEBRIS_GRAVITY_M_S2 * delta_seconds
 		var position := record.node.global_position
 		position += record.velocity * delta_seconds
@@ -255,11 +311,9 @@ func advance_visuals(delta_seconds: float) -> void:
 			record.velocity.x *= friction
 			record.velocity.z *= friction
 			record.angular_velocity *= pow(0.45, delta_seconds)
-		var alpha := clampf((DEBRIS_LIFETIME_SECONDS - record.age_seconds) / DEBRIS_FADE_SECONDS, 0.0, 1.0)
-		for material in record.materials:
-			var color := material.albedo_color
-			color.a = alpha
-			material.albedo_color = color
+		_apply_debris_alpha(record)
+	_visibility_frame_current = false
+	_visibility_resample_required = true
 
 
 func debris_count() -> int:
@@ -302,11 +356,23 @@ func snapshot() -> Dictionary:
 			"car_id": record.car_id,
 			"slot": Reducer.PART_SLOT_NAMES[record.slot],
 			"age_seconds": record.age_seconds,
+			"serial": record.serial,
+			"visible_in_any_view": record.visible_in_any_view,
+			"visibility_input": record.visibility_input,
+			"offscreen_seconds": record.offscreen_seconds,
 			"velocity_m_s": _vector_record(record.velocity),
 			"global_transform": _transform_record(record.node.global_transform),
 			"alpha": record.materials[0].albedo_color.a if not record.materials.is_empty() else 1.0,
 		})
-	return {"cars": cars, "debris_count": _debris.size(), "debris": debris}
+	return {
+		"cars": cars,
+		"debris_count": _debris.size(),
+		"debris": debris,
+		"visibility_frame_current": _visibility_frame_current,
+		"visibility_camera_count": _visibility_camera_count,
+		"visibility_error": _visibility_error,
+		"visibility_resample_required": _visibility_resample_required,
+	}
 
 
 func _prepare_assets(
@@ -465,9 +531,8 @@ func _sync_binding(binding: CarBinding, event: Impact) -> void:
 
 
 func _spawn_debris(binding: CarBinding, part: PartBinding, event: Impact) -> void:
-	if _debris.size() >= MAX_DEBRIS or part.attached.mesh == null:
+	if part.attached.mesh == null:
 		return
-	_ensure_debris_root()
 	var mesh := part.attached.mesh.duplicate() as ArrayMesh
 	if mesh == null:
 		return
@@ -482,6 +547,12 @@ func _spawn_debris(binding: CarBinding, part: PartBinding, event: Impact) -> voi
 		material.albedo_color.a = 1.0
 		mesh.surface_set_material(surface, material)
 		materials.append(material)
+	if _debris.size() >= MAX_DEBRIS:
+		var recycle_index := _oldest_offscreen_debris_index()
+		if recycle_index < 0:
+			return
+		_remove_debris(recycle_index)
+	_ensure_debris_root()
 	var node := MeshInstance3D.new()
 	_debris_serial += 1
 	node.name = "Debris_%s_%s_%d" % [binding.car_id, Reducer.PART_SLOT_NAMES[part.slot], _debris_serial]
@@ -491,6 +562,7 @@ func _spawn_debris(binding: CarBinding, part: PartBinding, event: Impact) -> voi
 	var record := DebrisRecord.new()
 	record.car_id = binding.car_id
 	record.slot = part.slot
+	record.serial = _debris_serial
 	record.node = node
 	record.velocity = event.post_contact_velocity_world_m_s.limit_length(100.0)
 	record.angular_velocity = SPIN_BY_SLOT[part.slot] as Vector3
@@ -498,6 +570,73 @@ func _spawn_debris(binding: CarBinding, part: PartBinding, event: Impact) -> voi
 	record.materials = materials
 	part.debris = record
 	_debris.append(record)
+	_visibility_resample_required = true
+
+
+func _visibility_batch_error(camera_count: int, visibility_by_serial: Variant) -> String:
+	if camera_count < 1 or camera_count > MAX_CAMERA_VIEWS:
+		return "invalid_camera_count"
+	if not visibility_by_serial is Dictionary:
+		return "invalid_visibility_root"
+	var input := visibility_by_serial as Dictionary
+	if input.size() != _debris.size():
+		return "incomplete_visibility_batch"
+	for key in input.keys():
+		if not key is int:
+			return "invalid_visibility_serial"
+	for record in _debris:
+		if not input.has(record.serial):
+			return "incomplete_visibility_batch"
+		if not _valid_camera_visibility(input[record.serial], camera_count):
+			return "invalid_camera_visibility"
+	return ""
+
+
+func _valid_camera_visibility(value: Variant, camera_count: int) -> bool:
+	if not value is Array or value.size() != camera_count:
+		return false
+	for camera_visible in value:
+		if not camera_visible is bool:
+			return false
+	return true
+
+
+func _set_all_debris_visibility(input_state: String, error: String) -> void:
+	_visibility_frame_current = false
+	_visibility_camera_count = 0
+	_visibility_error = error
+	_visibility_resample_required = true
+	for record in _debris:
+		_set_debris_conservatively_visible(record, input_state)
+
+
+func _set_debris_conservatively_visible(record: DebrisRecord, input_state: String) -> void:
+	record.visibility_input = input_state
+	record.visible_in_any_view = true
+	record.offscreen_seconds = 0.0
+	_apply_debris_alpha(record)
+
+
+func _apply_debris_alpha(record: DebrisRecord) -> void:
+	var lifetime_alpha := clampf((DEBRIS_LIFETIME_SECONDS - record.age_seconds) / DEBRIS_FADE_SECONDS, 0.0, 1.0)
+	var visibility_alpha := 1.0
+	if not record.visible_in_any_view:
+		visibility_alpha = clampf(1.0 - record.offscreen_seconds / DEBRIS_OFFSCREEN_FADE_SECONDS, 0.0, 1.0)
+	var alpha := minf(lifetime_alpha, visibility_alpha)
+	for material in record.materials:
+		var color := material.albedo_color
+		color.a = alpha
+		material.albedo_color = color
+
+
+func _oldest_offscreen_debris_index() -> int:
+	if not _visibility_frame_current:
+		return -1
+	for index in range(_debris.size()):
+		var record := _debris[index]
+		if record.visibility_input == "valid" and not record.visible_in_any_view:
+			return index
+	return -1
 
 
 func _restore_binding(binding: CarBinding) -> void:

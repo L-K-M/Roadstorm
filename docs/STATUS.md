@@ -1489,3 +1489,13 @@ checked the expiry and nonfinite-test fixes. It is not wired into the race;
 release-excluded assets, off-screen debris recycling, integrated effects,
 split-screen readability and performance remain open. See
 `docs/evidence/visual-controller-preparation-20261204.md`.
+
+## 2026-12-04 preparatory debris pool policy
+
+The isolated cosmetic controller now fails closed on stale or invalid visibility
+samples and can recycle the oldest off-screen debris at its 24-piece cap.
+Fresh-archive labs passed 808 visual and 120 reducer checks; two scoped reviews
+examined frame freshness and batch handling. Race-owned camera sampling, frame
+ordering, pause and split-screen validation remain open. See
+`docs/evidence/debris-pool-preparation-20261204.md`. Hosted CI run `47368325985`
+passed all six jobs for the earlier `de528e2` visual controller commit.
