@@ -39,9 +39,11 @@ const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 const Director := preload("res://src/audio/audio_director.gd")
 const MixPlayer := preload("res://src/audio/audio_mix_player.gd")
-const RACE_THEME_PATH := "res://assets/audio/race_theme_candidate.wav"
 const COURSE_THEME_PATHS := {
+	"course.riviera_run": "res://assets/audio/race_theme_candidate.wav",
 	"course.alpine_switchback": "res://assets/audio/alpine_theme_candidate.wav",
+	"course.emerald_rally": "res://assets/audio/emerald_rally_candidate.wav",
+	"course.canyon_voltage": "res://assets/audio/canyon_voltage_candidate.wav",
 	"course.metro_sunset": "res://assets/audio/metro_sunset_candidate.wav",
 	"course.stormpeak_finale": "res://assets/audio/stormpeak_finale_candidate.wav",
 }
@@ -724,7 +726,9 @@ func _initialize_audio() -> bool:
 	var assignments := MixPlayer.create_reference_streams()
 	if assignments.size() != MixPlayer.VOICE_COUNT or not _audio_mix.setup(_audio_director, assignments):
 		return _audio_reject(_audio_mix.get_last_error())
-	var theme_path: String = COURSE_THEME_PATHS.get(_active_event.course_id, RACE_THEME_PATH)
+	var theme_path: String = COURSE_THEME_PATHS.get(_active_event.course_id, "")
+	if theme_path.is_empty():
+		return _audio_reject("no race theme assigned to " + _active_event.course_id)
 	var imported := load(theme_path) as AudioStreamWAV
 	if imported == null or imported.data.is_empty():
 		return _audio_reject("race theme WAV could not be loaded")

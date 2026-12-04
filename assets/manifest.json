@@ -2375,6 +2375,176 @@
       }
     },
     {
+      "id": "music.canyon_theme_candidate_01",
+      "display_name": "Redline Mesa",
+      "category": "race_theme_music",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M7 original race theme for canyon_voltage",
+        "prompt_ref": "docs/evidence/j57-six-course-music-20261204.md",
+        "agent": "emerald-canyon-score-step",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-04",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/music_lab/scores/canyon_voltage_candidate.json"
+        ],
+        "output_paths": [
+          "assets/audio/canyon_voltage_candidate.wav"
+        ],
+        "schema": "roadstorm.race_theme_score.v1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/audio/canyon_voltage_candidate.wav": "sha256:e3c78e04f292ce27de128dc15b8fcc27540c9a67ea3635c9f0fd52c7fe12bb1e"
+      },
+      "generation": {
+        "generator": "tools/music_lab/scores/render_race_theme.py",
+        "generator_version": "1",
+        "recipe_path": "tools/music_lab/scores/canyon_voltage_candidate.json",
+        "seed": 161803,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/music_lab/scores/render_race_theme.py --score tools/music_lab/scores/canyon_voltage_candidate.json --output assets/audio/canyon_voltage_candidate.wav --report work/canyon_voltage_technical.json",
+        "tool_versions": {
+          "python": "3.15.2",
+          "ffmpeg": "9.0.2",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "bits_per_sample": 16,
+        "channels": 2,
+        "duration_seconds": 53.333333333333336,
+        "integrated_lufs": -14.9,
+        "loop_begin_seconds": 0,
+        "loop_end_seconds": 53.333333333333336,
+        "sample_peak_dbfs": -1.5002633770788845,
+        "sample_rate": 48000,
+        "true_peak_dbtp": -1.5,
+        "frames": 2560000,
+        "source_sha256": {
+          "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
+          "tools/music_lab/scores/render_race_theme.py": "3f4f13ed1ae228915b2803192c6d767d70ded77be7fda03bc8b869d0bb199e29",
+          "tools/music_lab/scores/canyon_voltage_candidate.json": "fdd97df4b4a116f9b44a84f35b94e992ec3b309cfaace33f1cabf87ee7d88ae7"
+        },
+        "evidence": "docs/evidence/j57-six-course-music-20261204.md",
+        "loudness_range_lu": 1.8,
+        "max_boundary_step": 0.000152587890625,
+        "max_boundary_derivative": 0.000213623046875
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original symbolic score and procedural synthesis under the standing project intent. The committed oscillator code is reused. No external samples or new runtime dependency.",
+        "service_terms_ref": "provenance/PROVIDER_TERMS.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
+        "perceptual_review": "Independent listening remains open.",
+        "limitations": [
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
+      "id": "music.emerald_theme_candidate_01",
+      "display_name": "Fernline Gallop",
+      "category": "race_theme_music",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "M7 original race theme for emerald_rally",
+        "prompt_ref": "docs/evidence/j57-six-course-music-20261204.md",
+        "agent": "emerald-canyon-score-step",
+        "provider": "pi-stepfun",
+        "model": "step-5-preview",
+        "date": "2026-12-04",
+        "route": "pi"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/music_lab/scores/emerald_rally_candidate.json"
+        ],
+        "output_paths": [
+          "assets/audio/emerald_rally_candidate.wav"
+        ],
+        "schema": "roadstorm.race_theme_score.v1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/audio/emerald_rally_candidate.wav": "sha256:0a9ebdaa9aaba94b0ed0c5facbbb2dd2973950378249a16aa1f9232761a25198"
+      },
+      "generation": {
+        "generator": "tools/music_lab/scores/render_race_theme.py",
+        "generator_version": "1",
+        "recipe_path": "tools/music_lab/scores/emerald_rally_candidate.json",
+        "seed": 271828,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 tools/music_lab/scores/render_race_theme.py --score tools/music_lab/scores/emerald_rally_candidate.json --output assets/audio/emerald_rally_candidate.wav --report work/emerald_rally_technical.json",
+        "tool_versions": {
+          "python": "3.15.2",
+          "ffmpeg": "9.0.2",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "bits_per_sample": 16,
+        "channels": 2,
+        "duration_seconds": 57.931041666666665,
+        "integrated_lufs": -15.1,
+        "loop_begin_seconds": 0,
+        "loop_end_seconds": 57.931041666666665,
+        "sample_peak_dbfs": -1.5002633770788845,
+        "sample_rate": 48000,
+        "true_peak_dbtp": -1.5,
+        "frames": 2780690,
+        "source_sha256": {
+          "tools/music_lab/render_music.py": "8ae30d3ebb6ed0b11d878e40780ce77c2535ff68bcbf943ce085bf09ad5abdde",
+          "tools/music_lab/scores/render_race_theme.py": "3f4f13ed1ae228915b2803192c6d767d70ded77be7fda03bc8b869d0bb199e29",
+          "tools/music_lab/scores/emerald_rally_candidate.json": "c592f1236407d10a23d1cbc17ccc9b37c6f961513d2c9b6f3b5522304ac750b0"
+        },
+        "evidence": "docs/evidence/j57-six-course-music-20261204.md",
+        "loudness_range_lu": 1.7,
+        "max_boundary_step": 0.001129150390625,
+        "max_boundary_derivative": 0.001068115234375
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original symbolic score and procedural synthesis under the standing project intent. The committed oscillator code is reused. No external samples or new runtime dependency.",
+        "service_terms_ref": "provenance/PROVIDER_TERMS.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
+        "perceptual_review": "Independent listening remains open.",
+        "limitations": [
+          "Release inclusion, audible seam quality and actual four-view mix balance remain open."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": []
+      }
+    },
+    {
       "id": "model.style_surge_ppo",
       "display_name": "Surge learned style PPO actor and model card",
       "category": "learned_opponent_model",

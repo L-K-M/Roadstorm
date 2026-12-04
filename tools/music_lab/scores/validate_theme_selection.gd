@@ -1,5 +1,7 @@
 extends SceneTree
 
+const RACE_SCENE := preload("res://scenes/race.tscn")
+
 var checks := 0
 var failures: Array[String] = []
 
@@ -12,6 +14,8 @@ func _run() -> void:
 	var theme_paths := {
 		"course.riviera_run": "res://assets/audio/race_theme_candidate.wav",
 		"course.alpine_switchback": "res://assets/audio/alpine_theme_candidate.wav",
+		"course.emerald_rally": "res://assets/audio/emerald_rally_candidate.wav",
+		"course.canyon_voltage": "res://assets/audio/canyon_voltage_candidate.wav",
 		"course.metro_sunset": "res://assets/audio/metro_sunset_candidate.wav",
 		"course.stormpeak_finale": "res://assets/audio/stormpeak_finale_candidate.wav",
 	}
@@ -31,7 +35,12 @@ func _run() -> void:
 
 
 func _verify_race(course_id: String, expected: AudioStreamWAV) -> void:
-	var world := (load("res://scenes/race.tscn") as PackedScene).instantiate() as RaceWorld
+	var scene := RACE_SCENE.instantiate()
+	var world := scene as RaceWorld
+	if world == null:
+		_check(false, "race scene must instantiate RaceWorld")
+		scene.free()
+		return
 	world.event_config = EventConfig.default_config()
 	world.event_config.mode = "practice"
 	world.event_config.course_id = course_id
