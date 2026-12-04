@@ -251,6 +251,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		item.support.last_support_normal = sensed.support_normal if sensed.support_is_grounding_witness else item.support.last_support_normal
 		var command = runtime.command
 		var observation: ClassicPlanner.ClassicObservation = owner_simulation()._observation(participant, runtime)
+		var accepted_grounded_follow := false
 		if owner_simulation()._needs_replan(owner_simulation().state.race_ticks, runtime):
 			var plan = runtime.planner.plan(observation, runtime.personality)
 			if plan.command == null:
@@ -258,13 +259,16 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			item.intent = plan.intent.duplicate(true)
 			runtime.last_planner_telemetry = plan.telemetry.duplicate(true)
 			command = plan.command
-		# Airborne AI uses the planner's bounded emergency-stop command. A human
-		# override remains authoritative and valid while the hull has no support.
-		var follower = runtime.planner.follow(item.intent, observation, not sensed.grounded)
-		if not follower.accepted:
-			return _refuse("follower failed for %s: %s" % [id, follower.refusal_detail])
-		if not participant.is_human:
-			command = follower.command
+			# An accepted plan already followed this same intent and observation.
+			accepted_grounded_follow = plan.accepted and sensed.grounded
+		if not accepted_grounded_follow:
+			# Airborne AI uses the bounded emergency stop. Human overrides still
+			# take precedence over the follower's command.
+			var follower = runtime.planner.follow(item.intent, observation, not sensed.grounded)
+			if not follower.accepted:
+				return _refuse("follower failed for %s: %s" % [id, follower.refusal_detail])
+			if not participant.is_human:
+				command = follower.command
 		if p_overrides.has(id):
 			var commanded: Variant = p_overrides[id]
 			if not commanded is Dictionary:
