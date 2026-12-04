@@ -60,6 +60,7 @@ func _initialize() -> void:
 	record = captured["record"]
 	serialized = captured["serialized"]
 	_case("capture_contract", _case_capture_contract)
+	_case("live_trace_refusal", _case_live_trace_refusal)
 	_case("deterministic_serialization", _case_serialization)
 	_case("restore_equality", _case_restore)
 	_case("seeded_grid_and_finish_policy", _case_seeded_options)
@@ -86,6 +87,24 @@ func _case_capture_contract(case: Dictionary) -> void:
 	_check(case, int(record["seed"]) == 42 and int(record["laps"]) == 1 and str(record["difficulty"]) == "racer" and int(record["personality"]) == 1, "seed, laps, difficulty and personality retained")
 	_check(case, record["overrides"].size() == 3 and int(record["duration_ticks"]) > 3, "sparse per-tick overrides and duration retained")
 	_check(case, serialized.to_utf8_buffer().size() <= Replay.MAX_SERIALIZED_BYTES, "capture is inside byte bound")
+
+
+func _case_live_trace_refusal(case: Dictionary) -> void:
+	var built := Simulation.build(progress, SeededRaceLab.participants(42), tuning, {
+		"seed": 42, "difficulty": "racer", "laps": 1, "max_ticks": 40, "countdown_seconds": 0.0,
+	})
+	_check(case, bool(built.get("ok", false)), "interactive trace test simulation builds")
+	if not bool(built.get("ok", false)):
+		return
+	var simulation: Simulation = built["simulation"]
+	simulation.set_live_telemetry_limit(6)
+	var result := simulation.run()
+	_check(case, result["ok"] and result["telemetry"].size() == 6 and simulation.state.race_ticks > 6,
+		"the real race produced more ticks than its diagnostic window")
+	simulation.set_live_telemetry_limit(0)
+	var rejected := Replay.capture(simulation, result, {}, source_identity, recipe_identities)
+	_check(case, not rejected["ok"] and rejected.get("code") == Replay.Refusal.BAD_SCHEMA,
+		"a truncated live trace refuses at capture even after its limit is changed")
 
 
 func _case_serialization(case: Dictionary) -> void:

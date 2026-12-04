@@ -106,6 +106,8 @@ static func capture(
 		return _refuse(Refusal.BAD_SCHEMA, "capture supports the route-local kinematic simulation only")
 	if not bool(p_result.get("ok", false)) or not _is_digest(str(p_result.get("digest", ""))):
 		return _refuse(Refusal.BAD_RECORD, "capture requires a successful result with a SHA-256 digest")
+	if not p_simulation.has_replay_telemetry():
+		return _refuse(Refusal.BAD_SCHEMA, "capture requires the standalone replay trace")
 	if not _valid_identity(p_source_identity):
 		return _refuse(Refusal.BAD_SHAPE, "source identity must be a non-empty plain JSON object")
 	var ids: Array = p_simulation.cars.keys()

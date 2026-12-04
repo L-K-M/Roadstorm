@@ -98,6 +98,7 @@ var telemetry: Array[Dictionary] = []
 ## Zero retains complete offline/replay history. Interactive scenes may opt
 ## into a recent diagnostic window without changing any committed race state.
 var _telemetry_limit := 0
+var _has_used_live_telemetry := false
 var diagnostic := ""
 var last_refusal: Dictionary = {}
 var _frame_index := 0
@@ -239,7 +240,7 @@ static func build(
 		return built_state
 	sim.state = built_state["state"]
 	if sim.state.finish_policy == RaceState.FinishPolicy.FREE_RUN:
-		sim.set_live_telemetry_limit(PRACTICE_TELEMETRY_LIMIT)
+		sim._telemetry_limit = PRACTICE_TELEMETRY_LIMIT
 	var built_rules := RaceRules.build(p_progress, {"tick_rate_hz": sim.state.tick_rate_hz})
 	if not bool(built_rules["ok"]):
 		return built_rules["refusal"]
@@ -362,9 +363,16 @@ func set_live_telemetry_limit(p_limit: int) -> bool:
 		return false
 	_telemetry_limit = p_limit
 	if _telemetry_limit > 0:
+		_has_used_live_telemetry = true
 		while telemetry.size() > _telemetry_limit:
 			telemetry.pop_front()
 	return true
+
+
+## Live-only events and discarded diagnostics are absent when restoring the
+## standalone replay schema, even if a caller later removes the live limit.
+func has_replay_telemetry() -> bool:
+	return not _has_used_live_telemetry and _style_driver_id.is_empty()
 
 
 func _append_telemetry(p_record: Dictionary) -> void:

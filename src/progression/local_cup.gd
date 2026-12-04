@@ -265,8 +265,8 @@ func select_car(slot: int, car_id: String) -> Dictionary:
 	for entry: Dictionary in _roster:
 		if entry["participant_id"] != id:
 			continue
-		if controller_for(id) != "human":
-			return _fail("slot-not-human", "Withdrawn slots keep their AI assignment")
+		if _pending_withdrawals.has(id) or controller_for(id) != "human":
+			return _fail("slot-not-human", "Withdrawn slots keep their assigned car")
 		entry["car_id"] = car_id
 		return {"ok": true, "code": "car-selected", "changed": true, "participant_id": id}
 	return _fail("unknown-participant", "Slot is not an initial human participant")

@@ -135,6 +135,8 @@ func _dnf_withdrawal_and_refusals(catalog: Dictionary) -> void:
 	_check(cup.snapshot()["standings"].filter(func(r: Dictionary) -> bool: return r["participant_id"] == ids[0])[0]["points"] == 0, "DNF earns zero")
 	_check(cup.withdraw(0)["ok"], "explicit withdrawal is accepted")
 	_check(cup.withdraw(0)["code"] == "already-withdrawn", "duplicate withdrawal is refused")
+	var changed := cup.select_car(0, Cars.CURRENT_IDS[11])
+	_check(not changed["ok"], "pending withdrawal locks its original car before the accepted boundary")
 	var second: Dictionary = cup.event()["event"]
 	_check(second["grid"][0]["controller"] == "human", "withdrawal does not change the live event early")
 	var contradictory := cup.complete(second["event_id"], second["course_id"], {"finish_order": ids, "dnf": []})
