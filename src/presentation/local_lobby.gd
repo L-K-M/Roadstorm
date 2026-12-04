@@ -5,6 +5,7 @@ extends Control
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const CupCore := preload("res://src/progression/local_cup.gd")
 const CupCatalog := preload("res://src/progression/cup_catalog.gd")
+const Loadout := preload("res://src/progression/loadout.gd")
 
 ## Process-only persistence. Nothing in this room writes a profile.
 static var active_cup: LocalCup
@@ -50,13 +51,15 @@ var _catalog_car_ids: Array[String] = []
 var _car_choices: Array[String] = []
 var _config: LocalRaceConfig
 var _cup_mode := false
+var _cup_garage_mode := "stock"
+var _has_saved_profile := false
 
 
 func _has_pending_cup() -> bool:
 	return active_cup != null and not active_cup.is_complete()
 
 
-func initialize_model(p_profile: Dictionary, p_courses: Array, p_cars: Array) -> bool:
+func initialize_model(p_profile: Dictionary, p_courses: Array, p_cars: Array, p_has_saved_profile := false) -> bool:
 	if not _valid_catalog(p_courses, "course_id", "revision") or not _valid_catalog(p_cars, "car_id", "revision"):
 		return false
 	if p_profile.is_empty():
@@ -66,6 +69,7 @@ func initialize_model(p_profile: Dictionary, p_courses: Array, p_cars: Array) ->
 		if not checked.ok:
 			return false
 		profile = checked.profile
+	_has_saved_profile = p_has_saved_profile and not p_profile.is_empty()
 	_courses = p_courses.duplicate(true)
 	_cars = p_cars.duplicate(true)
 	selected_revision = _revision_for(_courses, "course_id", selected_course, "revision")
@@ -134,7 +138,7 @@ func poll(p_dt: float, p_frames: Dictionary = {}) -> Dictionary:
 		if code == InputRouter.Refusal.NONE:
 			var slot: int = router.roster().slot_index_for_device(device)
 			_apply_profile_slot(slot)
-			notice = "%s joined slot %d. Choose a stock loaner, then ready." % [device.name, slot + 1]
+			notice = "%s joined slot %d. Choose a %s car, then ready." % [device.name, slot + 1, "Garage" if _cup_garage_mode == "garage" else "stock loaner"]
 			results.append(_success("%s joined" % device.name, slot))
 		else:
 			last_error = "Join refused: " + InputRouter.refusal_name(code)
@@ -146,8 +150,8 @@ func poll(p_dt: float, p_frames: Dictionary = {}) -> Dictionary:
 func select_car(p_slot: int, p_car_id: String) -> Dictionary:
 	if not _owned(p_slot):
 		return _failure(Code.EMPTY_SLOT, "choose a joined slot")
-	if not _catalog_car_ids.has(p_car_id):
-		return _failure(Code.INVALID_CAR, "car is not in the stock loaner catalog")
+	if not car_ids().has(p_car_id):
+		return _failure(Code.INVALID_CAR, "car is not in the selected %s pool" % ("Garage" if _cup_garage_mode == "garage" else "stock loaner"))
 	if _has_pending_cup():
 		var changed := active_cup.select_car(p_slot, p_car_id)
 		if not changed["ok"]:
@@ -278,8 +282,48 @@ func select_cup(p_id: String) -> Dictionary:
 func select_exhibition() -> Dictionary:
 	if _has_pending_cup():
 		return _failure(Code.INVALID_CONFIG, "Complete the current cup first")
+	if any_ready():
+		return _failure(Code.INVALID_CONFIG, "Unready every slot before changing Local Cup mode")
 	_cup_mode = false
+	_cup_garage_mode = "stock"
 	return _success("Exhibition selected")
+
+func any_ready() -> bool:
+	for slot in range(PlayerRoster.MAX_PLAYERS):
+		if router.roster().is_ready(slot):
+			return true
+	return false
+
+func select_garage_mode(p_slot: int, p_mode: String) -> Dictionary:
+	if not _cup_mode or _has_pending_cup():
+		return _failure(Code.INVALID_CONFIG, "Choose Local Cup before choosing Stock or Garage")
+	if p_slot == PlayerRoster.NO_HOST or p_slot != router.roster().host_slot():
+		return _failure(Code.NOT_HOST, "Only the host can choose Stock or Garage")
+	if any_ready():
+		return _failure(Code.INVALID_CONFIG, "Unready every slot before changing Stock or Garage")
+	if p_mode not in ["stock", "garage"]:
+		return _failure(Code.INVALID_CONFIG, "Choose Stock or Garage")
+	if p_mode == "garage" and garage_car_ids().is_empty():
+		return _failure(Code.INVALID_PROFILE, "Garage requires a saved profile with unlocked cars")
+	_cup_garage_mode = p_mode
+	var choices := car_ids()
+	for slot in range(PlayerRoster.MAX_PLAYERS):
+		if router.roster().device_at(slot) != null and not choices.has(_car_choices[slot]):
+			_car_choices[slot] = choices[0]
+	return _success("Local Cup %s selected" % ("Garage" if p_mode == "garage" else "Stock"))
+
+func garage_car_ids() -> Array[String]:
+	if not _has_saved_profile:
+		return []
+	var unlocked: Array[String] = []
+	unlocked.assign(profile["unlocked_car_ids"])
+	return unlocked
+
+
+func _displayed_loadout(car_id: String) -> Dictionary:
+	if _has_pending_cup():
+		return active_cup.frozen_loadout(car_id)
+	return Loadout.resolve(profile, car_id, Loadout.Context.CAREER).loadout
 
 
 func _load_cup_catalog() -> Dictionary:
@@ -311,8 +355,9 @@ func _build_cup_config(players: Array[Dictionary]) -> Dictionary:
 		if not bound["ok"]:
 			return _failure(Code.INVALID_CONFIG, bound.get("error", "participant binding failed"))
 	var catalog := _load_cup_catalog()
+	var selected_profile: Dictionary = profile.duplicate(true) if _cup_garage_mode == "garage" else {}
 	var started := CupCore.create(catalog, cup_selection, data, lifecycle, "rookie", cup_seed,
-		CupCatalog.AiFamilyPreference.CLASSIC_ONLY)
+		CupCatalog.AiFamilyPreference.CLASSIC_ONLY, _cup_garage_mode, selected_profile)
 	if not started["ok"]:
 		return _failure(Code.INVALID_CONFIG, started.get("error", started.get("code")))
 	active_cup = started["session"]
@@ -324,6 +369,7 @@ func _build_cup_config(players: Array[Dictionary]) -> Dictionary:
 
 func _restore_cup_roster() -> void:
 	_cup_mode = true
+	_cup_garage_mode = "garage" if active_cup.is_garage() else "stock"
 	router = cup_controls.router()
 	for player: Dictionary in cup_config.players:
 		var slot := int(player["slot"])
@@ -345,6 +391,10 @@ func selected_car(p_slot: int) -> String:
 
 
 func car_ids() -> Array[String]:
+	if _has_pending_cup():
+		return active_cup.car_pool()
+	if _cup_mode and _cup_garage_mode == "garage":
+		return garage_car_ids()
 	return _catalog_car_ids.duplicate()
 
 
@@ -358,7 +408,8 @@ func _apply_profile_slot(p_slot: int) -> void:
 	settings.fov_deg = stored["fov_deg"]
 	settings.hud_scale = stored["hud_scale"]
 	router.roster().set_slot_settings(p_slot, settings)
-	_car_choices[p_slot] = DEFAULT_CAR_ID
+	var choices := car_ids()
+	_car_choices[p_slot] = choices[0] if _cup_mode and _cup_garage_mode == "garage" else DEFAULT_CAR_ID
 
 
 func _device_by_id(p_id: String) -> PlayerRoster.Device:
@@ -425,6 +476,7 @@ var _device_list: Array[PlayerRoster.Device] = []
 var _slots_box: VBoxContainer
 var _course_option: OptionButton
 var _cup_option: OptionButton
+var _garage_option: OptionButton
 var _transfer_option: OptionButton
 var _status: Label
 var _notice: Label
@@ -435,6 +487,7 @@ var _cup_button: Button
 var _last_actions: Dictionary = {}
 var _load_error := ""
 var _test_emit_only := false
+var _availability: Label
 var _race_pending := false
 
 
@@ -448,7 +501,8 @@ func _ready() -> void:
 		_start_button.disabled = true
 		return
 	model = self
-	if not initialize_model(FlowSceneScript.profile_snapshot, courses["entries"], cars["entries"]):
+	var named_profile := FlowSceneScript.has_valid_profile and FlowSceneScript.selected_profile_slot > 0
+	if not initialize_model(FlowSceneScript.profile_snapshot, courses["entries"], cars["entries"], named_profile):
 		model = null
 	if model == null:
 		_load_error = "Profile v2 or catalog validation refused the lobby."
@@ -570,10 +624,17 @@ func _build_ui() -> void:
 			_cup_option.select(_cup_option.item_count - 1)
 	_cup_option.item_selected.connect(func(index: int): select_cup(_cup_option.get_item_metadata(index)); _refresh())
 	settings.add_child(_cup_option)
-	var availability := Label.new()
-	availability.text = "Local Cup: Classic Only, 8 cars, 3 laps. Garage unavailable; stock loaners only."
-	availability.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	settings.add_child(availability)
+	_garage_option = OptionButton.new()
+	_garage_option.add_item("Stock (default)")
+	_garage_option.set_item_metadata(0, "stock")
+	_garage_option.add_item("Garage")
+	_garage_option.set_item_metadata(1, "garage")
+	_garage_option.item_selected.connect(_on_garage_selected)
+	settings.add_child(_garage_option)
+	_availability = Label.new()
+	_availability.text = "Classic Only, 8 cars, 3 laps. Garage shares the selected profile’s unlocked cars and saved loadouts."
+	_availability.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	settings.add_child(_availability)
 	var transfer_label := Label.new()
 	transfer_label.text = "Transfer hosting"
 	settings.add_child(transfer_label)
@@ -620,6 +681,12 @@ func _refresh() -> void:
 	_cup_option.disabled = not host_controls or pending_cup
 	_exhibition_button.disabled = not host_controls or pending_cup
 	_cup_button.disabled = not host_controls or pending_cup
+	_garage_option.visible = _cup_mode
+	_garage_option.disabled = not host_controls or pending_cup or any_ready()
+	_garage_option.set_item_disabled(1, not pending_cup and garage_car_ids().is_empty())
+	_garage_option.tooltip_text = "Save a profile to use Garage" if _garage_option.is_item_disabled(1) else ""
+	_garage_option.select(1 if _cup_garage_mode == "garage" else 0)
+	_availability.visible = _cup_mode
 	_transfer_option.clear()
 	for slot in range(PlayerRoster.MAX_PLAYERS):
 		var device: PlayerRoster.Device = roster.device_at(slot)
@@ -647,7 +714,14 @@ func _refresh() -> void:
 		column.add_child(title)
 		var car := OptionButton.new()
 		for car_id in model.car_ids():
-			car.add_item(_car_name(car_id))
+			var label := _car_name(car_id)
+			if _cup_mode and _cup_garage_mode == "garage":
+				var saved: Dictionary = model._displayed_loadout(car_id)
+				var levels: Dictionary = saved["levels"]
+				label += "  E%d T%d C%d · Paint %d" % [levels.engine, levels.tires, levels.chassis, int(saved["paint_index"]) + 1]
+			else:
+				label += " (stock loaner)"
+			car.add_item(label)
 			car.set_item_metadata(car.item_count - 1, car_id)
 			if car_id == model.selected_car(slot):
 				car.select(car.item_count - 1)
@@ -674,9 +748,9 @@ func _refresh() -> void:
 	_transfer_option.disabled = not host_controls
 	_start_button.disabled = not model._ready_to_start() or (_cup_mode and not pending_cup and roster.player_count() < 2)
 	_start_button.text = "Next cup round" if pending_cup else ("Start cup" if _cup_mode else "Confirm lineup")
-	_status.text = "%d/4 joined. Stock 0/0/0 loaners; no unlocks or career rewards." % roster.player_count()
+	_status.text = "%d/4 joined. %s. No unlocks or Career rewards." % [roster.player_count(), "Local Cup Garage uses saved upgrades and paint" if _cup_garage_mode == "garage" else ("Local Cup Stock loaners 0/0/0" if _cup_mode else "Exhibition stock loaners 0/0/0")]
 	if _cup_mode:
-		_status.text += " Classic Only. All four cups available; Garage unavailable."
+		_status.text += " Classic Only. All four cups available."
 	if pending_cup:
 		_status.text += " Round %d of %d. Next course %s." % [int(cup_event["round"]) + 1, active_cup.snapshot()["schedule"].size(), _course_option.get_item_text(_course_option.selected)]
 	elif active_cup != null:
@@ -738,7 +812,7 @@ func _handle_menu(frames: Dictionary) -> void:
 func _device_can_act(control: Control, slot: int, host_slot: int) -> bool:
 	if control.has_meta("lobby_action"):
 		return int(control.get_meta("lobby_action")["slot"]) == slot
-	if control in [_course_option, _cup_option, _exhibition_button, _cup_button, _transfer_option, _start_button, _back_button]:
+	if control in [_course_option, _cup_option, _garage_option, _exhibition_button, _cup_button, _transfer_option, _start_button, _back_button]:
 		return slot == host_slot
 	return true
 
@@ -818,8 +892,9 @@ func _move_focus_horizontal(p_left: bool) -> void:
 	if focus is OptionButton:
 		var delta := -1 if p_left else 1
 		var selected := posmod(focus.selected + delta, focus.item_count)
-		focus.select(selected)
-		focus.item_selected.emit(selected)
+		if not focus.is_item_disabled(selected):
+			focus.select(selected)
+			focus.item_selected.emit(selected)
 
 
 func _move_focus_vertical(p_up: bool, slot: int, host_slot: int) -> void:
@@ -848,7 +923,7 @@ func _collect_focusables(node: Node, controls: Array[Control]) -> void:
 func _car_name(car_id: String) -> String:
 	for entry in model._cars:
 		if String(entry["car_id"]) == car_id:
-			return String(entry["display_name"]) + " (stock loaner)"
+			return String(entry["display_name"])
 	return car_id
 
 
@@ -856,6 +931,15 @@ func _on_car_selected(index: int, slot: int) -> void:
 	if model == null or index < 0:
 		return
 	var result: Dictionary = model.select_car(slot, String(model.car_ids()[index]))
+	_notice.text = result["message"]
+
+
+func _on_garage_selected(index: int) -> void:
+	if model == null or index < 0:
+		return
+	var host: int = model.router.roster().host_slot()
+	var result: Dictionary = model.select_garage_mode(host, String(_garage_option.get_item_metadata(index)))
+	_refresh()
 	_notice.text = result["message"]
 
 

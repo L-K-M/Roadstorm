@@ -559,10 +559,23 @@ func _local_cup_field() -> Array:
 			if not loaded.get("ok", false):
 				setup_error = "Local Cup car %s: %s" % [car_id, loaded.get("error", "unavailable")]
 				return []
+			if _cup_session.is_garage():
+				var receipt: Dictionary = entry["loadout"]
+				var stock_top_speed := float(loaded.source.get("engine", {}).get("top_speed_kmh", 0.0)) / 3.6
+				var upgraded := Loadout.apply_to_motor(loaded.tuning, receipt["levels"], stock_top_speed)
+				if not upgraded.ok:
+					setup_error = "Local Cup Garage motor: " + upgraded.message
+					return []
+				loaded.tuning = upgraded.motor
+				loaded["local_cup_paint_index"] = int(receipt["paint_index"])
 			car_cache[car_id] = loaded
 		var human := str(entry["controller"]) == "human"
 		var slot := int(entry["slot"])
 		if human:
+			var selected_id := local_config.car_id_for_slot(slot)
+			if selected_id != car_id:
+				setup_error = "Local Cup handoff car differs from the frozen grid"
+				return []
 			_participant_for_slot[slot] = id
 			_slot_for_participant[id] = slot
 		var personality := int(PERSONALITY_BY_NAME.get(str(entry["personality"]), Planner.Personality.BALANCED))
@@ -889,7 +902,10 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 		var chosen: Array = used_paints.get(car_id, [])
 		var use_profile_paint := is_human and local_config == null
 		var paint_index := _profile_paint(car_id) if use_profile_paint else 0
-		if not use_profile_paint and chosen.size() < Livery.PAINTS[car_id].size():
+		var use_cup_paint := human_car.has("local_cup_paint_index")
+		if use_cup_paint:
+			paint_index = int(human_car.local_cup_paint_index)
+		if not use_profile_paint and not use_cup_paint and chosen.size() < Livery.PAINTS[car_id].size():
 			while chosen.has(paint_index):
 				paint_index += 1
 		var paint := Livery.apply_body_paint(visual, car_id, paint_index)
