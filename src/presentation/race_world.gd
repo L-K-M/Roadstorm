@@ -31,6 +31,8 @@ const CarMapper := preload("res://src/data/car_recipe_mapper.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const Livery := preload("res://src/presentation/car_livery.gd")
 const LocalControls := preload("res://src/input/local_race_controls.gd")
+const LocalCupCore := preload("res://src/progression/local_cup.gd")
+const LOCAL_LOBBY_PATH := "res://scenes/lobby.tscn"
 const Minimap := preload("res://src/presentation/race_minimap.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
@@ -88,6 +90,9 @@ var last_step_error := ""
 ## menu's course/car selection and historical one-lap defaults.
 var event_config: EventConfig.Config = null
 var local_config: LocalRaceConfig = null
+var local_cup_context: Dictionary = {}
+var _cup_session: LocalCup
+var _cup_event: Dictionary = {}
 ## Solo Career: immutable CareerLaunch.bind() context (cup, pending token,
 ## round, fixed roster, grid, saved generation). Required for mode "career".
 var career_context: Dictionary = {}
@@ -200,6 +205,35 @@ func _ensure_input_actions() -> void:
 
 func _initialize() -> bool:
 	_active_event = event_config if event_config != null else EventConfig.default_config()
+	if not local_cup_context.is_empty():
+		if local_config == null:
+			setup_error = "Local Cup requires its lobby handoff"
+			return false
+		_cup_session = local_cup_context.get("session")
+		_cup_event = local_cup_context.get("event", {})
+		if _cup_session == null:
+			setup_error = "Local Cup session missing"
+			return false
+		var pending := _cup_session.event()
+		if not pending["ok"] or _cup_event != pending["event"]:
+			setup_error = "Local Cup requires the current scheduled round"
+			return false
+		_active_event.mode = "local_exhibition"
+		_active_event.course_id = _cup_event["course_id"]
+		_active_event.laps = int(_cup_event["laps"])
+		_active_event.difficulty = _cup_event["difficulty"]
+		_active_event.seed = int(_cup_event["seed"])
+		_active_event.car_id = local_config.car_id_for_slot(local_config.host_slot)
+		_active_event.finish_policy = "wait_for_humans"
+		_local_controls = local_cup_context.get("controls")
+		if _local_controls == null:
+			setup_error = "Local Cup controls missing"
+			return false
+		var cup_config_checked := LocalRaceConfig.validate(local_config.to_dictionary())
+		if not cup_config_checked.ok:
+			setup_error = cup_config_checked.message
+			return false
+		local_config = cup_config_checked.config
 	if local_config != null:
 		if event_config != null or not _initialize_local_config():
 			if setup_error.is_empty():
@@ -236,7 +270,7 @@ func _initialize() -> bool:
 	if entry.is_empty():
 		setup_error = "CourseCatalog unknown-id: " + course_id
 		return false
-	if local_config != null and str(entry["revision"]) != local_config.course_revision:
+	if local_config != null and _cup_session == null and str(entry["revision"]) != local_config.course_revision:
 		setup_error = "Local exhibition course revision changed after the lobby selection"
 		return false
 	_course_entry = entry
@@ -342,11 +376,15 @@ func _initialize() -> bool:
 		setup_error = str(recipes.get("error", "recipe load failed"))
 		return false
 	var entrants := _human_entrants(human_car)
-	if entrants.is_empty():
+	if entrants.is_empty() and _cup_session == null:
 		return false
 	var starter_keys := {"car.sparrow": "sparrow", "car.balanced_starter": "comet", "car.slidewinder": "slidewinder"}
 	var field: Array = []
-	if _active_event.mode == "career":
+	if _cup_session != null:
+		field = _local_cup_field()
+		if field.is_empty():
+			return false
+	elif _active_event.mode == "career":
 		field = _career_field(human_car, starter_keys)
 		if field.is_empty():
 			return false
@@ -365,7 +403,7 @@ func _initialize() -> bool:
 		var is_human := bool(row["is_human"])
 		var selected_car: Dictionary = row["car"]
 		participants.append({"participant_id": id, "display_name": str(row["label"]), "is_human": is_human, "grid_slot": int(row["slot"]), "personality": int(row["personality"])})
-		if is_human:
+		if is_human or _cup_session != null:
 			tuning_by_id[id] = selected_car["tuning"]
 		elif _active_event.mode == "career":
 			# Career uses the actual saved Engine preset, not a secret catch-up
@@ -424,6 +462,8 @@ func _initialize() -> bool:
 
 
 func _initialize_local_config() -> bool:
+	if _cup_session != null:
+		return true
 	var checked := LocalRaceConfig.validate(local_config.to_dictionary())
 	var made := LocalControls.from_config(checked.config) if checked.ok else null
 	if made == null or not made.ok:
@@ -439,6 +479,8 @@ func _initialize_local_config() -> bool:
 
 
 func _human_entrants(host_car: Dictionary) -> Array[Dictionary]:
+	if _cup_session != null:
+		return []
 	if local_config == null:
 		_slot_for_participant[HUMAN_ID] = 0
 		return [{"id": HUMAN_ID, "name": "You", "car": host_car}]
@@ -461,6 +503,30 @@ func _human_entrants(host_car: Dictionary) -> Array[Dictionary]:
 		_slot_for_participant[id] = slot
 		entrants.append({"id": id, "name": "P%d" % (slot + 1), "car": car})
 	return entrants
+
+
+func _local_cup_field() -> Array:
+	var rows: Array = []
+	var car_cache := {}
+	for entry: Dictionary in _cup_event["grid"]:
+		var id := str(entry["participant_id"])
+		var car_id := str(entry["car_id"])
+		if not car_cache.has(car_id):
+			var loaded := _load_selected_car(car_id)
+			if not loaded.get("ok", false):
+				setup_error = "Local Cup car %s: %s" % [car_id, loaded.get("error", "unavailable")]
+				return []
+			car_cache[car_id] = loaded
+		var human := str(entry["controller"]) == "human"
+		var slot := int(entry["slot"])
+		if human:
+			_participant_for_slot[slot] = id
+			_slot_for_participant[id] = slot
+		var personality := int(PERSONALITY_BY_NAME.get(str(entry["personality"]), Planner.Personality.BALANCED))
+		rows.append({"id": id, "label": str(entry["name"]), "is_human": human,
+			"slot": rows.size(), "personality": personality,
+			"recipe": car_id, "car": car_cache[car_id]})
+	return rows
 
 
 ## Validates the menu-bound cup context and loads the cup catalog used at
@@ -755,8 +821,8 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 	visual.set_meta("participant_id", id)
 	var recipe_name: String = _recipe_for_id[id]
 	var ai_ids := {"sparrow": "car.sparrow", "comet": "car.balanced_starter", "slidewinder": "car.slidewinder"}
-	var car_id: String = str(human_car["car_id"]) if is_human else str(ai_ids[recipe_name])
-	var dimensions: Dictionary = human_car["source"]["dimensions"] if is_human else {}
+	var car_id: String = str(human_car["car_id"]) if is_human else str(ai_ids.get(recipe_name, recipe_name))
+	var dimensions: Dictionary = human_car["source"]["dimensions"] if not human_car.is_empty() else {}
 	var record: Dictionary = manifest_by_id.get(car_id, {})
 	if not record.is_empty():
 		var declared: Dictionary = record.get("declared_dimensions", {})
@@ -795,10 +861,11 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 		visual.set_meta(&"mesh_path", str(lod[0]["path"]))
 		visual.set_meta(&"visual_dimensions", declared.duplicate())
 	else:
-		if not is_human:
+		if dimensions.is_empty():
 			setup_error = "starter mesh manifest has no entry for " + car_id
 			visual.free()
 			return null
+		# Cars without final meshes use the existing dimension graybox.
 		# Car local axes are +X right, +Y up and -Z forward (TECHNICAL_DESIGN), so
 		# the length runs along Z and the width along X.
 		var size := Vector3(float(dimensions["width_m"]), float(dimensions["height_m"]), float(dimensions["length_m"]))
@@ -806,7 +873,7 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 		box.size = size
 		visual.mesh = box
 		var graybox_paint := StandardMaterial3D.new()
-		graybox_paint.albedo_color = Minimap.slot_color(_slot_for_participant[id])
+		graybox_paint.albedo_color = Minimap.slot_color(int(_slot_for_participant.get(id, 0)))
 		graybox_paint.roughness = 0.55
 		visual.material_override = graybox_paint
 		visual.name = "DimensionGraybox_" + id + "_NOT_FINAL_ART"
@@ -959,6 +1026,7 @@ func _initialize_flow() -> void:
 	match _active_event.mode:
 		"practice": mode = Flow.Mode.PRACTICE
 		"career": mode = Flow.Mode.CAREER
+		"local_exhibition": mode = Flow.Mode.LOCAL_EXHIBITION
 	flow = Flow.new(mode)
 	flow.apply_event(Flow.Event.JOIN)
 	flow.apply_event(Flow.Event.SELECT_PROFILE, {"profile_id": _profile_id(), "car_id": str(_human_car.get("car_id", ""))})
@@ -1166,8 +1234,9 @@ func _controller_command() -> DriverCommand:
 ## Lab-only automated human: still a DriverCommand override through the same
 ## motor/tick path. It never replaces the simulation or participant roster.
 func _lab_command() -> DriverCommand:
-	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
-	var observation := simulation._observation(simulation.state.participant(HUMAN_ID), runtime)
+	var id := str(_participant_for_slot.get(local_config.host_slot, HUMAN_ID)) if local_config != null else HUMAN_ID
+	var runtime: Simulation.CarRuntime = simulation.cars[id]
+	var observation := simulation._observation(simulation.state.participant(id), runtime)
 	var plan := runtime.planner.plan(observation, runtime.personality)
 	if plan.command == null:
 		return DriverCommand.create()
@@ -1382,8 +1451,9 @@ func _submit_results() -> void:
 	var results := simulation.state.results()
 	var entries: Array = results["entries"]
 	var human: Dictionary = {}
+	var host_id := str(_participant_for_slot.get(local_config.host_slot, HUMAN_ID)) if local_config != null else HUMAN_ID
 	for entry in entries:
-		if entry["participant_id"] == HUMAN_ID:
+		if entry["participant_id"] == host_id:
 			human = entry
 			break
 	var status := str(human.get("status", ""))
@@ -1409,6 +1479,9 @@ func _submit_results() -> void:
 	if not bool(submitted.get("ok", false)):
 		last_step_error = "result submission refused: " + str(submitted.get("error", ""))
 		return
+	if _cup_session != null:
+		_show_local_cup_results(entries)
+		return
 	if _active_event.mode == "career":
 		_show_career_results(entries, human)
 		return
@@ -1416,6 +1489,41 @@ func _submit_results() -> void:
 	if bool(flow.accepted_result().get("reward_eligible", false)):
 		payout = _award_solo_finish(flow.accepted_result())
 	_show_finish_results(entries, human, payout)
+
+
+func _show_local_cup_results(entries: Array) -> void:
+	var classification := {"finish_order": [], "dnf": []}
+	for entry: Dictionary in entries:
+		if str(entry["status"]) == STATUS_FINISHED:
+			classification["finish_order"].append(str(entry["participant_id"]))
+		elif str(entry["status"]) == STATUS_DNF:
+			classification["dnf"].append(str(entry["participant_id"]))
+	if classification["finish_order"].size() + classification["dnf"].size() != entries.size():
+		_results.text = "LOCAL CUP RESULT REFUSED\nThe race did not classify all eight participants. No round progress changed."
+		_results.visible = true
+		_rebuild_buttons(ButtonSet.RESULTS)
+		return
+	var committed := _cup_session.complete(str(_cup_event["event_id"]), _active_event.course_id, classification)
+	if not committed["ok"]:
+		_results.text = "LOCAL CUP RESULT REFUSED: %s" % committed.get("error", committed.get("code"))
+		_results.visible = true
+		_rebuild_buttons(ButtonSet.RESULTS)
+		return
+	local_cup_context["result"] = committed
+	var lines: Array[String] = ["%s - ROUND %d/%d RESULTS" % [_course_display_name.to_upper(), int(_cup_event["round"]) + 1, committed["schedule"].size()]]
+	for entry in entries:
+		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), _result_time_text(entry)])
+	lines.append("Cup standings (Classic Only, no rewards):")
+	for row: Dictionary in committed["standings"]:
+		lines.append("  %d. %s  %d pts" % [int(row["cup_place"]), str(row["participant_id"]), int(row["points"])])
+	if committed["complete"]:
+		lines.append("Cup complete. No profile reward or save.")
+	else:
+		var next: Dictionary = _cup_session.event()["event"]
+		lines.append("Next scheduled track: %s. Return to lobby to continue the fixed grid." % next["course_id"])
+	_results.text = "\n".join(lines)
+	_results.visible = true
+	_rebuild_buttons(ButtonSet.RESULTS)
 
 
 func _time_attack_identity() -> Dictionary:
@@ -1804,14 +1912,17 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 		elif _active_event.mode == "practice":
 			_add_button("Reset / Restart (R)", "restart_practice")
 	elif button_set == ButtonSet.RESULTS:
-		if not _career_round_done():
+		if _cup_session == null and not _career_round_done():
 			var retry_label := "Rematch (R)"
 			if _active_event.mode == "career":
 				retry_label = "Retry Round (R)"
 			elif _time_attack != null or _arcade_rush != null:
 				retry_label = "Retry (R)"
 			_add_button("Rematch (Y)" if gamepad_host else retry_label, "rematch")
-	_add_button("Return to Menu (Back)" if gamepad_host else "Return to Menu (Esc)", "menu")
+	var destination := "Return to Menu"
+	if button_set == ButtonSet.RESULTS and _cup_session != null and not local_cup_context.get("result", {}).is_empty():
+		destination = "Return to Lobby"
+	_add_button(destination + (" (Back)" if gamepad_host else " (Esc)"), "menu")
 
 
 func _update_status() -> void:
@@ -1845,9 +1956,10 @@ func _update_status() -> void:
 		else:
 			_status.text = "RUN-UP   Cross the start line"
 		return
-	var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
-	var participant := simulation.state.participant(HUMAN_ID)
-	var rank := simulation.state.ranking().find(HUMAN_ID) + 1
+	var host_id := str(_participant_for_slot.get(local_config.host_slot, HUMAN_ID)) if local_config != null else HUMAN_ID
+	var runtime: Simulation.CarRuntime = simulation.cars[host_id]
+	var participant := simulation.state.participant(host_id)
+	var rank := simulation.state.ranking().find(host_id) + 1
 	var countdown := maxi(0, int(snap["countdown_ticks_remaining"]))
 	if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
 		_status.text = "%sGET READY  %d" % [_career_prefix(), ceili(float(countdown) / 60.0)]
@@ -2093,6 +2205,8 @@ func set_lab_driver(enabled: bool) -> void:
 func rematch() -> bool:
 	if flow.snapshot()["state"] != Flow.State.RESULTS:
 		return false
+	if _cup_session != null:
+		return false
 	if _career_round_done():
 		# A committed round is never re-driven; the next round is chosen in the cup menu.
 		return false
@@ -2194,6 +2308,16 @@ func return_to_menu() -> bool:
 	_clear_held_input()
 	_sync_audio_state()
 	_teardown_audio()
+	if _cup_session != null:
+		LocalLobbyScreen.active_cup = _cup_session
+		LocalLobbyScreen.cup_controls = _local_controls
+		LocalLobbyScreen.cup_config = local_config
+		var pending_round := _cup_session.event()
+		if pending_round["ok"]:
+			LocalLobbyScreen.cup_event = pending_round["event"]
+		var target := MAIN_MENU_SCENE if local_cup_context.get("result", {}).is_empty() else LOCAL_LOBBY_PATH
+		_transition_local_cup(target)
+		return true
 	_status.text = "MAIN MENU\nRace graybox closed"
 	# Keep the terminal GameFlow state observable for this call and for labs,
 	# then perform the real scene change on the next deferred idle.
@@ -2201,6 +2325,13 @@ func return_to_menu() -> bool:
 		_menu_transition_pending = true
 		call_deferred("_transition_to_menu")
 	return flow.snapshot()["state"] == Flow.State.MENU
+
+
+func _transition_local_cup(path: String) -> void:
+	var error := get_tree().change_scene_to_file(path)
+	if error != OK:
+		last_step_error = "local cup scene change failed: " + error_string(error)
+		push_error(last_step_error)
 
 
 func _transition_to_menu() -> void:

@@ -1,10 +1,18 @@
 class_name LocalLobbyScreen
 extends Control
-## Player-facing four-slot lobby and deterministic rules above J28/J29.
-## Start emits a validated LocalRaceConfig but deliberately does not launch the
-## present one-human RaceWorld. J47/J52 own that production integration.
+## Player-facing four-slot lobby for Exhibition and in-memory Local Cup.
 
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
+const CupCore := preload("res://src/progression/local_cup.gd")
+const CupCatalog := preload("res://src/progression/cup_catalog.gd")
+
+## Process-only persistence. Nothing in this room writes a profile.
+static var active_cup: LocalCup
+static var cup_controls: LocalRaceControls
+static var cup_config: LocalRaceConfig
+static var cup_event: Dictionary = {}
+static var cup_selection := "cup.coastal"
+static var cup_seed := 50
 
 ## Deterministic local-lobby rules above J29 InputRouter and J28 profile v2.
 ## These rule methods read no scene tree, clock or input device. The presentation
@@ -41,6 +49,11 @@ var _cars: Array = []
 var _catalog_car_ids: Array[String] = []
 var _car_choices: Array[String] = []
 var _config: LocalRaceConfig
+var _cup_mode := false
+
+
+func _has_pending_cup() -> bool:
+	return active_cup != null and not active_cup.is_complete()
 
 
 func initialize_model(p_profile: Dictionary, p_courses: Array, p_cars: Array) -> bool:
@@ -112,6 +125,10 @@ func poll(p_dt: float, p_frames: Dictionary = {}) -> Dictionary:
 	for event: Variant in events:
 		if String(event["kind"]) != "join_request":
 			continue
+		if _has_pending_cup():
+			notice = "The current cup keeps its original slots."
+			results.append(_failure(Code.ROSTER_REFUSED, notice))
+			continue
 		var device := _device_by_id(String(event["device"]))
 		var code: int = router.accept_join(device)
 		if code == InputRouter.Refusal.NONE:
@@ -131,6 +148,11 @@ func select_car(p_slot: int, p_car_id: String) -> Dictionary:
 		return _failure(Code.EMPTY_SLOT, "choose a joined slot")
 	if not _catalog_car_ids.has(p_car_id):
 		return _failure(Code.INVALID_CAR, "car is not in the stock loaner catalog")
+	if _has_pending_cup():
+		var changed := active_cup.select_car(p_slot, p_car_id)
+		if not changed["ok"]:
+			return _failure(Code.INVALID_CAR, changed["error"])
+		cup_event = active_cup.event()["event"]
 	_car_choices[p_slot] = p_car_id
 	return _success("car selected", p_slot)
 
@@ -145,6 +167,9 @@ func set_ready(p_slot: int, p_ready: bool) -> Dictionary:
 
 
 func leave(p_slot: int) -> Dictionary:
+	if _has_pending_cup():
+		notice = "The current cup keeps its original slots."
+		return _failure(Code.ROSTER_REFUSED, notice)
 	if not _owned(p_slot):
 		return _failure(Code.EMPTY_SLOT, "slot is empty")
 	var roster: PlayerRoster = router.roster()
@@ -161,6 +186,8 @@ func leave(p_slot: int) -> Dictionary:
 
 
 func select_course(p_slot: int, p_selected_course: String) -> Dictionary:
+	if _has_pending_cup():
+		return _failure(Code.INVALID_COURSE, "This round uses the scheduled course")
 	if p_slot != router.roster().host_slot():
 		return _failure(Code.NOT_HOST, "only the host can choose the course")
 	if not LocalRaceConfig.COURSE_IDS.has(p_selected_course):
@@ -204,6 +231,8 @@ func build_config() -> Dictionary:
 			"binding_preset": preset.to_dictionary(),
 			"control_preference": router.roster().preference_for(device).to_dictionary(),
 		})
+	if _cup_mode:
+		return _build_cup_config(players)
 	var checked := LocalRaceConfig.validate({
 		"schema": LocalRaceConfig.SCHEMA, "course_id": selected_course,
 		"course_revision": selected_revision, "host_slot": router.roster().host_slot(),
@@ -217,6 +246,80 @@ func build_config() -> Dictionary:
 
 func validated_config() -> LocalRaceConfig:
 	return _config
+
+
+func select_cup(p_id: String) -> Dictionary:
+	if _has_pending_cup():
+		return _failure(Code.INVALID_CONFIG, "Complete the current cup first")
+	if router.roster().host_slot() == PlayerRoster.NO_HOST:
+		return _failure(Code.NOT_HOST, "join before choosing a cup")
+	if not CupCatalog.local_cup_available_cup_ids(_load_cup_catalog()).has(p_id):
+		return _failure(Code.INVALID_COURSE, "unknown local cup")
+	cup_selection = p_id
+	_cup_mode = true
+	return _success("Classic Only Local Cup selected")
+
+
+func select_exhibition() -> Dictionary:
+	if _has_pending_cup():
+		return _failure(Code.INVALID_CONFIG, "Complete the current cup first")
+	_cup_mode = false
+	return _success("Exhibition selected")
+
+
+func _load_cup_catalog() -> Dictionary:
+	return CupCatalog.load_default()["catalog"]
+
+
+func _build_cup_config(players: Array[Dictionary]) -> Dictionary:
+	if players.size() < 2:
+		return _failure(Code.NOT_READY, "Local Cup requires two to four ready local players")
+	var data := {"schema": LocalRaceConfig.SCHEMA, "course_id": selected_course,
+		"course_revision": selected_revision, "host_slot": router.roster().host_slot(),
+		"players": players, "stock_loaners": true, "career_rewards": false}
+	var checked := LocalRaceConfig.validate(data)
+	if not checked.ok:
+		return _failure(Code.INVALID_CONFIG, checked.message)
+	if _has_pending_cup():
+		cup_config = checked.config
+		cup_event = active_cup.event()["event"]
+		return _success("continuing in-memory Local Cup")
+	var made := LocalRaceControls.from_config(checked.config)
+	if not made.ok:
+		return _failure(Code.INVALID_CONFIG, made.message)
+	var lifecycle := made.controls.lifecycle()
+	for slot in checked.config.players:
+		var bound := lifecycle.bind_participant(int(slot["slot"]), "cup.slot.%d" % int(slot["slot"]))
+		if not bound["ok"]:
+			return _failure(Code.INVALID_CONFIG, bound.get("error", "participant binding failed"))
+	var catalog := _load_cup_catalog()
+	var started := CupCore.create(catalog, cup_selection, data, lifecycle, "rookie", cup_seed,
+		CupCatalog.AiFamilyPreference.CLASSIC_ONLY)
+	if not started["ok"]:
+		return _failure(Code.INVALID_CONFIG, started.get("error", started.get("code")))
+	active_cup = started["session"]
+	cup_controls = made.controls
+	cup_config = checked.config
+	cup_event = active_cup.event()["event"]
+	return _success("Local Cup roster frozen")
+
+
+func _restore_cup_roster() -> void:
+	_cup_mode = true
+	router = cup_controls.router()
+	for player: Dictionary in cup_config.players:
+		var slot := int(player["slot"])
+		_car_choices[slot] = String(player["car_id"])
+	_device_list.assign(router.known_devices())
+	selected_course = str(cup_event.get("course_id", cup_config.course_id))
+	selected_revision = _revision_for(_courses, "course_id", selected_course, "revision")
+
+
+static func reset_cup() -> void:
+	active_cup = null
+	cup_controls = null
+	cup_config = null
+	cup_event = {}
 
 
 func selected_car(p_slot: int) -> String:
@@ -303,11 +406,14 @@ var model
 var _device_list: Array[PlayerRoster.Device] = []
 var _slots_box: VBoxContainer
 var _course_option: OptionButton
+var _cup_option: OptionButton
 var _transfer_option: OptionButton
 var _status: Label
 var _notice: Label
 var _start_button: Button
 var _back_button: Button
+var _exhibition_button: Button
+var _cup_button: Button
 var _last_actions: Dictionary = {}
 var _load_error := ""
 var _test_emit_only := false
@@ -331,6 +437,8 @@ func _ready() -> void:
 		_status.text = _load_error
 		_start_button.disabled = true
 		return
+	if active_cup != null:
+		_restore_cup_roster()
 	_refresh()
 	_back_button.grab_focus()
 
@@ -419,6 +527,35 @@ func _build_ui() -> void:
 	_course_option = OptionButton.new()
 	_course_option.item_selected.connect(_on_course_selected)
 	settings.add_child(_course_option)
+	var mode_row := HBoxContainer.new()
+	settings.add_child(mode_row)
+	_exhibition_button = Button.new()
+	_exhibition_button.text = "Exhibition"
+	_exhibition_button.pressed.connect(func():
+		if select_exhibition()["ok"]:
+			reset_cup()
+		_refresh()
+	)
+	mode_row.add_child(_exhibition_button)
+	_cup_button = Button.new()
+	_cup_button.text = "Local Cup"
+	_cup_button.pressed.connect(func():
+		select_cup(cup_selection)
+		_refresh()
+	)
+	mode_row.add_child(_cup_button)
+	_cup_option = OptionButton.new()
+	for id in CupCatalog.local_cup_available_cup_ids(_load_cup_catalog()):
+		_cup_option.add_item(CupCatalog.cup_by_id(_load_cup_catalog(), id)["display_name"])
+		_cup_option.set_item_metadata(_cup_option.item_count - 1, id)
+		if id == cup_selection:
+			_cup_option.select(_cup_option.item_count - 1)
+	_cup_option.item_selected.connect(func(index: int): select_cup(_cup_option.get_item_metadata(index)); _refresh())
+	settings.add_child(_cup_option)
+	var availability := Label.new()
+	availability.text = "Local Cup: Classic Only, 8 cars, 3 laps. Garage unavailable; stock loaners only."
+	availability.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	settings.add_child(availability)
 	var transfer_label := Label.new()
 	transfer_label.text = "Transfer hosting"
 	settings.add_child(transfer_label)
@@ -460,14 +597,18 @@ func _refresh() -> void:
 			_course_option.select(_course_option.item_count - 1)
 	var roster: PlayerRoster = model.router.roster()
 	var host_controls := roster.host_slot() != PlayerRoster.NO_HOST
-	_course_option.disabled = not host_controls
+	var pending_cup := _has_pending_cup()
+	_course_option.disabled = not host_controls or _cup_mode
+	_cup_option.disabled = not host_controls or pending_cup
+	_exhibition_button.disabled = not host_controls or pending_cup
+	_cup_button.disabled = not host_controls or pending_cup
 	_transfer_option.clear()
 	for slot in range(PlayerRoster.MAX_PLAYERS):
 		var device: PlayerRoster.Device = roster.device_at(slot)
 		if device == null:
 			var empty := PanelContainer.new()
 			var label := Label.new()
-			label.text = "Slot %d: press A / Enter to join" % [slot + 1]
+			label.text = "Slot %d: empty" % [slot + 1] if pending_cup else "Slot %d: press A / Enter to join" % [slot + 1]
 			empty.add_child(label)
 			_slots_box.add_child(empty)
 			continue
@@ -497,6 +638,7 @@ func _refresh() -> void:
 		actions.add_child(ready)
 		var leave_button := Button.new()
 		leave_button.text = "Leave"
+		leave_button.visible = not pending_cup
 		leave_button.set_meta("lobby_action", {"kind": "leave", "slot": slot})
 		leave_button.pressed.connect(_on_leave_pressed.bind(slot))
 		actions.add_child(leave_button)
@@ -505,8 +647,15 @@ func _refresh() -> void:
 		if slot == roster.host_slot():
 			_transfer_option.select(_transfer_option.item_count - 1)
 	_transfer_option.disabled = not host_controls
-	_start_button.disabled = not roster.all_ready()
-	_status.text = "%d/4 joined. All joined slots must ready. Stock 0/0/0 loaners; no unlocks or career rewards." % roster.player_count()
+	_start_button.disabled = not roster.all_ready() or (_cup_mode and roster.player_count() < 2)
+	_start_button.text = "Next cup round" if pending_cup else ("Start cup" if _cup_mode else "Confirm lineup")
+	_status.text = "%d/4 joined. Stock 0/0/0 loaners; no unlocks or career rewards." % roster.player_count()
+	if _cup_mode:
+		_status.text += " Classic Only. All four cups available; Garage unavailable."
+	if pending_cup:
+		_status.text += " Round %d of %d. Next course %s." % [int(cup_event["round"]) + 1, active_cup.snapshot()["schedule"].size(), _course_option.get_item_text(_course_option.selected)]
+	elif active_cup != null:
+		_status.text += " Cup complete."
 	_notice.text = model.notice
 	if not focus_meta.is_empty():
 		_focus_action(focus_meta)
@@ -560,7 +709,7 @@ func _handle_menu(frames: Dictionary) -> void:
 func _device_can_act(control: Control, slot: int, host_slot: int) -> bool:
 	if control.has_meta("lobby_action"):
 		return int(control.get_meta("lobby_action")["slot"]) == slot
-	if control in [_course_option, _transfer_option, _start_button, _back_button]:
+	if control in [_course_option, _cup_option, _exhibition_button, _cup_button, _transfer_option, _start_button, _back_button]:
 		return slot == host_slot
 	return true
 
@@ -718,13 +867,19 @@ func _on_host_selected(index: int) -> void:
 func _on_start_pressed() -> void:
 	if _race_pending:
 		return
+	if _cup_mode and active_cup != null and active_cup.is_complete():
+		reset_cup()
 	var result: Dictionary = model.build_config()
 	if not result["ok"]:
 		notice = result["message"]
 		_notice.text = notice
 		return
 	var config: LocalRaceConfig = model.validated_config()
-	notice = "Starting a %d-player exhibition." % config.players.size()
+	if _cup_mode:
+		config = model.cup_config
+		notice = "Starting Classic Only Local Cup round %d." % (int(model.cup_event["round"]) + 1)
+	else:
+		notice = "Starting a %d-player exhibition." % config.players.size()
 	_notice.text = notice
 	local_race_requested.emit(config)
 	if not _test_emit_only:
@@ -737,10 +892,12 @@ func _enter_local_race(config: LocalRaceConfig) -> void:
 	var packed := load(RACE_PATH) as PackedScene
 	var race := packed.instantiate() as RaceWorld
 	race.local_config = config
+	if _cup_mode:
+		race.local_cup_context = {"session": active_cup, "controls": cup_controls, "event": cup_event}
 	var result := get_tree().change_scene_to_node(race)
 	if result != OK:
 		race.free()
 		_race_pending = false
-		notice = "Could not start local exhibition. " + error_string(result)
+		notice = "Could not start the local race. " + error_string(result)
 		_notice.text = notice
 		_refresh()
