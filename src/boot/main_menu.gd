@@ -14,6 +14,8 @@ const Recovery := preload("res://src/save/snapshot_recovery.gd")
 const PROFILE_PATH := "user://roadstorm-profile.json"
 const BACKUP_PATH := "user://roadstorm-profile.json.bak"
 const DEFAULT_NAME := "Racer One"
+const PROFILE_SLOT_IDS := ["guest", "player_one", "local_profile_two", "local_profile_three", "local_profile_four"]
+const PROFILE_SLOT_NAMES := ["Guest (read-only)", "Slot 1", "Slot 2", "Slot 3", "Slot 4"]
 const DEFAULT_MUSIC := 0.75
 const DEFAULT_EFFECTS := 0.5
 const CATALOG_PATH := "res://content/courses/catalog.json"
@@ -24,6 +26,7 @@ const CareerLaunch := preload("res://src/progression/career_launch.gd")
 const CareerCup := preload("res://src/progression/career_cup.gd")
 const CupCatalog := preload("res://src/progression/cup_catalog.gd")
 
+@onready var _profile_slot: OptionButton = %ProfileSlot
 @onready var _practice_button: Button = %PracticeButton
 @onready var _race_graybox_button: Button = %RaceGrayboxButton
 @onready var _time_attack_button: Button = %TimeAttackButton
@@ -78,6 +81,10 @@ var _cup_catalog_error := ""
 var _career_refusal := ""
 var _garage_panel: GaragePanel
 var _garage_open := false
+var _selected_slot := 1
+var _guest := false
+var _pending_slot := -1
+var _profile_paths_are_test_seam := false
 
 
 func _ready() -> void:
@@ -94,12 +101,20 @@ func _ready() -> void:
 		_quick_race_difficulty.add_item(difficulty.capitalize())
 	_load_course_catalog()
 	_load_car_catalog()
+	for index in PROFILE_SLOT_NAMES.size():
+		_profile_slot.add_item(PROFILE_SLOT_NAMES[index], index)
+	_profile_slot.item_selected.connect(_on_profile_slot_selected)
+	_profile_paths_are_test_seam = _primary_path != PROFILE_PATH or _backup_path != BACKUP_PATH
+	_selected_slot = FlowSceneScript.selected_profile_slot if FlowSceneScript.selected_profile_slot is int else 1
+	if _selected_slot < 0 or _selected_slot >= PROFILE_SLOT_IDS.size():
+		_selected_slot = 1
+	_profile_slot.select(_selected_slot)
 	_apply_profile(_default_profile())
 	_publish_profile_snapshot(false)
 	_build_recovery_controls()
 	_build_career_controls()
 	_build_garage_controls()
-	_load_profile()
+	_select_profile_slot(_selected_slot)
 	_car_option.item_selected.connect(func(_index: int) -> void: _refresh_garage())
 	_garage_button.pressed.connect(_toggle_garage)
 	_race_graybox_button.pressed.connect(_on_race_graybox_pressed)
@@ -113,13 +128,14 @@ func _ready() -> void:
 	_licenses_button.pressed.connect(_on_licenses_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
 	_save_button.pressed.connect(_on_save_pressed)
+	_profile_slot.grab_focus()
 	# Stable ready marker, printed last so it proves _ready completed. The boot
 	# smoke wrapper and the exported-package launch probe require this exact line.
 	print("[menu] main menu ready")
 
 
 func _on_local_lobby_pressed() -> void:
-	if _profile_write_refused:
+	if _profile_write_refused and not _guest:
 		_profile_status.text = "Local lobby refused: profile is read-only. Resolve or reload the profile first."
 		return
 	if _profile_load_refused:
@@ -203,13 +219,86 @@ func _selected_course_id() -> String:
 
 
 func _default_profile() -> Dictionary:
-	return ProfileSchemaV2.default_profile()
+	var display_name := DEFAULT_NAME if _selected_slot == 1 else ("Guest" if _guest else "Racer %d" % _selected_slot)
+	return ProfileSchemaV2.default_profile(PROFILE_SLOT_IDS[_selected_slot], display_name)
 
+func _slot_paths(slot: int) -> Array[String]:
+	if slot == 1:
+		return [PROFILE_PATH, BACKUP_PATH]
+	return ["user://roadstorm-profile-slot-%d.json" % slot, "user://roadstorm-profile-slot-%d.json.bak" % slot]
+
+func _on_profile_slot_selected(index: int) -> void:
+	if index == _selected_slot and not _guest:
+		return
+	# A second explicit selection confirms discarding unsaved menu edits.
+	if _pending_slot == index:
+		_pending_slot = -1
+		_select_profile_slot(index)
+		return
+	if _has_unsaved_changes():
+		_pending_slot = index
+		_profile_status.text = "Unsaved changes will be discarded. Select %s again to switch profiles." % PROFILE_SLOT_NAMES[index]
+		_profile_slot.select(_selected_slot)
+		_profile_slot.grab_focus()
+		return
+	_select_profile_slot(index)
+
+func _has_unsaved_changes() -> bool:
+	var settings: Dictionary = _profile.get("settings", {})
+	return _name_edit.text != str(_profile.get("display_name", "")) or _music_slider.value != float(settings.get("music_volume", 0.75)) or _effects_slider.value != float(settings.get("effects_volume", 0.5)) or _units_option.selected != (0 if settings.get("units", "metric") == "metric" else 1)
+
+func _select_profile_slot(slot: int) -> void:
+	_selected_slot = slot
+	_guest = slot == 0
+	FlowSceneScript.selected_profile_slot = slot
+	_pending_slot = -1
+	_garage_open = false
+	_career_replay_pending = ""
+	if _guest:
+		_session = null
+		_has_valid_profile = false
+		_profile_write_refused = true
+		_profile_load_refused = false
+		_recovered_primary = false
+		_save_button.disabled = true
+		_save_button.text = "Guest is read-only"
+		_name_edit.editable = false
+		_music_slider.editable = false
+		_effects_slider.editable = false
+		_units_option.disabled = true
+		_clear_recovery_controls()
+		_apply_profile(ProfileSchemaV2.seal(_default_profile()).profile)
+		_publish_profile_snapshot(false)
+		_profile_status.text = "Guest: memory-only. No profiles, credits, records or ghosts are written."
+		_refresh_career()
+		_refresh_garage()
+		_profile_slot.grab_focus()
+		return
+	# Test seams may replace path pairs before the scene enters the tree.
+	if not _profile_paths_are_test_seam:
+		_primary_path = _slot_paths(slot)[0]
+		_backup_path = _slot_paths(slot)[1]
+	_name_edit.editable = true
+	_music_slider.editable = true
+	_effects_slider.editable = true
+	_units_option.disabled = false
+	_has_valid_profile = false
+	_recovered_primary = false
+	_apply_profile(_default_profile())
+	_load_profile()
+	_profile_slot.grab_focus()
 
 func _load_profile() -> void:
+	if _guest:
+		_select_profile_slot(0)
+		return
 	_new_session()
 	_profile_write_refused = false
 	_save_button.disabled = false
+	_name_edit.editable = true
+	_music_slider.editable = true
+	_effects_slider.editable = true
+	_units_option.disabled = false
 	_clear_recovery_controls()
 	var result := _session.load()
 	_profile_load_refused = false
@@ -450,7 +539,10 @@ func _refresh_career() -> void:
 		lines.append("Not started: %s, %d laps each, AI preset %d/%d/%d (%s)." % ["; ".join(rounds), int(cup["laps"]), int(cup["career_ai_upgrades"]["engine"]), int(cup["career_ai_upgrades"]["tires"]), int(cup["career_ai_upgrades"]["chassis"]), physics["message"]])
 		_career_button.text = "Start %s" % str(cup["display_name"]) if bool(physics["ok"]) else "Pending: AI preset physics unavailable"
 		_career_button.disabled = not bool(physics["ok"])
-	if not _has_valid_profile:
+	if _guest:
+		lines.append("Guest is read-only. Career is unavailable.")
+		_career_button.disabled = true
+	if not _has_valid_profile and not _guest:
 		lines.append("Save a profile to start Career.")
 		_career_button.disabled = true
 	if _profile_write_refused or _profile_load_refused:
@@ -477,6 +569,10 @@ func _roster_display_name(track: Dictionary, participant_id: String) -> String:
 
 func _on_career_pressed() -> void:
 	_career_refusal = ""
+	if _guest:
+		_career_refusal = "Career refused: Guest is read-only."
+		_refresh_career()
+		return
 	if _profile_write_refused or _profile_load_refused or not _has_valid_profile:
 		_career_refusal = "Career refused: load and save a writable profile first."
 		_refresh_career()
@@ -577,7 +673,7 @@ func _start_career_cup(cup_id: String, car_id: String) -> bool:
 	return true
 
 func _new_session() -> void:
-	_session = ProfileSessionScript.new(_primary_path, _backup_path, str(_profile.get("profile_id", "player_one")), "menu", _filesystem)
+	_session = ProfileSessionScript.new(_primary_path, _backup_path, PROFILE_SLOT_IDS[_selected_slot], "menu", _filesystem)
 
 func _build_recovery_controls() -> void:
 	var row := HBoxContainer.new()
@@ -649,6 +745,9 @@ func _apply_profile(profile: Dictionary) -> void:
 
 
 func _on_save_pressed() -> void:
+	if _guest:
+		_profile_status.text = "Guest is memory-only and read-only. Nothing was saved."
+		return
 	if _profile_write_refused:
 		_profile_status.text = "Profile is read-only. Reload the latest snapshot or choose a conflicting snapshot explicitly; no progression was written."
 		return
@@ -722,7 +821,7 @@ func _create_new_profile_after_quarantine() -> void:
 
 
 func _on_join_pressed() -> void:
-	if _profile_write_refused:
+	if _profile_write_refused and not _guest:
 		_profile_status.text = "Practice/Join refused: profile is read-only. Resolve or reload the profile first."
 		return
 	if _profile_load_refused:
@@ -808,7 +907,7 @@ func _open_solo_race(configuration: EventConfig.Config) -> void:
 	var packed := load(RACE_SCENE_PATH) as PackedScene
 	var world := packed.instantiate() as RaceWorld
 	world.event_config = configuration
-	if not _profile_write_refused and not _profile_load_refused:
+	if not _guest and not _profile_write_refused and not _profile_load_refused:
 		world.bind_solo_profile(_session, _profile)
 	var changed := get_tree().change_scene_to_node(world)
 	if changed != OK:
@@ -818,7 +917,7 @@ func _open_solo_race(configuration: EventConfig.Config) -> void:
 
 
 func _on_practice_pressed() -> void:
-	if _profile_write_refused or _profile_load_refused:
+	if (_profile_write_refused and not _guest) or _profile_load_refused:
 		_profile_status.text = "Practice refused: resolve or restore the profile first."
 		return
 	var course_id := _selected_course_id()

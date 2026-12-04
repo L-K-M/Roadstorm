@@ -26,6 +26,9 @@ static var practice_result: Dictionary = {}
 ## snapshot (or disclosed defaults), never a path or mutable store reference.
 static var profile_snapshot: Dictionary = {}
 static var has_valid_profile := false
+## Main-menu slot selection survives race/menu scene replacement, but not restart.
+## Slots 1-4 use saved local stores; slot 0 is the memory-only Guest.
+static var selected_profile_slot := 1
 ## Transient presentation selection only. ProfileStore owns no course field.
 static var selected_course_id := "course.riviera_run"
 ## Transient human-car selection. The committed CarCatalog owns validation.

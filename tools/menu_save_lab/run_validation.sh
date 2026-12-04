@@ -98,7 +98,20 @@ run_godot "$STAGE/validator.log" "$GODOT" --headless --fixed-fps 60 --path "$STA
 rc=$?
 grep -E '^MENU_PROFILE_SUMMARY |FAIL:' "$STAGE/validator.log" || true
 if [ "$rc" -ne 0 ] || grep -nE "$error_re" "$STAGE/validator.log" || ! grep -q '^MENU_PROFILE_SUMMARY .*"pass":true' "$STAGE/validator.log"; then status=1; fi
+: >"$STAGE/local-profiles.log"
+run_godot "$STAGE/local-profiles.log" "$GODOT" --headless --fixed-fps 60 --path "$STAGE" --script res://tools/menu_save_lab/local_profiles_checks.gd
+profiles_rc=$?
+grep -E '^LOCAL_PROFILES_SUMMARY |FAIL:' "$STAGE/local-profiles.log" || true
+if [ "$profiles_rc" -ne 0 ] || grep -nE "$error_re" "$STAGE/local-profiles.log" || ! grep -q '^LOCAL_PROFILES_SUMMARY .*"pass":true' "$STAGE/local-profiles.log"; then status=1; fi
 if [ "$status" -eq 0 ]; then
+	: >"$STAGE/local-profiles-proof.log"
+	run_godot "$STAGE/local-profiles-proof.log" "$GODOT" --headless --fixed-fps 60 --path "$STAGE" --script res://tools/menu_save_lab/local_profiles_checks.gd -- --intentional-failure
+	profiles_proof_rc=$?
+	if [ "$profiles_proof_rc" -eq 0 ] || ! grep -q '^LOCAL_PROFILES_SUMMARY .*"pass":false' "$STAGE/local-profiles-proof.log"; then
+		echo "[menu-save-lab] local profile deliberate failure control failed" >&2
+		status=1
+	fi
+	echo "[menu-save-lab] local profile deliberate failure rc=$profiles_proof_rc (nonzero expected)"
 	: >"$STAGE/runtime-proof.log"
 	run_godot "$STAGE/runtime-proof.log" "$GODOT" --headless --fixed-fps 60 --path "$STAGE" --script res://tools/menu_save_lab/profile_runtime_checks.gd -- --intentional-failure
 	runtime_proof_rc=$?
@@ -119,12 +132,14 @@ else
 	echo "[menu-save-lab] skipped failure control after validator failure" >&2
 fi
 # Exit checks and retained evidence must agree, including errors from children.
-for scan_log in "$STAGE/runtime.log" "$STAGE/validator.log" "$STAGE/runtime-proof.log" "$STAGE/proof.log"; do
+for scan_log in "$STAGE/runtime.log" "$STAGE/validator.log" "$STAGE/local-profiles.log" "$STAGE/runtime-proof.log" "$STAGE/local-profiles-proof.log" "$STAGE/proof.log"; do
 	if [ -f "$scan_log" ] && grep -nE "$error_re" "$scan_log"; then status=1; fi
 done
 if [ -n "$LOG" ]; then
 	cp "$STAGE/runtime.log" "$LOG" || status=1
 	cat "$STAGE/validator.log" >>"$LOG" || status=1
+	if [ -f "$STAGE/local-profiles.log" ]; then cat "$STAGE/local-profiles.log" >>"$LOG" || status=1; fi
+	if [ -f "$STAGE/local-profiles-proof.log" ]; then cat "$STAGE/local-profiles-proof.log" >>"$LOG" || status=1; fi
 	if [ -f "$STAGE/runtime-proof.log" ]; then cat "$STAGE/runtime-proof.log" >>"$LOG"; fi
 	if [ -f "$STAGE/proof.log" ]; then cat "$STAGE/proof.log" >>"$LOG"; fi
 fi
