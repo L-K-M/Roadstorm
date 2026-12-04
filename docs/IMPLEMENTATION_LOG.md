@@ -142,3 +142,14 @@ reviewed renderer captures, refined the two course scenes and exercised
 overhead-clearance failure controls. The scoped Garage audit used
 Reflection Beam Contributor through Command Code. Evidence and current
 release gates are in the [status log](STATUS.md).
+
+## 2026-12-04 controller replacement and desktop preview
+
+StepFun 5 Preview through Pi prepared the private replacement prototype.
+The coordinator repaired consent, seat identity and validation, caught
+the solo regression in the packaged game, and integrated in `b124c16`
+and `1ac84ce`. The two separate Beam Contributor and GLM 5.4 rechecks
+passed their scope. The latter checked an additional three-pad scenario
+using synthetic devices. The exact three-platform build and its remaining
+release gates are recorded in the
+[desktop checkpoint](evidence/playable-1ac84ce-desktop-checkpoint-20261204.md).

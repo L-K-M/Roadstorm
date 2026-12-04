@@ -1367,3 +1367,18 @@ Jolt validation.
   next authorized M4B run. Learned rivals, complete perceptual and
   hardware acceptance, release rights, title and publication are
   still open.
+
+## 2026-12-04 verified desktop development checkpoint
+
+The packaged `1ac84ce` source fixes the solo pause menu and confines
+controller pairing to the paused local flow. The local strict pipeline
+passed, both independent scoped controller rechecks approved the
+candidate, and the ad-hoc macOS app passed native keyboard acceleration,
+pause and offline notice display. Hosted exports booted headlessly on
+Ubuntu 24.04 and Windows Server 2025.
+[Package and review evidence](evidence/playable-1ac84ce-desktop-checkpoint-20261204.md).
+
+The development export still contains 22 release-excluded candidates.
+Production contact and timing, the remaining Career and cosmetic damage,
+accepted learned opponents, physical pad and full-lap reference checks,
+audible and rights approval, title and publication remain open.
