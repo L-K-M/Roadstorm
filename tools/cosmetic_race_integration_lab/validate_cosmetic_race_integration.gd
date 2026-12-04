@@ -7,6 +7,7 @@ const EventConfig := preload("res://src/modes/event_config.gd")
 const Impact := preload("res://src/simulation/impact_event.gd")
 const Command := preload("res://src/simulation/driver_command.gd")
 const Support := preload("res://tools/cosmetic_damage_visual_lab/cosmetic_damage_visual_lab_support.gd")
+const SparkPool := preload("res://src/presentation/sliding_spark_pool.gd")
 const RUN_TICKS := 120
 
 class Case extends RefCounted:
@@ -207,6 +208,7 @@ func _run() -> void:
 		results.append(_recovery_case())
 		results.append(_transform_sync_case())
 		results.append(_pause_case())
+		results.append(_spark_pause_case())
 		results.append(_visibility_case())
 		results.append(_frustum_aabb_case())
 		results.append(_missing_camera_case())
@@ -579,6 +581,69 @@ func _pause_case() -> Dictionary:
 	for serial in before:
 		c.near(float(after[serial]["age_seconds"]), float(before[serial]["age_seconds"]) + 0.25, 0.000001, "resumed debris advances once")
 	return c.result()
+
+
+func _spark_pause_case() -> Dictionary:
+	var c := Case.new()
+	# NOTE: this case verifies pause/resume/teardown lifecycle for a manually
+	# injected SYNTHETIC SparkRecord appended to _sparks. It does NOT prove
+	# that a real committed impact produces sparks on RaceWorld.
+	c.name = "pause_freezes_synthetic_spark_and_resumes"
+	var controller := world._cosmetic_damage_controller
+	c.check(controller != null, "cosmetic controller active")
+	var pool = controller._spark_pool
+	# Inject one live visual-only synthetic spark into the shared pool (no physics).
+	var node := MeshInstance3D.new()
+	node.name = "Spark_pause_probe"
+	node.mesh = BoxMesh.new()
+	(node.mesh as BoxMesh).size = Vector3(0.02, 0.02, 0.02)
+	var material := StandardMaterial3D.new()
+	node.material_override = material
+	pool.add_child(node)
+	node.global_position = Vector3(0.0, 2.0, 0.0)
+	var record := SparkPool.SparkRecord.new()
+	record.serial = 900001
+	record.source_serial = 0
+	record.node = node
+	record.velocity = Vector3(1.5, 2.0, 0.5)
+	record.age_seconds = 0.0
+	record.lifetime_seconds = 1.0
+	record.material = material
+	pool._sparks.append(record)
+	world.paused = false
+	world._process(0.05)
+	var sparks_before := controller.spark_count()
+	var age_before := _spark_age(controller, record.serial)
+	var pos_before := _spark_pos(controller, record.serial)
+	c.check(sparks_before > 0, "nonzero active sparks before pause")
+	# Paused frames: nothing advances.
+	world.paused = true
+	world._process(0.25)
+	world._process(0.25)
+	world._process(0.25)
+	c.equal(controller.spark_count(), sparks_before, "paused spark count frozen")
+	c.near(_spark_age(controller, record.serial), age_before, 0.000001, "paused spark age frozen")
+	c.check(_spark_pos(controller, record.serial) == pos_before, "paused spark position frozen")
+	# Resume: spark advances.
+	world.paused = false
+	world._process(0.25)
+	var advanced := _spark_age(controller, record.serial) != age_before or _spark_pos(controller, record.serial) != pos_before
+	c.check(advanced, "resumed spark advances")
+	return c.result()
+
+
+func _spark_age(controller: Node, serial: int) -> float:
+	for s in controller.spark_snapshot().get("sparks", []):
+		if int(s["serial"]) == serial:
+			return float(s["age_seconds"])
+	return -1.0
+
+
+func _spark_pos(controller: Node, serial: int) -> Array:
+	for s in controller.spark_snapshot().get("sparks", []):
+		if int(s["serial"]) == serial:
+			return s["global_position"]
+	return []
 
 
 func _visibility_case() -> Dictionary:

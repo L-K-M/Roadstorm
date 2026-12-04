@@ -1548,3 +1548,13 @@ runner rechecks passed, including unsafe-path and cleanup controls. This is
 limited-angle test evidence, not a continuous-rotation or release gate. See
 `docs/evidence/wall-yaw-contact-frame-20261204.md`. Hosted CI run `47409628374`
 passed all six jobs for the preceding `3e5f971` mapping commit.
+
+## 2026-12-04 preparatory sliding sparks
+
+The opt-in cosmetic controller now has one bounded shared spark pool and
+conservative visibility gating. Focused and race/visual labs passed, and two
+scoped rechecks verified strengthened failure controls. The RaceWorld pause
+probe uses an injected synthetic spark; organic impact-to-spark emission,
+terrain-aware debris, comfort-setting wiring, audio, four-view readability and
+performance remain open. See `docs/evidence/sliding-sparks-preparation-20261204.md`.
+Hosted CI run `47416067607` passed all six jobs on the preceding `42b6832`.

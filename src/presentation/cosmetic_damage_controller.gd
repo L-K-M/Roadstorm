@@ -3,6 +3,7 @@ extends Node3D
 
 const Reducer := preload("res://src/presentation/cosmetic_damage_state.gd")
 const Impact := preload("res://src/simulation/impact_event.gd")
+const SparkPool := preload("res://src/presentation/sliding_spark_pool.gd")
 const DEFAULT_MANIFEST_PATH := "res://assets/cars/cosmetic_prep/manifest.json"
 const DEFAULT_ASSET_ROOT := "res://assets/cars/cosmetic_prep"
 const MAX_DEBRIS := 24
@@ -11,6 +12,16 @@ const DEBRIS_FADE_SECONDS := 1.0
 const DEBRIS_OFFSCREEN_FADE_SECONDS := 1.0
 const MAX_CAMERA_VIEWS := 4
 const DEBRIS_GRAVITY_M_S2 := 9.81
+## Presentational sliding sparks share one global pool on this single shared
+## controller; see `SlidingSparkPool`. These caps are additive to MAX_DEBRIS
+## and create no per-camera copies, collision bodies, simulation mutations or
+## race RNG. Sliding uses the same visual-only flat-ground approximation as
+## debris; this is not road/terrain handling.
+const MAX_SPARKS_GLOBAL := SparkPool.MAX_SPARKS_GLOBAL
+const MAX_SLIDING_SOURCES := SparkPool.MAX_SLIDING_SOURCES
+const SLIDE_MIN_SPEED_M_S := SparkPool.SLIDE_MIN_SPEED_M_S
+const SPARK_GROUND_EPSILON_M := 0.02
+const SPARK_END_MARGIN_SECONDS := 0.05
 const BODY_SURFACES: Array[String] = ["body", "glass", "tire", "trim"]
 const PART_SURFACES: Array[String] = ["body"]
 const SLOT_BY_NAME := {
@@ -50,6 +61,8 @@ class DebrisRecord:
 	var visible_in_any_view := true
 	var visibility_input := "missing"
 	var offscreen_seconds := 0.0
+	## Set by advance_visuals once the piece rests on the flat visual ground.
+	var grounded := false
 
 class PartBinding:
 	var slot: int = Reducer.PartSlot.FRONT_BUMPER
@@ -82,14 +95,28 @@ var _visibility_frame_current := false
 var _visibility_camera_count := 0
 var _visibility_error := ""
 var _visibility_resample_required := false
+## Single shared presentational spark pool; never per camera.
+var _spark_pool: SlidingSparkPool
+var _reduced_sparks := false
+## Presentational pause for this controller only; never touches simulation.
+var _paused := false
 
 
 func _ready() -> void:
 	_ensure_debris_root()
+	_ensure_spark_pool()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_spark_pool):
+		_spark_pool.clear()
+	_spark_pool = null
 
 
 func _process(delta: float) -> void:
 	sync_to_car_transforms()
+	if _paused:
+		return
 	advance_visuals(delta)
 
 
@@ -220,6 +247,10 @@ func clear_debris() -> void:
 		for slot in binding.parts:
 			var part := binding.parts[slot] as PartBinding
 			part.debris = null
+	# Hard visual reset/teardown also clears any presentational sparks; sliding
+	# sources are gone, so no sparks may survive or spawn from removed pieces.
+	if is_instance_valid(_spark_pool):
+		_spark_pool.clear()
 
 
 func teardown() -> void:
@@ -239,7 +270,14 @@ func teardown() -> void:
 			debris_parent.remove_child(_debris_root)
 		_debris_root.queue_free()
 	_debris_root = null
+	if is_instance_valid(_spark_pool):
+		# Retain and reuse the single pool node; clearing avoids orphan nodes and
+		# repeated teardown/reconfigure cannot create a second pool.
+		_spark_pool.clear()
 	_reducer = Reducer.new()
+	# Reducer was replaced with fresh defaults; re-sync retained pool settings
+	# (effects default-enabled, reduced/paused retained) so they cannot diverge.
+	_sync_spark_pool_settings()
 
 
 func sync_to_car_transforms() -> void:
@@ -250,10 +288,68 @@ func sync_to_car_transforms() -> void:
 
 func set_effects_enabled(enabled: bool) -> void:
 	_reducer.set_effects_enabled(enabled)
+	_ensure_spark_pool()
+	_spark_pool.set_effects_enabled(enabled)
 
 
 func effects_enabled() -> bool:
 	return _reducer.effects_enabled()
+
+
+## Reduced-sparks comfort/performance setting for the presentational sliding
+## spark slice. Never changes part state, debris, rules, rewards, or race
+## behavior in any way. Source control.
+func set_reduced_sparks(reduced: bool) -> void:
+	_reduced_sparks = reduced
+	_ensure_spark_pool()
+	_spark_pool.set_reduced_sparks(reduced)
+
+
+func reduced_sparks() -> bool:
+	return _reduced_sparks
+
+
+## Presentational pause for this controller's visuals. While paused,
+## `advance_visuals` is a no-op, `_process` does not advance, no sparks spawn
+## or age, and no visibility freshness is consumed. Source control; does not
+## pause or mutate the race simulation.
+func set_paused(paused: bool) -> void:
+	_paused = paused
+	_ensure_spark_pool()
+	_spark_pool.set_paused(paused)
+
+
+func is_paused() -> bool:
+	return _paused
+
+
+func spark_count() -> int:
+	if not is_instance_valid(_spark_pool):
+		return 0
+	return _spark_pool.spark_count()
+
+
+func sliding_spark_source_count() -> int:
+	if not is_instance_valid(_spark_pool):
+		return 0
+	return _spark_pool.sliding_source_count()
+
+
+func sliding_spark_source_serials() -> Array[int]:
+	if not is_instance_valid(_spark_pool):
+		return []
+	return _spark_pool.sliding_source_serials()
+
+
+func spark_snapshot() -> Dictionary:
+	if not is_instance_valid(_spark_pool):
+		return {"spark_count": 0, "sliding_source_count": 0}
+	return _spark_pool.snapshot()
+
+
+func clear_sparks() -> void:
+	if is_instance_valid(_spark_pool):
+		_spark_pool.clear()
 
 
 func set_ground_y(height_m: float) -> bool:
@@ -300,6 +396,10 @@ func visibility_error() -> String:
 
 
 func advance_visuals(delta_seconds: float) -> void:
+	## Presentational pause: no aging, no motion, no sparks, no visibility
+	## freshness is consumed while paused. Pausing never touches simulation.
+	if _paused:
+		return
 	if not is_finite(delta_seconds) or delta_seconds <= 0.0:
 		return
 	if not _visibility_frame_current and not _debris.is_empty():
@@ -331,7 +431,11 @@ func advance_visuals(delta_seconds: float) -> void:
 			record.velocity.x *= friction
 			record.velocity.z *= friction
 			record.angular_velocity *= pow(0.45, delta_seconds)
+		# Grounded only reflects resting on the flat visual ground, not
+		# road/terrain; used solely to gate presentational sliding sparks.
+		record.grounded = absf(position.y - minimum_y) <= SPARK_GROUND_EPSILON_M
 		_apply_debris_alpha(record)
+	_update_sliding_sparks(delta_seconds)
 	_visibility_frame_current = false
 	_visibility_resample_required = true
 
@@ -694,6 +798,9 @@ func _remove_debris(index: int) -> void:
 		var part := binding.parts.get(record.slot) as PartBinding
 		if part != null and part.debris == record:
 			part.debris = null
+	if is_instance_valid(_spark_pool):
+		# A removed source stops emitting; in-flight sparks keep their own clock.
+		_spark_pool.forget_source(record.serial)
 	if record.node.get_parent() != null:
 		record.node.get_parent().remove_child(record.node)
 	record.node.queue_free()
@@ -708,6 +815,93 @@ func _ensure_debris_root() -> void:
 	_debris_root.set_meta(&"physics_enabled", false)
 	_debris_root.set_meta(&"release_inclusion", false)
 	add_child(_debris_root)
+
+
+func _ensure_spark_pool() -> void:
+	if is_instance_valid(_spark_pool):
+		return
+	_spark_pool = SparkPool.new()
+	_spark_pool.name = "VisualSparks"
+	_spark_pool.set_meta(&"physics_enabled", false)
+	_spark_pool.set_meta(&"release_inclusion", false)
+	add_child(_spark_pool)
+	_spark_pool.set_effects_enabled(_reducer.effects_enabled())
+	_spark_pool.set_reduced_sparks(_reduced_sparks)
+	_spark_pool.set_paused(_paused)
+
+
+## Presentational sliding sparks. Conservative: a source must have fresh,
+## valid, complete visibility this frame and be reported visible in at least one
+## view; invalid or stale visibility never spawns. Only grounded (flat-ground)
+## sliding debris counts. Effects disabled and paused suppress spawning. No
+## per-camera duplication. Deterministic; no race RNG; no simulation writes.
+func _update_sliding_sparks(delta_seconds: float) -> void:
+	_ensure_spark_pool()
+	# Re-sync the single pool's settings every advance so it can never diverge
+	# (e.g. after teardown resets the reducer or effects are toggled).
+	_sync_spark_pool_settings()
+	if _paused or not _reducer.effects_enabled():
+		return
+	var sources := _sliding_spark_sources()
+	_spark_pool.feed_sources(sources, delta_seconds, _reduced_sparks)
+	_spark_pool.advance(delta_seconds)
+
+
+func _sync_spark_pool_settings() -> void:
+	if not is_instance_valid(_spark_pool):
+		return
+	_spark_pool.set_effects_enabled(_reducer.effects_enabled())
+	_spark_pool.set_reduced_sparks(_reduced_sparks)
+	_spark_pool.set_paused(_paused)
+
+
+func _sliding_spark_sources() -> Array:
+	var sources := []
+	if _paused or not _reducer.effects_enabled():
+		return sources
+	for record in _debris:
+		if not _spark_source_eligible(record):
+			continue
+		var position := record.node.global_position
+		var slide := Vector3(record.velocity.x, 0.0, record.velocity.z)
+		var slide_speed := slide.length()
+		var minimum_y := _ground_y_m + record.rest_height_m
+		sources.append({
+			"source_serial": record.serial,
+			# Ground contact point on the visual-only flat ground; not a
+			# road/terrain query.
+			"origin": Vector3(position.x, minimum_y, position.z),
+			"slide_direction": slide / slide_speed,
+			"slide_speed_m_s": slide_speed,
+		})
+	sources.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return int(left["source_serial"]) < int(right["source_serial"])
+	)
+	return sources
+
+
+func _spark_source_eligible(record: DebrisRecord) -> bool:
+	if record == null or not is_instance_valid(record.node):
+		return false
+	# Conservative visibility: require a fresh, valid, complete sample this
+	# frame that reports the piece visible in at least one active camera. A
+	# missing, invalid, or stale sample never spawns sparks.
+	if not _visibility_frame_current:
+		return false
+	if record.visibility_input != "valid":
+		return false
+	if not record.visible_in_any_view:
+		return false
+	if record.age_seconds >= DEBRIS_LIFETIME_SECONDS - SPARK_END_MARGIN_SECONDS:
+		return false
+	if not record.grounded:
+		return false
+	if not record.node.global_position.is_finite() or not record.velocity.is_finite():
+		return false
+	var slide_speed := Vector3(record.velocity.x, 0.0, record.velocity.z).length()
+	if slide_speed < SLIDE_MIN_SPEED_M_S:
+		return false
+	return true
 
 
 func _load_mesh(path: String, label: String) -> Dictionary:
