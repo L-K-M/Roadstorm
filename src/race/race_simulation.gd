@@ -43,6 +43,8 @@ const CarState := preload("res://src/simulation/car_state.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const JoltBackend := preload("res://src/race/race_jolt_backend.gd")
 const DriftPhase := preload("res://src/race/race_drift_phase.gd")
+const CourseDriftZones := preload("res://src/course/course_drift_zones.gd")
+const DriftStyle := preload("res://src/simulation/drift_style_policy.gd")
 
 const SCHEMA := "roadstorm.race_simulation.v1"
 const DEFAULT_MAX_TICKS := 36000
@@ -80,6 +82,8 @@ class CarRuntime extends RefCounted:
 	var drift_tuning: DriftPhase.DriftPhaseModel.Tuning
 	var previous_forward_speed_m_s := 0.0
 	var drift_contact := false
+	var style_state: DriftStyle.State
+	var style_recovery_generation := 0
 
 var progress: CourseProgress.Progress
 var state: RaceState
@@ -101,6 +105,8 @@ var _reference_event_seconds := 0.0
 ## scene opts into one explicit Jolt backend after creating its real World3D.
 var jolt_backend: JoltBackend = null
 var drift_phase_revision := 0
+var _style_driver_id := ""
+var _drift_style_zones: CourseDriftZones
 
 func attach_jolt_backend(p_world: World3D) -> Dictionary:
 	if jolt_backend != null:
@@ -450,6 +456,8 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 			candidate.position_m = Vector2(next_lateral, next_station)
 			proposed[id] = {"state": candidate, "station": next_station, "lateral": next_lateral, "distance": next_distance,
 				"advance": proposal.displacement_m.y, "command": command, "drift": drift_proposal}
+			if id == _style_driver_id:
+				proposed[id]["lap"] = participant.lap_index
 			rules_input[id] = _car_record(participant, candidate, next_station, next_lateral)
 		else:
 			rules_input[id] = _car_record(participant, runtime.car, runtime.station_m, runtime.lateral_m)
@@ -483,6 +491,9 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 	var advanced := state.advance_tick(tick_inputs)
 	if not bool(advanced["ok"]):
 		return advanced
+	var proximity := _proximity_pairs()
+	if not _style_driver_id.is_empty() and tick_inputs.has(_style_driver_id):
+		_commit_style(cars[_style_driver_id], proposed[_style_driver_id])
 	# A recovery must rewind the rules' progress as well as the runtime car.
 	# Otherwise the next tick sees the pre-recovery overshoot and resets again.
 	for id in tick_inputs:
@@ -494,7 +505,7 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		"phase_before": "running" if not proposed.is_empty() else "countdown",
 		"cars": _tick_car_telemetry(),
 		"events": advanced["events"].duplicate(true),
-		"proximity_pairs": _proximity_pairs(),
+		"proximity_pairs": proximity,
 	}
 	if state.finish_policy == RaceState.FinishPolicy.FREE_RUN:
 		# Interactive Practice streams indefinitely. Keep only a bounded recent
@@ -747,8 +758,65 @@ func _tick_car_telemetry() -> Dictionary:
 			telemetry["drift_phase_revision"] = drift_phase_revision
 			telemetry["drift_phase"] = runtime.drift_phase
 			telemetry["drift_blend"] = runtime.drift_blend
+		if id == _style_driver_id:
+			telemetry["style_rule_revision"] = DriftStyle.RULE_REVISION
+			telemetry["style_points"] = style_points(id)
 		out[id] = telemetry
 	return out
+
+
+## Scoring is an attempt-local side effect of eligible solo RaceWorld modes.
+## Stock replay and learning builds never enable it.
+func enable_style_scoring(p_human_id: String, p_zones: CourseDriftZones) -> bool:
+	if state.phase != RaceState.Phase.GRID or drift_phase_revision == 0 or jolt_backend != null:
+		return false
+	if progress.course_id != "course.riviera_run" or p_zones == null or p_zones.zones().is_empty():
+		return false
+	var participant := state.participant(p_human_id)
+	if participant == null or not participant.is_human or not _style_driver_id.is_empty():
+		return false
+	_style_driver_id = p_human_id
+	_drift_style_zones = p_zones
+	(cars[p_human_id] as CarRuntime).style_state = DriftStyle.State.new()
+	return true
+
+
+func _commit_style(p_runtime: CarRuntime, p_proposed: Dictionary) -> void:
+	var recovered := p_runtime.recovery_count != p_runtime.style_recovery_generation
+	var zone: CourseDriftZones.Zone = _drift_style_zones.lookup(p_runtime.station_m)
+	var frame := _frame_at(p_runtime.station_m)
+	var heading := CourseDriftZones.heading_for_tangent(frame["forward"])
+	var last_rules := p_runtime.last_rules
+	var on_corridor := bool(last_rules.get("on_corridor", false)) \
+		and absf(p_runtime.lateral_m) <= float(frame["width_m"]) * 0.5 - CAR_HALF_WIDTH_M
+	var invalid := bool(last_rules.get("shortcut", false)) or bool(last_rules.get("wrong_way", false))
+	var drift: Dictionary = p_proposed.get("drift", {})
+	var result := DriftStyle.evaluate(p_runtime.style_state, {
+		"lap": int(p_proposed.get("lap", 0)), "turn_key": zone.turn_id if zone != null else "", "zone_sign": zone.turn_sign if zone != null else 0,
+		"drift_sign": int(drift.get("drift_sign", 0)), "phase": int(drift.get("phase", -1)),
+		"event": int(drift.get("event", -1)), "speed": p_runtime.car.speed_m_s(),
+		"slip_deg": -p_runtime.car.slip_deg(), # Positive follows nose rotation.
+		"forward_travel": float(p_proposed.get("advance", 0.0)), "course_heading": rad_to_deg(heading),
+		"grounded": p_runtime.car.grounded, "contact": p_runtime.drift_contact,
+		"reset": recovered,
+		"immunity": rules.is_immune(_style_driver_id),
+		"valid_travel": on_corridor and not invalid and not recovered,
+	})
+	if bool(result.get("ok", false)):
+		p_runtime.style_state = result["state"]
+	p_runtime.style_recovery_generation = p_runtime.recovery_count
+
+
+## Returns the earned integer points for this attempt. Disabled style and
+## unknown participants have no result allocation. Payout callers additionally
+## require a classified finish; DNF/abandon cannot convert this state to credits.
+func style_points(p_id: String) -> int:
+	if p_id.is_empty() or p_id != _style_driver_id:
+		return 0
+	var runtime: CarRuntime = cars[p_id]
+	if runtime.style_state == null:
+		return 0
+	return DriftStyle.total_points(runtime.style_state)
 
 
 func _propose_drift(p_runtime: CarRuntime, p_command: DriverCommand) -> Dictionary:
@@ -757,7 +825,8 @@ func _propose_drift(p_runtime: CarRuntime, p_command: DriverCommand) -> Dictiona
 	if not bool(result.get("ok", false)):
 		return result
 	return {"ok": true, "state": result["state"], "blend": result["proposal"].drift_blend,
-		"stability": result["proposal"].stability_factor, "phase": result["proposal"].phase}
+		"stability": result["proposal"].stability_factor, "phase": result["proposal"].phase,
+		"event": result["proposal"].event, "drift_sign": result["proposal"].drift_sign}
 
 
 func _commit_drift(p_runtime: CarRuntime, p_proposal: Dictionary) -> void:

@@ -21,6 +21,7 @@ const SlotControls := preload("res://src/input/one_slot_controls.gd")
 ## Bounded local slot: device 0 only, standard-layout buttons.
 const CONTROLLER_DEVICE := 0
 const Planner := preload("res://src/race/classic_planner.gd")
+const DriftZones := preload("res://src/course/course_drift_zones.gd")
 const Flow := preload("res://src/presentation/game_flow.gd")
 const Rig := preload("res://src/presentation/camera_rig.gd")
 const CarCatalog := preload("res://src/data/car_catalog.gd")
@@ -166,6 +167,7 @@ var _music_player: AudioStreamPlayer = null
 var _audio_focused := true
 var _audio_revisions := 0
 var _audio_error := ""
+var _drift_style_zones: DriftZones
 
 
 func _ready() -> void:
@@ -303,10 +305,19 @@ func _initialize() -> bool:
 	if document.course_id != course_id or document.revision != str(entry["revision"]):
 		setup_error = "CourseCatalog source-identity: parsed document mismatch"
 		return false
+	_drift_style_zones = null
 	var sampled := RoadSampler.build_uniform_table(document, 8.0)
 	if not bool(sampled.get("ok", false)):
 		setup_error = "%s sampling failed" % _course_display_name
 		return false
+	if course_id == "course.riviera_run" and backend_mode == BackendMode.KINEMATIC \
+			and local_config == null and _active_event.mode in ["quick_race", "career"]:
+		var style_text := FileAccess.get_file_as_string("res://content/courses/drift_zones/riviera_run.json")
+		var zones := DriftZones.resolve(document, sampled["table"], JSON.parse_string(style_text))
+		if not bool(zones.get("ok", false)):
+			setup_error = "Riviera drift zones: " + str(zones.get("error", "resolve failed"))
+			return false
+		_drift_style_zones = zones["policy"]
 	var frames := RoadFrames.build_closed_frame_table(sampled["table"])
 	if not bool(frames.get("ok", false)):
 		setup_error = "%s transport failed" % _course_display_name
@@ -1061,6 +1072,9 @@ func _begin_attempt() -> void:
 		last_step_error = "simulation restore refused"
 		return
 	var next_simulation: Simulation = restored["simulation"]
+	if _drift_style_zones != null and not next_simulation.enable_style_scoring(HUMAN_ID, _drift_style_zones):
+		last_step_error = "Style setup refused"
+		return
 	if backend_mode == BackendMode.JOLT:
 		var attached := next_simulation.attach_jolt_backend(get_world_3d())
 		if not bool(attached.get("ok", false)):
@@ -1634,7 +1648,8 @@ func _award_solo_finish(result: Dictionary) -> String:
 		return "Credits could not be saved for this profile."
 	var lap_times := simulation.state.participant(HUMAN_ID).lap_times_us
 	var best_lap_us := int(lap_times.min()) if not lap_times.is_empty() else 0
-	var payout := RaceProgress.complete(_solo_profile, result, _solo_event_id, _active_event.laps, best_lap_us, 0.0)
+	var payout := RaceProgress.complete(_solo_profile, result, _solo_event_id, _active_event.laps, best_lap_us,
+		float(simulation.style_points(HUMAN_ID)))
 	if not bool(payout["ok"]):
 		return str(payout["message"])
 	if not payout.has("profile"):
@@ -1768,6 +1783,8 @@ func _show_finish_results(entries: Array, human: Dictionary = {}, payout: String
 		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), _result_time_text(entry)])
 	if not payout.is_empty():
 		lines.append(payout)
+	if str(human.get("status", "")) == STATUS_FINISHED and simulation.style_points(HUMAN_ID) > 0:
+		lines.append("Style points %d" % simulation.style_points(HUMAN_ID))
 	_results.text = "\n".join(lines)
 	_results.visible = true
 	_rebuild_buttons(ButtonSet.RESULTS)
@@ -1797,7 +1814,8 @@ func _show_career_results(entries: Array, human: Dictionary) -> void:
 	var lap_times: Array = simulation.state.participant(HUMAN_ID).lap_times_us
 	var best_lap_us := int(lap_times.min()) if not lap_times.is_empty() else 0
 	var attempt = CareerCup.complete(_solo_profile, _career_catalog, str(career_context["cup_id"]), str(career_context["pending_token"]),
-		_active_event.course_id, classification, flow.accepted_result(), _active_event.laps, best_lap_us, 0.0)
+		_active_event.course_id, classification, flow.accepted_result(), _active_event.laps, best_lap_us,
+		float(simulation.style_points(HUMAN_ID)) if str(human.get("status", "")) == STATUS_FINISHED else 0.0)
 	_career_last = {"code": attempt.code, "message": attempt.message, "changed": attempt.changed if attempt.ok else false,
 		"already_applied": bool(attempt.already_applied), "credits": int(attempt.credits) if attempt.ok else 0,
 		"awarded_cars": (attempt.awarded_cars as Array).duplicate() if attempt.ok else [],
@@ -1980,6 +1998,9 @@ func _update_status() -> void:
 		var laps := maxi(1, int(simulation.state.laps))
 		var lap := clampi(int(participant.lap_index) + 1, 1, laps)
 		_status.text = _career_prefix() + "POS %d / %d    LAP %d / %d    ATTEMPT %d" % [rank, _active_event.participant_count, lap, laps, attempt_id]
+		var points := simulation.style_points(host_id)
+		if points > 0:
+			_status.text += "    STYLE %d" % points
 		var deadline := simulation.deadline_status()
 		if float(deadline["seconds_remaining"]) >= 0.0:
 			_status.text += "    DEADLINE %s" % _format_race_time(float(deadline["seconds_remaining"]))
