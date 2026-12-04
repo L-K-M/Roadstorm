@@ -106,6 +106,7 @@ const SUPPORT_FEATURE_TOLERANCE_M := 0.02
 const CONVERGED_DELTA_V_M_S := 1e-9
 ## Minimum road-plane length of a probe normal before it is usable.
 const MIN_NORMAL_LENGTH := 1e-6
+const MAX_RESPONSE_OPERATIONS := 32768
 
 const FALLBACK_NONE := "none"
 const FALLBACK_PLASTIC := "plastic"
@@ -115,6 +116,8 @@ const FALLBACK_ISLAND := "island"
 ## Caller-tunable response values. Defaults are laboratory values, not frozen
 ## product handling; the four budget fields default to the design ceilings.
 class Config extends RefCounted:
+	## Opt-in ordered evidence capture. Existing callers retain baseline cost.
+	var capture_response_witnesses := false
 	var max_response_iterations := CarCarResolver.MAX_RESPONSE_ITERATIONS
 	var max_correction_passes := CarCarResolver.MAX_CORRECTION_PASSES
 	var max_correction_per_pass_m := CarCarResolver.MAX_CORRECTION_PER_PASS_M
@@ -257,6 +260,152 @@ class Contact extends RefCounted:
 	var responded := false
 
 
+## Ordered velocity mutation evidence. An attributed operation describes only
+## the actual before/after samples of one resolver impulse, never an isolated
+## physical contact severity. Operations with no velocity change are omitted;
+## relative order of actual mutations is preserved. Aggregate/wall mutations
+## are unattributed.
+class VelocitySample extends RefCounted:
+	var car_id := ""
+	var pre_velocity_world_m_s := Vector3.ZERO
+	var post_velocity_world_m_s := Vector3.ZERO
+
+class ResponseOperation extends RefCounted:
+	var sequence := -1
+	var stage := ""
+	var kind := ""
+	var iteration := -1
+	var contact_index := -1
+	var id_a := ""
+	var id_b := ""
+	var point_world := Vector3.ZERO
+	var normal_world := Vector3.ZERO
+	var impulse_n_s := 0.0
+	var attributed := false
+	var source := ""
+	var samples: Array[VelocitySample] = []
+	var committed := false
+	var tick_index := -1
+
+	func copy() -> ResponseOperation:
+		var other := ResponseOperation.new()
+		other.sequence = sequence
+		other.stage = stage
+		other.kind = kind
+		other.iteration = iteration
+		other.contact_index = contact_index
+		other.id_a = id_a
+		other.id_b = id_b
+		other.point_world = point_world
+		other.normal_world = normal_world
+		other.impulse_n_s = impulse_n_s
+		other.attributed = attributed
+		other.source = source
+		for sample in samples:
+			var copied := VelocitySample.new()
+			copied.car_id = sample.car_id
+			copied.pre_velocity_world_m_s = sample.pre_velocity_world_m_s
+			copied.post_velocity_world_m_s = sample.post_velocity_world_m_s
+			other.samples.append(copied)
+		other.committed = committed
+		other.tick_index = tick_index
+		return other
+
+class ResponseTrace extends RefCounted:
+	const SCHEMA := "roadstorm.ordered_response_witness.v1"
+	var operations: Array[ResponseOperation] = []
+	var complete := true
+	var refusal_reason := ""
+
+	func discard(reason: String) -> void:
+		operations.clear()
+		complete = false
+		refusal_reason = reason if not reason.is_empty() else "uncommitted response trace discarded"
+
+	func record(operation: ResponseOperation) -> bool:
+		if not complete:
+			return false
+		if operations.size() >= CarCarResolver.MAX_RESPONSE_OPERATIONS:
+			complete = false
+			refusal_reason = "response witness operation bound exceeded"
+			return false
+		operation.sequence = operations.size()
+		operations.append(operation)
+		return true
+
+	func digest() -> String:
+		var values: Array = [SCHEMA, complete, refusal_reason]
+		for operation in operations:
+			var samples := []
+			for sample in operation.samples:
+				samples.append_array([
+					sample.car_id, sample.pre_velocity_world_m_s,
+					sample.post_velocity_world_m_s,
+				])
+			values.append_array([
+				operation.sequence, operation.stage, operation.kind,
+				operation.iteration, operation.contact_index, operation.id_a,
+				operation.id_b, operation.point_world, operation.normal_world,
+				operation.impulse_n_s, operation.attributed, operation.source,
+				operation.committed, operation.tick_index, samples,
+			])
+		var context := HashingContext.new()
+		context.start(HashingContext.HASH_SHA256)
+		context.update(var_to_bytes(values))
+		return context.finish().hex_encode()
+
+	func validation_error(outcomes: Array[ParticipantOutcome]) -> String:
+		if not complete:
+			return refusal_reason
+		var previous := {}
+		var initial := {}
+		for outcome in outcomes:
+			initial[outcome.id] = Vector3(outcome.pre_response_velocity_m_s.x, 0.0, outcome.pre_response_velocity_m_s.z)
+		for index in range(operations.size()):
+			var operation := operations[index]
+			if operation.sequence != index:
+				return "response operation sequence is not contiguous"
+			if not (operation.stage in ["response", "plastic", "final_safety", "island", "world"]):
+				return "unknown response operation stage"
+			if not (operation.kind in ["normal", "tangent", "plastic", "wall", "island_collapse", "world_clamp"]):
+				return "unknown response operation kind"
+			if operation.iteration < -1 or operation.contact_index < -1 or operation.source.is_empty():
+				return "invalid response operation metadata"
+			if not is_finite(operation.impulse_n_s) or not _finite3(operation.point_world) \
+					or not _finite3(operation.normal_world):
+				return "nonfinite response operation metadata"
+			if operation.committed and operation.tick_index < 0:
+				return "committed response operation has no tick"
+			if not operation.committed and operation.tick_index != -1:
+				return "uncommitted response operation has a tick"
+			if operation.attributed:
+				if operation.contact_index < 0 or operation.id_a.is_empty() or operation.id_a == operation.id_b:
+					return "attributed operation has invalid identity"
+				if operation.samples.size() != 2 or operation.samples[0].car_id != operation.id_a \
+						or operation.samples[1].car_id != operation.id_b:
+					return "attributed operation samples disagree with identity"
+			for sample in operation.samples:
+				if not _finite3(sample.pre_velocity_world_m_s) or not _finite3(sample.post_velocity_world_m_s):
+					return "nonfinite response operation sample"
+				if previous.has(sample.car_id):
+					if previous[sample.car_id] != sample.pre_velocity_world_m_s:
+						return "response operation samples are not continuous"
+				elif not initial.has(sample.car_id) or initial[sample.car_id] != sample.pre_velocity_world_m_s:
+					return "first response sample disagrees with participant input"
+				previous[sample.car_id] = sample.post_velocity_world_m_s
+		for outcome in outcomes:
+			var expected := Vector3(outcome.final_velocity_m_s.x, 0.0, outcome.final_velocity_m_s.z)
+			if not previous.has(outcome.id):
+				if expected != Vector3(outcome.pre_response_velocity_m_s.x, 0.0, outcome.pre_response_velocity_m_s.z):
+					return "participant has unrecorded velocity change"
+			elif previous[outcome.id] != expected:
+				return "response operation final sample disagrees with outcome"
+		return ""
+
+	static func _finite3(value: Vector3) -> bool:
+		return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+
+
 ## Per-participant resolution, in canonical ID order.
 class ParticipantOutcome extends RefCounted:
 	var id := ""
@@ -312,6 +461,11 @@ class Result extends RefCounted:
 	var world_clamps := 0
 	var probe_calls := 0
 	var probe_faults := 0
+	var response_trace: ResponseTrace = null
+
+	func discard_response_trace(reason: String) -> void:
+		if response_trace != null:
+			response_trace.discard(reason)
 
 	func outcome_for(participant_id: String) -> CarCarResolver.ParticipantOutcome:
 		for outcome in outcomes:
@@ -319,8 +473,8 @@ class Result extends RefCounted:
 				return outcome
 		return null
 
-	## Exact SHA-256 fingerprint of every output field, for replay and
-	## fresh-world comparisons.
+	## Exact SHA-256 fingerprint of the legacy physics outputs, for replay and
+	## fresh-world comparisons. Ordered response evidence has its own digest.
 	func digest() -> String:
 		var values: Array = [
 			CarCarResolver.SCHEMA, ok, reason, response_iterations,
@@ -532,6 +686,7 @@ class WorkBody extends RefCounted:
 
 
 class WorkContact extends RefCounted:
+	var source_index := -1
 	var a: CarCarResolver.WorkBody
 	var b: CarCarResolver.WorkBody
 	var toi := 0.0
@@ -602,6 +757,8 @@ func resolve(participants: Array, world: CarContactWorldProbe) -> Result:
 	var config_error := config.validation_error()
 	if not config_error.is_empty():
 		return _refuse(result, "invalid config: " + config_error)
+	if config.capture_response_witnesses:
+		result.response_trace = ResponseTrace.new()
 	if world == null:
 		return _refuse(result, "missing world probe")
 	var bodies: Array[WorkBody] = []
@@ -619,6 +776,10 @@ func resolve(participants: Array, world: CarContactWorldProbe) -> Result:
 	var final_overlaps := _correct_positions(bodies, contacts, world, result)
 	_final_inward_safety(contacts, final_overlaps, result)
 	_emit(bodies, contacts, walls, result)
+	if config.capture_response_witnesses:
+		var witness_error := result.response_trace.validation_error(result.outcomes)
+		if not witness_error.is_empty():
+			return _refuse(result, "response witness validation failed: " + witness_error)
 	result.ok = true
 	return result
 
@@ -721,6 +882,8 @@ func _detect_contacts(bodies: Array[WorkBody]) -> Array[WorkContact]:
 			if contact != null:
 				contacts.append(contact)
 	contacts.sort_custom(_contact_before)
+	for index in range(contacts.size()):
+		contacts[index].source_index = index
 	return contacts
 
 
@@ -1115,14 +1278,14 @@ func _solve_velocities(
 		var largest_change := 0.0
 		if iteration % 2 == 0:
 			for contact in contacts:
-				largest_change = maxf(largest_change, _apply_contact_impulse(contact))
+				largest_change = maxf(largest_change, _apply_contact_impulse(contact, result, "response", iteration))
 			for wall in walls:
-				largest_change = maxf(largest_change, _apply_wall_impulse(wall, true))
+				largest_change = maxf(largest_change, _apply_wall_impulse(wall, true, result, "response", iteration))
 		else:
 			for k in range(walls.size() - 1, -1, -1):
-				largest_change = maxf(largest_change, _apply_wall_impulse(walls[k], true))
+				largest_change = maxf(largest_change, _apply_wall_impulse(walls[k], true, result, "response", iteration))
 			for k in range(contacts.size() - 1, -1, -1):
-				largest_change = maxf(largest_change, _apply_contact_impulse(contacts[k]))
+				largest_change = maxf(largest_change, _apply_contact_impulse(contacts[k], result, "response", iteration))
 		result.response_iterations = iteration + 1
 		if largest_change <= CONVERGED_DELTA_V_M_S:
 			break
@@ -1134,22 +1297,22 @@ func _solve_velocities(
 	for plastic_pass in range(PLASTIC_FALLBACK_SWEEPS):
 		if plastic_pass % 2 == 0:
 			for contact in contacts:
-				_apply_plastic_impulse(contact, false)
+				_apply_plastic_impulse(contact, false, result, "plastic", plastic_pass)
 			for wall in walls:
-				_apply_wall_impulse(wall, false)
+				_apply_wall_impulse(wall, false, result, "plastic", plastic_pass)
 		else:
 			for k in range(walls.size() - 1, -1, -1):
-				_apply_wall_impulse(walls[k], false)
+				_apply_wall_impulse(walls[k], false, result, "plastic", plastic_pass)
 			for k in range(contacts.size() - 1, -1, -1):
-				_apply_plastic_impulse(contacts[k], false)
+				_apply_plastic_impulse(contacts[k], false, result, "plastic", plastic_pass)
 		if _inward_violations(contacts, walls) == 0:
 			return
 	result.fallback_mode = FALLBACK_ISLAND
-	_collapse_islands(contacts, walls, false)
+	_collapse_islands(contacts, walls, false, result, "island", -1)
 
 
 ## One bounded sequential-impulse update. Returns the largest velocity change.
-func _apply_contact_impulse(contact: WorkContact) -> float:
+func _apply_contact_impulse(contact: WorkContact, result: Result, stage: String, iteration: int) -> float:
 	var a := contact.a
 	var b := contact.b
 	var inverse_sum := a.inv_mass + b.inv_mass
@@ -1160,7 +1323,10 @@ func _apply_contact_impulse(contact: WorkContact) -> float:
 	var accumulated := maxf(contact.normal_impulse + lambda, 0.0)
 	lambda = accumulated - contact.normal_impulse
 	contact.normal_impulse = accumulated
+	var normal_pre_a := Vector3(a.vx, 0.0, a.vz)
+	var normal_pre_b := Vector3(b.vx, 0.0, b.vz)
 	_apply_pair(a, b, lambda, contact.nx, contact.nz)
+	_record_pair(contact, result, stage, iteration, "normal", lambda, normal_pre_a, normal_pre_b)
 	if contact.speculative:
 		# Not touching yet: no friction until the gap has actually closed.
 		return absf(lambda) * maxf(a.inv_mass, b.inv_mass)
@@ -1175,7 +1341,10 @@ func _apply_contact_impulse(contact: WorkContact) -> float:
 	)
 	tangent_lambda = tangent_accumulated - contact.tangent_impulse
 	contact.tangent_impulse = tangent_accumulated
+	var tangent_pre_a := Vector3(a.vx, 0.0, a.vz)
+	var tangent_pre_b := Vector3(b.vx, 0.0, b.vz)
 	_apply_pair(a, b, tangent_lambda, tx, tz)
+	_record_pair(contact, result, stage, iteration, "tangent", tangent_lambda, tangent_pre_a, tangent_pre_b, Vector3(tx, 0.0, tz))
 
 	var largest := maxf(absf(lambda), absf(tangent_lambda))
 	return largest * maxf(a.inv_mass, b.inv_mass)
@@ -1184,7 +1353,10 @@ func _apply_contact_impulse(contact: WorkContact) -> float:
 ## Unbounded-by-cap plastic removal of inward relative normal velocity. Its
 ## size is bounded by the residual inward speed itself. Locked bodies (blocked
 ## by the world after final movement) do not move when `respect_locks`.
-func _apply_plastic_impulse(contact: WorkContact, respect_locks: bool) -> float:
+func _apply_plastic_impulse(
+	contact: WorkContact, respect_locks: bool, result: Result,
+	stage: String, iteration: int
+) -> float:
 	var a := contact.a
 	var b := contact.b
 	var inverse_a := 0.0 if respect_locks and a.locked else a.inv_mass
@@ -1197,11 +1369,17 @@ func _apply_plastic_impulse(contact: WorkContact, respect_locks: bool) -> float:
 		return 0.0
 	var lambda := (contact.floor_speed - normal_speed) / inverse_sum
 	contact.fallback_impulse += lambda
+	var pre_a := Vector3(a.vx, 0.0, a.vz)
+	var pre_b := Vector3(b.vx, 0.0, b.vz)
 	_apply_pair_inverse(a, b, lambda, contact.nx, contact.nz, inverse_a, inverse_b)
+	_record_pair(contact, result, stage, iteration, "plastic", lambda, pre_a, pre_b)
 	return lambda * maxf(inverse_a, inverse_b)
 
 
-func _apply_wall_impulse(wall: WallConstraint, capped: bool) -> float:
+func _apply_wall_impulse(
+	wall: WallConstraint, capped: bool, result: Result,
+	stage: String, iteration: int
+) -> float:
 	var body := wall.body
 	var normal_speed := body.vx * wall.nx + body.vz * wall.nz
 	var lambda := (wall.target - normal_speed) * body.mass
@@ -1212,8 +1390,23 @@ func _apply_wall_impulse(wall: WallConstraint, capped: bool) -> float:
 	lambda = accumulated - wall.impulse
 	wall.impulse = accumulated
 	var change := body.inv_mass * lambda
+	var pre := Vector3(body.vx, 0.0, body.vz)
 	body.vx += change * wall.nx
 	body.vz += change * wall.nz
+	if not config.capture_response_witnesses:
+		return absf(change)
+	var post := Vector3(body.vx, 0.0, body.vz)
+	if pre == post:
+		return absf(change)
+	var operation := ResponseOperation.new()
+	operation.stage = stage
+	operation.kind = "wall"
+	operation.iteration = iteration
+	operation.impulse_n_s = lambda
+	operation.source = "wall_constraint:%d" % body.index
+	operation.normal_world = Vector3(wall.nx, 0.0, wall.nz)
+	_add_sample(operation, body.id, pre, post)
+	result.response_trace.record(operation)
 	return absf(change)
 
 
@@ -1238,7 +1431,8 @@ func _inward_violations(
 ## island's barriers. Summation runs in physical order, so the result does not
 ## depend on labels.
 func _collapse_islands(
-	contacts: Array[WorkContact], walls: Array[WallConstraint], respect_locks: bool
+	contacts: Array[WorkContact], walls: Array[WallConstraint], respect_locks: bool,
+	result: Result, stage: String, iteration: int
 ) -> void:
 	var parent := {}
 	for contact in contacts:
@@ -1273,10 +1467,32 @@ func _collapse_islands(
 			if _find_root(parent, contact.a) == root:
 				island_contacts.append(contact)
 		var axis := _shared_normal_axis(island_contacts)
+		var before = null
+		if config.capture_response_witnesses:
+			before = {}
+			for body in members:
+				before[body.id] = Vector3(body.vx, 0.0, body.vz)
 		if axis != PackedFloat64Array():
 			_collapse_along_axis(members, walls, respect_locks, axis[0], axis[1])
 		else:
 			_collapse_fully(members, walls, respect_locks)
+		if not config.capture_response_witnesses:
+			continue
+		var changed := false
+		for body in members:
+			if before[body.id] != Vector3(body.vx, 0.0, body.vz):
+				changed = true
+				break
+		if not changed:
+			continue
+		var operation := ResponseOperation.new()
+		operation.stage = stage
+		operation.kind = "island_collapse"
+		operation.iteration = iteration
+		operation.source = "island:%s" % root.id
+		for body in members:
+			_add_sample(operation, body.id, before[body.id], Vector3(body.vx, 0.0, body.vz))
+		result.response_trace.record(operation)
 	for contact in contacts:
 		if violating_roots.has(_find_root(parent, contact.a)):
 			contact.island_collapsed = true
@@ -1497,8 +1713,18 @@ func _world_clamp(body: WorkBody, normal: Vector2, result: Result) -> void:
 	body.lock_nz = normal.y
 	var speed := body.vx * normal.x + body.vz * normal.y
 	if speed < 0.0:
+		var pre := Vector3(body.vx, 0.0, body.vz)
 		body.vx -= speed * normal.x
 		body.vz -= speed * normal.y
+		if not config.capture_response_witnesses:
+			return
+		var operation := ResponseOperation.new()
+		operation.stage = "world"
+		operation.kind = "world_clamp"
+		operation.source = "world_clamp:%d" % body.index
+		operation.normal_world = Vector3(normal.x, 0.0, normal.y)
+		_add_sample(operation, body.id, pre, Vector3(body.vx, 0.0, body.vz))
+		result.response_trace.record(operation)
 
 
 ## Returns every overlap left at the final poses (depth > 0), for residual
@@ -1666,11 +1892,11 @@ func _final_inward_safety(
 		var forward := safety_pass % 2 == 0
 		for k in range(pairs.size()):
 			var pair := pairs[k if forward else pairs.size() - 1 - k]
-			if _violates(pair) and _apply_plastic_impulse(pair, true) > 0.0:
+			if _violates(pair) and _apply_plastic_impulse(pair, true, result, "final_safety", safety_pass) > 0.0:
 				result.final_safety_impulses += 1
 	if _any_violation(pairs):
 		var empty_walls: Array[WallConstraint] = []
-		_collapse_islands(pairs, empty_walls, true)
+		_collapse_islands(pairs, empty_walls, true, result, "final_safety", -1)
 		result.final_safety_collapses += 1
 	for pair in pairs:
 		if _violates(pair):
@@ -1689,6 +1915,47 @@ func _any_violation(contacts: Array[WorkContact]) -> bool:
 		if _violates(contact):
 			return true
 	return false
+
+
+# --- Ordered response evidence ------------------------------------------------
+
+
+func _record_pair(
+	contact: WorkContact, result: Result, stage: String, iteration: int,
+	kind: String, impulse: float, pre_a: Vector3, pre_b: Vector3,
+	direction := Vector3.ZERO
+) -> void:
+	if not config.capture_response_witnesses:
+		return
+	var post_a := Vector3(contact.a.vx, 0.0, contact.a.vz)
+	var post_b := Vector3(contact.b.vx, 0.0, contact.b.vz)
+	if pre_a == post_a and pre_b == post_b:
+		return
+	var operation := ResponseOperation.new()
+	operation.stage = stage
+	operation.kind = kind
+	operation.iteration = iteration
+	operation.contact_index = contact.source_index
+	operation.attributed = contact.source_index >= 0
+	operation.id_a = contact.a.id
+	operation.id_b = contact.b.id
+	operation.point_world = Vector3(contact.px, contact.py, contact.pz)
+	operation.normal_world = Vector3(contact.nx, 0.0, contact.nz) if direction == Vector3.ZERO else direction
+	operation.impulse_n_s = impulse
+	operation.source = "pair" if operation.attributed else "late_overlap"
+	_add_sample(operation, contact.a.id, pre_a, post_a)
+	_add_sample(operation, contact.b.id, pre_b, post_b)
+	result.response_trace.record(operation)
+
+
+func _add_sample(
+	operation: ResponseOperation, car_id: String, pre: Vector3, post: Vector3
+) -> void:
+	var sample := VelocitySample.new()
+	sample.car_id = car_id
+	sample.pre_velocity_world_m_s = pre
+	sample.post_velocity_world_m_s = post
+	operation.samples.append(sample)
 
 
 # --- Output ------------------------------------------------------------------
@@ -1914,4 +2181,5 @@ static func _refuse(result: Result, reason: String) -> Result:
 	result.reason = reason
 	result.outcomes.clear()
 	result.contacts.clear()
+	result.discard_response_trace("resolver refused: " + reason)
 	return result

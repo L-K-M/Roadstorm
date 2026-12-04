@@ -1455,10 +1455,22 @@ that have unambiguous velocity samples. The feed refuses ambiguous multi-pair,
 replanned-wall and overlapping pair/wall attribution rather than inventing
 severity. Two independent reviews checked the production code; a separate GLM
 review checked the revised validation runner. A second runner review exhausted
-its response budget, and a replacement review is still pending. See
+its response budget, and a replacement was stopped after more than 20 minutes
+without a verdict. A second focused runner review remains missing. See
 `docs/evidence/impact-feed-integration-20261204.md`.
 
 A fresh source archive passed the pinned impact, motion and heading labs,
 enabled/disabled race-trace comparison and the strict local build. The 4 ms
 eight-car p99 target, full contact attribution, cosmetic presentation and
 M1.8/M5.9 acceptance remain open.
+
+## 2026-12-04 ordered response witnesses
+
+An opt-in diagnostic captures ordered resolver velocity changes and publishes
+them only after successful commit. Two independent reviews checked rollback,
+trace ownership and legacy parity; a fresh combined source archive passed the
+impact and witness labs. Capture is off in the game. Its enabled-path cost
+remains significant, and the timing sample predates a final error-message
+fix; it is not evidence that the 4 ms race budget is met. See
+`docs/evidence/ordered-response-witness-20261204.md`. Full contact
+attribution, damage presentation and release acceptance remain open.

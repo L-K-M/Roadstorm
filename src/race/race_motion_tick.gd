@@ -119,6 +119,8 @@ class Result extends RefCounted:
 	var pair_witnesses: Array[PairWitness] = []
 	var wall_witnesses: Array[WallWitness] = []
 	var resolver_result: CarCarResolver.Result
+	var response_witnesses: Array[CarCarResolver.ResponseOperation] = []
+	var response_witness_digest := ""
 	var probe_calls := 0
 	var probe_faults := 0
 	var prediction_commit_discrepancy_m := 0.0
@@ -128,6 +130,15 @@ class Result extends RefCounted:
 			if car.id == car_id:
 				return car
 		return null
+
+	func refuse(p_status: Status, p_reason: String) -> void:
+		status = p_status
+		ok = false
+		reason = p_reason
+		response_witnesses.clear()
+		response_witness_digest = ""
+		if resolver_result != null:
+			resolver_result.discard_response_trace("motion tick refused: " + p_reason)
 
 class _Prepared extends RefCounted:
 	var input: CarInput
@@ -290,6 +301,15 @@ func tick(
 		result.cars.append(car_result)
 		result.wall_witnesses.append_array(car_result.wall_witnesses)
 	_build_pair_witnesses(result)
+	if resolver_config.capture_response_witnesses:
+		var committed_trace := CarCarResolver.ResponseTrace.new()
+		committed_trace.operations = result.resolver_result.response_trace.operations
+		result.resolver_result.response_trace = null
+		for operation in committed_trace.operations:
+			operation.committed = true
+			operation.tick_index = tick_index
+		result.response_witnesses = committed_trace.operations
+		result.response_witness_digest = committed_trace.digest()
 	result.status = Status.COMMITTED
 	result.ok = true
 	return result
@@ -534,9 +554,7 @@ func _rollback(prepared: Array[_Prepared]) -> void:
 			item.input.body.collision_mask = 0
 
 func _refuse(result: Result, status: Status, reason: String) -> Result:
-	result.status = status
-	result.ok = false
-	result.reason = reason
+	result.refuse(status, reason)
 	return result
 
 static func _finite3(value: Vector3) -> bool:
