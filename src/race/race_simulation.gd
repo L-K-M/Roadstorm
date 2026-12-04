@@ -796,7 +796,9 @@ func _tick_car_telemetry() -> Dictionary:
 func enable_style_scoring(p_human_id: String, p_zones: CourseDriftZones) -> bool:
 	if state.phase != RaceState.Phase.GRID or drift_phase_revision == 0 or jolt_backend != null:
 		return false
-	if progress.course_id != "course.riviera_run" or p_zones == null or p_zones.zones().is_empty():
+	if p_zones == null or p_zones.zones().is_empty():
+		return false
+	if p_zones.course_id() != progress.course_id or p_zones.road_revision() != progress.revision:
 		return false
 	var participant := state.participant(p_human_id)
 	if participant == null or not participant.is_human or not _style_driver_id.is_empty():
@@ -811,7 +813,10 @@ func _commit_style(p_runtime: CarRuntime, p_proposed: Dictionary) -> void:
 	var recovered := p_runtime.recovery_count != p_runtime.style_recovery_generation
 	var zone: CourseDriftZones.Zone = _drift_style_zones.lookup(p_runtime.station_m)
 	var frame := _frame_at(p_runtime.station_m)
-	var heading := CourseDriftZones.heading_for_tangent(frame["forward"])
+	# Style measures the turn traversed at each committed station.
+	# The fixed progress samples are 8 m apart and sit between motor ticks.
+	var tangent: Vector2 = _route_pose_at(p_runtime.station_m)["forward"]
+	var heading := atan2(tangent.x, tangent.y)
 	var last_rules := p_runtime.last_rules
 	var on_corridor := bool(last_rules.get("on_corridor", false)) \
 		and absf(p_runtime.lateral_m) <= float(frame["width_m"]) * 0.5 - CAR_HALF_WIDTH_M

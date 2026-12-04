@@ -324,12 +324,13 @@ func _initialize() -> bool:
 	if not bool(sampled.get("ok", false)):
 		setup_error = "%s sampling failed" % _course_display_name
 		return false
-	if course_id == "course.riviera_run" and backend_mode == BackendMode.KINEMATIC \
-			and local_config == null and _active_event.mode in ["quick_race", "career"]:
-		var style_text := FileAccess.get_file_as_string("res://content/courses/drift_zones/riviera_run.json")
-		var zones := DriftZones.resolve(document, sampled["table"], JSON.parse_string(style_text))
+	if backend_mode == BackendMode.KINEMATIC and local_config == null \
+			and _active_event.mode in ["quick_race", "career"] and CourseCatalog.CURRENT_IDS.has(course_id):
+		var drift_path := "res://content/courses/drift_zones/%s.json" % course_id.trim_prefix("course.")
+		var style_config: Variant = JSON.parse_string(FileAccess.get_file_as_string(drift_path))
+		var zones := DriftZones.resolve(document, sampled["table"], style_config)
 		if not bool(zones.get("ok", false)):
-			setup_error = "Riviera drift zones: " + str(zones.get("error", "resolve failed"))
+			setup_error = "%s drift zones: %s" % [_course_display_name, str(zones.get("error", "resolve failed"))]
 			return false
 		_drift_style_zones = zones["policy"]
 	var frames := RoadFrames.build_closed_frame_table(sampled["table"])

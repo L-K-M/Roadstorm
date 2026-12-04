@@ -1,9 +1,9 @@
-# Command Code and Reflection Beam Contributor review route
+# Command Code and Reflection Beam Contributor authoring and review route
 
 Observed model selection was `reflection/beam-contributor:free` in Command
 Code. The coordinator verified the invocation for the `adc399b` checkpoint
 and used the same route for subsequent scoped verification. The review
-route uses project-authorized source snapshots and tests as inputs. No
+work uses project-authorized source snapshots and tests as inputs. The route also supplied the first draft of five drift zone records and their geometry validator. No
 dependencies or model weights from this route are in the game package.
 
 **Public terms checked 2026-12-04.** The Command Code terms page identifies
@@ -24,4 +24,4 @@ The retrieved public HTML SHA-256 is
 The dated endpoint response is held in the private coordinator evidence.
 This intake records public-source observations. The applicable account
 agreement, preview provider terms and review-report material scope are
-still open. Route disposition is **UNKNOWN/BLOCKING** under OI-12.
+still open. Route disposition is **UNKNOWN/BLOCKING** under OI-12 and OI-13.

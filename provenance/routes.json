@@ -615,7 +615,8 @@
       "id": "command-code-reflection-beam",
       "status": "UNKNOWN/BLOCKING",
       "roles": [
-        "review"
+        "review",
+        "authoring"
       ],
       "family": null,
       "service": "Reflection Beam Contributor hosted preview through Command Code",
@@ -705,7 +706,7 @@
     },
     "review/implementation/playable-95075da-step-5-preview.md": {
       "route": "pi-stepfun",
-      "basis": "The report identifies the StepFun period and model in Pi. The coordinator's invocation selected the direct stepfun provider."
+      "basis": "The report identifies the StepFun provider and model in Pi. The coordinator's invocation selected the direct stepfun provider."
     },
     "review/implementation/playable-95075da-reflection-beam.md": {
       "route": "command-code-reflection-beam",

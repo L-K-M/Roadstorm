@@ -86,7 +86,7 @@ class Zone extends RefCounted:
 
 var _zones: Array[Zone] = []
 
-## Success: {"ok":true,"code":0,"error":"","zones":Array[Zone]}.
+## Success includes the resolved policy and its authored zones.
 ## Failure: {"ok":false,"code":Refusal,"error":"...","zones":[]}.
 static func resolve(p_road: Variant, p_table: Variant, p_config: Variant) -> Dictionary:
 	if not (p_road is RoadSourceDocument):
@@ -171,6 +171,8 @@ static func resolve(p_road: Variant, p_table: Variant, p_config: Variant) -> Dic
 	var policy := CourseDriftZones.new()
 	policy._zones.assign(zones)
 	policy._domain_length = table.total_length_m
+	policy._course_id = road.course_id
+	policy._road_revision = road.revision
 	return {"ok": true, "code": 0, "error": "", "zones": zones, "policy": policy}
 
 ## Half-open [start_s,end_s). Closed stations wrap modulo total_length_m.
@@ -189,6 +191,12 @@ func lookup(p_station: float) -> Zone:
 	return null
 
 var _domain_length := 0.0
+var _course_id := ""
+var _road_revision := ""
+
+## Identity of the validated road and table that produced this policy.
+func course_id() -> String: return _course_id
+func road_revision() -> String: return _road_revision
 
 ## Fresh mutable array; Zone records expose read-only scalar properties.
 func zones() -> Array:

@@ -1,0 +1,28 @@
+{
+  "schema": "roadstorm.drift_zones.v1",
+  "course_id": "course.alpine_switchback",
+  "road_revision": "0.1.0",
+  "zones": [
+    {
+      "turn_id": "alpine.traverse",
+      "section_id": "alpine_switchback.06_traverse",
+      "turn_sign": 1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    },
+    {
+      "turn_id": "alpine.forest_esses_entry",
+      "section_id": "alpine_switchback.08_forest_esses_entry",
+      "turn_sign": 1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    },
+    {
+      "turn_id": "alpine.summit_return",
+      "section_id": "alpine_switchback.11_summit_return",
+      "turn_sign": 1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    }
+  ]
+}

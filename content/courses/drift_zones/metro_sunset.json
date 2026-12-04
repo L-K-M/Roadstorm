@@ -1,0 +1,35 @@
+{
+  "schema": "roadstorm.drift_zones.v1",
+  "course_id": "course.metro_sunset",
+  "road_revision": "0.1.0",
+  "zones": [
+    {
+      "turn_id": "metro.expressway",
+      "section_id": "metro_sunset.02_expressway",
+      "turn_sign": 1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    },
+    {
+      "turn_id": "metro.ship_approach",
+      "section_id": "metro_sunset.05_ship_approach",
+      "turn_sign": 1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    },
+    {
+      "turn_id": "metro.bridge_approach",
+      "section_id": "metro_sunset.12_bridge_approach",
+      "turn_sign": 1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    },
+    {
+      "turn_id": "metro.bridge_return",
+      "section_id": "metro_sunset.14_bridge_return",
+      "turn_sign": 1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    }
+  ]
+}
