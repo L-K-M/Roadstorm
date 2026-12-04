@@ -4,6 +4,7 @@ extends Node3D
 const Reducer := preload("res://src/presentation/cosmetic_damage_state.gd")
 const Impact := preload("res://src/simulation/impact_event.gd")
 const SparkPool := preload("res://src/presentation/sliding_spark_pool.gd")
+const SurfaceSampler := preload("res://src/presentation/jolt_cosmetic_surface_sampler.gd")
 const DEFAULT_MANIFEST_PATH := "res://assets/cars/cosmetic_prep/manifest.json"
 const DEFAULT_ASSET_ROOT := "res://assets/cars/cosmetic_prep"
 const MAX_DEBRIS := 24
@@ -15,8 +16,8 @@ const DEBRIS_GRAVITY_M_S2 := 9.81
 ## Presentational sliding sparks share one global pool on this single shared
 ## controller; see `SlidingSparkPool`. These caps are additive to MAX_DEBRIS
 ## and create no per-camera copies, collision bodies, simulation mutations or
-## race RNG. Sliding uses the same visual-only flat-ground approximation as
-## debris; this is not road/terrain handling.
+## race RNG. Sliding uses the same support approximation as debris; flat mode
+## is not road/terrain handling. Terrain-aware support is a separate opt-in.
 const MAX_SPARKS_GLOBAL := SparkPool.MAX_SPARKS_GLOBAL
 const MAX_SLIDING_SOURCES := SparkPool.MAX_SLIDING_SOURCES
 const SLIDE_MIN_SPEED_M_S := SparkPool.SLIDE_MIN_SPEED_M_S
@@ -63,6 +64,12 @@ class DebrisRecord:
 	var offscreen_seconds := 0.0
 	## Set by advance_visuals once the piece rests on the flat visual ground.
 	var grounded := false
+	var support_normal := Vector3.UP
+	var support_collider_id := 0
+	var support_state := "uninitialized"
+	var support_reason := ""
+	var last_ground_position := Vector3.ZERO
+	var has_ground_sample := false
 
 class PartBinding:
 	var slot: int = Reducer.PartSlot.FRONT_BUMPER
@@ -100,6 +107,11 @@ var _spark_pool: SlidingSparkPool
 var _reduced_sparks := false
 ## Presentational pause for this controller only; never touches simulation.
 var _paused := false
+## Null preserves the historical render-frame flat approximation exactly.
+var _terrain_sampler: SurfaceSampler = null
+var _terrain_query_count := 0
+var _terrain_no_hit_count := 0
+var _terrain_refusal_count := 0
 
 
 func _ready() -> void:
@@ -352,6 +364,28 @@ func clear_sparks() -> void:
 		_spark_pool.clear()
 
 
+## Development-only opt-in. The sampler owns the shared physics-frame query
+## budget; this controller never creates a fallback floor or collider.
+func set_terrain_aware_sampler(sampler: SurfaceSampler) -> bool:
+	if sampler == null:
+		_terrain_sampler = null
+		for record in _debris:
+			record.support_state = "flat"
+			record.support_reason = ""
+		return true
+	if not is_inside_tree() or not (sampler is SurfaceSampler):
+		return false
+	_terrain_sampler = sampler
+	for record in _debris:
+		record.support_state = "uninitialized"
+		record.support_reason = ""
+	return true
+
+
+func terrain_aware_enabled() -> bool:
+	return _terrain_sampler != null
+
+
 func set_ground_y(height_m: float) -> bool:
 	if not is_finite(height_m):
 		return false
@@ -395,10 +429,133 @@ func visibility_error() -> String:
 	return _visibility_error
 
 
+## Called by RaceWorld only after a committed fixed tick and cosmetic impact
+## consumption. No render-frame sampling or simulation writes occur here.
+func advance_physics_visuals(delta_seconds: float) -> void:
+	if _paused or _terrain_sampler == null:
+		return
+	if not is_finite(delta_seconds) or delta_seconds <= 0.0:
+		return
+	var step := minf(delta_seconds, 0.1)
+	if not _visibility_frame_current and not _debris.is_empty():
+		_set_all_debris_visibility("stale", "stale_visibility_frame")
+	for index in range(_debris.size() - 1, -1, -1):
+		var record := _debris[index]
+		record.age_seconds += step
+		if record.age_seconds >= DEBRIS_LIFETIME_SECONDS:
+			_remove_debris(index)
+			continue
+		if record.visible_in_any_view:
+			record.offscreen_seconds = 0.0
+		else:
+			record.offscreen_seconds += step
+		_advance_terrain_record(record, step)
+		_apply_debris_alpha(record)
+	_update_sliding_sparks(step)
+	_visibility_frame_current = false
+	_visibility_resample_required = true
+
+
+func _advance_terrain_record(record: DebrisRecord, step: float) -> void:
+	var origin := record.node.global_position
+	if not origin.is_finite() or not record.velocity.is_finite() or not record.angular_velocity.is_finite():
+		record.support_state = "invalid_input"
+		record.support_reason = "non_finite_debris_state"
+		_terrain_refusal_count += 1
+		return
+	var prior_velocity := record.velocity
+	record.velocity.y -= DEBRIS_GRAVITY_M_S2 * step
+	var up := Vector3.UP if not record.support_normal.is_finite() or record.support_normal.length_squared() < 0.5 else record.support_normal.normalized()
+	var predicted := origin + record.velocity * step
+	var rest_offset := maxf(0.04, _support_offset(record, up))
+	# Start above the lowest point so repeated resting queries do not begin
+	# exactly on the collider boundary (where hit_from_inside=false can refuse).
+	var from := origin - up * maxf(0.0, rest_offset - 0.1)
+	var to := predicted - up * (rest_offset + 0.05)
+	var query := _terrain_sampler.sample_segment(from, to, record.velocity)
+	if query.query_performed:
+		_terrain_query_count += 1
+	if query.refused:
+		# Exhaustion, an over-long sweep or a bad payload freezes this piece for
+		# this tick. Never replace refusal with a flat floor or a guessed hit.
+		record.support_state = "refused"
+		record.support_reason = query.reason
+		record.velocity = prior_velocity
+		record.grounded = false
+		_terrain_refusal_count += 1
+		return
+	if not query.hit:
+		record.support_state = "airborne"
+		record.support_reason = query.reason
+		record.grounded = false
+		if query.reason in ["animatable_collider", "non_static_collider", "unsupported_normal"]:
+			# Dynamic/animatable geometry is explicitly unsupported, not a floor.
+			record.support_state = "refused"
+			record.velocity = prior_velocity
+			_terrain_refusal_count += 1
+			return
+		_terrain_no_hit_count += 1
+		record.node.global_position = predicted
+		record.node.global_basis = (record.node.global_basis * Basis.from_euler(record.angular_velocity * step)).orthonormalized()
+		return
+	if not query.position.is_finite() or not query.normal.is_finite():
+		record.support_state = "refused"
+		record.support_reason = "non_finite_hit"
+		record.velocity = prior_velocity
+		_terrain_refusal_count += 1
+		return
+	var normal := query.normal.normalized()
+	if normal.length_squared() < 0.5:
+		record.support_state = "refused"
+		record.support_reason = "degenerate_hit_normal"
+		record.velocity = prior_velocity
+		_terrain_refusal_count += 1
+		return
+	# Correct from the current visual up axis, not world up. Reapplying a
+	# fixed world-up-to-normal rotation would compound the tilt every contact.
+	var current_up := record.node.global_basis.y.normalized()
+	var alignment := Basis.IDENTITY if current_up.is_equal_approx(normal) else Basis(Quaternion(current_up, normal))
+	var rotated_basis := (alignment * record.node.global_basis).orthonormalized()
+	# Measure support extent in the landed orientation, not the pre-alignment
+	# orientation of a tilted asymmetric fragment.
+	record.node.global_basis = rotated_basis
+	var offset := maxf(0.0001, _support_offset(record, normal))
+	record.node.global_position = query.position + normal * offset
+	var normal_speed := record.velocity.dot(normal)
+	if normal_speed < 0.0:
+		record.velocity -= normal * normal_speed * 1.22
+	if absf(record.velocity.dot(normal)) < 0.5:
+		record.velocity -= normal * record.velocity.dot(normal)
+	var friction := pow(0.28, step)
+	var normal_component := record.velocity.dot(normal)
+	var tangent_velocity := record.velocity - normal * normal_component
+	record.velocity = tangent_velocity * friction + normal * normal_component
+	record.angular_velocity *= pow(0.45, step)
+	record.support_normal = normal
+	record.support_collider_id = query.collider_id
+	record.support_state = "grounded"
+	record.support_reason = "hit"
+	record.last_ground_position = query.position
+	record.has_ground_sample = true
+	record.grounded = true
+
+
+func _support_offset(record: DebrisRecord, normal: Vector3) -> float:
+	var bounds := record.node.get_aabb()
+	var minimum := INF
+	for corner in range(8):
+		var point := bounds.position + Vector3(
+			bounds.size.x if corner & 1 else 0.0,
+			bounds.size.y if corner & 2 else 0.0,
+			bounds.size.z if corner & 4 else 0.0)
+		minimum = minf(minimum, (record.node.global_basis * point).dot(normal))
+	return -minimum if is_finite(minimum) else 0.04
+
+
 func advance_visuals(delta_seconds: float) -> void:
 	## Presentational pause: no aging, no motion, no sparks, no visibility
 	## freshness is consumed while paused. Pausing never touches simulation.
-	if _paused:
+	if _paused or _terrain_sampler != null:
 		return
 	if not is_finite(delta_seconds) or delta_seconds <= 0.0:
 		return
@@ -497,11 +654,21 @@ func snapshot() -> Dictionary:
 			"offscreen_seconds": record.offscreen_seconds,
 			"velocity_m_s": _vector_record(record.velocity),
 			"global_transform": _transform_record(record.node.global_transform),
+			"grounded": record.grounded,
+			"support_state": record.support_state,
+			"support_reason": record.support_reason,
+			"support_normal": _vector_record(record.support_normal),
+			"support_collider_id": record.support_collider_id,
+			"last_ground_position": _vector_record(record.last_ground_position),
 			"alpha": record.materials[0].albedo_color.a if not record.materials.is_empty() else 1.0,
 		})
 	return {
 		"cars": cars,
 		"debris_count": _debris.size(),
+		"terrain_aware": terrain_aware_enabled(),
+		"terrain_queries": _terrain_query_count,
+		"terrain_no_hits": _terrain_no_hit_count,
+		"terrain_refusals": _terrain_refusal_count,
 		"debris": debris,
 		"visibility_frame_current": _visibility_frame_current,
 		"visibility_camera_count": _visibility_camera_count,
@@ -699,6 +866,10 @@ func _spawn_debris(binding: CarBinding, part: PartBinding, event: Impact) -> voi
 	record.slot = part.slot
 	record.serial = _debris_serial
 	record.node = node
+	if not event.post_contact_velocity_world_m_s.is_finite() or not node.global_position.is_finite():
+		node.get_parent().remove_child(node)
+		node.queue_free()
+		return
 	record.velocity = event.post_contact_velocity_world_m_s.limit_length(100.0)
 	record.angular_velocity = SPIN_BY_SLOT[part.slot] as Vector3
 	record.rest_height_m = maxf(0.04, mesh.get_aabb().size.y * 0.5)
@@ -866,11 +1037,13 @@ func _sliding_spark_sources() -> Array:
 		var slide := Vector3(record.velocity.x, 0.0, record.velocity.z)
 		var slide_speed := slide.length()
 		var minimum_y := _ground_y_m + record.rest_height_m
+		var spark_origin := Vector3(position.x, minimum_y, position.z)
+		if _terrain_sampler != null:
+			spark_origin = record.last_ground_position + record.support_normal * 0.02
 		sources.append({
 			"source_serial": record.serial,
-			# Ground contact point on the visual-only flat ground; not a
-			# road/terrain query.
-			"origin": Vector3(position.x, minimum_y, position.z),
+			# Last accepted support point, or the flat approximation. No query.
+			"origin": spark_origin,
 			"slide_direction": slide / slide_speed,
 			"slide_speed_m_s": slide_speed,
 		})

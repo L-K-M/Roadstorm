@@ -31,6 +31,7 @@ const Loadout := preload("res://src/progression/loadout.gd")
 const CarMapper := preload("res://src/data/car_recipe_mapper.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const CosmeticController := preload("res://src/presentation/cosmetic_damage_controller.gd")
+const CosmeticSampler := preload("res://src/presentation/jolt_cosmetic_surface_sampler.gd")
 const Livery := preload("res://src/presentation/car_livery.gd")
 const LocalControls := preload("res://src/input/local_race_controls.gd")
 const LocalCupCore := preload("res://src/progression/local_cup.gd")
@@ -120,6 +121,8 @@ var career_context: Dictionary = {}
 enum BackendMode { KINEMATIC, JOLT }
 var backend_mode := BackendMode.KINEMATIC
 var cosmetic_damage_development_enabled := false
+## Additional explicit opt-in. Cosmetic damage alone retains flat approximation.
+var cosmetic_terrain_aware_enabled := false
 var _active_event: EventConfig.Config = null
 var _local_controls: LocalControls = null
 var _local_view: LocalRacePresentation = null
@@ -1276,6 +1279,8 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 	_sync_cosmetic_event_poses()
 	_consume_committed_cosmetic_impacts()
 	_sync_cosmetic_recovery_state()
+	if _cosmetic_damage_controller != null and _cosmetic_damage_controller.terrain_aware_enabled():
+		_cosmetic_damage_controller.advance_physics_visuals(FIXED_DT)
 	if _time_attack != null:
 		var timed := _time_attack.consume_committed_tick()
 		if timed.get("ok", true) == false:
@@ -1415,6 +1420,21 @@ func _ensure_cosmetic_damage_controller() -> bool:
 	controller.name = "RaceCosmeticDamageController"
 	add_child(controller)
 	controller.set_process(false)
+	if cosmetic_terrain_aware_enabled:
+		var sampler := CosmeticSampler.new()
+		var sampler_config := sampler.configure({
+			"world": get_world_3d(),
+			"collision_mask": CosmeticSampler.STATIC_WORLD_MASK,
+			"max_segment_length_m": CosmeticSampler.DEFAULT_MAX_SEGMENT_LENGTH_M,
+			"min_support_normal_y": CosmeticSampler.DEFAULT_MIN_SUPPORT_NORMAL_Y,
+			"max_queries_per_physics_frame": CosmeticSampler.DEFAULT_MAX_QUERIES_PER_PHYSICS_FRAME,
+			"require_physics_frame": true,
+		})
+		if sampler_config.refused or not controller.set_terrain_aware_sampler(sampler):
+			_cosmetic_damage_error = "cosmetic terrain sampler configuration failed: " + sampler_config.reason
+			remove_child(controller)
+			controller.queue_free()
+			return false
 	var configured := 0
 	for car_id in _car_nodes:
 		var asset_id := _cosmetic_asset_id_for(str(car_id))
@@ -1622,6 +1642,7 @@ func cosmetic_development_report() -> Dictionary:
 	var controller_report := _cosmetic_damage_controller.snapshot() if _cosmetic_damage_controller != null else {}
 	return {
 		"enabled": cosmetic_damage_development_enabled,
+		"terrain_aware_enabled": cosmetic_terrain_aware_enabled,
 		"active": _cosmetic_damage_controller != null,
 		"error": _cosmetic_damage_error,
 		"configured_cars": controller_report.get("cars", {}).size() if not controller_report.is_empty() else 0,

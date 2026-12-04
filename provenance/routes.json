@@ -40,6 +40,9 @@
     "seaglass": [
       "seaglass"
     ],
+    "iceman": [
+      "iceman"
+    ],
     "deepseek": [
       "deepseek"
     ]
@@ -129,19 +132,25 @@
       "family": "stepfun",
       "service": "StepFun Step Plan API through the local Pi harness",
       "models": [
-        "step-5-preview"
+        "step-5-preview",
+        "step-5"
       ],
       "terms": [
         "provenance/provider_terms/pi-stepfun/INTAKE.md"
       ],
       "identifiers": [
         "pi:stepfun",
-        "stepfun/step-5-preview"
+        "stepfun/step-5-preview",
+        "stepfun/step-5"
       ],
       "manifest_keys": [
         {
           "provider": "pi-stepfun",
           "model": "step-5-preview"
+        },
+        {
+          "provider": "pi-stepfun",
+          "model": "step-5"
         }
       ],
       "header_patterns": [
@@ -150,7 +159,9 @@
         "through (the )?Pi `stepfun` provider",
         "Pi's direct `stepfun` provider",
         "`stepfun/step-5-preview` through Pi",
-        "StepFun 5 Preview via Pi"
+        "StepFun 5 Preview via Pi",
+        "`stepfun/step-5` through Pi",
+        "StepFun 5 via Pi"
       ]
     },
     {
@@ -717,7 +728,7 @@
       "roles": [
         "review"
       ],
-      "family": null,
+      "family": "iceman",
       "service": "OpenCode hosted free model Iceman",
       "models": [
         "opencode/iceman-free"

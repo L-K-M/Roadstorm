@@ -1568,3 +1568,13 @@ is connected to the live race or approved for release. Final independent
 rechecks were waived by the user after rate limits and failed replacement
 review attempts; they did not pass. See
 [surface and scrape evidence](evidence/surface-sampler-and-scrape-preparation-20261204.md).
+
+## 2026-12-04 opt-in terrain-aware debris
+
+The development cosmetic path can now sample static road support from fixed
+physics ticks. Focused Jolt, RaceWorld, legacy visual and spark labs passed,
+as did the strict local build and two static scoped rechecks. A separate
+controlled wall-impact fixture observed published impact, detachment and
+landing on Riviera's baked road. The flags remain off by default; terrain
+rendering, banked spark direction, audio, four-view and 24-piece performance
+remain open. See [terrain evidence](evidence/terrain-aware-debris-20261204.md).

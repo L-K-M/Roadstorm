@@ -1,3 +1,6 @@
+Coordinator attribution: OpenCode `zai-coding-plan/glm-5.3-flash`, confirmed
+from session `ses_dbd1167c7ffegyObcKaZCLdiho` model metadata.
+
 # Independent review: private static surface sampler candidate
 
 Reviewer: resume-surface-review-glm (GLM 5.3 Flash, opencode). Date: 2026-12-04.

@@ -96,6 +96,10 @@ SHA-256 is the authoritative captured artifact.
   platform) and "模型及API技术服务" (model and API technical services); the
   route `step-5-preview` is invoked as an API route (base URL
   `https://api.stepfun.ai/step_plan/v1`, per non-secret provider metadata).
+- On 2026-12-04 the configured Pi `stepfun` provider also served `step-5`
+  for bounded development work. The existing agreement and account
+  applicability limitations above remain unchanged; this is not a new rights
+  clearance.
 - The owner confirmed on 2026-11-27 that this Pi account uses the standard
   public provider agreement; no enterprise or custom arrangement was identified.
   Whether this exact public document governs the `step_plan` endpoint, and the
