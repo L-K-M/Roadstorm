@@ -1,12 +1,12 @@
 {
   "schema": "roadstorm.course_scenery.v1",
   "course_id": "course.emerald_rally",
-  "recipe_revision": "0.1.0",
+  "recipe_revision": "0.1.1",
   "status": "stub",
   "authored_against": {
     "road_revision": "0.1.0"
   },
-  "notes": "Stub recipe. Declares the three GAME_DESIGN set pieces with placeholder placements keyed by section. The start grid is due to move onto a straight (J33); re-run the loader afterwards.",
+  "notes": "Static timber bridge, forest opening and cascade. Spectacle animation and final course rhythm remain provisional.",
   "environment": {
     "palette_id": "emerald_rally",
     "palette_keywords": [
@@ -86,7 +86,7 @@
       "clearance_m": 7.0,
       "footprint_m": {
         "along_m": 60.0,
-        "across_m": 24.0
+        "across_m": 34.0
       },
       "height_m": 9.0,
       "lod_distances_m": [
@@ -114,7 +114,7 @@
         "along_m": 120.0,
         "across_m": 40.0
       },
-      "height_m": 1.0,
+      "height_m": 7.0,
       "lod_distances_m": [
         200.0,
         600.0,
@@ -135,7 +135,7 @@
         }
       },
       "side": "left",
-      "lateral_offset_m": 250.0,
+      "lateral_offset_m": 100.0,
       "footprint_m": {
         "along_m": 80.0,
         "across_m": 60.0
@@ -196,7 +196,7 @@
       },
       "placement": {
         "side": "left",
-        "lateral_offset_m": 250.0
+        "lateral_offset_m": 100.0
       },
       "period_s": 8.0
     }

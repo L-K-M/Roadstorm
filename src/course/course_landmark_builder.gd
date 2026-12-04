@@ -1,7 +1,7 @@
 class_name CourseLandmarkBuilder
 extends RefCounted
 
-## Bounded visual-only Riviera and Alpine Switchback landmarks. Consumes CourseScenerySource's
+## Bounded visual-only Riviera, Alpine Switchback and Emerald Rally landmarks. Consumes CourseScenerySource's
 ## resolved station anchors and canonical transported road frames. It never
 ## adds collision, changes road/checkpoint data, or stages other course kits,
 ## spectacle animation, audio or environment settings.
@@ -10,6 +10,8 @@ const Scenery := preload("res://src/course/course_scenery_source.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
 const Sampler := preload("res://src/course/road_arc_sampler.gd")
 const AlpineGeometry := preload("res://src/course/alpine_landmark_geometry.gd")
+const EmeraldGeometry := preload("res://src/course/emerald_landmark_geometry.gd")
+const BRIDGE_VERGE_ALLOWANCE_M := 2.5
 const COURSE_ID := "course.riviera_run"
 const ROOT_NAME := "RivieraAuthoredLandmarks"
 const KINDS := ["marina", "village", "tunnel_portal"]
@@ -18,6 +20,10 @@ const PROFILES := {
 	"course.alpine_switchback": {
 		"root": "AlpineAuthoredLandmarks",
 		"kinds": ["waterfall", "cable_car_line", "snow_peaks"],
+	},
+	"course.emerald_rally": {
+		"root": "EmeraldAuthoredLandmarks",
+		"kinds": ["timber_bridge", "forest_opening", "cascade"],
 	},
 }
 
@@ -86,9 +92,19 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 				AlpineGeometry.generate(group, "waterfall", placement)
 			"cable_car_line":
 				AlpineGeometry.generate(group, "cable_car_line", placement)
+			"timber_bridge":
+				EmeraldGeometry.generate(group, "timber_bridge", placement)
+			"forest_opening":
+				EmeraldGeometry.generate(group, "forest_opening", placement)
+			"cascade":
+				EmeraldGeometry.generate(group, "cascade", placement)
 		var primitive_count := group.get_child_count()
 		if placement["side"] != "overhead":
 			_fit_side_footprint(group, float(landmark["across_m"]), float(landmark["along_m"]), float(landmark["height_m"]))
+		elif placement["kind"] == "timber_bridge":
+			if not _check_bridge_clearance(group, p_frames, placement):
+				root.free()
+				return _refuse("timber bridge geometry enters the road clearance envelope")
 		else:
 			var underside := _bounds(group).position.y
 			var clearance := float(placement.get("clearance_m", 0.0))
@@ -137,6 +153,36 @@ static func _pose(p_frames: Frames.FrameTable, station: float, landmark: Diction
 	var forward: Vector3 = (a["forward"] as Vector3).lerp(b["forward"], t).normalized()
 	position += up * float(landmark["clearance_m"])
 	return {"transform": Transform3D(Basis(right, up, -forward).orthonormalized(), position), "position": position}
+
+
+## Measure the rendered beam and post bounds against the local road and
+## shoulder envelope. Posts outside that envelope can extend into the ground.
+static func _check_bridge_clearance(group: Node3D, table: Frames.FrameTable, placement: Dictionary) -> bool:
+	var station := float(placement["anchor_s"])
+	var span := float(placement["along_m"]) * 0.5 + table.sample_spacing_m
+	var to_bridge := group.transform.affine_inverse()
+	var left := INF
+	var right := -INF
+	var high_point := -INF
+	for frame: Dictionary in table.frames:
+		if absf(float(frame["s"]) - station) > span:
+			continue
+		var half_width := float(frame["width_m"]) * 0.5 + BRIDGE_VERGE_ALLOWANCE_M
+		var offset: Vector3 = frame["right"] * half_width
+		for edge: Vector3 in [frame["position"] - offset, frame["position"] + offset]:
+			var point := to_bridge * edge
+			left = minf(left, point.x)
+			right = maxf(right, point.x)
+			high_point = maxf(high_point, point.y)
+	if left >= right:
+		return false
+	var clearance := INF
+	for piece: MeshInstance3D in group.get_children():
+		var bounds := piece.transform * piece.mesh.get_aabb()
+		if bounds.position.x <= right and bounds.end.x >= left:
+			clearance = minf(clearance, bounds.position.y - high_point)
+	group.set_meta(&"bridge_corridor_clearance_m", clearance)
+	return is_finite(clearance) and clearance >= 6.0
 
 
 static func _authored_landmark(records: Array, id: String) -> Dictionary:

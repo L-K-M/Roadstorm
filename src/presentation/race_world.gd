@@ -351,12 +351,17 @@ func _initialize() -> bool:
 	var landmark_paths := {
 		CourseLandmarks.COURSE_ID: "res://content/courses/scenery/riviera_run.json",
 		"course.alpine_switchback": "res://content/courses/scenery/alpine_switchback.json",
+		"course.emerald_rally": "res://content/courses/scenery/emerald_rally.json",
 	}
 	if landmark_paths.has(course_id):
 		var scenery := FileAccess.get_file_as_string(landmark_paths[course_id])
 		var landmarks := CourseLandmarks.build_for_course(scenery, document)
 		if not landmarks["ok"]:
 			instantiated["root"].free()
+			if instantiated["environment"] != null:
+				instantiated["environment"].free()
+			if instantiated["sun"] != null:
+				instantiated["sun"].free()
 			setup_error = "Course landmarks: " + landmarks["error"]
 			return false
 		if landmarks["root"] != null:
