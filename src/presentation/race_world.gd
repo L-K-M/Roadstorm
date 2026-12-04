@@ -2516,7 +2516,7 @@ func _request_cup_withdrawal(slot: int, actor_slot: int) -> void:
 		last_step_error = "Local Cup could not classify the withdrawal: " + str(withdrawn["error"])
 		_pause_for_local_input_error({"message": last_step_error})
 		return
-	if lifecycle.active_human_slots().is_empty():
+	if not _cup_session.has_non_withdrawn_human():
 		var ended := _cup_session.end_without_scoring()
 		if ended["ok"]:
 			_cup_ended_without_scoring = true

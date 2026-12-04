@@ -944,18 +944,17 @@ func on_device_reconnected(p_device: PlayerRoster.Device) -> Dictionary:
 	record.neutral_required = true
 	_input_clear_pending[slot] = true
 	_telemetry["reconnects"] += 1
-	return _ok(
-		"reconnect",
-		{
-			"changed": true,
-			"slot": slot,
-			"device": p_device.id(),
-			"available": true,
-			"preference_restored": restored,
-			"neutral_required": true,
-			"disconnected_slots": unresolved_disconnect_slots(),
-		}
-	)
+	var result := {
+		"changed": true,
+		"slot": slot,
+		"device": p_device.id(),
+		"available": true,
+		"preference_restored": restored,
+		"neutral_required": true,
+		"disconnected_slots": unresolved_disconnect_slots(),
+	}
+	result.merge(_succeed_inactive_host())
+	return _ok("reconnect", result)
 
 
 ## Explicitly put unowned controller `p_device` into human slot `p_slot_index`
@@ -1007,21 +1006,19 @@ func replace_device(
 	record.neutral_required = true
 	_input_clear_pending[p_slot_index] = true
 	_telemetry["replacements"] += 1
-	return _ok(
-		"replace_device",
-		{
-			"changed": true,
-			"slot": p_slot_index,
-			"device": p_device.id(),
-			"fingerprint": p_device.fingerprint(),
-			"previous_device": previous.id(),
-			"previous_fingerprint": previous.fingerprint(),
-			"resolved_disconnect": resolved,
-			"neutral_required": true,
-			"host_slot": host_slot(),
-			"disconnected_slots": unresolved_disconnect_slots(),
-		}
-	)
+	var result := {
+		"changed": true,
+		"slot": p_slot_index,
+		"device": p_device.id(),
+		"fingerprint": p_device.fingerprint(),
+		"previous_device": previous.id(),
+		"previous_fingerprint": previous.fingerprint(),
+		"resolved_disconnect": resolved,
+		"neutral_required": true,
+		"disconnected_slots": unresolved_disconnect_slots(),
+	}
+	result.merge(_succeed_inactive_host())
+	return _ok("replace_device", result)
 
 
 ## Lobby move of an owned device to another slot through
@@ -1250,6 +1247,16 @@ func _clear_all_input() -> Array[int]:
 			_input_clear_pending[index] = true
 			cleared.append(index)
 	return cleared
+
+
+## After availability changes, a host that already retired or converted to
+## AI must yield to a surviving active human. A merely disconnected host
+## retains authority; with no successor the existing host stays.
+func _succeed_inactive_host() -> Dictionary:
+	var previous := host_slot()
+	if is_slot_retired(previous) or is_slot_ai(previous):
+		return _succeed_host_after_loss([previous])
+	return _succeed_host_after_loss([])
 
 
 ## After `p_lost_slots` stopped being active humans, pass hosting to the lowest

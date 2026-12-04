@@ -271,6 +271,16 @@ func withdraw(slot: int) -> Dictionary:
 	return {"ok": true, "code": "withdrawal-pending", "participant_id": id, "changed": true}
 
 
+## True while a fixed roster seat remains human-owned and has not explicitly
+## withdrawn. Disconnected and retired slots still own their cup seat.
+func has_non_withdrawn_human() -> bool:
+	for entry: Dictionary in _roster:
+		var id := str(entry["participant_id"])
+		if controller_for(id) == "human" and not _pending_withdrawals.has(id):
+			return true
+	return false
+
+
 ## End an in-memory cup when no active human remains. Previously committed
 ## rounds and standings remain readable; the uncommitted round gains no result.
 func end_without_scoring() -> Dictionary:
@@ -280,10 +290,8 @@ func end_without_scoring() -> Dictionary:
 		same["code"] = "already-ended"
 		same["changed"] = false
 		return same
-	for entry: Dictionary in _roster:
-		var id := str(entry["participant_id"])
-		if controller_for(id) == "human" and not _pending_withdrawals.has(id):
-			return _fail("active-humans-remain", "A human still owns a seat in this cup")
+	if has_non_withdrawn_human():
+		return _fail("active-humans-remain", "A human still owns a seat in this cup")
 	_ended_without_scoring = true
 	var result := snapshot()
 	result["ok"] = true

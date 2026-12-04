@@ -146,6 +146,7 @@ func run_all() -> Dictionary:
 		Callable(self, "_case_retirement_then_new_attempt"),
 		Callable(self, "_case_per_slot_retirement_returns_participant"),
 		Callable(self, "_case_host_lowest_slot_succession"),
+		Callable(self, "_case_deferred_host_succession"),
 		Callable(self, "_case_withdrawal_to_ai_at_boundary"),
 		Callable(self, "_case_input_sampling_gate"),
 		Callable(self, "_case_refusals_are_atomic"),
@@ -1097,6 +1098,44 @@ func _case_host_lowest_slot_succession() -> Dictionary:
 	c.equal(final_boundary["no_active_humans"], true, "host.cup_last_human_left")
 	c.equal(cup_roster.host_slot(), 1, "host.cup_host_unchanged_without_successor")
 	c.equal(lifecycle.telemetry()["host_transfers"] + cup.telemetry()["host_transfers"], 3, "host.telemetry_transfers")
+	return c.result()
+
+
+func _case_deferred_host_succession() -> Dictionary:
+	var c := Case.new()
+	c.name = "deferred_host_succession"
+	var host := PlayerRosterScript.Device.gamepad(0, "deferred-host-guid")
+	var survivor := PlayerRosterScript.Device.gamepad(2, "deferred-survivor-guid")
+	for resolution in ["reconnect", "replace"]:
+		var roster := PlayerRosterScript.new()
+		roster.join(host)
+		roster.join(survivor)
+		var lifecycle := SessionLifecycle.new(roster)
+		lifecycle.bind_participant(0, "p0")
+		lifecycle.bind_participant(1, "p1")
+		c.accepts(lifecycle.start_attempt(), resolution + ".start")
+		c.accepts(lifecycle.on_device_disconnected(survivor), resolution + ".disconnect")
+		c.check(lifecycle.is_attempt_live() and lifecycle.snapshot()["paused"], resolution + ".attempt_live_and_paused")
+		var retired := lifecycle.retire_slot(0, "local_cup_withdrawal")
+		c.accepts(retired, resolution + ".retire_host")
+		c.equal(retired["host_changed"], false, resolution + ".no_immediate_successor")
+		c.equal(lifecycle.host_slot(), 0, resolution + ".retired_host_waits")
+		c.equal_str(lifecycle.active_human_slots(), [], resolution + ".no_active_human")
+		c.check(roster.device_at(0) != null and roster.device_at(1) != null, resolution + ".devices_retained")
+		var availability: Dictionary
+		if resolution == "reconnect":
+			availability = lifecycle.on_device_reconnected(survivor)
+		else:
+			availability = lifecycle.replace_device(1, PlayerRosterScript.Device.gamepad(3, "deferred-replacement-guid"))
+		c.accepts(availability, resolution + ".resolve_disconnect")
+		c.equal(availability.get("host_changed"), true, resolution + ".succession_reported")
+		c.equal(availability.get("previous_host_slot"), 0, resolution + ".previous_host")
+		c.equal(availability.get("host_slot"), 1, resolution + ".survivor_becomes_host")
+		c.equal(lifecycle.host_slot(), 1, resolution + ".roster_host_updated")
+		c.equal_str(lifecycle.active_human_slots(), [1], resolution + ".survivor_active")
+		c.check(lifecycle.is_attempt_live() and lifecycle.snapshot()["paused"], resolution + ".no_auto_resume_or_retire")
+		c.check(lifecycle.is_slot_retired(0), resolution + ".old_host_stays_retired")
+		c.equal(lifecycle.telemetry()["host_transfers"], 1, resolution + ".one_transfer")
 	return c.result()
 
 
