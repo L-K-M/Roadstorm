@@ -1,7 +1,7 @@
 class_name CourseLandmarkBuilder
 extends RefCounted
 
-## Bounded visual-only Riviera landmarks. Consumes CourseScenerySource's
+## Bounded visual-only Riviera and Alpine Switchback landmarks. Consumes CourseScenerySource's
 ## resolved station anchors and canonical transported road frames. It never
 ## adds collision, changes road/checkpoint data, or stages other course kits,
 ## spectacle animation, audio or environment settings.
@@ -9,9 +9,17 @@ extends RefCounted
 const Scenery := preload("res://src/course/course_scenery_source.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
 const Sampler := preload("res://src/course/road_arc_sampler.gd")
+const AlpineGeometry := preload("res://src/course/alpine_landmark_geometry.gd")
 const COURSE_ID := "course.riviera_run"
 const ROOT_NAME := "RivieraAuthoredLandmarks"
 const KINDS := ["marina", "village", "tunnel_portal"]
+const PROFILES := {
+	COURSE_ID: {"root": ROOT_NAME, "kinds": KINDS},
+	"course.alpine_switchback": {
+		"root": "AlpineAuthoredLandmarks",
+		"kinds": ["waterfall", "cable_car_line", "snow_peaks"],
+	},
+}
 
 ## Resolve and pose against the same 2 m corridor table.
 static func build_for_course(p_scenery_text: String, p_road: RoadSourceDocument) -> Dictionary:
@@ -34,14 +42,15 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 		return _refuse("expected CourseScenerySource.Resolution")
 	if typeof(p_frames) != TYPE_OBJECT or not p_frames is Frames.FrameTable:
 		return _refuse("expected RoadTransportFrame.FrameTable")
-	if p_resolution.course_id != COURSE_ID or p_frames.course_id != COURSE_ID:
+	var profile: Dictionary = PROFILES.get(str(p_resolution.course_id), {})
+	if profile.is_empty() or str(p_frames.course_id) != str(p_resolution.course_id):
 		return {"ok": true, "root": null, "summary": {"course_id": str(p_resolution.course_id), "landmarks": []}}
 	var root := Node3D.new()
-	root.name = ROOT_NAME
+	root.name = str(profile["root"])
 	var records: Array = []
 	var triangles := 0
 	for landmark in p_resolution.to_dictionary()["landmarks"]:
-		if not KINDS.has(str(landmark["kind"])):
+		if not (profile["kinds"] as Array).has(str(landmark["kind"])):
 			continue
 		var authored := _authored_landmark(p_authored_landmarks, str(landmark["landmark_id"]))
 		if authored.is_empty():
@@ -71,9 +80,28 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 				_village(group)
 			"tunnel_portal":
 				_portal(group, placement)
+			"snow_peaks":
+				AlpineGeometry.generate(group, "snow_peaks", placement)
+			"waterfall":
+				AlpineGeometry.generate(group, "waterfall", placement)
+			"cable_car_line":
+				AlpineGeometry.generate(group, "cable_car_line", placement)
+		var primitive_count := group.get_child_count()
 		if placement["side"] != "overhead":
 			_fit_side_footprint(group, float(landmark["across_m"]), float(landmark["along_m"]), float(landmark["height_m"]))
-		var primitive_count := group.get_child_count()
+		else:
+			var underside := _bounds(group).position.y
+			var clearance := float(placement.get("clearance_m", 0.0))
+			if str(p_resolution.course_id) == "course.alpine_switchback" and underside < -clearance + 6.0:
+				root.free()
+				return _refuse("overhead geometry leaves less than 6 m road clearance: " + str(landmark["landmark_id"]))
+			if str(p_resolution.course_id) == "course.alpine_switchback":
+				var bounds := _bounds(group)
+				group.scale = Vector3(
+					minf(1.0, float(placement["across_m"]) * 0.5 / maxf(absf(bounds.position.x), absf(bounds.end.x))),
+					minf(1.0, float(placement["height_m"]) / bounds.end.y),
+					minf(1.0, float(placement["along_m"]) * 0.5 / maxf(absf(bounds.position.z), absf(bounds.end.z)))
+				)
 		var mesh_triangles := _triangle_count(group)
 		var surface_count := _batch_by_material(group)
 		var record := {
@@ -201,10 +229,17 @@ static func _portal(parent: Node3D, placement: Dictionary) -> void:
 	_box(parent, Vector3(across, lintel_height, along * 0.6), Vector3(0, lintel_height * 0.5, 0), STONE)
 	_box(parent, Vector3(across, 0.45, along * 0.65), Vector3(0, lintel_height - 0.3, 0), CORAL)
 
-static func _fit_side_footprint(parent: Node3D, across: float, along: float, height: float) -> void:
+static func _bounds(parent: Node3D) -> AABB:
 	var bounds := AABB()
+	var first := true
 	for child: MeshInstance3D in parent.get_children():
-		bounds = bounds.merge(child.transform * child.get_aabb())
+		var child_bounds := child.transform * child.mesh.get_aabb()
+		bounds = child_bounds if first else bounds.merge(child_bounds)
+		first = false
+	return bounds
+
+static func _fit_side_footprint(parent: Node3D, across: float, along: float, height: float) -> void:
+	var bounds := _bounds(parent)
 	# Keep generated corners inside the already validated oriented footprint.
 	var extent_x := maxf(absf(bounds.position.x), absf(bounds.end.x))
 	var extent_z := maxf(absf(bounds.position.z), absf(bounds.end.z))
@@ -243,10 +278,11 @@ static func _batch_by_material(parent: Node3D) -> int:
 static func _triangle_count(parent: Node3D) -> int:
 	var total := 0
 	for child: MeshInstance3D in parent.get_children():
-		var arrays: Array = child.mesh.surface_get_arrays(0)
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		var count: int = arrays[Mesh.ARRAY_VERTEX].size() if indices.is_empty() else indices.size()
-		total += count / 3
+		for surface_index in range(child.mesh.get_surface_count()):
+			var arrays: Array = child.mesh.surface_get_arrays(surface_index)
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var count: int = arrays[Mesh.ARRAY_VERTEX].size() if indices.is_empty() else indices.size()
+			total += count / 3
 	return total
 
 static func _refuse(error: String) -> Dictionary:

@@ -286,14 +286,19 @@ func _initialize() -> bool:
 	if not bool(instantiated.get("ok", false)):
 		setup_error = "CourseSceneInstance failed: " + str(instantiated.get("error", ""))
 		return false
-	if course_id == CourseLandmarks.COURSE_ID:
-		var scenery := FileAccess.get_file_as_string("res://content/courses/scenery/riviera_run.json")
+	var landmark_paths := {
+		CourseLandmarks.COURSE_ID: "res://content/courses/scenery/riviera_run.json",
+		"course.alpine_switchback": "res://content/courses/scenery/alpine_switchback.json",
+	}
+	if landmark_paths.has(course_id):
+		var scenery := FileAccess.get_file_as_string(landmark_paths[course_id])
 		var landmarks := CourseLandmarks.build_for_course(scenery, document)
 		if not landmarks["ok"]:
 			instantiated["root"].free()
-			setup_error = "Riviera landmarks: " + landmarks["error"]
+			setup_error = "Course landmarks: " + landmarks["error"]
 			return false
-		instantiated["root"].add_child(landmarks["root"])
+		if landmarks["root"] != null:
+			instantiated["root"].add_child(landmarks["root"])
 	_course = instantiated["root"]
 	_course.name = _course_display_name
 	_course_scene_digest = str(instantiated["summary"]["digest"])
