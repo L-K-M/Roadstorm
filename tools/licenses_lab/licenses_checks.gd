@@ -131,7 +131,8 @@ func _verify_negative_controls() -> void:
 	_check(Screen._decode_document(target, "abc".to_utf8_buffer(), 2)["code"] == "oversized", "exact size boundary enforced")
 	_check(Screen._decode_document(target, "ab".to_utf8_buffer(), 2)["ok"], "bytes at size limit accepted")
 	_check(Screen._decode_document(target, PackedByteArray([0xff, 0xfe]), 20)["code"] == "corrupt", "production decoder rejects invalid UTF-8")
-	_check(Screen._decode_document(target, "a\u0000b".to_utf8_buffer(), 20)["code"] == "corrupt", "production decoder rejects NUL")
+	_check(Screen._decode_document(target, PackedByteArray([0x61, 0x00, 0x62]), 20)["code"] == "corrupt", "production decoder rejects NUL")
+	_check(Screen._decode_document(target, PackedByteArray([0x61, 0xef, 0xbf, 0xbd, 0x62]), 20)["ok"], "production decoder accepts valid UTF-8 replacement character")
 	_check(Screen._decode_document(target, "valid text".to_utf8_buffer(), 20)["ok"], "production decoder accepts valid UTF-8")
 
 	var malformed: String = "{\"schema_version\":1,\"records\":["

@@ -66,10 +66,10 @@ static func _read_committed(path: String) -> Dictionary:
 static func _decode_document(path: String, bytes: PackedByteArray, limit: int) -> Dictionary:
 	if bytes.size() > limit:
 		return _document_error(path, "oversized")
-	if not _valid_utf8(bytes):
+	if bytes.has(0) or not _valid_utf8(bytes):
 		return _document_error(path, "corrupt")
 	var text := bytes.get_string_from_utf8()
-	if bytes.size() != text.to_utf8_buffer().size() or text.contains("\u0000"):
+	if bytes.size() != text.to_utf8_buffer().size():
 		return _document_error(path, "corrupt")
 	return {"ok": true, "text": text, "sha256": _sha256(bytes), "bytes": bytes.size()}
 

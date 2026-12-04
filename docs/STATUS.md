@@ -1597,3 +1597,12 @@ combined archive. One final static review passed; the second was waived under
 the user's instruction after alternative reviewers timed out. This validates
 one controlled contact, not the remaining gameplay or performance gates. See
 [terrain evidence](evidence/terrain-aware-debris-20261204.md).
+
+## 2026-12-05 license decoder correction
+
+The license document decoder rejects actual NUL bytes before UTF-8 decoding and
+accepts a valid replacement character. Its focused headless lab passes 267
+checks, and a fresh import no longer emits the two parsing notices caused by
+the old literals. One static review passed; the unavailable second review was
+waived after alternate reviewers did not produce verdicts. See
+[decoder evidence](evidence/license-decoder-nul-20261205.md).
