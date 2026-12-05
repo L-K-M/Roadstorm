@@ -1761,3 +1761,12 @@ The development transport now also serializes handlers that wait for physics
 frames. Synthetic and real-eight-body Jolt tests passed with negative controls.
 All three review routes timed out, so review is waived under the user's
 instruction; Jolt training integration and its parity gates remain open.
+
+## 2026-12-05 Jolt host difficulty selection
+
+The development host accepts an optional reset difficulty and refuses invalid
+values before changing a ready generation. Its 21-check real-Jolt lab and
+legacy lifecycle and preparation controls pass. Three review routes timed out;
+the missing reviews were waived under the user's instruction. Jolt training
+and off-line preparation remain open. See
+[host difficulty evidence](evidence/jolt-host-difficulty-20261205.md).

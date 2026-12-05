@@ -75,8 +75,10 @@ const PREPARATION_PLANAR_TOLERANCE_M := 0.01
 ## retained for deterministic same-configuration resets. Empty preparation
 ## preserves the historical setup/reset path. Only in-corridor arrangement is
 ## supported: off_line_recovery is explicitly refused before Jolt can clamp it.
-func setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable()) -> Dictionary:
-	var started := start_setup(p_tree, p_bridge, p_scene, p_seed, p_prepare)
+## A nonempty difficulty selects the reset difficulty; empty retains the bridge's
+## current choice. Invalid choices are refused before the caller is changed.
+func setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable(), p_difficulty: String = "") -> Dictionary:
+	var started := start_setup(p_tree, p_bridge, p_scene, p_seed, p_prepare, p_difficulty)
 	if not bool(started.get("ok", false)):
 		return started
 	var pending: PendingOperation = started["operation"]
@@ -87,13 +89,15 @@ func setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription,
 ## Non-awaiting setup entry point for callers that need to inspect or cancel
 ## the SETTING_UP state. Await the returned operation's finished signal, then
 ## read operation.result. shutdown() may be called before that signal.
-func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable()) -> Dictionary:
+func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable(), p_difficulty: String = "") -> Dictionary:
 	if _operation != Operation.NONE or _state in [State.SETTING_UP, State.RESETTING]:
 		return _error("busy", "another host operation is still pending")
 	if _state not in [State.EMPTY, State.FAILED]:
 		return _error("invalid_state", "setup requires EMPTY or FAILED state")
 	if typeof(p_seed) != TYPE_INT:
 		return _error("invalid_seed", "seed must be an integer")
+	if not p_difficulty.is_empty() and p_difficulty not in ["rookie", "racer", "expert"]:
+		return _error("invalid_difficulty", "unknown scenario difficulty")
 	var validation := _validate_inputs(p_tree, p_bridge, p_scene)
 	if not bool(validation.get("ok", false)):
 		_cleanup_epoch()
@@ -113,7 +117,7 @@ func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescri
 	_operation = Operation.SETUP
 	_operation_id += 1
 	var operation_id := _operation_id
-	var reset_result := _bridge.reset(p_seed)
+	var reset_result := _bridge.reset(p_seed, p_difficulty)
 	if not bool(reset_result.get("ok", false)):
 		return _fail_current("bridge_reset_failed", str(reset_result.get("detail", reset_result.get("error", "reset failed"))), operation_id)
 	_simulation = _bridge.simulation
@@ -132,8 +136,8 @@ func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescri
 ## Rebuilds the complete host for the same caller-owned bridge. The old
 ## backend is shut down and detached before bridge.reset(), then the old
 ## course/world/hulls are freed before a new generation is constructed.
-func reset(p_seed: int) -> Dictionary:
-	var started := start_reset(p_seed)
+func reset(p_seed: int, p_difficulty: String = "") -> Dictionary:
+	var started := start_reset(p_seed, p_difficulty)
 	if not bool(started.get("ok", false)):
 		return started
 	var pending: PendingOperation = started["operation"]
@@ -142,20 +146,22 @@ func reset(p_seed: int) -> Dictionary:
 
 
 ## Non-awaiting reset entry point used for overlap checks and interruption.
-func start_reset(p_seed: int) -> Dictionary:
+func start_reset(p_seed: int, p_difficulty: String = "") -> Dictionary:
 	if _operation != Operation.NONE or _state in [State.SETTING_UP, State.RESETTING]:
 		return _error("busy", "another host operation is still pending")
 	if _state != State.READY or not _backend_is_attached():
 		return _error("not_ready", "reset requires a READY host")
 	if typeof(p_seed) != TYPE_INT:
 		return _error("invalid_seed", "seed must be an integer")
+	if not p_difficulty.is_empty() and p_difficulty not in ["rookie", "racer", "expert"]:
+		return _error("invalid_difficulty", "unknown scenario difficulty")
 	_state = State.RESETTING
 	_operation = Operation.RESET
 	_operation_id += 1
 	var operation_id := _operation_id
 	_last_error = ""
 	var released := _cleanup_epoch()
-	var reset_result := _bridge.reset(p_seed)
+	var reset_result := _bridge.reset(p_seed, p_difficulty)
 	if not bool(reset_result.get("ok", false)):
 		return _fail_current("bridge_reset_failed", str(reset_result.get("detail", reset_result.get("error", "reset failed"))), operation_id)
 	_simulation = _bridge.simulation
