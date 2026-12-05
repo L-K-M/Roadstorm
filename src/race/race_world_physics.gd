@@ -545,6 +545,9 @@ class Session extends RefCounted:
 		if not hit:
 			return
 		for index in range(collision.get_collision_count()):
+			var collider := collision.get_collider(index)
+			if collider == null:
+				continue
 			var normal := collision.get_normal(index)
 			if not _usable_vector(normal):
 				continue
@@ -553,7 +556,8 @@ class Session extends RefCounted:
 					or normal.dot(segment.motion_m) < segment.contact_normal.dot(segment.motion_m):
 				segment.contact_normal = normal
 				segment.contact_point = collision.get_position(index)
-				segment.collider_id = collision.get_collider().get_instance_id()
+				segment.collider_id = collider.get_instance_id()
+				segment.shape_index = collision.get_collider_shape_index(index)
 
 static func _positive_finite(value: Vector3) -> bool:
 	return _usable_vector(value) and value.x > 0.0 and value.y > 0.0 and value.z > 0.0

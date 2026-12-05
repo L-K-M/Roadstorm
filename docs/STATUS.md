@@ -1989,3 +1989,19 @@ variant failed both the no-recovery and non-gluing checks. Both were rejected;
 no production physics changed. The separate unwitnessed AI case and the race
 performance budget remain unresolved.
 [Evidence](evidence/jolt-tangent-probe-20261205.md).
+
+## 2026-12-05 Practice input lifecycle
+
+Practice now preserves steering ramp and reset-hold state across ordinary node
+notifications while still clearing them on focus loss. The synthetic real-scene
+regression passes 18 checks; real OS focus and physical input remain unverified.
+Two independent reviews passed with test limitations recorded.
+[Evidence](evidence/practice-input-lifecycle-20261205.md).
+
+## 2026-12-05 Wall witness identity
+
+Committed wall witnesses now pair their collider and shape with the selected
+contact normal and point. Real-Jolt tests cover indexed binding and impact
+coalescing across artificially repositioned contacts. Continuous wall behavior,
+near-zero recovery and the race timing budget remain open. Two independent
+reviews passed. [Evidence](evidence/wall-witness-identity-20261205.md).

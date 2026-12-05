@@ -546,7 +546,7 @@ func _notification(what: int) -> void:
 	if what == Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT \
 			or what == Node.NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_clear_keyboard_lifecycle_state()
-	_keyboard_controls.clear_lifecycle_state()
+		_keyboard_controls.clear_lifecycle_state()
 
 
 # --- Public laboratory API -------------------------------------------------
