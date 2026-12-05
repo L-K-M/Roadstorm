@@ -138,6 +138,28 @@
       ]
     },
     {
+      "id": "pi-openrouter-nemotron",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
+      "roles": [
+        "review"
+      ],
+      "family": "nemotron",
+      "service": "NVIDIA Nemotron 3 Ultra through OpenRouter and the Pi harness",
+      "models": [
+        "nvidia/nemotron-3-ultra-550b-a55b:free"
+      ],
+      "terms": [
+        "provenance/provider_terms/pi-openrouter-nemotron/INTAKE.md"
+      ],
+      "identifiers": [
+        "pi:openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "nvidia/nemotron-3-ultra-550b-a55b:free"
+      ]
+    },
+    {
       "id": "pi-openrouter-ernie",
       "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
