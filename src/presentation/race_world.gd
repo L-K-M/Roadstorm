@@ -70,6 +70,7 @@ const HUD_SLIP_CUE_DEG := Director.TIRE_SLIP_THRESHOLD_DEG
 const STATUS_FINISHED := "finished"
 const STATUS_DNF := "dnf"
 const STATUS_WITHDRAWN := "withdrawn"
+const GUEST_RESULT_MESSAGE := "Guest result: no credits, records or ghosts saved."
 
 const COURSE_INSTANCE_META := &"race_world_course_instance"
 const COURSE_DESCRIPTION_META := &"course_description_name"
@@ -138,6 +139,7 @@ var _ghost_samples: Array[Transform3D] = []
 var _ghost_enabled := true
 var _solo_profile_session: ProfileSession = null
 var _solo_profile: Dictionary = {}
+var _solo_profile_persistence := Flow.ProfilePersistence.SAVED
 var _solo_loadout: Loadout.Result = null
 var _solo_event_id := ""
 var _career_catalog: Dictionary = {}
@@ -1122,7 +1124,7 @@ func _initialize_flow() -> void:
 		"time_attack": mode = Flow.Mode.TIME_ATTACK
 		"career": mode = Flow.Mode.CAREER
 		"local_exhibition": mode = Flow.Mode.LOCAL_EXHIBITION
-	flow = Flow.new(mode)
+	flow = Flow.new(mode, _solo_profile_persistence)
 	flow.apply_event(Flow.Event.JOIN)
 	flow.apply_event(Flow.Event.SELECT_PROFILE, {"profile_id": _profile_id(), "car_id": str(_human_car.get("car_id", ""))})
 	flow.apply_event(Flow.Event.SET_READY, {"ready_state": Flow.ReadyState.READY})
@@ -1863,9 +1865,12 @@ func _submit_results() -> void:
 	if _active_event.mode == "career":
 		_show_career_results(entries, human)
 		return
+	var accepted := flow.accepted_result()
 	var payout := ""
-	if bool(flow.accepted_result().get("reward_eligible", false)):
-		payout = _award_solo_finish(flow.accepted_result())
+	if int(accepted.get("profile_persistence", Flow.ProfilePersistence.SAVED)) == Flow.ProfilePersistence.MEMORY_ONLY:
+		payout = GUEST_RESULT_MESSAGE
+	elif bool(accepted.get("reward_eligible", false)):
+		payout = _award_solo_finish(accepted)
 	_show_finish_results(entries, human, payout)
 
 
@@ -1994,6 +1999,16 @@ func bind_solo_profile(session: ProfileSession, profile: Dictionary) -> void:
 	if sealed.ok:
 		_solo_profile_session = session
 		_solo_profile = sealed.profile
+		_solo_profile_persistence = Flow.ProfilePersistence.SAVED
+
+
+## The menu declares Guest before adding the scene to the tree. Never replace
+## an explicitly bound saved profile based on a later global slot selection.
+func bind_guest_profile() -> bool:
+	if _initialized or _solo_profile_session != null:
+		return false
+	_solo_profile_persistence = Flow.ProfilePersistence.MEMORY_ONLY
+	return true
 
 
 func _publish_solo_profile(candidate: Dictionary) -> ProfileSession.Result:
@@ -2007,6 +2022,8 @@ func _publish_solo_profile(candidate: Dictionary) -> ProfileSession.Result:
 
 
 func _award_solo_finish(result: Dictionary) -> String:
+	if int(result.get("profile_persistence", Flow.ProfilePersistence.SAVED)) == Flow.ProfilePersistence.MEMORY_ONLY:
+		return GUEST_RESULT_MESSAGE
 	if _solo_profile_session == null:
 		return "Credits could not be saved for this profile."
 	var lap_times := simulation.state.participant(HUMAN_ID).lap_times_us

@@ -82,6 +82,7 @@ func run_all() -> Dictionary:
 		Callable(self, "_case_readiness_and_start_validation"),
 		Callable(self, "_case_result_validation"),
 		Callable(self, "_case_modes_and_rewards"),
+		Callable(self, "_case_profile_persistence"),
 		Callable(self, "_case_result_integrity"),
 		Callable(self, "_case_cancellation"),
 		Callable(self, "_case_abandonment"),
@@ -113,6 +114,14 @@ func _ready_flow() -> GameFlow:
 	var flow := GameFlow.new()
 	flow.apply_event(GameFlow.Event.JOIN)
 	flow.apply_event(GameFlow.Event.SELECT_PROFILE, SELECTION)
+	flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY})
+	return flow
+
+
+func _ready_flow_with_persistence(persistence: int, profile_id: String, attempt_mode: int) -> GameFlow:
+	var flow := GameFlow.new(attempt_mode, persistence)
+	flow.apply_event(GameFlow.Event.JOIN)
+	flow.apply_event(GameFlow.Event.SELECT_PROFILE, {"profile_id": profile_id, "car_id": SELECTION["car_id"]})
 	flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY})
 	return flow
 
@@ -257,6 +266,73 @@ func _case_modes_and_rewards() -> Dictionary:
 		var payload := RESULT.duplicate(true)
 		payload.merge(bad[0])
 		c.refuses_atomic(flow, GameFlow.Event.SUBMIT_RESULT, bad[1], "invalid mode/reward metadata", payload)
+	return c.report()
+
+
+func _case_profile_persistence() -> Dictionary:
+	var c := Case.new()
+	c.name = "profile_persistence_guest_results_and_saved_controls"
+	var guest := _ready_flow_with_persistence(GameFlow.ProfilePersistence.MEMORY_ONLY, "guest", GameFlow.Mode.QUICK_RACE)
+	guest.apply_event(GameFlow.Event.START_RACE)
+	var guest_payload := RESULT.duplicate(true)
+	guest_payload["profile_persistence"] = GameFlow.ProfilePersistence.MEMORY_ONLY
+	guest_payload["reward_eligible"] = false
+	c.accepts(guest.apply_event(GameFlow.Event.SUBMIT_RESULT, guest_payload), "memory-only Quick Race completion")
+	var accepted := guest.accepted_result()
+	c.equal(accepted["mode"], GameFlow.Mode.QUICK_RACE, "Guest retains the real Quick Race mode")
+	c.equal(accepted["profile_persistence"], GameFlow.ProfilePersistence.MEMORY_ONLY, "Guest result is explicitly memory-only")
+	c.equal(accepted["profile_persistence_name"], "memory_only", "Guest persistence name is stable")
+	c.equal(accepted["reward_eligible"], false, "Guest completion never earns profile rewards")
+	c.equal(accepted["completion_awarded"], true, "Guest completion remains a classified completion")
+	c.equal(guest.snapshot()["profile_persistence_name"], "memory_only", "snapshot carries bound persistence")
+	c.accepts(guest.apply_event(GameFlow.Event.REMATCH), "Guest rematch")
+	c.equal(guest.snapshot()["attempt_id"], 2, "Guest rematch has a fresh deterministic attempt")
+	c.equal(guest.snapshot()["profile_persistence"], GameFlow.ProfilePersistence.MEMORY_ONLY, "Guest rematch preserves persistence")
+	c.equal(guest.accepted_result(), {}, "Guest rematch clears the prior result")
+	var second_payload := RESULT.duplicate(true)
+	second_payload["attempt_id"] = 2
+	second_payload["profile_persistence"] = GameFlow.ProfilePersistence.MEMORY_ONLY
+	second_payload["reward_eligible"] = false
+	c.accepts(guest.apply_event(GameFlow.Event.SUBMIT_RESULT, second_payload), "second Guest completion")
+	c.equal(guest.accepted_result()["reward_eligible"], false, "second Guest completion remains non-rewarding")
+	var invalid := _ready_flow_with_persistence(GameFlow.ProfilePersistence.MEMORY_ONLY, "guest", GameFlow.Mode.QUICK_RACE)
+	invalid.apply_event(GameFlow.Event.START_RACE)
+	var bad_persistence := RESULT.duplicate(true)
+	bad_persistence["profile_persistence"] = GameFlow.ProfilePersistence.SAVED
+	c.refuses_atomic(invalid, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.INVALID_PROFILE_PERSISTENCE, "result cannot promote Guest to saved", bad_persistence)
+	bad_persistence = RESULT.duplicate(true)
+	bad_persistence["profile_persistence"] = "memory_only"
+	c.refuses_atomic(invalid, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.INVALID_PROFILE_PERSISTENCE, "persistence requires an enum value", bad_persistence)
+	var guest_mode := RESULT.duplicate(true)
+	guest_mode["mode"] = "guest"
+	c.refuses_atomic(invalid, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.INVALID_MODE, "Guest is not an arbitrary result mode", guest_mode)
+	var guest_reward := RESULT.duplicate(true)
+	guest_reward["reward_eligible"] = true
+	c.refuses_atomic(invalid, GameFlow.Event.SUBMIT_RESULT, GameFlow.Refusal.INVALID_REWARD_ELIGIBILITY, "Guest cannot claim reward eligibility", guest_reward)
+	for mode in [GameFlow.Mode.QUICK_RACE, GameFlow.Mode.CAREER]:
+		var saved := _ready_flow_with_persistence(GameFlow.ProfilePersistence.SAVED, "guest", mode)
+		saved.apply_event(GameFlow.Event.START_RACE)
+		var saved_payload := RESULT.duplicate(true)
+		saved_payload["mode"] = mode
+		saved_payload["profile_persistence"] = GameFlow.ProfilePersistence.SAVED
+		saved_payload["reward_eligible"] = true
+		c.accepts(saved.apply_event(GameFlow.Event.SUBMIT_RESULT, saved_payload), "saved %s control remains eligible" % GameFlow.mode_name(mode))
+		c.equal(saved.accepted_result()["profile_persistence"], GameFlow.ProfilePersistence.SAVED, "saved control keeps saved persistence")
+		c.equal(saved.accepted_result()["reward_eligible"], true, "saved %s control keeps rewards" % GameFlow.mode_name(mode))
+	var exhibition := _ready_flow_with_persistence(GameFlow.ProfilePersistence.SAVED, SELECTION["profile_id"], GameFlow.Mode.QUICK_RACE)
+	exhibition.apply_event(GameFlow.Event.START_RACE)
+	var exhibition_payload := RESULT.duplicate(true)
+	exhibition_payload["mode"] = GameFlow.Mode.LOCAL_EXHIBITION
+	exhibition_payload["profile_persistence"] = GameFlow.ProfilePersistence.SAVED
+	exhibition_payload["reward_eligible"] = false
+	c.accepts(exhibition.apply_event(GameFlow.Event.SUBMIT_RESULT, exhibition_payload), "non-reward mode remains a saved-profile result")
+	c.equal(exhibition.accepted_result()["profile_persistence"], GameFlow.ProfilePersistence.SAVED, "mode cannot impersonate Guest persistence")
+	c.equal(exhibition.accepted_result()["reward_eligible"], false, "mode still controls its own reward rules")
+	var selection := GameFlow.new(GameFlow.Mode.QUICK_RACE, GameFlow.ProfilePersistence.SAVED)
+	selection.apply_event(GameFlow.Event.JOIN)
+	selection.apply_event(GameFlow.Event.SELECT_PROFILE, {"profile_id": "guest", "car_id": SELECTION["car_id"], "profile_persistence": GameFlow.ProfilePersistence.MEMORY_ONLY})
+	c.equal(selection.snapshot()["profile_persistence"], GameFlow.ProfilePersistence.SAVED, "selection payload cannot impersonate Guest persistence")
+	c.equal(GameFlow.refusal_name(GameFlow.Refusal.INVALID_PROFILE_PERSISTENCE), "invalid_profile_persistence", "new refusal name is stable")
 	return c.report()
 
 
@@ -414,6 +490,19 @@ func _run_replay_script(flow: GameFlow) -> Array:
 	return decisions
 
 
+func _run_guest_replay_script(flow: GameFlow) -> Array:
+	var decisions: Array = []
+	decisions.append(flow.apply_event(GameFlow.Event.JOIN))
+	decisions.append(flow.apply_event(GameFlow.Event.SELECT_PROFILE, {"profile_id": "guest", "car_id": SELECTION["car_id"]}))
+	decisions.append(flow.apply_event(GameFlow.Event.SET_READY, {"ready_state": GameFlow.ReadyState.READY}))
+	decisions.append(flow.apply_event(GameFlow.Event.START_RACE))
+	decisions.append(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, RESULT))
+	decisions.append(flow.apply_event(GameFlow.Event.REMATCH))
+	decisions.append(flow.apply_event(GameFlow.Event.SUBMIT_RESULT, {"attempt_id": 2, "outcome": GameFlow.Outcome.COMPLETED, "elapsed_ms": 60000, "finish_position": 2}))
+	decisions.append(flow.apply_event(GameFlow.Event.RETURN_TO_MENU))
+	return decisions
+
+
 func _case_deterministic_replay() -> Dictionary:
 	var c := Case.new()
 	c.name = "deterministic_replay_and_instance_independence"
@@ -423,6 +512,12 @@ func _case_deterministic_replay() -> Dictionary:
 	var right_decisions := _run_replay_script(right)
 	c.equal(left_decisions, right_decisions, "identical inputs produce identical decisions")
 	c.equal(left.snapshot(), right.snapshot(), "identical inputs produce identical snapshots")
+	var guest_left := GameFlow.new(GameFlow.Mode.QUICK_RACE, GameFlow.ProfilePersistence.MEMORY_ONLY)
+	var guest_right := GameFlow.new(GameFlow.Mode.QUICK_RACE, GameFlow.ProfilePersistence.MEMORY_ONLY)
+	var guest_left_decisions := _run_guest_replay_script(guest_left)
+	var guest_right_decisions := _run_guest_replay_script(guest_right)
+	c.equal(guest_left_decisions, guest_right_decisions, "identical Guest inputs produce identical decisions")
+	c.equal(guest_left.snapshot(), guest_right.snapshot(), "identical Guest inputs produce identical snapshots")
 	c.accepts(left.apply_event(GameFlow.Event.JOIN), "independent left instance")
 	c.equal(right.snapshot()["state"], GameFlow.State.MENU, "right instance unaffected")
 	return c.report()

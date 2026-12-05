@@ -1010,7 +1010,13 @@ func _open_solo_race(configuration: EventConfig.Config) -> void:
 	var packed := load(RACE_SCENE_PATH) as PackedScene
 	var world := packed.instantiate() as RaceWorld
 	world.event_config = configuration
-	if not _guest and not _profile_write_refused and not _profile_load_refused:
+	if _guest:
+		if not world.bind_guest_profile():
+			world.free()
+			_course_status.visible = true
+			_course_status.text = "Could not start a Guest race."
+			return
+	elif not _profile_write_refused and not _profile_load_refused:
 		world.bind_solo_profile(_session, _profile)
 	var changed := get_tree().change_scene_to_node(world)
 	if changed != OK:

@@ -23,9 +23,11 @@ acceptance.
   `completion_awarded`; a DNF is a classified result, never a completion.
   Optional `mode` defaults to `Mode.QUICK_RACE`, preserving J03's RaceWorld
   payload. The accepted result adds `mode`, `mode_name` and derived
-  `reward_eligible`. Only completed Quick Race and Career results are eligible;
+  `reward_eligible` and bound profile persistence. Only completed saved-profile
+  Quick Race and Career results are eligible;
   Practice, Time Attack, Arcade Rush, Local Cup, exhibition and every DNF are
-  not. A supplied `reward_eligible` must be a boolean matching that derivation.
+  not; memory-only profiles are also ineligible. A supplied `reward_eligible`
+  must be a boolean matching that derivation.
   Eligibility is not an award transaction; J21 owns amounts and idempotency.
 - `REMATCH` requires accepted results, increments the deterministic attempt
   identity, clears the previous active result, and retains profile/car.
@@ -51,7 +53,7 @@ tools/game_flow_lab/run_validation.sh \
 ```
 
 The runner checks the pinned engine `4.7.2.stable.official.ed1daf0bf`, stages a
-minimal private project and cache, and runs 15 cases covering positive flow,
+minimal private project and cache, and runs 16 cases covering positive flow,
 selection/readiness/result validation, mode/reward eligibility, result integrity, cancellation,
 abandonment, rematch, DNF results with rematch, return to menu, out-of-order refusals, deterministic
 replay, instance independence, and the unsupported event matrix. It then runs a

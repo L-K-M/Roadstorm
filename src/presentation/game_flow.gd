@@ -58,6 +58,11 @@ enum Mode {
 	LOCAL_EXHIBITION,
 }
 
+enum ProfilePersistence {
+	SAVED,
+	MEMORY_ONLY,
+}
+
 enum Outcome {
 	NONE,
 	COMPLETED,
@@ -88,6 +93,7 @@ enum Refusal {
 	INVALID_DNF_REASON,
 	INVALID_MODE,
 	INVALID_REWARD_ELIGIBILITY,
+	INVALID_PROFILE_PERSISTENCE,
 }
 
 const STATE_NAMES := {
@@ -123,6 +129,10 @@ const MODE_NAMES := {
 	Mode.LOCAL_CUP: "local_cup",
 	Mode.LOCAL_EXHIBITION: "local_exhibition",
 }
+const PROFILE_PERSISTENCE_NAMES := {
+	ProfilePersistence.SAVED: "saved",
+	ProfilePersistence.MEMORY_ONLY: "memory_only",
+}
 const OUTCOME_NAMES := {
 	Outcome.NONE: "none",
 	Outcome.COMPLETED: "completed",
@@ -150,6 +160,7 @@ const REFUSAL_NAMES := {
 	Refusal.INVALID_DNF_REASON: "invalid_dnf_reason",
 	Refusal.INVALID_MODE: "invalid_mode",
 	Refusal.INVALID_REWARD_ELIGIBILITY: "invalid_reward_eligibility",
+	Refusal.INVALID_PROFILE_PERSISTENCE: "invalid_profile_persistence",
 }
 
 var _state: State = State.MENU
@@ -161,10 +172,12 @@ var _attempt_id := 0
 var _outcome: Outcome = Outcome.NONE
 var _accepted_result: Dictionary = {}
 var _attempt_mode: Mode
+var _profile_persistence: ProfilePersistence
 
 
-func _init(attempt_mode: Mode = Mode.QUICK_RACE) -> void:
+func _init(attempt_mode: Mode = Mode.QUICK_RACE, profile_persistence: ProfilePersistence = ProfilePersistence.SAVED) -> void:
 	_attempt_mode = attempt_mode
+	_profile_persistence = profile_persistence
 
 
 static func state_name(value: int) -> String:
@@ -181,6 +194,10 @@ static func ready_name(value: int) -> String:
 
 static func mode_name(value: int) -> String:
 	return String(MODE_NAMES.get(value, "unknown"))
+
+
+static func profile_persistence_name(value: int) -> String:
+	return String(PROFILE_PERSISTENCE_NAMES.get(value, "unknown"))
 
 
 ## True only for a completed solo Quick Race or Career finish. This is
@@ -205,8 +222,9 @@ static func refusal_name(value: int) -> String:
 ## DNF, `elapsed_ms` is the race clock at classification, not a finish time.
 ## `mode` defaults to QUICK_RACE so the committed J03 RaceWorld payload stays
 ## valid. `reward_eligible` is derived, never trusted: if supplied it must be
-## a boolean equal to the derived value. Practice and all non-career modes pay
-## nothing, and a DNF is never reward-eligible.
+## a boolean equal to the derived value. Only completed saved-profile Quick
+## Race and Career results are eligible. Memory-only profiles and DNF results
+## are never eligible; supplied persistence must match the bound value.
 func apply_event(event: int, payload: Dictionary = {}) -> Dictionary:
 	if not EVENT_NAMES.has(event):
 		return _refuse(Refusal.INVALID_EVENT, "Unknown flow event %s." % event, event)
@@ -331,18 +349,23 @@ func _submit_result(event: Event, payload: Dictionary) -> Dictionary:
 	var result_mode: Variant = payload.get("mode", Mode.QUICK_RACE)
 	if typeof(result_mode) != TYPE_INT or not MODE_NAMES.has(result_mode):
 		return _refuse(Refusal.INVALID_MODE, "mode must be a Mode enum value.", event)
+	var supplied_persistence: Variant = payload.get("profile_persistence", _profile_persistence)
+	if typeof(supplied_persistence) != TYPE_INT or int(supplied_persistence) != _profile_persistence:
+		return _refuse(Refusal.INVALID_PROFILE_PERSISTENCE, "profile_persistence must match the bound profile persistence.", event)
 	var completed: bool = result_outcome == Outcome.COMPLETED
-	var reward_eligible := completed and mode_allows_rewards(result_mode)
+	var reward_eligible := completed and _profile_persistence == ProfilePersistence.SAVED and mode_allows_rewards(result_mode)
 	if payload.has("reward_eligible"):
 		var supplied_eligibility: Variant = payload["reward_eligible"]
 		if typeof(supplied_eligibility) != TYPE_BOOL or bool(supplied_eligibility) != reward_eligible:
-			return _refuse(Refusal.INVALID_REWARD_ELIGIBILITY, "reward_eligible must match the mode and outcome.", event)
+			return _refuse(Refusal.INVALID_REWARD_ELIGIBILITY, "reward_eligible must match the profile persistence, mode and outcome.", event)
 	_accepted_result = {
 		"attempt_id": _attempt_id,
 		"profile_id": _profile_id,
 		"car_id": _car_id,
 		"mode": result_mode,
 		"mode_name": mode_name(result_mode),
+		"profile_persistence": _profile_persistence,
+		"profile_persistence_name": profile_persistence_name(_profile_persistence),
 		"reward_eligible": reward_eligible,
 		"outcome": result_outcome,
 		"elapsed_ms": elapsed_ms,
@@ -447,6 +470,8 @@ func snapshot() -> Dictionary:
 		"state_name": state_name(_state),
 		"ready_state": _ready_state,
 		"ready_name": ready_name(_ready_state),
+		"profile_persistence": _profile_persistence,
+		"profile_persistence_name": profile_persistence_name(_profile_persistence),
 		"profile_id": _profile_id,
 		"car_id": _car_id,
 		"attempt_sequence": _attempt_sequence,
