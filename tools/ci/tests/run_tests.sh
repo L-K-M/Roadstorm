@@ -653,6 +653,13 @@ fi
 # ---------------------------------------------------------------------------
 # 7. Bounded execution: a hung engine must not hang the tooling.
 # ---------------------------------------------------------------------------
+# Hermetic watchdog lifecycle regression. It uses only private marker files and
+# pinned direct-child PIDs: interruption of the former command-substitution
+# discovery path, real watchdog/sleep waits, writer-owned lock inheritance and
+# exact exit-status preservation. It never uses the quarantined legacy test.
+expect_case "watchdog interruption, child reaping, locks and statuses" 0 \
+	env TMPDIR="$WORK_DIR" sh "$TESTS_DIR/watchdog_safe_test.sh"
+
 CASES_RUN=$((CASES_RUN + 1))
 _start="$(date +%s 2>/dev/null || echo 0)"
 ci_run_bounded 1 sh -c 'sleep 30' >/dev/null 2>&1

@@ -40,6 +40,14 @@ export ROADSTORM_CI_PID
 # shellcheck source=lib/common.sh
 . "$CI_TOOLS_DIR/lib/common.sh"
 
+# A bounded engine run may still be active when this shell exits. Preserve the
+# normal signal statuses here; the export worker installs its own 130 trap after
+# it has acquired report and destination locks.
+trap '_ci_stop_watchdog; _ci_cleanup_godot_version' EXIT
+trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_exit_on_signal 129' HUP
+trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_exit_on_signal 130' INT
+trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_exit_on_signal 143' TERM
+
 # ---------------------------------------------------------------------------
 # Global options
 # ---------------------------------------------------------------------------
@@ -2348,8 +2356,8 @@ EOF
 			return "$CI_FAIL"
 		fi
 	fi
-	trap '_ci_close_report_fd; _ci_close_lock_fds' EXIT
-	trap '_ci_close_report_fd; _ci_close_lock_fds; exit 130' INT TERM HUP
+	trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_close_report_fd; _ci_close_lock_fds' EXIT
+	trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_close_report_fd; _ci_close_lock_fds; _ci_exit_on_signal 130' INT TERM HUP
 
 	# Under the lock: refuse to reuse an output path that already holds a file
 	# or sidecar (Opus R2). Without this, a later engine run that silently

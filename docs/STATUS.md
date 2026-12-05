@@ -1704,3 +1704,13 @@ claim. [Diagnostic evidence](evidence/jolt-scenario-placement-20261205.md).
 The committed scenario lab was reproduced from `1a3e914`, and its hosted CI
 runs passed. Its earlier strict-build self-test left an owned timeout watchdog;
 the coordinator stopped it and opened a separate cleanup investigation.
+
+## 2026-12-05 CI watchdog cleanup
+
+CI now stops its owned watchdog on catchable exit and retries an interrupted
+wait before completing cleanup. Focused fake-child tests pass under `sh` and
+Dash, including export-lock inheritance and repeated signals. Final scoped
+review was waived after alternate routes returned no verdict, as authorized;
+PID-reuse and uncatchable-termination limits remain. The earlier unsafe test
+is quarantined, with any effect before the restart unknown. See
+[watchdog evidence](evidence/ci-watchdog-cleanup-20261205.md).

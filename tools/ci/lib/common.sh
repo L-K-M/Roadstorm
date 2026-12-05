@@ -85,6 +85,125 @@ _ci_close_lock_fds() {
 	return 0
 }
 
+# ---------------------------------------------------------------------------
+# Timeout watchdog lifecycle
+# ---------------------------------------------------------------------------
+# A watchdog is a direct child of this shell. Keep its identity and a private
+# state file globally so normal completion and ci.sh's EXIT/signal traps can
+# stop the same watchdog, including its current sleep, before this shell exits.
+# The state file is a second line of defence: the watchdog rechecks it after
+# every sleep and immediately before each target signal, suppressing cooperative
+# cleanup races. It is not an absolute PID-reuse guard; the target PID is only
+# meaningful while its parent still owns and supervises that direct child.
+_CI_WATCHDOG_PID=""
+_CI_WATCHDOG_STOP=""
+_CI_WATCHDOG_BUSY=0
+_CI_WATCHDOG_DEFERRED_EXIT=""
+_CI_WATCHDOG_SIGNAL_SEQ=0
+
+# Signal traps must not exit while _ci_stop_watchdog is already cleaning up.
+# A nested trap records the conventional status and returns; the outer stop
+# performs that exit only after its watchdog has been reaped and state removed.
+# The resulting EXIT trap then runs the rest of the ordinary cleanup exactly
+# once. Statuses are supplied by the fixed ci.sh traps, never by a signal name.
+_ci_exit_on_signal() {
+	# wait returns 128+signal when a handled nested signal interrupts it, even
+	# if the direct child is still alive. Count every trap delivery so stop can
+	# distinguish that interruption from the child's eventual real exit status.
+	_CI_WATCHDOG_SIGNAL_SEQ=$((_CI_WATCHDOG_SIGNAL_SEQ + 1))
+	if [ "$_CI_WATCHDOG_BUSY" -ne 0 ]; then
+		_CI_WATCHDOG_DEFERRED_EXIT="$1"
+		return 0
+	fi
+	exit "$1"
+}
+
+_ci_watchdog_state_running() {
+	[ -n "$_CI_WATCHDOG_STOP" ] || return 1
+	IFS= read -r _cws_state <"$_CI_WATCHDOG_STOP" 2>/dev/null || return 1
+	[ "$_cws_state" = "run" ]
+}
+
+_ci_start_watchdog() {
+	_csw_target="$1"
+	_csw_timeout="$2"
+	_csw_grace="$3"
+	_csw_dir="${CI_LOG_DIR:-${TMPDIR:-/tmp}}"
+	_CI_WATCHDOG_STOP="$(mktemp "$_csw_dir/.ci-watchdog.XXXXXX" 2>/dev/null)" ||
+		ci_die "cannot create watchdog state file in $_csw_dir"
+	printf 'run\n' >"$_CI_WATCHDOG_STOP" || ci_die "cannot initialize watchdog state file"
+
+	(
+		_ci_close_lock_fds
+		_cwt_target="$_csw_target"
+		_cwt_timeout="$_csw_timeout"
+		_cwt_grace="$_csw_grace"
+		_cwt_sleep_pid=""
+		_cwt_interrupted=0
+		# shellcheck disable=SC2329 # invoked by the signal trap below
+		_cwt_cleanup() {
+			_cwt_interrupted=1
+			if [ -n "$_cwt_sleep_pid" ]; then
+				kill -TERM "$_cwt_sleep_pid" 2>/dev/null
+				wait "$_cwt_sleep_pid" 2>/dev/null
+			fi
+			exit 0
+		}
+		trap '_cwt_cleanup' HUP INT TERM
+
+		sleep "$_cwt_timeout" 2>/dev/null &
+		_cwt_sleep_pid=$!
+		wait "$_cwt_sleep_pid" 2>/dev/null
+		[ "$_cwt_interrupted" -eq 0 ] || exit 0
+		_cwt_sleep_pid=""
+		_ci_watchdog_state_running || exit 0
+
+		kill -TERM "$_cwt_target" 2>/dev/null
+		sleep "$_cwt_grace" 2>/dev/null &
+		_cwt_sleep_pid=$!
+		wait "$_cwt_sleep_pid" 2>/dev/null
+		[ "$_cwt_interrupted" -eq 0 ] || exit 0
+		_cwt_sleep_pid=""
+		_ci_watchdog_state_running || exit 0
+		kill -KILL "$_cwt_target" 2>/dev/null
+	) >/dev/null 2>&1 &
+	_CI_WATCHDOG_PID=$!
+	return 0
+}
+
+_ci_stop_watchdog() {
+	[ "$_CI_WATCHDOG_BUSY" -eq 0 ] || return 0
+	_CI_WATCHDOG_BUSY=1
+	if [ -n "$_CI_WATCHDOG_STOP" ]; then
+		printf 'stop\n' >"$_CI_WATCHDOG_STOP" 2>/dev/null || :
+	fi
+	_csw_watch_pid="$_CI_WATCHDOG_PID"
+	_CI_WATCHDOG_PID=""
+	if [ -n "$_csw_watch_pid" ]; then
+		kill -TERM "$_csw_watch_pid" 2>/dev/null
+		# Retry only when a trap ran during this wait. Never loop on status:
+		# a child may legitimately exit nonzero. Ignore wait's status entirely
+		# and sample the monotonic trap sequence before each attempt so repeated
+		# same-signal deliveries each force another wait for the same child.
+		while :; do
+			_csw_signal_seq="$_CI_WATCHDOG_SIGNAL_SEQ"
+			wait "$_csw_watch_pid" 2>/dev/null
+			[ "$_csw_signal_seq" -ne "$_CI_WATCHDOG_SIGNAL_SEQ" ] || break
+		done
+	fi
+	if [ -n "$_CI_WATCHDOG_STOP" ]; then
+		rm -f "$_CI_WATCHDOG_STOP" 2>/dev/null || :
+		_CI_WATCHDOG_STOP=""
+	fi
+	_CI_WATCHDOG_BUSY=0
+	if [ -n "$_CI_WATCHDOG_DEFERRED_EXIT" ]; then
+		_csw_deferred_exit="$_CI_WATCHDOG_DEFERRED_EXIT"
+		_CI_WATCHDOG_DEFERRED_EXIT=""
+		exit "$_csw_deferred_exit"
+	fi
+	return 0
+}
+
 ci_init_logs() {
 	# Export attempts may override the log root so two invocations sharing one
 	# CI_OUT get independent engine-log state (a per-attempt subdirectory).
@@ -102,18 +221,10 @@ ci_run_bounded() {
 	shift
 	( _ci_close_lock_fds; "$@" ) &
 	_pid=$!
-	(
-		_ci_close_lock_fds
-		sleep "$_limit" 2>/dev/null
-		kill -TERM "$_pid" 2>/dev/null
-		sleep 2 2>/dev/null
-		kill -KILL "$_pid" 2>/dev/null
-	) >/dev/null 2>&1 &
-	_watch=$!
+	_ci_start_watchdog "$_pid" "$_limit" 2
 	wait "$_pid" 2>/dev/null
 	_rc=$?
-	kill "$_watch" 2>/dev/null
-	wait "$_watch" 2>/dev/null
+	_ci_stop_watchdog
 	return "$_rc"
 }
 
@@ -150,18 +261,10 @@ ci_run_godot() {
 		"$GODOT_BIN" "$@"
 	) >"$CI_LAST_LOG" 2>&1 &
 	_pid=$!
-	(
-		_ci_close_lock_fds
-		sleep "$_timeout" 2>/dev/null
-		kill -TERM "$_pid" 2>/dev/null
-		sleep 3 2>/dev/null
-		kill -KILL "$_pid" 2>/dev/null
-	) >/dev/null 2>&1 &
-	_watch=$!
+	_ci_start_watchdog "$_pid" "$_timeout" 3
 	wait "$_pid" 2>/dev/null
 	CI_LAST_EXIT=$?
-	kill "$_watch" 2>/dev/null
-	wait "$_watch" 2>/dev/null
+	_ci_stop_watchdog
 
 	if [ "$CI_LAST_EXIT" -ge 124 ] && [ "$CI_LAST_EXIT" -le 137 ]; then
 		# 128+signal, or the 124/137 conventions of coreutils' timeout.
@@ -379,6 +482,14 @@ ci_prune_logs() {
 # ---------------------------------------------------------------------------
 GODOT_BIN="${GODOT_BIN:-}"
 GODOT_VERSION_FULL=""
+_CI_GODOT_VERSION_TMP=""
+
+_ci_cleanup_godot_version() {
+	[ -n "$_CI_GODOT_VERSION_TMP" ] || return 0
+	rm -f "$_CI_GODOT_VERSION_TMP" 2>/dev/null || :
+	_CI_GODOT_VERSION_TMP=""
+	return 0
+}
 
 # ci_find_godot : resolves $GODOT_BIN and verifies it runs.
 ci_find_godot() {
@@ -402,7 +513,17 @@ ci_find_godot() {
 	fi
 	[ -n "$GODOT_BIN" ] || ci_die "no Godot editor binary found. Set GODOT_BIN=/path/to/godot (see tools/ci/README.md)."
 
-	GODOT_VERSION_FULL="$(ci_run_bounded 30 "$GODOT_BIN" --version 2>/dev/null | head -n 1)"
+	# Keep the bounded call in this shell. A command substitution would give the
+	# watchdog to a subshell whose identity is unavailable to ci.sh's signal
+	# traps, so interruption could leave that watchdog behind.
+	_CI_GODOT_VERSION_TMP="$(mktemp "$CI_OUT/.ci-godot-version.XXXXXX" 2>/dev/null)" ||
+		ci_die "cannot create engine version capture file in $CI_OUT"
+	ci_run_bounded 30 "$GODOT_BIN" --version >"$_CI_GODOT_VERSION_TMP" 2>/dev/null
+	_ci_version_rc=$?
+	GODOT_VERSION_FULL=""
+	IFS= read -r GODOT_VERSION_FULL <"$_CI_GODOT_VERSION_TMP" || :
+	_ci_cleanup_godot_version
+	[ "$_ci_version_rc" -eq 0 ] || ci_die "engine version probe failed with exit $_ci_version_rc: $GODOT_BIN"
 	[ -n "$GODOT_VERSION_FULL" ] || ci_die "cannot read the engine version from: $GODOT_BIN"
 	# Example: 4.7.2.stable.official.ed1daf0bf
 	case "$GODOT_VERSION_FULL" in
