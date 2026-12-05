@@ -92,6 +92,14 @@ rc=$?
 if grep -nE "$error_re" "$stage/validator.log"; then status=1; fi
 grep '^JOLT_BRIDGE_SUMMARY ' "$stage/validator.log" | grep -q '"pass":true' || status=1
 grep '^JOLT_BRIDGE_SUMMARY ' "$stage/validator.log"
+: >"$stage/attached-reset.log"
+run_godot "$stage/attached-reset.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage" \
+	--script res://tools/jolt_bridge_probe/reset_attached_check.gd
+rc=$?
+[ "$rc" -eq 0 ] || status=1
+if grep -nE "$error_re" "$stage/attached-reset.log"; then status=1; fi
+grep '^ATTACHED_RESET_SUMMARY ' "$stage/attached-reset.log" | grep -q '"pass":true' || status=1
+grep '^ATTACHED_RESET_SUMMARY ' "$stage/attached-reset.log"
 for mode in decision-extra-tick idle-extra-tick; do
 	: >"$stage/$mode.log"
 	run_godot "$stage/$mode.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage" \
@@ -118,6 +126,7 @@ for mode in decision-extra-tick idle-extra-tick; do
 done
 if [ "$status" -ne 0 ]; then
 	tail -n 60 "$stage/validator.log"
+	tail -n 60 "$stage/attached-reset.log"
 	for mode in decision-extra-tick idle-extra-tick; do
 		if ! grep '^JOLT_BRIDGE_SUMMARY ' "$stage/$mode.log" | grep -q '"pass":false'; then
 			tail -n 30 "$stage/$mode.log"
@@ -126,7 +135,7 @@ if [ "$status" -ne 0 ]; then
 fi
 if [ -n "$LOG_FILE" ]; then
 	mkdir -p "$(dirname -- "$LOG_FILE")"
-	cat "$stage/version.log" "$stage/import.log" "$stage/validator.log" \
+	cat "$stage/version.log" "$stage/import.log" "$stage/validator.log" "$stage/attached-reset.log" \
 		"$stage/decision-extra-tick.log" "$stage/idle-extra-tick.log" >"$LOG_FILE" || status=1
 fi
 if [ "$status" -eq 0 ]; then echo '[jolt-bridge-probe] PASS'; else echo '[jolt-bridge-probe] FAIL' >&2; fi

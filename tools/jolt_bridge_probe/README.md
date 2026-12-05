@@ -16,8 +16,9 @@ tools/jolt_bridge_probe/run_validation.sh \
 ```
 
 The runner checks the pinned engine version, imports a scratch source copy,
-runs the positive validator, and reruns that same validator with two deliberate
-failure injections. It checks log summaries and rejects `SCRIPT ERROR`/`ERROR`/parse failures in
+runs the positive validator, verifies an attached Jolt backend refuses a direct
+logical reset without changing its state, and reruns the positive validator with
+two deliberate failure injections. It checks log summaries and rejects `SCRIPT ERROR`/`ERROR`/parse failures in
 addition to exit statuses. By default, scratch and the lock live under the project's ignored
 `work/jolt_bridge_probe/` directory; scratch is removed afterward. The runner
 uses macOS `lockf` and GNU `timeout` with its separate process group. It does not override `HOME` or `CODEX_HOME`.

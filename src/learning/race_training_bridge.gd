@@ -146,6 +146,9 @@ static func configure(
 
 
 func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
+	# The host owns Jolt bodies and must detach them before replacing a simulation.
+	if simulation != null and simulation.jolt_backend != null:
+		return _error("jolt_backend_attached", "detach the Jolt backend and its bodies before reset")
 	var options := base_options.duplicate()
 	if not p_difficulty.is_empty():
 		if not p_difficulty in ["rookie", "racer", "expert"]:

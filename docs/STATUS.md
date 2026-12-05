@@ -1632,3 +1632,12 @@ old-object cleanup. Its positive, injected-failure and strict local checks pass.
 Independent reviews timed out and were waived by the user after an alternate
 route failed. This does not add Jolt lifecycle support to the production bridge. See
 [reset evidence](evidence/jolt-training-reset-probe-20261205.md).
+
+## 2026-12-05 attached Jolt reset refusal
+
+The training bridge now refuses a logical reset while a Jolt backend is still
+attached, preserving the simulation and host-owned bodies. A real-Jolt
+before/fix-after regression, the existing bridge suites, the complete bridge
+lab and the strict local build pass. This is a guard against unsupported use;
+full Jolt reset lifecycle and training parity remain open. See
+[reset guard evidence](evidence/jolt-attached-reset-guard-20261205.md).
