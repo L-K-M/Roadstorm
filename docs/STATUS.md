@@ -1748,3 +1748,11 @@ partial-line, bounded-buffer and shutdown checks pass in a pinned-engine lab.
 One review covered the final transport; a second was waived after alternate
 routes timed out. Jolt wiring, throughput and training remain open.
 See [evidence](evidence/learning-transport-polling-20261205.md).
+
+## 2026-12-05 Serialized Jolt spool experiment
+
+A development-only spool lab serializes reset and decision requests across
+real eight-body Jolt placement. Ordered requests, idle freeze, an overtaking
+control and repeated setup-refusal handling pass. One final review passed; an
+unavailable second review was waived after alternatives. It is not the
+training protocol. See [evidence](evidence/jolt-serialized-spool-20261205.md).
