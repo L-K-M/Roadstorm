@@ -87,6 +87,7 @@ var _paid_switch: Dictionary = {}
 var _off_road_paid := false
 var _reset_generation := 0
 var _episode_id := ""
+var _episode_namespace := ""
 var observation_layout_revision := OBSERVATION_LAYOUT
 var normalization_revision := NORMALIZATION_REVISION
 var reward_revision := REWARD_REVISION
@@ -118,6 +119,16 @@ func decision_impact_diagnostic() -> Dictionary:
 	return _decision_impact.duplicate(true) if _decision_impact_enabled else {}
 
 
+static func _valid_episode_namespace(p_value: Variant) -> bool:
+	if typeof(p_value) != TYPE_STRING or p_value.length() > 64:
+		return false
+	var allowed := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+	for character in p_value:
+		if not allowed.contains(character):
+			return false
+	return true
+
+
 static func configure(
 	p_progress: CourseProgress.Progress,
 	p_participants: Array,
@@ -136,7 +147,11 @@ static func configure(
 			break
 	if not found_training_id:
 		return _error("unknown_participant", "training_id is not in the roster")
+	var episode_namespace: Variant = p_options.get("episode_namespace", "")
+	if not _valid_episode_namespace(episode_namespace):
+		return _error("invalid_episode_namespace", "episode namespace must contain at most 64 ASCII letters, digits, underscores or hyphens")
 	var bridge: RefCounted = load("res://src/learning/race_training_bridge.gd").new()
+	bridge._episode_namespace = episode_namespace
 	bridge.progress = p_progress
 	bridge.base_participants = p_participants.duplicate(true)
 	bridge.tuning_by_id = p_tuning_by_id.duplicate()
@@ -178,6 +193,7 @@ func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
 	options.erase("observation_layout_revision")
 	options.erase("normalization_revision")
 	options.erase("reward_revision")
+	options.erase("episode_namespace")
 	var restored := RaceSimulation.restore_initial(initial_capture, progress, tuning_by_id) if not initial_capture.is_empty() else {}
 	if restored.is_empty():
 		var built := RaceSimulation.build(progress, base_participants, tuning_by_id, options)
@@ -211,6 +227,8 @@ func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
 	# deterministic, so fresh bridges built the same way replay equal digests.
 	_episode_id = "%s:%d:%s:%d" % [training_id, p_seed, simulation.difficulty, _reset_generation] \
 		if observation_layout_revision == OBSERVATION_LAYOUT_V2 else "%d:%d" % [p_seed, _reset_generation]
+	if not _episode_namespace.is_empty():
+		_episode_id += ":" + _episode_namespace
 	_intent.reset()
 	_last_intent_telemetry = {}
 	_last_attempt_tick = -1

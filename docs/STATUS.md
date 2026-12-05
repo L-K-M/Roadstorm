@@ -1780,3 +1780,12 @@ host and default race checks pass within the documented Riviera samples. The
 8-car p99 target, complete training parity and release acceptance remain open.
 Review was waived after five routes produced no verdict, as authorized; it did
 not pass. See [off-line evidence](evidence/jolt-offline-preparation-20261205.md).
+
+## 2026-12-05 Optional learning episode namespaces
+
+A bridge can opt into a deterministic namespace to keep episode IDs distinct
+when an experimental host reconstructs it; existing callers keep their IDs.
+Focused and legacy bridge checks passed, as did a clean import and script scan.
+Review routes failed or timed out and were waived under the user's instruction,
+not counted as approvals. Jolt transport, training parity and release gates
+remain open. [Evidence](evidence/learning-episode-namespace-20261205.md).
