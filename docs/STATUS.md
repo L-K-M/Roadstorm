@@ -1883,3 +1883,13 @@ routes timed out or returned no verdict. A separate test reproduced an inherited
 refused-tick recovery rollback defect, which remains open, as do other collision
 refusals and the 4 ms target.
 [Evidence](evidence/jolt-blocked-yaw-retry-20261205.md).
+
+## 2026-12-05 Pre-commit recovery rollback
+
+Recovery preparation and held-tick decrements are restored if coordinated
+motion refuses before commit. Three real-Jolt failure controls pass, along
+with recovery-hold and race regressions; a 120-tick trace remains identical.
+One independent review completed; the second was waived after alternate
+routes timed out. This is not full tick atomicity: other pre-commit mutations
+and failures after motion commits remain open, as does the 4 ms target.
+[Evidence](evidence/jolt-recovery-rollback-20261205.md).

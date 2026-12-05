@@ -70,6 +70,10 @@ var invalid_world_recoveries := 0
 var last_invalid_world_recoveries: Array[String] = []
 # Optional, private lab witness. Unset during normal racing.
 var _yaw_retry_observer := Callable()
+# Recovery side effects remain provisional until the coordinated motion commits.
+var _recovery_journal: Dictionary = {}
+var _held_tick_journal: Dictionary = {}
+var _recovery_precommit_active := false
 
 func owner_simulation():
 	return _simulation_ref.get_ref() if _simulation_ref != null else null
@@ -87,6 +91,9 @@ func shutdown() -> void:
 	impact_feed = null
 	last_impact_report = null
 	_yaw_retry_observer = Callable()
+	_recovery_journal.clear()
+	_held_tick_journal.clear()
+	_recovery_precommit_active = false
 	route = null
 	motion = null
 
@@ -276,6 +283,24 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		return _refuse(setup_error)
 	if owner_simulation().state.phase != RaceState.Phase.RUNNING:
 		return _step_countdown()
+	var previous_recovery_count := invalid_world_recoveries
+	var previous_recoveries: Array[String] = last_invalid_world_recoveries.duplicate()
+	_recovery_journal.clear()
+	_held_tick_journal.clear()
+	_recovery_precommit_active = true
+	var result := _step_running(p_overrides)
+	if not bool(result.get("ok", false)) and _recovery_precommit_active:
+		_restore_prepared_recoveries()
+		for id in _held_tick_journal:
+			body_for(str(id)).recovery_hold_ticks = _held_tick_journal[id]
+		invalid_world_recoveries = previous_recovery_count
+		last_invalid_world_recoveries = previous_recoveries
+	_recovery_journal.clear()
+	_held_tick_journal.clear()
+	_recovery_precommit_active = false
+	return result
+
+func _step_running(p_overrides: Dictionary) -> Dictionary:
 	last_invalid_world_recoveries = []
 	var proposals: Array[MotionTick.CarInput] = []
 	var rules_input: Dictionary = {}
@@ -301,11 +326,12 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			return _refuse("missing Jolt body " + str(id))
 		var start := item.body.global_transform
 		if item.recovery_hold_ticks > 0:
+			_held_tick_journal[id] = item.recovery_hold_ticks
 			# A held racer must remain at its validated static-safe anchor. If an
 			# outside move displaced it, revalidate placement before a zero-motion
 			# proposal can commit an overlapping hull.
 			if start != item.last_safe_transform:
-				var hold_error := _recover_invalid_world(id)
+				var hold_error := _prepare_invalid_world_recovery(id)
 				if not hold_error.is_empty():
 					# Anchor probing can move the body even when it refuses.
 					item.body.global_transform = start
@@ -319,7 +345,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			continue
 		var known_route_pose := item.projection_valid and item.last_result != null and item.last_result.final_transform == start
 		if not known_route_pose and not route.project(item.projection_station_s, start.origin).get_ok():
-			var projection_error := _recover_invalid_world(id)
+			var projection_error := _prepare_invalid_world_recovery(id)
 			if not projection_error.is_empty():
 				return _refuse("Jolt projection recovery refused: " + projection_error)
 			recovered[id] = true
@@ -506,7 +532,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		if invalid_recovery_attempts >= MAX_INVALID_WORLD_RECOVERIES_PER_TICK:
 			break
 		invalid_recovery_attempts += 1
-		var error := _recover_invalid_world(failed_id)
+		var error := _prepare_invalid_world_recovery(failed_id)
 		if not error.is_empty():
 			return _refuse("Jolt invalid-world recovery refused: " + error)
 		recovered[failed_id] = true
@@ -528,6 +554,14 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		last_result = motion.tick(proposals, owner_simulation().state.race_ticks, probe)
 	if not last_result.ok:
 		return _refuse("Jolt tick refused: " + last_result.reason)
+	# Successful motion is the commit boundary for recovery-specific side
+	# effects. The recovered input was already marked collision-immune.
+	for id in _recovery_journal:
+		owner_simulation().cars[id].planner.reset()
+		owner_simulation().rules.note_respawn(str(id))
+	_recovery_journal.clear()
+	_held_tick_journal.clear()
+	_recovery_precommit_active = false
 	var tick_inputs: Dictionary = {}
 	for input in proposals:
 		var id := input.id
@@ -729,6 +763,49 @@ func _failed_car_id(reason: String) -> String:
 	var prefix := reason.split(":", false, 1)[0].strip_edges()
 	return prefix if bodies.has(prefix) else ""
 
+# Isolate the car state and remember only fields recovery preparation can
+# change. Planner reset and rules immunity are deferred until motion commits.
+func _prepare_invalid_world_recovery(id: String) -> String:
+	var item := body_for(id)
+	if item == null or not is_instance_valid(item.body) or not owner_simulation().cars.has(id):
+		return "cannot snapshot missing racer " + id
+	var runtime = owner_simulation().cars[id]
+	if not _recovery_journal.has(id):
+		_recovery_journal[id] = {
+			"body": item.body.global_transform, "anchor": item.last_safe_transform,
+			"projection_station": item.projection_station_s, "projection_valid": item.projection_valid,
+			"station": runtime.station_m, "distance": runtime.distance_m, "lateral": runtime.lateral_m,
+			"car": runtime.car, "command": runtime.command, "executed_command": runtime.executed_command,
+			"recovery_count": runtime.recovery_count, "planner_telemetry": runtime.last_planner_telemetry,
+			"intent": item.intent, "hold": item.recovery_hold_ticks,
+			"air_velocity": item.support.air_velocity_world_m_s,
+		}
+		runtime.car = runtime.car.copy()
+	return _recover_invalid_world(id)
+
+
+func _restore_prepared_recoveries() -> void:
+	for id in _recovery_journal:
+		var saved: Dictionary = _recovery_journal[id]
+		var item := body_for(str(id))
+		var runtime = owner_simulation().cars[id]
+		item.body.global_transform = saved["body"]
+		item.last_safe_transform = saved["anchor"]
+		item.projection_station_s = saved["projection_station"]
+		item.projection_valid = saved["projection_valid"]
+		runtime.station_m = saved["station"]
+		runtime.distance_m = saved["distance"]
+		runtime.lateral_m = saved["lateral"]
+		runtime.car = saved["car"]
+		runtime.command = saved["command"]
+		runtime.executed_command = saved["executed_command"]
+		runtime.recovery_count = saved["recovery_count"]
+		runtime.last_planner_telemetry = saved["planner_telemetry"]
+		item.intent = saved["intent"]
+		item.recovery_hold_ticks = saved["hold"]
+		item.support.air_velocity_world_m_s = saved["air_velocity"]
+
+
 func _recover_invalid_world(id: String) -> String:
 	var runtime = owner_simulation().cars[id]
 	var item := body_for(id)
@@ -743,12 +820,10 @@ func _recover_invalid_world(id: String) -> String:
 	runtime.command = Command.create(0.0, 0.0, 1.0, 0.0)
 	runtime.executed_command = runtime.command
 	runtime.recovery_count += 1
-	runtime.planner.reset()
 	runtime.last_planner_telemetry = {}
 	item.intent = {}
 	item.recovery_hold_ticks = 12
 	item.support.air_velocity_world_m_s = Vector3.ZERO
-	owner_simulation().rules.note_respawn(id)
 	return ""
 
 func _route_heading(station: float) -> float:
