@@ -128,7 +128,9 @@ _ci_start_watchdog() {
 	_csw_target="$1"
 	_csw_timeout="$2"
 	_csw_grace="$3"
-	_csw_dir="${CI_LOG_DIR:-${TMPDIR:-/tmp}}"
+	# Discovery runs before CI_LOG_DIR is initialized. CI_OUT is already
+	# created by ci.sh and remains usable when TMPDIR names a missing path.
+	_csw_dir="${CI_LOG_DIR:-${CI_OUT:-${TMPDIR:-/tmp}}}"
 	_CI_WATCHDOG_STOP="$(mktemp "$_csw_dir/.ci-watchdog.XXXXXX" 2>/dev/null)" ||
 		ci_die "cannot create watchdog state file in $_csw_dir"
 	printf 'run\n' >"$_CI_WATCHDOG_STOP" || ci_die "cannot initialize watchdog state file"

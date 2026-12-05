@@ -44,3 +44,22 @@ wait-retry revision has no independent verdict: the ERNIE route was rate-limited
 GLM returned without a verdict, and Flint and Mistral timed out. After those
 alternatives, the user-authorized waiver applies; this is a review gap, not an
 approval.
+
+## Hosted discovery correction
+
+Hosted run `47507237068` for `bdc8e0d` failed export preparation: its
+verified-template tooling self-test reported 29 failures. Several cases use a
+`TMPDIR` path that has not been created. Engine discovery runs after `CI_OUT`
+is created but before `CI_LOG_DIR` is set; the new watchdog previously tried
+to create its state file under the missing `TMPDIR`. A focused reproduction
+exited 2 before the correction and 0 afterward. Watchdog state now uses
+`CI_OUT` at that stage, falling back to `TMPDIR` only when neither CI directory
+is available. The new missing-directory regression failed before the change
+and the expanded suite passed with both `sh` and Dash. A fresh hosted run is
+needed to establish whether this also resolves the complete export suite.
+
+An independent Nemotron review covered the corrected file hashes and found no
+blocking issue. Its report misdates the review as 2025 and attributes the
+missing directory to the CI provider; the failing self-tests intentionally set
+that path. It did not independently execute the tests. A GLM review ended
+without a written verdict; an alternate Mistral review was requested.

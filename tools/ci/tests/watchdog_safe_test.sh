@@ -108,7 +108,12 @@ _watchdog_test_worker() {
 		printf '%s\n' "$_wtt_rc" >"$WATCHDOG_TEST_CASE/worker.rc"
 		exit "$_wtt_rc"
 		;;
-	discovery-normal)
+	discovery-normal | discovery-missing-tmp)
+		if [ "$WATCHDOG_TEST_MODE" = discovery-missing-tmp ]; then
+			CI_LOG_DIR=""
+			TMPDIR="$WATCHDOG_TEST_CASE/not-created"
+			export TMPDIR
+		fi
 		GODOT_BIN="$WATCHDOG_TEST_CASE/fake-godot"
 		ci_find_godot
 		_wtt_rc=$?
@@ -237,7 +242,7 @@ discovery)
 	printf '4.7.2.stable.official.ed1daf0bf\n'
 	exit 0
 	;;
-discovery-normal)
+discovery-normal | discovery-missing-tmp)
 	printf '4.7.2.stable.official.ed1daf0bf\n'
 	exit 0
 	;;
@@ -455,6 +460,26 @@ fi
 set -- "$_discovery_normal/out"/.ci-godot-version.*
 if [ -e "$1" ]; then
 	_fail_detail "ordinary engine discovery left its version capture file behind"
+fi
+
+# The export self-tests intentionally pass a not-yet-created TMPDIR. During
+# discovery CI_OUT already exists, while CI_LOG_DIR has not been initialized.
+_missing_tmp="$_TEST_DIR/discovery-missing-tmp"
+mkdir -p "$_missing_tmp/logs" "$_missing_tmp/out"
+cp "$_TEST_DIR/fake-godot" "$_missing_tmp/fake-godot"
+WATCHDOG_TEST_CASE="$_missing_tmp"
+WATCHDOG_TEST_MODE=discovery-missing-tmp
+export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_missing_tmp/worker.log" 2>&1 &
+_missing_tmp_worker=$!
+wait "$_missing_tmp_worker"
+_missing_tmp_rc=$?
+if [ "$_missing_tmp_rc" -ne 0 ] || [ ! -f "$_missing_tmp/worker.result" ] ||
+	! grep -q '^rc=0 version=4\.7\.2\.stable\.official\.ed1daf0bf$' "$_missing_tmp/worker.result"; then
+	_fail_detail "engine discovery failed with a nonexistent TMPDIR and valid CI_OUT"
+fi
+if [ -e "$_missing_tmp/not-created" ]; then
+	_fail_detail "engine discovery created the nonexistent TMPDIR"
 fi
 
 if [ "$_fail" -ne 0 ]; then

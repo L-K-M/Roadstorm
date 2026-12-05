@@ -1714,3 +1714,8 @@ review was waived after alternate routes returned no verdict, as authorized;
 PID-reuse and uncatchable-termination limits remain. The earlier unsafe test
 is quarantined, with any effect before the restart unknown. See
 [watchdog evidence](evidence/ci-watchdog-cleanup-20261205.md).
+
+Hosted run `47507237068` for `bdc8e0d` failed export preparation. A focused
+regression reproduced an engine-discovery failure when `TMPDIR` did not exist;
+the watchdog now uses the already-created CI output directory in that phase.
+Focused shell checks pass, and the complete hosted export suite must rerun.
