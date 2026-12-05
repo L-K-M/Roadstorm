@@ -2033,3 +2033,9 @@ the immediate-exit audio warning and audible race validation remain open.
 The RaceWorld configured-event lab now uses a Stock fixture when no saved
 profile is bound, and records a failed case if setup fails. Garage integration
 is covered separately. [Evidence](evidence/race-world-fixture-20261205.md).
+
+A pure recovery-anchor selector now has focused validation for progress caps,
+blocked candidates and deterministic ties. It consumes supplied safety facts;
+it is not yet connected to live recovery. The one-second reset, occupancy,
+rollback and immunity gates remain open.
+[Evidence](evidence/recovery-anchor-selector-20261205.md).
