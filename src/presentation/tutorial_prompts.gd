@@ -61,6 +61,7 @@ func _ready() -> void:
 	if lab != null:
 		_last_reset_count = lab.reset_count
 		lab.reset_committed.connect(_on_reset_committed)
+		lab.drift_phase_committed.connect(_observe_drift_phase)
 	refresh()
 
 
@@ -127,18 +128,25 @@ func _process(_delta: float) -> void:
 		2:
 			if speed > 1.0 and heading_delta > 0.001:
 				_advance()
-		3:
-			if lab.drift_phase in [DriftPhase.Phase.ENTRY, DriftPhase.Phase.SUSTAINED]:
-				_drift_seen = true
-				_advance()
-		4:
-			if _drift_seen and lab.drift_phase == DriftPhase.Phase.GRIP:
-				_advance()
+		3, 4:
+			_observe_drift_phase(lab.drift_phase)
 		5:
 			if lab.reset_count > _last_reset_count:
 				_advance()
 	_last_speed = speed
 	_last_heading = lab.state.heading_rad
+
+
+# Committed transition signals preserve drift and grip even when render frames
+# are delayed; sampling the current phase also handles an already active drift.
+func _observe_drift_phase(phase: int) -> void:
+	if skipped:
+		return
+	if step == 3 and phase in [DriftPhase.Phase.ENTRY, DriftPhase.Phase.SUSTAINED]:
+		_drift_seen = true
+		_advance()
+	elif step == 4 and _drift_seen and phase == DriftPhase.Phase.GRIP:
+		_advance()
 
 
 func _on_reset_committed(reset_count: int) -> void:

@@ -155,8 +155,14 @@ func _navigation_case() -> void:
 		_check(brake_command != null and brake_command.brake == 1.0 and brake_command.handbrake == 0.0,
 			"S is routed as brake")
 		game._tutorial._skip()
+		lab.drift_phase_committed.emit(DriftPhase.Phase.ENTRY)
+		lab.drift_phase_committed.emit(DriftPhase.Phase.GRIP)
+		_check(game._tutorial.skipped and game._tutorial.step == 3, "skipped tutorial ignores committed phase events")
 		_check(game._tutorial.status_label.text.contains("skipped"), "tutorial skip honest")
 		game._tutorial.replay()
+		lab.drift_phase_committed.emit(DriftPhase.Phase.ENTRY)
+		lab.drift_phase_committed.emit(DriftPhase.Phase.GRIP)
+		_check(game._tutorial.step == 0 and not game._tutorial.skipped, "replay ignores old phase events before drift step")
 		_check(game._tutorial.step == 0 and not game._tutorial.skipped, "tutorial replay")
 		lab.set_auto_tick(false)
 		var tutorial = game._tutorial
@@ -269,13 +275,14 @@ func _navigation_case() -> void:
 			if driven == null or driven.status != MotorBodyAdapter.Status.COMMITTED:
 				break
 			driven_ticks += 1
-			game._tutorial._process(0.0)
 			if lab.drift_event == DriftPhase.Event.DRIFT_ENTRY_HANDBRAKE:
 				handbrake_entry_seen = true
 			if lab.drift_phase in [DriftPhase.Phase.ENTRY, DriftPhase.Phase.SUSTAINED]:
 				drift_seen = true
 			if drift_seen and lab.drift_phase == DriftPhase.Phase.GRIP:
 				grip_seen = true
+		# Simulate a render gap spanning the committed drift and recovery.
+		game._tutorial._process(0.0)
 		print("DRIVEN_TUTORIAL_PROBE ", JSON.stringify({"ticks": driven_ticks, "handbrake": use_handbrake,
 			"drift_seen": drift_seen, "grip_seen": grip_seen, "handbrake_entry_seen": handbrake_entry_seen,
 			"tutorial_step": game._tutorial.step, "failed": lab.failed, "halted": lab.halted}))
@@ -292,8 +299,19 @@ func _navigation_case() -> void:
 	var attempt_before_reset := int(FlowSceneScript.flow.snapshot().attempt_id)
 	var body_before_reset := lab.body.get_instance_id()
 	var camera_before_reset := lab.camera_rig.get_camera().get_instance_id()
+	var phase_events: Array = []
+	lab.drift_phase_committed.connect(func(phase: int) -> void: phase_events.append(phase))
+	var phase_events_before_invalid := phase_events.size()
+	var invalid_tick = lab.step_once(null)
+	_check(invalid_tick != null and invalid_tick.status != MotorBodyAdapter.Status.COMMITTED
+		and phase_events.size() == phase_events_before_invalid, "invalid command emits no phase event")
+	lab.reset_to_authored_start()
 	lab._fail("explicit reset recovery fixture")
 	_check(lab.failed, "genuine failure remains until explicit reset")
+	var phase_events_before_refusal := phase_events.size()
+	var refused_tick = lab.step_once(DriverCommand.create(1.0, 1.0, 0.0, 1.0))
+	_check(refused_tick == null and phase_events.size() == phase_events_before_refusal,
+		"refused tick emits no committed phase event")
 	game._open_pause()
 	_check(game._paused and not lab._running, "pause stops lab")
 	_check(_find_button(game._pause_panel, "Reset Car") != null, "pause reset action present")

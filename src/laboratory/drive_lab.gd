@@ -264,6 +264,8 @@ var adapter_config: MotorBodyAdapter.Config = null
 var scripted_commands: Array = []
 ## Emitted only after an explicit reset has reconciled every owned record.
 signal reset_committed(reset_count: int)
+## A phase transition published after a fully committed driving tick.
+signal drift_phase_committed(phase: int)
 
 var body: CharacterBody3D = null
 var hull_shape: BoxShape3D = null
@@ -1625,6 +1627,7 @@ func step_once(command) -> MotorBodyAdapter.Result:
 		state = published
 		ticks_committed += 1
 		_record_shift_event(proposal)
+		var previous_drift_phase := drift_phase
 		# Commit the drift proposal for this published tick. A refused proposal
 		# leaves the prior drift state and records no transition; the neutral
 		# motor input already reproduced grip on this tick.
@@ -1661,6 +1664,8 @@ func step_once(command) -> MotorBodyAdapter.Result:
 		_append_tick_log(result)
 		_update_presentation()
 		_update_audio_feedback(command)
+		if drift_proposal != null and drift_phase != previous_drift_phase:
+			drift_phase_committed.emit(drift_phase)
 		return result
 	var reason := result.rejection_reason
 	if reason.is_empty():

@@ -1970,3 +1970,13 @@ remapping and controller prompts remain open. One focused review passed; the
 second final recheck for the tutorial checkpoint was waived after alternate
 routes timed out or hit a rate limit.
 [Evidence](evidence/tutorial-control-prompts-20261205.md).
+
+## 2026-12-05 Tutorial drift cadence
+
+DriveLab now publishes committed drift-phase transitions to the tutorial, so
+its drift and recovery steps can advance across an intentionally extreme
+render gap. The 167-check UI lab and 10,977-check DriveLab validator pass,
+and a 400-tick selected-state trace matches the baseline. Audio shutdown
+warnings and real-frame cadence remain open. One independent review passed;
+the second was waived after two review routes timed out.
+[Evidence](evidence/tutorial-drift-cadence-20261205.md).
