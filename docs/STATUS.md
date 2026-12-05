@@ -1798,3 +1798,12 @@ cases passed; neither is a training run. One independent review and scoped
 recheck were completed; a second route timed out and was waived under the
 user's direction. Full-route, contact/reward, throughput, performance and
 learning acceptance remain open. [Evidence](evidence/jolt-learning-transport-lab-20261205.md).
+
+## 2026-12-05 Jolt recovery-hold anchor guard
+
+A held Jolt racer is re-anchored if its body moves away from its validated
+safe pose; a refused re-anchor restores its pre-attempt body transform. The
+focused regression, eight-car runtime lab, legacy trace and motion-tick checks
+passed locally. Two independent reviews and scoped rechecks are recorded.
+The 4 ms race budget and release gates remain open.
+[Evidence](evidence/jolt-recovery-hold-20261205.md).

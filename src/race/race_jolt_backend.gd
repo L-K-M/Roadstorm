@@ -255,6 +255,18 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			return _refuse("missing Jolt body " + str(id))
 		var start := item.body.global_transform
 		if item.recovery_hold_ticks > 0:
+			# A held racer must remain at its validated static-safe anchor. If an
+			# outside move displaced it, revalidate placement before a zero-motion
+			# proposal can commit an overlapping hull.
+			if start != item.last_safe_transform:
+				var hold_error := _recover_invalid_world(id)
+				if not hold_error.is_empty():
+					# Anchor probing can move the body even when it refuses.
+					item.body.global_transform = start
+					return _refuse("Jolt held-body recovery refused: " + hold_error)
+				last_invalid_world_recoveries.append(id)
+				invalid_world_recoveries += 1
+				start = item.body.global_transform
 			item.recovery_hold_ticks -= 1
 			recovered[id] = true
 			proposals.append(_zero_input(str(id), item, start))
