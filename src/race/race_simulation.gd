@@ -895,11 +895,16 @@ func _reset_drift(p_runtime: CarRuntime) -> void:
 func _proximity_pairs() -> Array:
 	var pairs: Array = []
 	var ids := state.ranking()
+	if ids.size() < 2:
+		return pairs
+	var traffic_distances: Array[float] = []
+	for id in ids:
+		traffic_distances.append(_traffic_distance(str(id)))
 	for first in range(ids.size()):
 		for second in range(first + 1, ids.size()):
 			var a: CarRuntime = cars[ids[first]]
 			var b: CarRuntime = cars[ids[second]]
-			if absf(_traffic_distance(str(ids[first])) - _traffic_distance(str(ids[second]))) <= CONTACT_DISTANCE_M and absf(a.lateral_m - b.lateral_m) <= CONTACT_DISTANCE_M:
+			if absf(traffic_distances[first] - traffic_distances[second]) <= CONTACT_DISTANCE_M and absf(a.lateral_m - b.lateral_m) <= CONTACT_DISTANCE_M:
 				a.proximity_ticks += 1
 				b.proximity_ticks += 1
 				if drift_phase_revision != 0:

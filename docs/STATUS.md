@@ -1830,3 +1830,11 @@ the 1,500-tick eight-car race, race-rules and Jolt protocol checks passed; the
 three final-source attempts timed out and were waived under the user's
 direction. This is not whole-race, learning, performance or release acceptance.
 [Evidence](evidence/jolt-progress-correction-20261205.md).
+
+## 2026-12-05 Jolt proximity lookup reuse
+
+The proximity pass now reads each physical traffic distance once per call.
+Focused behavior checks and a byte-identical 120-tick Jolt trace passed; an
+isolated call benchmark improved, while contended whole-race samples could not
+establish a speedup. The 4 ms target remains open. Independent review attempts
+timed out and were waived under the user's direction. [Evidence](evidence/jolt-proximity-cache-20261205.md).
