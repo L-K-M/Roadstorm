@@ -1911,3 +1911,13 @@ provisional starter retune. The previous expectations caused three failures;
 the corrected lab passed all 4,133 checks on a fresh source archive. No
 handling settings changed, and old steering-dependent evidence remains
 superseded. [Evidence](evidence/classic-calibration-golden-20261205.md).
+
+## 2026-12-05 Jolt tick failure restoration
+
+The Jolt backend now restores race-visible car, body, planner and rules state
+when a returned rules, recovery-placement or race-state failure occurs after
+motion but before the race clock commits. This is compensating rollback, not
+atomic physics. The retained failure and retry labs pass; the eight-car 4 ms
+budget remains unmet. The required independent candidate reviews were waived
+under the user's instruction after the available attempts timed out or hit
+usage limits. [Evidence](evidence/jolt-tick-transaction-20261205.md).

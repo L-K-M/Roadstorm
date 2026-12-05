@@ -300,6 +300,40 @@ class CarRuleState extends RefCounted:
 	var reset_anchor_index := -1
 	var reset_anchor_station_s := 0.0
 
+	func assign_from(other: CarRuleState) -> void:
+		participant_id = other.participant_id
+		has_last_progress = other.has_last_progress
+		last_total_progress_m = other.last_total_progress_m
+		last_progress_in_lap_m = other.last_progress_in_lap_m
+		last_lap_index = other.last_lap_index
+		wrong_way_active = other.wrong_way_active
+		wrong_way_distance_m = other.wrong_way_distance_m
+		wrong_way_time_s = other.wrong_way_time_s
+		wrong_way_clear_distance_m = other.wrong_way_clear_distance_m
+		wrong_way_clear_time_s = other.wrong_way_clear_time_s
+		stuck_active = other.stuck_active
+		stuck_time_s = other.stuck_time_s
+		stuck_clear_time_s = other.stuck_clear_time_s
+		immunity_s = other.immunity_s
+		off_corridor = other.off_corridor
+		off_corridor_start_progress_m = other.off_corridor_start_progress_m
+		off_corridor_time_s = other.off_corridor_time_s
+		missed_gate_index = other.missed_gate_index
+		missed_gate_time_s = other.missed_gate_time_s
+		shortcut_detected = other.shortcut_detected
+		shortcut_latched = other.shortcut_latched
+		shortcut_reason = other.shortcut_reason
+		shortcut_penalty = other.shortcut_penalty
+		reset_anchor_index = other.reset_anchor_index
+		reset_anchor_station_s = other.reset_anchor_station_s
+
+
+## Reusable snapshot of mutable rule data until the race tick commits.
+class TickCheckpoint extends RefCounted:
+	var state_refs: Dictionary = {}
+	var state_values: Dictionary = {}
+	var last_decisions: Dictionary = {}
+
 
 # --- Live state --------------------------------------------------------------
 
@@ -540,6 +574,29 @@ func immunity_remaining_s(p_participant_id: String) -> float:
 	if state == null:
 		return 0.0
 	return state.immunity_s
+
+
+## Snapshot mutable rule state before the enclosing race tick is committed.
+func checkpoint_tick(target: TickCheckpoint) -> void:
+	target.state_refs.clear()
+	for id in _car_states:
+		var current: CarRuleState = _car_states[id]
+		var values: CarRuleState = target.state_values.get(id)
+		if values == null:
+			values = CarRuleState.new()
+			target.state_values[id] = values
+		values.assign_from(current)
+		target.state_refs[id] = current
+	target.last_decisions = _last_decisions
+
+
+func restore_tick(saved: TickCheckpoint) -> void:
+	_car_states.clear()
+	for id in saved.state_refs:
+		var original: CarRuleState = saved.state_refs[id]
+		original.assign_from(saved.state_values[id])
+		_car_states[id] = original
+	_last_decisions = saved.last_decisions
 
 
 ## Starts a respawn-immunity timer without touching authoritative car state.

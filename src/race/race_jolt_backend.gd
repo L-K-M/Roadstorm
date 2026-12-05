@@ -38,8 +38,25 @@ enum InitialPlacement { CLAMPED, PRESERVE_PREPARED }
 class PreparationCheckpoint extends RefCounted:
 	var id := ""
 	var car: CarState
-	var heading := 0.0
-	var grounded := false
+	var car_values := CarState.new()
+	var body_transform := Transform3D()
+	var anchor := Transform3D()
+	var projection_station := 0.0
+	var projection_valid := false
+	var last_result: MotionTick.CarResult
+	var station := 0.0
+	var distance := 0.0
+	var lateral := 0.0
+	var recovery_count := 0
+	var hold_ticks := 0
+	var last_rules: Dictionary
+	var had_physics := false
+	var previous_physics: Variant
+	var drift_state: Variant
+	var drift_phase := 0
+	var drift_blend := 0.0
+	var previous_forward_speed := 0.0
+	var drift_contact := false
 	var command: DriverCommand
 	var executed_command: DriverCommand
 	var planner_telemetry: Dictionary
@@ -91,11 +108,13 @@ var invalid_world_recoveries := 0
 var last_invalid_world_recoveries: Array[String] = []
 # Optional, private lab witness. Unset during normal racing.
 var _yaw_retry_observer := Callable()
-# Recovery side effects remain provisional until the coordinated motion commits.
+# Tick side effects remain provisional until race-state advancement succeeds.
 var _recovery_journal: Dictionary = {}
 var _held_tick_journal: Dictionary = {}
-var _planning_journal: Array[CarBody] = []
-var _recovery_precommit_active := false
+var _tick_car_journal: Array[CarBody] = []
+var _tick_provisional := false
+var _rules_checkpoint := RaceRules.TickCheckpoint.new()
+var _rules_checkpoint_active := false
 
 func owner_simulation():
 	return _simulation_ref.get_ref() if _simulation_ref != null else null
@@ -115,8 +134,9 @@ func shutdown() -> void:
 	_yaw_retry_observer = Callable()
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
-	_planning_journal.clear()
-	_recovery_precommit_active = false
+	_tick_car_journal.clear()
+	_tick_provisional = false
+	_rules_checkpoint_active = false
 	route = null
 	motion = null
 
@@ -308,22 +328,28 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		return _step_countdown()
 	var previous_recovery_count := invalid_world_recoveries
 	var previous_recoveries: Array[String] = last_invalid_world_recoveries.duplicate()
+	var previous_motion_result := last_result
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
-	_planning_journal.clear()
-	_recovery_precommit_active = true
+	_tick_car_journal.clear()
+	_tick_provisional = true
+	_rules_checkpoint_active = false
 	var result := _step_running(p_overrides)
-	if not bool(result.get("ok", false)) and _recovery_precommit_active:
+	if not bool(result.get("ok", false)) and _tick_provisional:
+		if _rules_checkpoint_active:
+			owner_simulation().rules.restore_tick(_rules_checkpoint)
+			last_result = previous_motion_result
 		_restore_prepared_recoveries()
-		_restore_prepared_planning()
+		_restore_tick_cars()
 		for id in _held_tick_journal:
 			body_for(str(id)).recovery_hold_ticks = _held_tick_journal[id]
 		invalid_world_recoveries = previous_recovery_count
 		last_invalid_world_recoveries = previous_recoveries
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
-	_planning_journal.clear()
-	_recovery_precommit_active = false
+	_tick_car_journal.clear()
+	_tick_provisional = false
+	_rules_checkpoint_active = false
 	return result
 
 func _step_running(p_overrides: Dictionary) -> Dictionary:
@@ -351,6 +377,8 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		if item == null:
 			return _refuse("missing Jolt body " + str(id))
 		var start := item.body.global_transform
+		var will_plan: bool = owner_simulation()._needs_replan(owner_simulation().state.race_ticks, runtime)
+		_capture_tick_car(str(id), item, runtime, will_plan)
 		if item.recovery_hold_ticks > 0:
 			_held_tick_journal[id] = item.recovery_hold_ticks
 			# A held racer must remain at its validated static-safe anchor. If an
@@ -380,8 +408,6 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			start = item.body.global_transform
 			proposals.append(_zero_input(str(id), item, start))
 			continue
-		var will_plan: bool = owner_simulation()._needs_replan(owner_simulation().state.race_ticks, runtime)
-		_capture_prepared_planning(str(id), item, runtime, will_plan)
 		var route_heading := _route_heading(runtime.station_m)
 		var start_heading := _body_heading(start)
 		# Planning and the motor must read the same committed body heading.
@@ -582,15 +608,13 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		last_result = motion.tick(proposals, owner_simulation().state.race_ticks, probe)
 	if not last_result.ok:
 		return _refuse("Jolt tick refused: " + last_result.reason)
-	# Successful motion is the commit boundary for recovery-specific side
-	# effects. The recovered input was already marked collision-immune.
+	# Motion is provisional until rules and race-state advancement succeed.
+	# Rules can mutate respawn and per-car history before that boundary.
+	owner_simulation().rules.checkpoint_tick(_rules_checkpoint)
+	_rules_checkpoint_active = true
 	for id in _recovery_journal:
 		owner_simulation().cars[id].planner.reset()
 		owner_simulation().rules.note_respawn(str(id))
-	_recovery_journal.clear()
-	_held_tick_journal.clear()
-	_planning_journal.clear()
-	_recovery_precommit_active = false
 	var tick_inputs: Dictionary = {}
 	for input in proposals:
 		var id := input.id
@@ -674,9 +698,16 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			for crossing in crossings_by_id[id]:
 				indices.append(crossing.gate_index)
 			tick_inputs[id] = {"progress_m": owner_simulation()._lap_progress(runtime.distance_m, participant.lap_index), "gate_indices": indices}
+	# RaceState validates running-tick inputs before it mutates participants.
+	# A successful advancement is the logical commit point for this backend.
 	var advanced = owner_simulation().state.advance_tick(tick_inputs)
 	if not bool(advanced.get("ok", false)):
 		return advanced
+	_recovery_journal.clear()
+	_held_tick_journal.clear()
+	_tick_car_journal.clear()
+	_tick_provisional = false
+	_rules_checkpoint_active = false
 	_commit_record(advanced["events"])
 	if impact_feed != null:
 		last_impact_report = impact_feed.accept(last_result, false)
@@ -792,14 +823,31 @@ func _failed_car_id(reason: String) -> String:
 	var prefix := reason.split(":", false, 1)[0].strip_edges()
 	return prefix if bodies.has(prefix) else ""
 
-# Keep rollback state for the fields mutated by sensing and planning. The
-# per-car record and planner checkpoint are reused across committed ticks.
-func _capture_prepared_planning(id: String, item: CarBody, runtime, will_plan: bool) -> void:
+# Save the car, body and planner state touched before the race clock commits.
+# The per-car record and planner checkpoint are reused across committed ticks.
+func _capture_tick_car(id: String, item: CarBody, runtime, will_plan: bool) -> void:
 	var saved := item.preparation
 	saved.id = id
 	saved.car = runtime.car
-	saved.heading = runtime.car.heading_rad
-	saved.grounded = runtime.car.grounded
+	saved.car_values.assign_from(runtime.car)
+	saved.body_transform = item.body.global_transform
+	saved.anchor = item.last_safe_transform
+	saved.projection_station = item.projection_station_s
+	saved.projection_valid = item.projection_valid
+	saved.last_result = item.last_result
+	saved.station = runtime.station_m
+	saved.distance = runtime.distance_m
+	saved.lateral = runtime.lateral_m
+	saved.recovery_count = runtime.recovery_count
+	saved.hold_ticks = item.recovery_hold_ticks
+	saved.last_rules = runtime.last_rules
+	saved.had_physics = runtime.last_rules.has("physics")
+	saved.previous_physics = runtime.last_rules.get("physics")
+	saved.drift_state = runtime.drift_phase_state
+	saved.drift_phase = runtime.drift_phase
+	saved.drift_blend = runtime.drift_blend
+	saved.previous_forward_speed = runtime.previous_forward_speed_m_s
+	saved.drift_contact = runtime.drift_contact
 	saved.command = runtime.command
 	saved.executed_command = runtime.executed_command
 	saved.planner_telemetry = runtime.last_planner_telemetry
@@ -812,16 +860,35 @@ func _capture_prepared_planning(id: String, item: CarBody, runtime, will_plan: b
 	saved.support_transform = item.support_transform
 	saved.cached_support_distance = item.cached_support_distance_m
 	saved.collision_mask = item.body.collision_mask
-	_planning_journal.append(item)
+	_tick_car_journal.append(item)
 
 
-func _restore_prepared_planning() -> void:
-	for item in _planning_journal:
+func _restore_tick_cars() -> void:
+	for item in _tick_car_journal:
 		var saved := item.preparation
 		var runtime = owner_simulation().cars[saved.id]
 		runtime.car = saved.car
-		runtime.car.heading_rad = saved.heading
-		runtime.car.grounded = saved.grounded
+		runtime.car.assign_from(saved.car_values)
+		item.body.global_transform = saved.body_transform
+		item.last_safe_transform = saved.anchor
+		item.projection_station_s = saved.projection_station
+		item.projection_valid = saved.projection_valid
+		item.last_result = saved.last_result
+		runtime.station_m = saved.station
+		runtime.distance_m = saved.distance
+		runtime.lateral_m = saved.lateral
+		runtime.recovery_count = saved.recovery_count
+		item.recovery_hold_ticks = saved.hold_ticks
+		runtime.last_rules = saved.last_rules
+		if saved.had_physics:
+			runtime.last_rules["physics"] = saved.previous_physics
+		else:
+			runtime.last_rules.erase("physics")
+		runtime.drift_phase_state = saved.drift_state
+		runtime.drift_phase = saved.drift_phase
+		runtime.drift_blend = saved.drift_blend
+		runtime.previous_forward_speed_m_s = saved.previous_forward_speed
+		runtime.drift_contact = saved.drift_contact
 		runtime.command = saved.command
 		runtime.executed_command = saved.executed_command
 		runtime.last_planner_telemetry = saved.planner_telemetry

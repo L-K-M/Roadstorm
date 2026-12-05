@@ -136,6 +136,25 @@ func copy() -> CarState:
 
 
 ## Every numeric field must be finite for the pure kernel to accept the state.
+## Restore values without replacing the object held by race consumers.
+func assign_from(other: CarState) -> void:
+	position_m = other.position_m
+	velocity_m_s = other.velocity_m_s
+	heading_rad = other.heading_rad
+	grounded = other.grounded
+	surface_id = other.surface_id
+	reverse_engaged = other.reverse_engaged
+	reverse_hold_s = other.reverse_hold_s
+	gear_index = other.gear_index
+	drift_active = other.drift_active
+	drift_timer_s = other.drift_timer_s
+	drift_slip_deg = other.drift_slip_deg
+	surge_cooldown_s = other.surge_cooldown_s
+	drafting_active = other.drafting_active
+	contact_immunity_s = other.contact_immunity_s
+	valid_progress_m = other.valid_progress_m
+
+
 func is_finite() -> bool:
 	var scalars := [
 		position_m.x,
