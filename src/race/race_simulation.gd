@@ -596,8 +596,9 @@ func _observation(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntim
 		neighbour.participant_id = other_id
 		neighbour.route_gap_m = gap
 		neighbour.lateral_gap_m = other.lateral_m - p_runtime.lateral_m
-		neighbour.rel_forward_speed_m_s = other.car.forward_speed_m_s() - p_runtime.car.forward_speed_m_s()
-		neighbour.rel_lateral_speed_m_s = other.car.lateral_speed_m_s() - p_runtime.car.lateral_speed_m_s()
+		# Ego car state is unchanged while this observation is assembled.
+		neighbour.rel_forward_speed_m_s = other.car.forward_speed_m_s() - observation.ego_speed_m_s
+		neighbour.rel_lateral_speed_m_s = other.car.lateral_speed_m_s() - observation.ego_lateral_speed_m_s
 		observation.neighbors.append(neighbour)
 	return observation
 

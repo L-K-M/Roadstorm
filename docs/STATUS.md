@@ -1939,3 +1939,13 @@ checksum-matched standalone archive and two private offline uv reproductions.
 The comparison adds evidence for installed files, relocation and bytecode,
 while preserving the open signature, version-pin and training-readiness gaps.
 No training was run. [Evidence](evidence/m4b-interpreter-tree-comparison-20261205.md).
+
+## 2026-12-05 Observation ego-speed reuse
+
+Race observations reuse ego speed projections within the neighbor loop.
+Focused boundary and invalid-input checks and baseline trace comparisons pass;
+the measured eight-car scenario remains above the 4 ms budget. One reviewer
+completed a conditional review; its full-race and repeated-recovery comparisons
+remain open. The second review was waived under the user's instruction after
+alternate routes timed out.
+[Evidence](evidence/jolt-observation-ego-speed-20261205.md).
