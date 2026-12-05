@@ -45,6 +45,9 @@
     ],
     "deepseek": [
       "deepseek"
+    ],
+    "hy4": [
+      "hy4"
     ]
   },
   "route_name_lexicon": [
@@ -570,6 +573,28 @@
         "VIBE_ACTIVE_MODEL=",
         "through Vibe",
         "Mistral Large 4 via Vibe"
+      ]
+    },
+    {
+      "id": "opencode-hy4",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
+      "roles": [
+        "review"
+      ],
+      "family": "hy4",
+      "service": "OpenCode hosted free model",
+      "models": [
+        "opencode/hy4-flash-free"
+      ],
+      "terms": [
+        "provenance/provider_terms/opencode/INTAKE.md"
+      ],
+      "identifiers": [
+        "opencode/hy4-flash-free"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "opencode/hy4-flash-free"
       ]
     },
     {

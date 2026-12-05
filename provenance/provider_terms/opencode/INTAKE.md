@@ -5,6 +5,7 @@ Covers the routes that ran through OpenCode:
 | Route | What OpenCode provided | Model |
 | --- | --- | --- |
 | `opencode-deepseek` | Hosted free model (OpenCode inference endpoint) | `opencode/deepseek-v4.1-flash-free` |
+| `opencode-hy4` | Hosted free model | `opencode/hy4-flash-free`; upstream host and model-specific terms unverified |
 | `opencode-seaglass` | Hosted free stealth model | `opencode/seaglass-alpha-free` |
 | `opencode-particle` | Hosted free model recorded as "Particle-1 free" | exact ID not recorded |
 | `opencode-zai-glm` | Harness only; the model came from the Z.ai coding-plan provider | `zai-coding-plan/glm-5.4`, `zai-coding-plan/glm-5.3` |
@@ -71,6 +72,8 @@ captured below.
   DeepSeek's own public terms are captured separately in
   [`../opencode-deepseek/INTAKE.md`](../opencode-deepseek/INTAKE.md) as
   candidates only; their applicability through OpenCode is unknown.
+- The upstream host and model-specific terms for `opencode/hy4-flash-free`
+  are unverified.
 - The maker of Seaglass Alpha (a stealth model) and of Particle-1, and any
   terms of those makers.
 - For `opencode-zai-glm` and `opencode-stepfun`, OpenCode is the harness; the

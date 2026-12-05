@@ -1641,3 +1641,12 @@ before/fix-after regression, the existing bridge suites, the complete bridge
 lab and the strict local build pass. This is a guard against unsupported use;
 full Jolt reset lifecycle and training parity remain open. See
 [reset guard evidence](evidence/jolt-attached-reset-guard-20261205.md).
+
+## 2026-12-05 Jolt decision contact sampling
+
+An opt-in one-car real-Jolt lab demonstrates that a committed wall event on
+the first tick of a twelve-tick decision is absent from the per-tick report
+sampled at the decision boundary. That report is intentionally per tick;
+decision-level consumers must collect it during the decision. The no-wall
+control and runner failure controls pass. This is not multi-car or training
+parity evidence. See [contact evidence](evidence/jolt-decision-contact-20261205.md).
