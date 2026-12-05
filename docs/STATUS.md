@@ -1689,3 +1689,6 @@ lab, failure controls, strict build and two independent candidate reviews pass.
 It is not wired into training: physical curriculum placement, contact/reward
 semantics, long-run behavior and performance remain open. The existing
 training and release gates are unchanged. [Host evidence](evidence/jolt-training-host-20261205.md).
+The coordinator reran the complete host lab from a fresh archive of `789ba7a`:
+96 positive checks and both intended negative controls passed. Hosted checks
+for that commit are running.
