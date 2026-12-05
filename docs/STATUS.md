@@ -1680,3 +1680,12 @@ workflow. This strengthens archive provenance without establishing the
 historical installation archive or all installed-file identities. Interpreter
 version reconciliation and the final training environment gates remain open.
 [Attestation evidence](evidence/m4b-interpreter-attestation-20261205.md).
+
+## 2026-12-05 Opt-in Jolt training host
+
+A reusable development host now owns and reconstructs a private Jolt world
+around a caller-configured training bridge. Its 96-check real-Jolt lifecycle
+lab, failure controls, strict build and two independent candidate reviews pass.
+It is not wired into training: physical curriculum placement, contact/reward
+semantics, long-run behavior and performance remain open. The existing
+training and release gates are unchanged. [Host evidence](evidence/jolt-training-host-20261205.md).
