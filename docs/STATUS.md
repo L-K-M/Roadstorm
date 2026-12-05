@@ -1931,3 +1931,11 @@ and ambiguous contacts still refuse. The real-Jolt fixture and opt-in race
 witness pass, but two spontaneous recovery cases and the 4 ms performance
 budget remain open. The second independent review was waived under the user's
 instruction after alternate routes timed out. [Evidence](evidence/jolt-static-contact-backoff-20261205.md).
+
+## 2026-12-05 Learning interpreter tree comparison
+
+The existing CPython 3.11.18 installation was compared with the retained
+checksum-matched standalone archive and two private offline uv reproductions.
+The comparison adds evidence for installed files, relocation and bytecode,
+while preserving the open signature, version-pin and training-readiness gaps.
+No training was run. [Evidence](evidence/m4b-interpreter-tree-comparison-20261205.md).
