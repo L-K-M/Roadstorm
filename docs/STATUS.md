@@ -1945,7 +1945,8 @@ No training was run. [Evidence](evidence/m4b-interpreter-tree-comparison-2026120
 Race observations reuse ego speed projections within the neighbor loop.
 Focused boundary and invalid-input checks and baseline trace comparisons pass;
 the measured eight-car scenario remains above the 4 ms budget. One reviewer
-completed a conditional review; its full-race and repeated-recovery comparisons
-remain open. The second review was waived under the user's instruction after
-alternate routes timed out.
+completed a conditional review. A subsequent six-recovery off-route trace
+matched the baseline, as did one completed six-car race. Broader race seeds
+and repeated stuck/shortcut comparisons remain open. The second review was
+waived under the user's instruction after alternate routes timed out.
 [Evidence](evidence/jolt-observation-ego-speed-20261205.md).

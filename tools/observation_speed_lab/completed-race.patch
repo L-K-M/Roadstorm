@@ -1,0 +1,22 @@
+--- a/tools/jolt_ranking_reuse_lab/runtime_trace_lab.gd
++++ b/tools/jolt_ranking_reuse_lab/runtime_trace_lab.gd
+@@ -24 +24 @@
+-const MAX_TICKS := 120
++const MAX_TICKS := 24000
+@@ -90,0 +91,2 @@
++		if tick > 0 and tick % 3000 == 0:
++			print("FULL_RACE_PROGRESS ", tick, " ", JSON.stringify(sim.state.results()))
+@@ -92 +94 @@
+-		if tick == INJECT_TICK:
++		if false:
+@@ -94 +96 @@
+-		var result: Dictionary = sim._step_tick(_overrides(tick))
++		var result: Dictionary = sim._step_tick({})
+@@ -119,0 +122,2 @@
++		"finished": sim.state.is_finished,
++		"final_results": sim.state.results(),
+@@ -139,0 +144 @@
++		"finished": sim.state.is_finished,
+@@ -213 +218 @@
+-		"max_ticks": 1000,
++		"max_ticks": 25000,

@@ -1,0 +1,34 @@
+--- a/tools/jolt_ranking_reuse_lab/runtime_trace_lab.gd
++++ b/tools/jolt_ranking_reuse_lab/runtime_trace_lab.gd
+@@ -24 +24 @@
+-const MAX_TICKS := 120
++const MAX_TICKS := 900
+@@ -92 +92 @@
+-		if tick == INJECT_TICK:
++		if tick in [30, 180, 330, 480, 630, 780]:
+@@ -105,0 +106 @@
++			"observations": _observations_at(sim, ranking),
+@@ -287 +288,21 @@
+-	}
+\ No newline at end of file
++	}
++
++func _observations_at(sim: RaceSimulation, order: Array) -> Array:
++	var out: Array = []
++	for id: String in order:
++		var runtime = sim.cars[id]
++		var observation = sim._observation(sim.state.participant(id), runtime, order)
++		out.append({"id": id, "valid": observation.is_valid(),
++			"reset_generation": observation.reset_generation,
++			"ego_forward": observation.ego_speed_m_s,
++			"ego_lateral": observation.ego_lateral_speed_m_s,
++			"recovery_count": runtime.recovery_count,
++			"neighbors": _neighbor_values(observation)})
++	return out
++
++
++func _neighbor_values(observation) -> Array:
++	var out: Array = []
++	for neighbor in observation.neighbors:
++		out.append([neighbor.participant_id, neighbor.rel_forward_speed_m_s, neighbor.rel_lateral_speed_m_s])
++	return out
