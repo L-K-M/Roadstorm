@@ -1980,3 +1980,12 @@ and a 400-tick selected-state trace matches the baseline. Audio shutdown
 warnings and real-frame cadence remain open. One independent review passed;
 the second was waived after two review routes timed out.
 [Evidence](evidence/tutorial-drift-cadence-20261205.md).
+
+## 2026-12-05 Near-zero wall tangent experiment
+
+The actual-race witness yielded a clear tangent for one human contact, but a
+private prototype only postponed recovery by one tick; a sampled shorter
+variant failed both the no-recovery and non-gluing checks. Both were rejected;
+no production physics changed. The separate unwitnessed AI case and the race
+performance budget remain unresolved.
+[Evidence](evidence/jolt-tangent-probe-20261205.md).
