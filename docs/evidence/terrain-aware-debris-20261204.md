@@ -84,3 +84,10 @@ development work and the existing Iceman review family. The previously
 ambiguous surface-review GLM route was confirmed from its local OpenCode
 session metadata. The provenance register passed its 24 tests after these
 corrections; provider/account limitations remain as recorded in the register.
+
+## 2026-12-05 committed-source recheck
+
+A fresh archive of `38ba22b` passed the maintained organic terrain runner:
+nine positive checks, with the no-wall and missing-event-ID controls failing
+as intended. Its import emitted no unexpected-NUL notices after the license
+decoder correction. This remains one controlled front-wall contact.
