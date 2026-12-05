@@ -1770,3 +1770,13 @@ legacy lifecycle and preparation controls pass. Three review routes timed out;
 the missing reviews were waived under the user's instruction. Jolt training
 and off-line preparation remain open. See
 [host difficulty evidence](evidence/jolt-host-difficulty-20261205.md).
+
+## 2026-12-05 Opt-in Jolt off-line preparation
+
+The development host can explicitly place the training car 0.8 m beyond the
+conservative corridor for off-line recovery, while default placement and later
+recovery remain clamped. The 58-check real-Jolt lab, failure controls, legacy
+host and default race checks pass within the documented Riviera samples. The
+8-car p99 target, complete training parity and release acceptance remain open.
+Review was waived after five routes produced no verdict, as authorized; it did
+not pass. See [off-line evidence](evidence/jolt-offline-preparation-20261205.md).

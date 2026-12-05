@@ -27,6 +27,10 @@ const GROUND_CLEARANCE_M := 0.05
 const MAX_FOOTPRINT_RISE_M := 0.36
 const MAX_INVALID_WORLD_RECOVERIES_PER_TICK := 8
 
+## Only trusted host setup may preserve its already validated initial offsets.
+## All normal grid placement and later recovery retain the historical clamp.
+enum InitialPlacement { CLAMPED, PRESERVE_PREPARED }
+
 class CarBody extends RefCounted:
 	var body: CharacterBody3D
 	var shape: BoxShape3D
@@ -135,31 +139,41 @@ func setup(p_world: World3D) -> String:
 	owner_simulation()._initial = owner_simulation().initial_state()
 	return ""
 
-func install_bodies(p_parent: Node) -> void:
+func install_bodies(p_parent: Node, p_placement: InitialPlacement = InitialPlacement.CLAMPED) -> void:
+	if p_placement not in [InitialPlacement.CLAMPED, InitialPlacement.PRESERVE_PREPARED]:
+		setup_error = "invalid initial placement mode"
+		return
 	for id in bodies:
 		var item: CarBody = bodies[id]
 		p_parent.add_child(item.body)
 	# Placement is deferred until Jolt has synchronized the newly added static
 	# world. No tick can run until setup_error is cleared by the scene caller.
-	_place_all.call_deferred()
+	_place_all.call_deferred(p_placement)
 
-func _place_all() -> void:
+func _place_all(p_placement: InitialPlacement = InitialPlacement.CLAMPED) -> void:
 	if not setup_error.is_empty() or owner_simulation() == null:
 		return
 	for id in bodies:
 		var runtime = owner_simulation().cars[id]
-		var error := place_on_route(str(id), runtime.station_m, runtime.lateral_m)
+		var error := _place_initial_or_recovery(str(id), runtime.station_m, runtime.lateral_m, p_placement)
 		if not error.is_empty():
 			setup_error = error
 			return
 
 func place_on_route(id: String, station: float, lateral: float) -> String:
+	# Public relocation and recovery always retain the normal road clamp.
+	return _place_initial_or_recovery(id, station, lateral, InitialPlacement.CLAMPED)
+
+
+func _place_initial_or_recovery(id: String, station: float, lateral: float, p_placement: InitialPlacement) -> String:
+	if p_placement not in [InitialPlacement.CLAMPED, InitialPlacement.PRESERVE_PREPARED]:
+		return "invalid initial placement mode"
 	var item := body_for(id)
 	if item == null:
 		return "unknown Jolt racer " + id
 	if not is_instance_valid(item.body):
 		return "Jolt racer body was freed: " + id
-	var legal_lateral: float = owner_simulation()._road_lateral(station, lateral)
+	var legal_lateral: float = lateral if p_placement == InitialPlacement.PRESERVE_PREPARED else owner_simulation()._road_lateral(station, lateral)
 	var pose = _route_transform(station, legal_lateral, _route_heading(station))
 	pose.origin.y += 3.0
 	item.body.global_transform = pose

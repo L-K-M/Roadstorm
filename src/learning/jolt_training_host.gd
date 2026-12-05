@@ -29,6 +29,11 @@ enum State {
 	SHUTDOWN,
 }
 
+## Off-line preparation is deliberately opt-in and limited to the trainable car.
+enum PreparationPolicy { IN_CORRIDOR, OFF_LINE_RECOVERY, KEEP_CURRENT }
+const OFF_LINE_EDGE_M := 0.8
+const OFF_LINE_TOLERANCE_M := 1.0e-6
+
 enum Operation {
 	NONE,
 	SETUP,
@@ -58,6 +63,7 @@ var _host: Node3D
 var _course: Node3D
 var _course_summary: Dictionary = {}
 var _prepare: Callable
+var _preparation_policy: PreparationPolicy = PreparationPolicy.IN_CORRIDOR
 var _prepared_positions: Dictionary = {}
 ## Planar world-anchor tolerance only (metres). This is deliberately not a
 ## route-coordinate parity claim: RouteProjection.project uses cached chords and
@@ -74,11 +80,12 @@ const PREPARATION_PLANAR_TOLERANCE_M := 0.01
 ## a preparation refusal and every other return is invalid. The callable is
 ## retained for deterministic same-configuration resets. Empty preparation
 ## preserves the historical setup/reset path. Only in-corridor arrangement is
-## supported: off_line_recovery is explicitly refused before Jolt can clamp it.
+## supported by default. The explicit OFF_LINE_RECOVERY policy permits only the
+## trainable car at the prescribed 0.8 m beyond the conservative corridor.
 ## A nonempty difficulty selects the reset difficulty; empty retains the bridge's
 ## current choice. Invalid choices are refused before the caller is changed.
-func setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable(), p_difficulty: String = "") -> Dictionary:
-	var started := start_setup(p_tree, p_bridge, p_scene, p_seed, p_prepare, p_difficulty)
+func setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable(), p_difficulty: String = "", p_policy: PreparationPolicy = PreparationPolicy.IN_CORRIDOR) -> Dictionary:
+	var started := start_setup(p_tree, p_bridge, p_scene, p_seed, p_prepare, p_difficulty, p_policy)
 	if not bool(started.get("ok", false)):
 		return started
 	var pending: PendingOperation = started["operation"]
@@ -89,7 +96,7 @@ func setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription,
 ## Non-awaiting setup entry point for callers that need to inspect or cancel
 ## the SETTING_UP state. Await the returned operation's finished signal, then
 ## read operation.result. shutdown() may be called before that signal.
-func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable(), p_difficulty: String = "") -> Dictionary:
+func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable(), p_difficulty: String = "", p_policy: PreparationPolicy = PreparationPolicy.IN_CORRIDOR) -> Dictionary:
 	if _operation != Operation.NONE or _state in [State.SETTING_UP, State.RESETTING]:
 		return _error("busy", "another host operation is still pending")
 	if _state not in [State.EMPTY, State.FAILED]:
@@ -98,6 +105,10 @@ func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescri
 		return _error("invalid_seed", "seed must be an integer")
 	if not p_difficulty.is_empty() and p_difficulty not in ["rookie", "racer", "expert"]:
 		return _error("invalid_difficulty", "unknown scenario difficulty")
+	if p_policy not in [PreparationPolicy.IN_CORRIDOR, PreparationPolicy.OFF_LINE_RECOVERY]:
+		return _error("invalid_preparation_policy", "unknown preparation policy")
+	if p_policy == PreparationPolicy.OFF_LINE_RECOVERY and not p_prepare.is_valid():
+		return _error("preparation_required", "off-line preparation requires a callback")
 	var validation := _validate_inputs(p_tree, p_bridge, p_scene)
 	if not bool(validation.get("ok", false)):
 		_cleanup_epoch()
@@ -111,6 +122,7 @@ func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescri
 	_bridge = p_bridge
 	_scene = p_scene
 	_prepare = p_prepare
+	_preparation_policy = p_policy
 	_prepared_positions = {}
 	_last_error = ""
 	_state = State.SETTING_UP
@@ -136,8 +148,10 @@ func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescri
 ## Rebuilds the complete host for the same caller-owned bridge. The old
 ## backend is shut down and detached before bridge.reset(), then the old
 ## course/world/hulls are freed before a new generation is constructed.
-func reset(p_seed: int, p_difficulty: String = "") -> Dictionary:
-	var started := start_reset(p_seed, p_difficulty)
+## The policy defaults to KEEP_CURRENT; an explicit policy may be selected
+## before teardown when switching curriculum families.
+func reset(p_seed: int, p_difficulty: String = "", p_policy: PreparationPolicy = PreparationPolicy.KEEP_CURRENT) -> Dictionary:
+	var started := start_reset(p_seed, p_difficulty, p_policy)
 	if not bool(started.get("ok", false)):
 		return started
 	var pending: PendingOperation = started["operation"]
@@ -146,7 +160,7 @@ func reset(p_seed: int, p_difficulty: String = "") -> Dictionary:
 
 
 ## Non-awaiting reset entry point used for overlap checks and interruption.
-func start_reset(p_seed: int, p_difficulty: String = "") -> Dictionary:
+func start_reset(p_seed: int, p_difficulty: String = "", p_policy: PreparationPolicy = PreparationPolicy.KEEP_CURRENT) -> Dictionary:
 	if _operation != Operation.NONE or _state in [State.SETTING_UP, State.RESETTING]:
 		return _error("busy", "another host operation is still pending")
 	if _state != State.READY or not _backend_is_attached():
@@ -155,6 +169,12 @@ func start_reset(p_seed: int, p_difficulty: String = "") -> Dictionary:
 		return _error("invalid_seed", "seed must be an integer")
 	if not p_difficulty.is_empty() and p_difficulty not in ["rookie", "racer", "expert"]:
 		return _error("invalid_difficulty", "unknown scenario difficulty")
+	if p_policy not in [PreparationPolicy.IN_CORRIDOR, PreparationPolicy.OFF_LINE_RECOVERY, PreparationPolicy.KEEP_CURRENT]:
+		return _error("invalid_preparation_policy", "unknown preparation policy")
+	var next_policy := _preparation_policy if p_policy == PreparationPolicy.KEEP_CURRENT else p_policy
+	if next_policy == PreparationPolicy.OFF_LINE_RECOVERY and not _prepare.is_valid():
+		return _error("preparation_required", "off-line preparation requires a callback")
+	_preparation_policy = next_policy
 	_state = State.RESETTING
 	_operation = Operation.RESET
 	_operation_id += 1
@@ -315,6 +335,7 @@ func _run_preparation(operation_id: int) -> Dictionary:
 			or bridge.episode_steps != 0 or bridge.elapsed_ticks != 0 or bridge.terminal or bridge.truncated:
 		return _error("preparation_changed_episode", "preparation must only arrange the fresh zero-tick episode")
 	var positions := {}
+	var found_off_line := false
 	for raw_id in simulation.cars:
 		var id := str(raw_id)
 		var runtime: RaceSimulation.CarRuntime = simulation.cars[id]
@@ -334,9 +355,16 @@ func _run_preparation(operation_id: int) -> Dictionary:
 		# Conservative corridor: width/2 - 1.4 m, which is 0.5 m inside the
 		# backend's legal width/2 - 0.9 m clamp on each side. Intentional.
 		var half_width := (float(simulation._frame_at(station)["width_m"]) - 1.8) * 0.5 - 0.5
-		if half_width <= 0.0 or absf(lateral) > half_width + 1.0e-9:
+		if half_width <= 0.0:
 			return _error("preparation_outside_corridor", "prepared position is outside the conservative preparation corridor: " + id)
+		if absf(lateral) > half_width + 1.0e-9:
+			if _preparation_policy != PreparationPolicy.OFF_LINE_RECOVERY or id != training_id \
+					or absf(absf(lateral) - half_width - OFF_LINE_EDGE_M) > OFF_LINE_TOLERANCE_M:
+				return _error("preparation_outside_corridor", "prepared position is outside the conservative preparation corridor: " + id)
+			found_off_line = true
 		positions[id] = {"station_m": station, "lateral_m": lateral}
+	if _preparation_policy == PreparationPolicy.OFF_LINE_RECOVERY and not found_off_line:
+		return _error("preparation_offline_required", "off-line preparation must place the training car outside the corridor")
 	_prepared_positions = positions
 	# The callback arranges the freshly reset cars; its caller should not need
 	# to know about bridge-owned history or cached observations. Replace the
@@ -373,7 +401,10 @@ func _construct_host() -> Dictionary:
 	if not bool(attached.get("ok", false)):
 		return _error("backend_attach_failed", str(attached.get("error", "backend attachment failed")))
 	_backend = attached["backend"]
-	_backend.install_bodies(_course)
+	var placement := RaceJoltBackend.InitialPlacement.CLAMPED
+	if _preparation_policy == PreparationPolicy.OFF_LINE_RECOVERY:
+		placement = RaceJoltBackend.InitialPlacement.PRESERVE_PREPARED
+	_backend.install_bodies(_course, placement)
 	_placement_awaited = false
 	return {"ok": true}
 
@@ -479,7 +510,9 @@ func _validate_placement() -> Dictionary:
 			# planar world anchor against the exact frame place_on_route must use.
 			# This is not route-coordinate parity and implies no training/parity claim.
 			var station := float(requested["station_m"])
-			var lateral := _simulation._road_lateral(station, float(requested["lateral_m"]))
+			var lateral := float(requested["lateral_m"])
+			if _preparation_policy != PreparationPolicy.OFF_LINE_RECOVERY:
+				lateral = _simulation._road_lateral(station, lateral)
 			var expected := backend._route_transform(station, lateral, backend._route_heading(station))
 			var actual_origin := item.body.global_transform.origin
 			var planar_error := Vector2(actual_origin.x - expected.origin.x, actual_origin.z - expected.origin.z).length()
@@ -536,6 +569,7 @@ func _clear_configuration() -> void:
 	_bridge = null
 	_scene = null
 	_prepare = Callable()
+	_preparation_policy = PreparationPolicy.IN_CORRIDOR
 	_prepared_positions = {}
 
 
