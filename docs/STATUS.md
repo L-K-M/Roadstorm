@@ -2053,6 +2053,7 @@ the second independent review was waived after alternate routes failed.
 
 Guest Quick Race results now retain explicit memory-only ownership and do not
 claim a failed credit save. A synthetic scene regression and saved-profile
-binding controls pass; a second review was waived after reviewer failures.
+binding controls pass, as does an 18-check saved-player kinematic race control;
+a second review was waived after reviewer failures.
 Pending-result handling and full physical Guest race validation remain open.
 [Evidence](evidence/guest-result-20261205.md).

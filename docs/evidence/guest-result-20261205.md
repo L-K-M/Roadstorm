@@ -12,8 +12,9 @@ but supplies ordered checkpoint crossings instead of driving the complete
 physical race. The binding probe verifies a saved profile with stale Guest slot,
 Guest with a stale saved slot, and refusal of incompatible or late binding.
 The GameFlow laboratory passed 16 cases and 681 checks, including saved Quick
-Race and Career eligibility controls. The standalone scene probes reported
-ObjectDB leak warnings on exit; those warnings remain open.
+Race and Career eligibility controls. The existing saved-player Quick Race control completed a kinematic race and
+rematch with 18 checks and no failures. The scene probes and saved-player
+control reported ObjectDB leak warnings on exit; those warnings remain open.
 
 An independent StepFun review identified that the first draft could discard a
 saved session based on a mutable global menu selection. The corrected explicit
