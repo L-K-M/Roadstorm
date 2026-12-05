@@ -1671,3 +1671,12 @@ and an alternate GLM recheck passed. A second final verdict remains unavailable.
 This does not close a milestone review,
 complete multi-car attribution, or establish training or performance readiness.
 See [diagnostic evidence](evidence/jolt-decision-impact-capture-20261205.md).
+
+## 2026-12-05 CPython archive attestation
+
+The retained CPython 3.11.18 archive now has a verified publisher-workflow
+SLSA attestation, with negative controls for an unrelated file and an incorrect
+workflow. This strengthens archive provenance without establishing the
+historical installation archive or all installed-file identities. Interpreter
+version reconciliation and the final training environment gates remain open.
+[Attestation evidence](evidence/m4b-interpreter-attestation-20261205.md).
