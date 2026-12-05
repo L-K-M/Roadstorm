@@ -1739,3 +1739,12 @@ The follow-up watchdog run still failed two export self-tests because their
 retry counters included the new watchdog state file. Those counters now count
 only report-reservation files; focused reproductions pass for both failure
 paths. Full hosted validation remains pending.
+
+## 2026-12-05 Frame-driven learning transport
+
+The development JSONL transport now yields engine frames while idle, while
+keeping logical ticks frozen until a decision. Raw and intent comparisons,
+partial-line, bounded-buffer and shutdown checks pass in a pinned-engine lab.
+One review covered the final transport; a second was waived after alternate
+routes timed out. Jolt wiring, throughput and training remain open.
+See [evidence](evidence/learning-transport-polling-20261205.md).

@@ -5,6 +5,7 @@ extends SceneTree
 const Fixture := preload("res://tools/learning_bridge_lab/learning_bridge_fixture.gd")
 const EvalLab := preload("res://tools/learning_eval_lab/learning_eval_lab.gd")
 const MAX_LINE_BYTES := 1048576
+const READ_BYTES_PER_FRAME := 16384
 ## Plan sections 8 and 10: off_line_recovery places the ego exactly this far
 ## beyond the legal corridor edge; the other families use a corridor fraction.
 const OFF_LINE_EDGE_M := 0.8
@@ -19,6 +20,7 @@ var next_id := 0
 var input: FileAccess
 var _shutdown := false
 var action_mode := ""
+var _pending_bytes := PackedByteArray()
 
 
 func _init() -> void:
@@ -44,18 +46,40 @@ func _init() -> void:
 	if input == null:
 		_fail("spool_unavailable", args[0])
 		return
-	while not _shutdown:
-		var line := input.get_line()
-		if line.is_empty():
-			input.seek(input.get_position())
-			OS.delay_msec(1)
-			continue
-		if line.length() + 1 > MAX_LINE_BYTES:
+	# The engine must keep processing frames while the client is idle: future
+	# Jolt host placement needs physics frames. Request handling remains serial.
+	process_frame.connect(_poll_spool)
+
+
+func _poll_spool() -> void:
+	if _shutdown:
+		return
+	# Drain complete buffered lines before reading more, so a fast producer
+	# cannot grow memory without bound while we handle one request per frame.
+	var newline := _pending_bytes.find(10)
+	var available := 0
+	if newline < 0:
+		available = maxi(0, input.get_length() - input.get_position())
+		if available > 0:
+			_pending_bytes.append_array(input.get_buffer(mini(available, READ_BYTES_PER_FRAME)))
+			newline = _pending_bytes.find(10)
+	if newline < 0:
+		if _pending_bytes.size() >= MAX_LINE_BYTES:
 			_fail("message_too_large", "")
-			return
-		next_id += 1
-		_write(_handle(JSON.parse_string(line)))
-	quit(0)
+		elif available == 0:
+			OS.delay_msec(1)
+		return
+	if newline + 1 > MAX_LINE_BYTES:
+		_fail("message_too_large", "")
+		return
+	var line := _pending_bytes.slice(0, newline).get_string_from_utf8().trim_suffix("\r")
+	_pending_bytes = _pending_bytes.slice(newline + 1)
+	if line.is_empty():
+		return
+	next_id += 1
+	_write(_handle(JSON.parse_string(line)))
+	if _shutdown:
+		quit(0)
 
 
 func _fail(error: String, detail: String) -> void:
