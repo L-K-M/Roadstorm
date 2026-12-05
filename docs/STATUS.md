@@ -2029,3 +2029,7 @@ The DriveLab tutorial preset commit `6935d82` passed hosted CI run
 feedback teardown probe tracks stream and playback lifetimes over 50 cycles;
 the immediate-exit audio warning and audible race validation remain open.
 [Audio evidence](evidence/audio-teardown-probe-20261205.md).
+
+The RaceWorld configured-event lab now uses a Stock fixture when no saved
+profile is bound, and records a failed case if setup fails. Garage integration
+is covered separately. [Evidence](evidence/race-world-fixture-20261205.md).

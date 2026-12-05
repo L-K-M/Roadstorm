@@ -544,13 +544,14 @@ func _forced_dnf_results() -> Dictionary:
 
 ## J10: the supported pre-tree EventConfig entry point must drive the real
 ## scene and preserve the selected profile identity for GameFlow.
-func _configured_event_case() -> void:
+func _configured_event_case(p_configuration := "stock") -> void:
 	if is_instance_valid(current_scene):
 		current_scene.free()
 	var saved_profile: Dictionary = Presentation.profile_snapshot.duplicate(true)
 	Presentation.profile_snapshot = {"profile_id": "profile.j10.lab", "settings": {"effects_volume": 0.0, "music_volume": 0.0}}
+	# This entry-point fixture has no bound save; garage loadouts require one.
 	var built := EventConfig.from_dictionary({"course_id": "course.riviera_run", "car_id": REWARD_CAR_ID,
-		"laps": 3, "difficulty": "expert", "configuration": "garage", "seed": 77,
+		"laps": 3, "difficulty": "expert", "configuration": p_configuration, "seed": 77,
 		"finish_policy": "wait_for_humans"})
 	var c := Case.new()
 	c.name = "configured_event_entry_point"
@@ -568,6 +569,9 @@ func _configured_event_case() -> void:
 	await process_frame
 	Presentation.profile_snapshot = saved_profile
 	c.check(fresh.setup_error.is_empty(), "configured scene initializes (%s)" % fresh.setup_error)
+	if not fresh.setup_error.is_empty():
+		results.append(c.result())
+		return
 	var report := fresh.ownership_report()
 	c.equal(report["event_config"]["laps"], 3, "scene receives three laps")
 	c.equal(report["event_config"]["seed"], 77, "scene receives explicit seed")
