@@ -546,7 +546,8 @@ func _needs_replan(p_tick: int, p_runtime: CarRuntime) -> bool:
 	return p_runtime.last_planner_telemetry.is_empty() or p_tick % ClassicPlanner.PERIOD_TICKS == 0
 
 
-func _observation(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntime) -> ClassicPlanner.ClassicObservation:
+func _observation(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntime,
+		p_ranking: Array = []) -> ClassicPlanner.ClassicObservation:
 	var observation := ClassicPlanner.ClassicObservation.new()
 	observation.observation_id = "%s.t%06d" % [p_participant.participant_id, state.race_ticks]
 	observation.participant_id = p_participant.participant_id
@@ -569,7 +570,10 @@ func _observation(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntim
 	observation.history_seconds_since_attempt = float(state.race_ticks - p_runtime.planner.state.last_decision_tick) / state.tick_rate_hz if p_runtime.planner.state.last_decision_tick >= 0 else 0.0
 	observation.history_recent_contact = p_runtime.proximity_ticks > 0
 	observation.reset_generation = p_runtime.recovery_count
-	for other_id in state.ranking():
+	# An empty ranking keeps the historical per-caller `state.ranking()` read.
+	# A non-empty ranking is a caller-owned pre-advance snapshot.
+	var ranking: Array = p_ranking if not p_ranking.is_empty() else state.ranking()
+	for other_id in ranking:
 		if other_id == p_participant.participant_id:
 			continue
 		var other: CarRuntime = cars[other_id]

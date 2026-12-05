@@ -1719,3 +1719,10 @@ Hosted run `47507237068` for `bdc8e0d` failed export preparation. A focused
 regression reproduced an engine-discovery failure when `TMPDIR` did not exist;
 the watchdog now uses the already-created CI output directory in that phase.
 Focused shell checks pass, and the complete hosted export suite must rerun.
+
+## 2026-12-05 Jolt ranking reuse
+
+The Jolt proposal loop now shares its pre-advance ranking across observations.
+Focused trace parity and recovery checks pass, as do runner controls and
+independent reviews. Four eight-car timing runs all exceeded the 4 ms p99
+target; no speedup is established. See [evidence](evidence/jolt-ranking-reuse-20261205.md).

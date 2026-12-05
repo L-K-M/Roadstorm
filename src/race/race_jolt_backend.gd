@@ -225,7 +225,13 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	var drift_states: Dictionary = {}
 	var recovered: Dictionary = {}
 	var tick_duration_s: float = 1.0 / owner_simulation().state.tick_rate_hz
-	for id in owner_simulation().state.ranking():
+	# One pre-advance ranking is shared by the proposal loop and every
+	# observation in this loop. No participant status/lap/gate/progress field is
+	# written between this read and the last `_observation` call below;
+	# `_recover_invalid_world` only changes body/runtime/rules state. The first
+	# `state.advance_tick` of the tick is later, so the next step recomputes it.
+	var ranked_ids: Array = owner_simulation().state.ranking()
+	for id in ranked_ids:
 		var participant = owner_simulation().state.participant(id)
 		if participant.status != RaceState.ParticipantStatus.ACTIVE:
 			continue
@@ -261,7 +267,8 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		runtime.car.grounded = sensed.grounded
 		item.support.last_support_normal = sensed.support_normal if sensed.support_is_grounding_witness else item.support.last_support_normal
 		var command = runtime.command
-		var observation: ClassicPlanner.ClassicObservation = owner_simulation()._observation(participant, runtime)
+		var observation: ClassicPlanner.ClassicObservation = owner_simulation()._observation(
+			participant, runtime, ranked_ids)
 		var accepted_grounded_follow := false
 		if owner_simulation()._needs_replan(owner_simulation().state.race_ticks, runtime):
 			var plan = runtime.planner.plan(observation, runtime.personality)
