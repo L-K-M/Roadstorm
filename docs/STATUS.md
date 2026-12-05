@@ -1903,3 +1903,11 @@ trace comparison passed. One independent review completed; a second was
 waived after an alternate route timed out. Failures after motion commit, other
 collision limitations and the 4 ms performance target remain open.
 [Evidence](evidence/jolt-planning-rollback-20261205.md).
+
+## 2026-12-05 Classic calibration lab expectations
+
+The Classic calibration lab now checks the three Comet values from the
+provisional starter retune. The previous expectations caused three failures;
+the corrected lab passed all 4,133 checks on a fresh source archive. No
+handling settings changed, and old steering-dependent evidence remains
+superseded. [Evidence](evidence/classic-calibration-golden-20261205.md).
