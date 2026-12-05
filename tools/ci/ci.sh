@@ -44,9 +44,9 @@ export ROADSTORM_CI_PID
 # normal signal statuses here; the export worker installs its own 130 trap after
 # it has acquired report and destination locks.
 trap '_ci_stop_watchdog; _ci_cleanup_godot_version' EXIT
-trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_exit_on_signal 129' HUP
-trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_exit_on_signal 130' INT
-trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_exit_on_signal 143' TERM
+trap '_ci_handle_signal 129' HUP
+trap '_ci_handle_signal 130' INT
+trap '_ci_handle_signal 143' TERM
 
 # ---------------------------------------------------------------------------
 # Global options
@@ -352,7 +352,7 @@ _ci_assert_publishable_report() {
 _ci_verify_report_identity() {
 	if [ "${CI_REPORT_IDENTITY_TRUSTED:-no}" != "yes" ] || [ -z "$CI_REPORT_IDENTITY" ]; then
 		if command -v python3 >/dev/null 2>&1 &&
-			ci_run_bounded 10 ci_python3 -c 'import os' >/dev/null 2>&1; then
+			ci_run_bounded 10 python3 -I -c 'import os' >/dev/null 2>&1; then
 			ci_fail "export --export: no authentic attempt-report identity is available for $CI_REPORT; refusing before locks or writer"
 			return "$CI_FAIL"
 		fi
@@ -380,7 +380,7 @@ _ci_assert_inventory_capable() {
 		return "$CI_FAIL"
 	fi
 	if ! command -v python3 >/dev/null 2>&1 ||
-		! ci_run_bounded 10 ci_python3 -c "import ${CI_PYTHON3_IMPORTS}" >/dev/null 2>&1; then
+		! ci_run_bounded 10 python3 -I -c "import ${CI_PYTHON3_IMPORTS}" >/dev/null 2>&1; then
 		ci_fail "export --export: python3 is missing or unusable for the package inventory checker ($_iic_script); refusing before scratch preparation or the export writer"
 		ci_report "export result=fail preset=$_iic_preset mode=$_iic_mode reason=inventory-python-unavailable output=$_iic_out"
 		return "$CI_FAIL"
@@ -2357,7 +2357,7 @@ EOF
 		fi
 	fi
 	trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_close_report_fd; _ci_close_lock_fds' EXIT
-	trap '_ci_stop_watchdog; _ci_cleanup_godot_version; _ci_close_report_fd; _ci_close_lock_fds; _ci_exit_on_signal 130' INT TERM HUP
+	trap '_ci_handle_signal 130' INT TERM HUP
 
 	# Under the lock: refuse to reuse an output path that already holds a file
 	# or sidecar (Opus R2). Without this, a later engine run that silently

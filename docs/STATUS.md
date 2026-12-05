@@ -1851,3 +1851,13 @@ when its watchdog waited for the full timeout; the CI race is under repair.
 Independent final-model review remains waived after alternate routes timed out,
 per the user's direction. This is not performance, four-player visual or
 release acceptance. [Evidence](evidence/open-course-grid-20261205.md).
+
+## 2026-12-05 CI watchdog startup and cancellation
+
+The CI watchdog now starts through a private readiness and armed-writer gate,
+reaps its timer on interrupted startup, and keeps supervision active until a
+released writer finishes after cancellation. Direct external and Python probes
+receive timeout signals without an intermediate shell wrapper. The final
+runtime scripts passed the strict project build; the synchronized follow-up
+regression passed under both `sh` and Dash. The pre-existing completion versus
+timeout PID-reuse window remains open. [Evidence](evidence/ci-watchdog-startup-20261205.md).

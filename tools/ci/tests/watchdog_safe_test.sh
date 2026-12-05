@@ -78,16 +78,13 @@ _watchdog_test_worker() {
 	# Keep watchdog sleeps bounded and record whether an export lock descriptor
 	# leaked into the watchdog. The external sleep still self-expires if a
 	# regression leaves its supervising shell behind.
-	sleep() {
+	_ci_watchdog_sleep() {
 		if [ -e /dev/fd/9 ]; then _wtt_fd=open; else _wtt_fd=closed; fi
 		printf 'sleep-start %s fd9=%s\n' "$1" "$_wtt_fd" >>"$WATCHDOG_TEST_CASE/events.log"
 		: >"$WATCHDOG_TEST_CASE/sleep-started"
 		_wtt_seconds=$1
 		[ "$_wtt_seconds" -le 3 ] || _wtt_seconds=3
-		command sleep "$_wtt_seconds"
-		_wtt_sleep_rc=$?
-		printf 'sleep-end %s rc=%s\n' "$1" "$_wtt_sleep_rc" >>"$WATCHDOG_TEST_CASE/events.log"
-		return "$_wtt_sleep_rc"
+		exec sleep "$_wtt_seconds"
 	}
 
 	CI_LOG_DIR="$WATCHDOG_TEST_CASE/logs"
@@ -95,6 +92,254 @@ _watchdog_test_worker() {
 	mkdir -p "$CI_LOG_DIR" "$CI_OUT" || exit 2
 
 	case "$WATCHDOG_TEST_MODE" in
+	cancel-after-armed)
+		# Pause the owned gate immediately after it reads the armed marker.
+		# The harness signals only this worker while its writer is delayed.
+		read() {
+			command read "$@"
+			_wtt_read_rc=$?
+			if [ "${2:-}" = _ci_wg_armed ] && [ "${_ci_wg_armed:-}" = armed ]; then
+				: >"$WATCHDOG_TEST_CASE/armed-observed"
+				command sleep 0.6
+			fi
+			return "$_wtt_read_rc"
+		}
+		trap '_ci_handle_signal 143' TERM
+		ci_run_bounded 3 sh -c '
+			set -- "$WATCHDOG_TEST_CASE/logs"/.ci-watchdog.*
+			_state=""
+			if [ -f "$1" ]; then IFS= read -r _state < "$1"; fi
+			if [ "$_state" = run ]; then
+				: > "$WATCHDOG_TEST_CASE/writer-supervised"
+			else
+				: > "$WATCHDOG_TEST_CASE/writer-unsupervised"
+			fi
+		'
+		exit 0
+		;;
+	writer-waits-armed)
+		_CI_WATCHDOG_STOP="$WATCHDOG_TEST_CASE/manual-state"
+		printf 'run\nready\ngo\n' >"$_CI_WATCHDOG_STOP"
+		# Record that the gate actually read the missing fourth line. The
+		# old three-line gate returns instead, so neither path depends on a
+		# fixed sleep being long enough for the child to be scheduled.
+		read() {
+			command read "$@"
+			_wtt_read_rc=$?
+			if [ "${2:-}" = _ci_wg_armed ] && [ -z "${_ci_wg_armed:-}" ]; then
+				: >"$WATCHDOG_TEST_CASE/unarmed-observed"
+			fi
+			return "$_wtt_read_rc"
+		}
+		(
+			_ci_wait_writer_go armed
+			printf '%s\n' "$?" >"$WATCHDOG_TEST_CASE/gate-result"
+		) &
+		_wtt_gate_pid=$!
+		_i=0
+		while [ ! -e "$WATCHDOG_TEST_CASE/gate-result" ] &&
+			[ ! -e "$WATCHDOG_TEST_CASE/unarmed-observed" ] && [ "$_i" -lt 100 ]; do
+			command sleep 0.02
+			_i=$((_i + 1))
+		done
+		if [ -e "$WATCHDOG_TEST_CASE/gate-result" ] || [ ! -e "$WATCHDOG_TEST_CASE/unarmed-observed" ]; then
+			_wtt_gate_early=1
+		else
+			_wtt_gate_early=0
+		fi
+		printf 'armed\n' >>"$_CI_WATCHDOG_STOP"
+		wait "$_wtt_gate_pid"
+		if [ "$_wtt_gate_early" -ne 0 ] || [ "$(cat "$WATCHDOG_TEST_CASE/gate-result")" != 0 ]; then
+			exit 1
+		fi
+		exit 0
+		;;
+	owner-dies-before-go)
+		# The harness kills only this worker ($!), while the watchdog's kill
+		# function mocks signals aimed at this worker. Its timer is bounded.
+		printf '%s\n' "$$" >"$WATCHDOG_TEST_CASE/writer.pid"
+		printf '%s\n' "$$" >"$WATCHDOG_TEST_CASE/supervisor.pid"
+		_ci_close_lock_fds() {
+			trap ': >"$WATCHDOG_TEST_CASE/watchdog-exited"' EXIT
+		}
+		_ci_watchdog_sleep() {
+			: >"$WATCHDOG_TEST_CASE/timer-started"
+			exec sleep 2
+		}
+		_ci_start_watchdog "$$" 2 1 || exit 2
+		: >"$WATCHDOG_TEST_CASE/owner-ready"
+		while :; do :; done
+		;;
+	timer-waits-go)
+		_ci_watchdog_sleep() {
+			: >"$WATCHDOG_TEST_CASE/timer-started"
+			exec sleep 2
+		}
+		_ci_start_watchdog "$$" 2 1 || exit 2
+		command sleep 0.3
+		if [ -e "$WATCHDOG_TEST_CASE/timer-started" ]; then
+			_wtt_go_rc=1
+		else
+			_wtt_go_rc=0
+		fi
+		_ci_stop_watchdog
+		exit "$_wtt_go_rc"
+		;;
+	start-ready)
+		# Delay child initialization in the owned watchdog, so this fails if
+		# the parent returns before the child is ready for an immediate stop.
+		_ci_close_lock_fds() {
+			command sleep 0.3
+			: >"$WATCHDOG_TEST_CASE/watchdog-initialized"
+		}
+		_ci_start_watchdog "$$" 2 1 || exit 2
+		if [ -e "$WATCHDOG_TEST_CASE/watchdog-initialized" ]; then
+			_wtt_start_rc=0
+		else
+			_wtt_start_rc=1
+		fi
+		_ci_stop_watchdog
+		exit "$_wtt_start_rc"
+		;;
+	timeout-writer)
+		# The external writer records TERM itself. It self-expires after a
+		# short bound even if a broken wrapper receives the signal instead.
+		ci_run_bounded 1 sh -c '
+			trap ": > \"$WATCHDOG_TEST_CASE/writer-term\"; exit 0" TERM
+			: > "$WATCHDOG_TEST_CASE/writer-started"
+			_i=0
+			while [ "$_i" -lt 30 ]; do
+				command sleep 0.1
+				_i=$((_i + 1))
+			done
+			: > "$WATCHDOG_TEST_CASE/writer-survived"
+		'
+		_wtt_timeout_rc=$?
+		printf '%s\n' "$_wtt_timeout_rc" >"$WATCHDOG_TEST_CASE/worker.result"
+		exit 0
+		;;
+	timeout-python | timeout-python-wrapper)
+		mkdir -p "$WATCHDOG_TEST_CASE/bin"
+		cat >"$WATCHDOG_TEST_CASE/bin/python3" <<'EOF'
+#!/bin/sh
+[ "${1:-}" = -I ] || exit 42
+trap ': > "$WATCHDOG_TEST_CASE/writer-term"; exit 0' TERM
+: > "$WATCHDOG_TEST_CASE/writer-started"
+_i=0
+while [ "$_i" -lt 30 ]; do
+	command sleep 0.1
+	_i=$((_i + 1))
+done
+: > "$WATCHDOG_TEST_CASE/writer-survived"
+EOF
+		chmod +x "$WATCHDOG_TEST_CASE/bin/python3"
+		PATH="$WATCHDOG_TEST_CASE/bin:$PATH"
+		export PATH
+		if [ "$WATCHDOG_TEST_MODE" = timeout-python-wrapper ]; then
+			ci_run_bounded 1 ci_python3 -c 'import os'
+		else
+			ci_run_bounded 1 python3 -I -c 'import os'
+		fi
+		exit 0
+		;;
+	timeout-godot)
+		GODOT_BIN="$WATCHDOG_TEST_CASE/fake-timeout-godot"
+		cat >"$GODOT_BIN" <<'EOF'
+#!/bin/sh
+trap ': > "$WATCHDOG_TEST_CASE/writer-term"; exit 0' TERM
+: > "$WATCHDOG_TEST_CASE/writer-started"
+_i=0
+while [ "$_i" -lt 30 ]; do
+	command sleep 0.1
+	_i=$((_i + 1))
+done
+: > "$WATCHDOG_TEST_CASE/writer-survived"
+EOF
+		chmod +x "$GODOT_BIN"
+		CI_RUN_NAME="timeout-godot"
+		CI_LOG_SEQ=0
+		CI_RUN_TIMEOUT=1
+		ci_run_godot fake --headless
+		exit 0
+		;;
+	function-command)
+		_wtt_function() { return 37; }
+		ci_run_bounded 2 _wtt_function
+		_wtt_function_rc=$?
+		printf '%s\n' "$_wtt_function_rc" >"$WATCHDOG_TEST_CASE/worker.result"
+		exit 0
+		;;
+	ready-race-failure)
+		# Force the owner to time out after this owned timer has started.
+		# A self-expiring timer records TERM if its watchdog reaps it.
+		_ci_watchdog_sleep() {
+			trap ': > "$WATCHDOG_TEST_CASE/timer-term"; exit 0' TERM
+			: >"$WATCHDOG_TEST_CASE/timer-started"
+			_i=0
+			while [ "$_i" -lt 30 ]; do
+				command sleep 0.1
+				_i=$((_i + 1))
+			done
+			: >"$WATCHDOG_TEST_CASE/timer-survived"
+		}
+		_ci_wait_watchdog_ready() {
+			_i=0
+			while ! _ci_watchdog_is_ready && [ "$_i" -lt 100 ]; do
+				command sleep 0.01
+				_i=$((_i + 1))
+			done
+			printf 'go\n' >>"$_CI_WATCHDOG_STOP"
+			_i=0
+			while [ ! -e "$WATCHDOG_TEST_CASE/timer-started" ] && [ "$_i" -lt 100 ]; do
+				command sleep 0.01
+				_i=$((_i + 1))
+			done
+			return 1
+		}
+		_ci_start_watchdog "$$" 2 1 || exit 2
+		exit 0
+		;;
+	ready-write-failure | ready-write-failure-signal)
+		# Delay and fail only the child's readiness write. A timer must not
+		# have started before a failed readiness handshake.
+		printf() {
+			if [ "${1:-}" = 'ready\n' ]; then
+				command sleep 0.3
+				return 1
+			fi
+			command printf "$@"
+		}
+		_ci_watchdog_sleep() {
+			: >"$WATCHDOG_TEST_CASE/timer-started"
+			exec sleep 2
+		}
+		if [ "$WATCHDOG_TEST_MODE" = ready-write-failure-signal ]; then
+			_wtt_worker_pid=$$
+			( command sleep 0.1; command kill -TERM "$_wtt_worker_pid" ) &
+			trap '_ci_stop_watchdog; _ci_exit_on_signal 143' TERM
+		fi
+		ci_run_bounded 2 sh -c 'exec sleep 2'
+		exit 0
+		;;
+	prepare-failure)
+		# Delay and reject state allocation so an old implementation launches
+		# its fake writer before the error; the corrected one does not.
+		mktemp() { command sleep 0.2; return 1; }
+		CI_LOG_DIR="$WATCHDOG_TEST_CASE/nonexistent"
+		ci_run_bounded 2 sh -c 'printf started > "$WATCHDOG_TEST_CASE/writer-started"'
+		exit 0
+		;;
+	start-interrupted)
+		_ci_close_lock_fds() {
+			command sleep 0.6
+			: >"$WATCHDOG_TEST_CASE/watchdog-initialized"
+		}
+		_wtt_worker_pid=$$
+		( command sleep 0.1; command kill -TERM "$_wtt_worker_pid" ) &
+		trap '_ci_stop_watchdog; _ci_exit_on_signal 143' TERM
+		_ci_start_watchdog "$$" 2 1
+		exit 0
+		;;
 	discovery)
 		GODOT_BIN="$WATCHDOG_TEST_CASE/fake-godot"
 		_watchdog_test_trap() {
@@ -266,6 +511,210 @@ _fail_detail() {
 	printf 'watchdog_safe_test: %s\n' "$*" >&2
 	_fail=1
 }
+
+# A fast command must not be able to stop the watchdog before the child has
+# installed its deferring signal trap.
+_start_ready="$_TEST_DIR/start-ready"
+mkdir -p "$_start_ready/logs" "$_start_ready/out"
+WATCHDOG_TEST_CASE="$_start_ready"
+WATCHDOG_TEST_MODE=start-ready
+export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_start_ready/worker.log" 2>&1 &
+_start_ready_worker=$!
+wait "$_start_ready_worker"
+_start_ready_rc=$?
+if [ "$_start_ready_rc" -ne 0 ]; then
+	_fail_detail "watchdog start returned before the child was ready (rc $_start_ready_rc)"
+fi
+set -- "$_start_ready/logs"/.ci-watchdog.*
+if [ -e "$1" ]; then
+	_fail_detail "watchdog startup left a state or readiness file behind"
+fi
+
+# A watchdog must not start a target-signalling timer before the parent
+# releases the writer. If the owner disappears, both gates expire harmlessly.
+_timer_go="$_TEST_DIR/timer-waits-go"
+mkdir -p "$_timer_go/logs" "$_timer_go/out"
+WATCHDOG_TEST_CASE="$_timer_go"
+WATCHDOG_TEST_MODE=timer-waits-go
+export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_timer_go/worker.log" 2>&1 &
+_timer_go_worker=$!
+wait "$_timer_go_worker"
+_timer_go_rc=$?
+if [ "$_timer_go_rc" -ne 0 ]; then
+	_fail_detail "watchdog timer started before writer release"
+fi
+
+# A writer may proceed only after the watchdog confirms its timer is armed.
+_writer_armed="$_TEST_DIR/writer-waits-armed"
+mkdir -p "$_writer_armed/logs" "$_writer_armed/out"
+WATCHDOG_TEST_CASE="$_writer_armed"
+WATCHDOG_TEST_MODE=writer-waits-armed
+export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_writer_armed/worker.log" 2>&1 &
+_writer_armed_worker=$!
+wait "$_writer_armed_worker"
+_writer_armed_rc=$?
+if [ "$_writer_armed_rc" -ne 0 ]; then
+	_fail_detail "writer was released before the watchdog timer was armed"
+fi
+
+# Cancellation after the writer consumes armed must not stop its watchdog
+# before the delayed writer executes. Signal only the owned worker.
+_cancel_armed="$_TEST_DIR/cancel-after-armed"
+mkdir -p "$_cancel_armed/logs" "$_cancel_armed/out"
+WATCHDOG_TEST_CASE="$_cancel_armed"
+WATCHDOG_TEST_MODE=cancel-after-armed
+export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_cancel_armed/worker.log" 2>&1 &
+_cancel_armed_worker=$!
+_i=0
+while [ ! -e "$_cancel_armed/armed-observed" ] && [ "$_i" -lt 50 ]; do
+	sleep 0.1
+	_i=$((_i + 1))
+done
+if [ -e "$_cancel_armed/armed-observed" ]; then
+	kill -TERM "$_cancel_armed_worker"
+	wait "$_cancel_armed_worker"
+	_cancel_armed_rc=$?
+else
+	wait "$_cancel_armed_worker"
+	_cancel_armed_rc=$?
+	_fail_detail "writer did not reach the armed cancellation window"
+fi
+# A baseline orphan is short-lived and must finish before inspecting its proof.
+sleep 1
+if [ "$_cancel_armed_rc" -ne 143 ] || [ -e "$_cancel_armed/writer-unsupervised" ] ||
+	[ ! -e "$_cancel_armed/writer-supervised" ]; then
+	_fail_detail "cancellation stopped the watchdog before the released writer finished"
+fi
+
+# The owner may die after watchdog readiness but before go. Only the worker
+# captured as $! is killed; its watchdog mocks target signals and exits after
+# its own bounded gate. The exit marker avoids process enumeration.
+_owner_die="$_TEST_DIR/owner-dies-before-go"
+mkdir -p "$_owner_die/logs" "$_owner_die/out"
+WATCHDOG_TEST_CASE="$_owner_die"
+WATCHDOG_TEST_MODE=owner-dies-before-go
+export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_owner_die/worker.log" 2>&1 &
+_owner_die_worker=$!
+_i=0
+while [ ! -e "$_owner_die/owner-ready" ] && [ "$_i" -lt 50 ]; do
+	sleep 0.1
+	_i=$((_i + 1))
+done
+if [ -e "$_owner_die/owner-ready" ]; then
+	kill -KILL "$_owner_die_worker"
+	wait "$_owner_die_worker" 2>/dev/null || :
+else
+	wait "$_owner_die_worker" 2>/dev/null || :
+	_fail_detail "owner-death worker did not reach watchdog readiness"
+fi
+_i=0
+while [ ! -e "$_owner_die/watchdog-exited" ] && [ "$_i" -lt 100 ]; do
+	sleep 0.1
+	_i=$((_i + 1))
+done
+if [ ! -e "$_owner_die/watchdog-exited" ] || [ -e "$_owner_die/timer-started" ]; then
+	_fail_detail "owner death before release started a timer or left the watchdog running"
+fi
+
+# A signal can also arrive while the parent is waiting for readiness. The
+# child delays its initialization so the trap must handle that exact window.
+_start_interrupted="$_TEST_DIR/start-interrupted"
+mkdir -p "$_start_interrupted/logs" "$_start_interrupted/out"
+WATCHDOG_TEST_CASE="$_start_interrupted"
+WATCHDOG_TEST_MODE=start-interrupted
+export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_start_interrupted/worker.log" 2>&1 &
+_start_interrupted_worker=$!
+wait "$_start_interrupted_worker"
+_start_interrupted_rc=$?
+if [ "$_start_interrupted_rc" -ne 143 ] || [ ! -e "$_start_interrupted/watchdog-initialized" ]; then
+	_fail_detail "signal during watchdog startup did not wait for safe initialization"
+fi
+set -- "$_start_interrupted/logs"/.ci-watchdog.*
+if [ -e "$1" ]; then
+	_fail_detail "interrupted watchdog startup left a state or readiness file behind"
+fi
+
+# If private state cannot be allocated, refuse before any writer starts.
+_prepare_failure="$_TEST_DIR/prepare-failure"
+mkdir -p "$_prepare_failure/logs" "$_prepare_failure/out"
+WATCHDOG_TEST_CASE="$_prepare_failure"
+WATCHDOG_TEST_MODE=prepare-failure
+export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_prepare_failure/worker.log" 2>&1 &
+_prepare_failure_worker=$!
+wait "$_prepare_failure_worker"
+_prepare_failure_rc=$?
+if [ "$_prepare_failure_rc" -ne 2 ] || [ -e "$_prepare_failure/writer-started" ]; then
+	_fail_detail "watchdog state allocation failure did not prevent writer launch"
+fi
+
+# A failed readiness write must happen before a timer exists; if the
+# caller was signalled in that window, preserve its conventional exit status.
+for _ready_mode in ready-write-failure ready-write-failure-signal; do
+	_ready_case="$_TEST_DIR/$_ready_mode"
+	mkdir -p "$_ready_case/logs" "$_ready_case/out"
+	WATCHDOG_TEST_CASE="$_ready_case"
+	WATCHDOG_TEST_MODE="$_ready_mode"
+	export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+	"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_ready_case/worker.log" 2>&1 &
+	_ready_worker=$!
+	wait "$_ready_worker"
+	_ready_rc=$?
+	_ready_expected=2
+	[ "$_ready_mode" != ready-write-failure-signal ] || _ready_expected=143
+	if [ "$_ready_rc" -ne "$_ready_expected" ] || [ -e "$_ready_case/timer-started" ]; then
+		_fail_detail "$_ready_mode left a timer or lost the failure/signal status"
+	fi
+done
+
+# Timeout must reach the external writer, while shell functions remain valid
+# bounded commands. Fake writer sleeps are short and self-expire on failure.
+for _command_mode in timeout-writer timeout-godot timeout-python function-command; do
+	_command_case="$_TEST_DIR/$_command_mode"
+	mkdir -p "$_command_case/logs" "$_command_case/out"
+	WATCHDOG_TEST_CASE="$_command_case"
+	WATCHDOG_TEST_MODE="$_command_mode"
+	export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+	"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_command_case/worker.log" 2>&1 &
+	_command_worker=$!
+	wait "$_command_worker"
+	_command_rc=$?
+	if [ "$_command_rc" -ne 0 ]; then
+		_fail_detail "$_command_mode worker failed (rc $_command_rc)"
+	elif [ "$_command_mode" != function-command ] &&
+		{ [ ! -e "$_command_case/writer-term" ] || [ -e "$_command_case/writer-survived" ]; }; then
+		_fail_detail "timeout did not reach the external writer"
+	elif [ "$_command_mode" = function-command ] &&
+		{ [ ! -f "$_command_case/worker.result" ] || [ "$(cat "$_command_case/worker.result")" != 37 ]; }; then
+		_fail_detail "bounded shell function did not preserve its exit status"
+	fi
+done
+# The broken baseline's fake writer is bounded to three seconds.
+sleep 3
+
+# If readiness races its deadline after a timer was forked, stopping the
+# watchdog must let it terminate that timer without launching the writer.
+_ready_race="$_TEST_DIR/ready-race-failure"
+mkdir -p "$_ready_race/logs" "$_ready_race/out"
+WATCHDOG_TEST_CASE="$_ready_race"
+WATCHDOG_TEST_MODE=ready-race-failure
+export WATCHDOG_TEST_CASE WATCHDOG_TEST_MODE
+"$WATCHDOG_TEST_SHELL" "$_TEST_SELF" --worker >"$_ready_race/worker.log" 2>&1 &
+_ready_race_worker=$!
+wait "$_ready_race_worker"
+_ready_race_rc=$?
+if [ "$_ready_race_rc" -ne 2 ] || [ ! -e "$_ready_race/timer-term" ] ||
+	[ -e "$_ready_race/timer-survived" ] || [ -e "$_ready_race/writer-started" ]; then
+	_fail_detail "readiness timeout did not stop its timer before refusing the writer"
+fi
+# The baseline timer self-expires within three seconds if it was orphaned.
+sleep 3
 
 # Former command-substitution call site: interrupt engine discovery while its
 # bounded writer is active. The fixed call site must keep watchdog ownership in

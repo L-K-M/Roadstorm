@@ -100,6 +100,8 @@ _CI_WATCHDOG_STOP=""
 _CI_WATCHDOG_BUSY=0
 _CI_WATCHDOG_DEFERRED_EXIT=""
 _CI_WATCHDOG_SIGNAL_SEQ=0
+_CI_ACTIVE_WRITER_PID=""
+_CI_ACTIVE_WRITER_RELEASED=0
 
 # Signal traps must not exit while _ci_stop_watchdog is already cleaning up.
 # A nested trap records the conventional status and returns; the outer stop
@@ -118,22 +120,128 @@ _ci_exit_on_signal() {
 	exit "$1"
 }
 
+# On cancellation, keep the watchdog alive until any released writer exits.
+# Before release, mark stop so the gated child exits without starting work.
+_ci_handle_signal() {
+	_cih_signal_status="$1"
+	if [ "$_CI_WATCHDOG_BUSY" -ne 0 ]; then
+		_ci_exit_on_signal "$_cih_signal_status"
+		return 0
+	fi
+	if [ -n "$_CI_ACTIVE_WRITER_PID" ]; then
+		_CI_WATCHDOG_BUSY=1
+		_CI_WATCHDOG_DEFERRED_EXIT="$_cih_signal_status"
+		if [ "$_CI_ACTIVE_WRITER_RELEASED" -eq 0 ] && [ -n "$_CI_WATCHDOG_STOP" ]; then
+			printf 'stop\n' >"$_CI_WATCHDOG_STOP" 2>/dev/null || :
+		fi
+		while :; do
+			_cih_signal_seq="$_CI_WATCHDOG_SIGNAL_SEQ"
+			wait "$_CI_ACTIVE_WRITER_PID" 2>/dev/null || :
+			[ "$_cih_signal_seq" -ne "$_CI_WATCHDOG_SIGNAL_SEQ" ] || break
+		done
+		_CI_ACTIVE_WRITER_PID=""
+		_CI_ACTIVE_WRITER_RELEASED=0
+		_CI_WATCHDOG_BUSY=0
+	fi
+	_ci_stop_watchdog
+	_ci_cleanup_godot_version
+	_ci_exit_on_signal "$_cih_signal_status"
+}
+
 _ci_watchdog_state_running() {
 	[ -n "$_CI_WATCHDOG_STOP" ] || return 1
 	IFS= read -r _cws_state <"$_CI_WATCHDOG_STOP" 2>/dev/null || return 1
 	[ "$_cws_state" = "run" ]
 }
 
+# Use only the private mktemp file for the readiness handshake. Its first
+# line stays "run" until shutdown; the child appends "ready" after arming.
+_ci_watchdog_is_ready() {
+	[ -n "$_CI_WATCHDOG_STOP" ] || return 1
+	{
+		IFS= read -r _ciwr_state || return 1
+		IFS= read -r _ciwr_ready || return 1
+	} 2>/dev/null <"$_CI_WATCHDOG_STOP"
+	[ "$_ciwr_state" = run ] && [ "$_ciwr_ready" = ready ]
+}
+
+_ci_wait_watchdog_ready() {
+	_ciwr_attempts=0
+	until _ci_watchdog_is_ready; do
+		if [ "$_ciwr_attempts" -ge 500 ] || [ -z "$_CI_WATCHDOG_PID" ] ||
+			! kill -0 "$_CI_WATCHDOG_PID" 2>/dev/null; then
+			return 1
+		fi
+		# Fractional sleep exists on supported hosts; a POSIX-only sleep falls
+		# back to five one-second attempts instead of spinning or failing.
+		if command sleep 0.01 2>/dev/null; then
+			_ciwr_attempts=$((_ciwr_attempts + 1))
+		else
+			command sleep 1 || :
+			_ciwr_attempts=$((_ciwr_attempts + 100))
+		fi
+	done
+	return 0
+}
+
+# The command child waits for the owner to complete supervision startup.
+# A failed or removed state file makes it exit without launching the writer.
+_ci_wait_writer_go() {
+	_ciwg_required="${1:-go}"
+	_ciwg_attempts=0
+	while [ "$_ciwg_attempts" -lt 500 ]; do
+		_ci_wg_state=""
+		_ci_wg_ready=""
+		_ci_wg_go=""
+		_ci_wg_armed=""
+		{
+			IFS= read -r _ci_wg_state || :
+			IFS= read -r _ci_wg_ready || :
+			IFS= read -r _ci_wg_go || :
+			IFS= read -r _ci_wg_armed || :
+		} 2>/dev/null <"$_CI_WATCHDOG_STOP" || return 1
+		[ "$_ci_wg_state" = run ] || return 1
+		if [ "$_ci_wg_ready" = ready ] && [ "$_ci_wg_go" = go ]; then
+			[ "$_ciwg_required" = go ] && return 0
+			[ "$_ciwg_required" = armed ] && [ "$_ci_wg_armed" = armed ] && return 0
+		fi
+		if command sleep 0.01 2>/dev/null; then
+			_ciwg_attempts=$((_ciwg_attempts + 1))
+		else
+			command sleep 1 || :
+			_ciwg_attempts=$((_ciwg_attempts + 100))
+		fi
+	done
+	return 1
+}
+
+# Reserve watchdog state before launching a writer, so an allocation error
+# cannot leave a command running without its supervisor.
+_ci_prepare_watchdog() {
+	_csw_dir="${CI_LOG_DIR:-${CI_OUT:-${TMPDIR:-/tmp}}}"
+	_CI_WATCHDOG_STOP="$(mktemp "$_csw_dir/.ci-watchdog.XXXXXX" 2>/dev/null)" || return 1
+	if ! printf 'run\n' >"$_CI_WATCHDOG_STOP"; then
+		rm -f "$_CI_WATCHDOG_STOP" 2>/dev/null || :
+		_CI_WATCHDOG_STOP=""
+		return 1
+	fi
+	return 0
+}
+
+# Run a timeout as the watchdog's direct child. A test can replace this
+# function with a bounded fake; production replaces the child with sleep.
+_ci_watchdog_sleep() {
+	exec sleep "$1"
+}
+
 _ci_start_watchdog() {
 	_csw_target="$1"
 	_csw_timeout="$2"
 	_csw_grace="$3"
-	# Discovery runs before CI_LOG_DIR is initialized. CI_OUT is already
-	# created by ci.sh and remains usable when TMPDIR names a missing path.
-	_csw_dir="${CI_LOG_DIR:-${CI_OUT:-${TMPDIR:-/tmp}}}"
-	_CI_WATCHDOG_STOP="$(mktemp "$_csw_dir/.ci-watchdog.XXXXXX" 2>/dev/null)" ||
-		ci_die "cannot create watchdog state file in $_csw_dir"
-	printf 'run\n' >"$_CI_WATCHDOG_STOP" || ci_die "cannot initialize watchdog state file"
+	[ -n "$_CI_WATCHDOG_STOP" ] || _ci_prepare_watchdog || return 1
+	# The caller may have already set this before forking the writer. Signal
+	# traps defer their exit until the watchdog has published its own PID.
+	_CI_WATCHDOG_BUSY=1
 
 	(
 		_ci_close_lock_fds
@@ -142,34 +250,92 @@ _ci_start_watchdog() {
 		_cwt_grace="$_csw_grace"
 		_cwt_sleep_pid=""
 		_cwt_interrupted=0
+		_cwt_signal_seq=0
 		# shellcheck disable=SC2329 # invoked by the signal trap below
 		_cwt_cleanup() {
 			_cwt_interrupted=1
 			if [ -n "$_cwt_sleep_pid" ]; then
-				kill -TERM "$_cwt_sleep_pid" 2>/dev/null
-				wait "$_cwt_sleep_pid" 2>/dev/null
+				kill -TERM "$_cwt_sleep_pid" 2>/dev/null || :
+				while :; do
+					_cwt_before_wait="$_cwt_signal_seq"
+					wait "$_cwt_sleep_pid" 2>/dev/null || :
+					[ "$_cwt_before_wait" -ne "$_cwt_signal_seq" ] || break
+				done
 			fi
 			exit 0
 		}
-		trap '_cwt_cleanup' HUP INT TERM
+		# Defer cleanup until after a just-forked timer PID has been assigned.
+		trap '_cwt_interrupted=1; _cwt_signal_seq=$((_cwt_signal_seq + 1))' HUP INT TERM
 
-		sleep "$_cwt_timeout" 2>/dev/null &
+		# Publish readiness before forking the timer. If publication fails,
+		# the owner can terminate this child without orphaning a timer.
+		_ci_watchdog_state_running || exit 0
+		printf 'ready\n' >>"$_CI_WATCHDOG_STOP" || _cwt_cleanup
+		# If the owner disappears before releasing the writer, both this
+		# gate and the writer gate expire without signalling a stale PID.
+		_ci_wait_writer_go || exit 0
+		_ci_watchdog_state_running || _cwt_cleanup
+		[ "$_cwt_interrupted" -eq 0 ] || _cwt_cleanup
+		(
+			# TERM can arrive before this fork has reset the inherited trap.
+			# If it did, honour the inherited flag; otherwise the reset makes
+			# even a pre-exec TERM terminate this direct timer child.
+			trap - HUP INT TERM
+			[ "$_cwt_interrupted" -eq 0 ] || exit 0
+			_ci_watchdog_sleep "$_cwt_timeout"
+		) 2>/dev/null &
 		_cwt_sleep_pid=$!
+		[ "$_cwt_interrupted" -eq 0 ] || _cwt_cleanup
+		_ci_watchdog_state_running || _cwt_cleanup
+		# The writer must not start if this watchdog expired or failed before
+		# it could install the timer.
+		printf 'armed\n' >>"$_CI_WATCHDOG_STOP" || _cwt_cleanup
 		wait "$_cwt_sleep_pid" 2>/dev/null
-		[ "$_cwt_interrupted" -eq 0 ] || exit 0
+		[ "$_cwt_interrupted" -eq 0 ] || _cwt_cleanup
 		_cwt_sleep_pid=""
 		_ci_watchdog_state_running || exit 0
 
 		kill -TERM "$_cwt_target" 2>/dev/null
-		sleep "$_cwt_grace" 2>/dev/null &
+		(
+			trap - HUP INT TERM
+			[ "$_cwt_interrupted" -eq 0 ] || exit 0
+			_ci_watchdog_sleep "$_cwt_grace"
+		) 2>/dev/null &
 		_cwt_sleep_pid=$!
+		[ "$_cwt_interrupted" -eq 0 ] || _cwt_cleanup
 		wait "$_cwt_sleep_pid" 2>/dev/null
-		[ "$_cwt_interrupted" -eq 0 ] || exit 0
+		[ "$_cwt_interrupted" -eq 0 ] || _cwt_cleanup
 		_cwt_sleep_pid=""
 		_ci_watchdog_state_running || exit 0
 		kill -KILL "$_cwt_target" 2>/dev/null
 	) >/dev/null 2>&1 &
 	_CI_WATCHDOG_PID=$!
+	# A short-lived writer can finish before the child has installed its
+	# deferring trap. Do not let the owner stop an uninitialized watchdog.
+	if ! _ci_wait_watchdog_ready; then
+		# Readiness can race its deadline. Request a cooperative stop first
+		# so a timer forked in that window is terminated and reaped by its
+		# direct parent rather than orphaned by a forced watchdog kill.
+		printf 'stop\n' >"$_CI_WATCHDOG_STOP" 2>/dev/null || :
+		kill -TERM "$_CI_WATCHDOG_PID" 2>/dev/null || :
+		while :; do
+			_csw_signal_seq="$_CI_WATCHDOG_SIGNAL_SEQ"
+			wait "$_CI_WATCHDOG_PID" 2>/dev/null || :
+			[ "$_csw_signal_seq" -ne "$_CI_WATCHDOG_SIGNAL_SEQ" ] || break
+		done
+		rm -f "$_CI_WATCHDOG_STOP" 2>/dev/null || :
+		_CI_WATCHDOG_PID=""
+		_CI_WATCHDOG_STOP=""
+		_CI_WATCHDOG_BUSY=0
+		return 1
+	fi
+	_CI_WATCHDOG_BUSY=0
+	# A trap during startup deferred its exit while BUSY was set.
+	if [ -n "$_CI_WATCHDOG_DEFERRED_EXIT" ]; then
+		_csw_deferred_signal="$_CI_WATCHDOG_DEFERRED_EXIT"
+		_CI_WATCHDOG_DEFERRED_EXIT=""
+		_ci_handle_signal "$_csw_deferred_signal"
+	fi
 	return 0
 }
 
@@ -182,7 +348,7 @@ _ci_stop_watchdog() {
 	_csw_watch_pid="$_CI_WATCHDOG_PID"
 	_CI_WATCHDOG_PID=""
 	if [ -n "$_csw_watch_pid" ]; then
-		kill -TERM "$_csw_watch_pid" 2>/dev/null
+		kill -TERM "$_csw_watch_pid" 2>/dev/null || :
 		# Retry only when a trap ran during this wait. Never loop on status:
 		# a child may legitimately exit nonzero. Ignore wait's status entirely
 		# and sample the monotonic trap sequence before each attempt so repeated
@@ -215,17 +381,61 @@ ci_init_logs() {
 
 # ci_run_bounded <seconds> <command...>
 # Runs a short command with a wall-clock limit, without capturing its output.
+# Function arguments may do shell-only work; callers running subprocesses
+# must pass the executable directly so the timeout reaches the real process.
 # Used where a full engine run is not needed (the `--version` probe) but a hung
 # or wedged binary must not hang the tooling with it. Same supervision shape as
 # ci_run_godot, and for the same reason: POSIX has no `timeout`.
 ci_run_bounded() {
 	_limit="$1"
 	shift
-	( _ci_close_lock_fds; "$@" ) &
+	_ci_prepare_watchdog || ci_die "cannot prepare command watchdog"
+	_CI_WATCHDOG_BUSY=1
+	(
+		_ci_close_lock_fds
+		_ci_wait_writer_go armed || exit 2
+		# Preserve shell-function commands such as ci_python3. External
+		# executables replace this wrapper so timeout signals reach the writer.
+		case "$(command -v "$1")" in
+			*/*) exec "$@" ;;
+			*) "$@" ;;
+		esac
+	) &
 	_pid=$!
-	_ci_start_watchdog "$_pid" "$_limit" 2
+	_CI_ACTIVE_WRITER_PID="$_pid"
+	_CI_ACTIVE_WRITER_RELEASED=0
+	if ! _ci_start_watchdog "$_pid" "$_limit" 2; then
+		wait "$_pid" 2>/dev/null || :
+		_CI_ACTIVE_WRITER_PID=""
+		if [ -n "$_CI_WATCHDOG_DEFERRED_EXIT" ]; then
+			exit "$_CI_WATCHDOG_DEFERRED_EXIT"
+		fi
+		ci_die "could not start command watchdog"
+	fi
+	_CI_WATCHDOG_BUSY=1
+	if ! printf 'go\n' >>"$_CI_WATCHDOG_STOP"; then
+		_CI_WATCHDOG_BUSY=0
+		if [ -n "$_CI_WATCHDOG_DEFERRED_EXIT" ]; then
+			_cir_deferred_signal="$_CI_WATCHDOG_DEFERRED_EXIT"
+			_CI_WATCHDOG_DEFERRED_EXIT=""
+			_ci_handle_signal "$_cir_deferred_signal"
+		fi
+		_ci_stop_watchdog
+		wait "$_pid" 2>/dev/null || :
+		_CI_ACTIVE_WRITER_PID=""
+		ci_die "could not release command after watchdog startup"
+	fi
+	_CI_ACTIVE_WRITER_RELEASED=1
+	_CI_WATCHDOG_BUSY=0
+	if [ -n "$_CI_WATCHDOG_DEFERRED_EXIT" ]; then
+		_cir_deferred_signal="$_CI_WATCHDOG_DEFERRED_EXIT"
+		_CI_WATCHDOG_DEFERRED_EXIT=""
+		_ci_handle_signal "$_cir_deferred_signal"
+	fi
 	wait "$_pid" 2>/dev/null
 	_rc=$?
+	_CI_ACTIVE_WRITER_PID=""
+	_CI_ACTIVE_WRITER_RELEASED=0
 	_ci_stop_watchdog
 	return "$_rc"
 }
@@ -259,13 +469,47 @@ ci_run_godot() {
 	# still writing, the writer itself keeps the destination locked until it
 	# exits, so a second export cannot slip in beside a live writer. Only the
 	# timeout watchdog closes them (it must never prolong a finished export).
+	_ci_prepare_watchdog || ci_die "cannot prepare Godot watchdog"
+	_CI_WATCHDOG_BUSY=1
 	(
-		"$GODOT_BIN" "$@"
+		_ci_wait_writer_go armed || exit 2
+		exec "$GODOT_BIN" "$@"
 	) >"$CI_LAST_LOG" 2>&1 &
 	_pid=$!
-	_ci_start_watchdog "$_pid" "$_timeout" 3
+	_CI_ACTIVE_WRITER_PID="$_pid"
+	_CI_ACTIVE_WRITER_RELEASED=0
+	if ! _ci_start_watchdog "$_pid" "$_timeout" 3; then
+		wait "$_pid" 2>/dev/null || :
+		_CI_ACTIVE_WRITER_PID=""
+		if [ -n "$_CI_WATCHDOG_DEFERRED_EXIT" ]; then
+			exit "$_CI_WATCHDOG_DEFERRED_EXIT"
+		fi
+		ci_die "could not start Godot watchdog"
+	fi
+	_CI_WATCHDOG_BUSY=1
+	if ! printf 'go\n' >>"$_CI_WATCHDOG_STOP"; then
+		_CI_WATCHDOG_BUSY=0
+		if [ -n "$_CI_WATCHDOG_DEFERRED_EXIT" ]; then
+			_cir_deferred_signal="$_CI_WATCHDOG_DEFERRED_EXIT"
+			_CI_WATCHDOG_DEFERRED_EXIT=""
+			_ci_handle_signal "$_cir_deferred_signal"
+		fi
+		_ci_stop_watchdog
+		wait "$_pid" 2>/dev/null || :
+		_CI_ACTIVE_WRITER_PID=""
+		ci_die "could not release Godot after watchdog startup"
+	fi
+	_CI_ACTIVE_WRITER_RELEASED=1
+	_CI_WATCHDOG_BUSY=0
+	if [ -n "$_CI_WATCHDOG_DEFERRED_EXIT" ]; then
+		_cir_deferred_signal="$_CI_WATCHDOG_DEFERRED_EXIT"
+		_CI_WATCHDOG_DEFERRED_EXIT=""
+		_ci_handle_signal "$_cir_deferred_signal"
+	fi
 	wait "$_pid" 2>/dev/null
 	CI_LAST_EXIT=$?
+	_CI_ACTIVE_WRITER_PID=""
+	_CI_ACTIVE_WRITER_RELEASED=0
 	_ci_stop_watchdog
 
 	if [ "$CI_LAST_EXIT" -ge 124 ] && [ "$CI_LAST_EXIT" -le 137 ]; then
