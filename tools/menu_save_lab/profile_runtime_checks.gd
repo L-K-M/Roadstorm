@@ -80,6 +80,7 @@ func _run() -> void:
 	_newer_temp_and_bytes()
 	_interleaved_and_same_generation()
 	await _contested_and_processes()
+	_conflict_with_older_save_refusal()
 	await _conflict_and_menu_selection()
 	await _interrupted_choice_in_menu()
 	await _deleted_profile_reload()
@@ -236,6 +237,44 @@ func _contested_and_processes() -> void:
 	_check(result.get("ok") == true and result.get("reclaimed") == true, "only observed dead owner reclaimed")
 	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "reclaim operation releases new lease")
 
+
+func _conflict_with_older_save_refusal() -> void:
+	var folder := _folder("conflict-older-save")
+	var primary := folder.path_join("a.json")
+	var backup := primary + ".bak"
+	_write(primary, _text(_profile(3, 30)))
+	var service := _session(folder)
+	var baseline := service.load()
+	_check(baseline.ok and baseline.writable and baseline.generation == 3, "conflict regression starts from a loaded session baseline")
+	var advanced := _profile(4, 40)
+	var saved := service.save(advanced)
+	_check(saved.ok and saved.writable and saved.generation == 4, "legitimate writable save still advances the session baseline")
+	_check(_read(primary) == _text(advanced), "legitimate writable save publishes exact candidate bytes")
+	var conflicting_primary := _profile(5, 100)
+	var conflicting_temp := _profile(5, 200)
+	_write(primary, _text(conflicting_primary))
+	_write(primary + ".tmp", _text(conflicting_temp))
+	var before_primary := _bytes(primary)
+	var before_temp := _bytes(primary + ".tmp")
+	var before_backup := _bytes(backup)
+	var refused := service.save(_profile(6, 600))
+	_check(not refused.ok and not refused.writable and refused.read_only and refused.code == Session.CONFLICT, "conflict with older snapshot is not acknowledged by save")
+	_check(refused.generation == 3 and refused.selected_slot == "backup" and refused.profile.get("credits", -1) == 30, "failed save preserves usable older snapshot diagnostics")
+	_check(refused.conflicts.size() == 1 and refused.conflicts[0]["generation"] == 5 and refused.conflicts[0]["slots"].size() == 2, "failed save preserves exact conflict generation and slots")
+	_check(refused.slots.size() == 3 and refused.quarantined_paths.size() == 2, "failed save preserves slot and evidence diagnostics")
+	var evidence_matches := refused.quarantined_paths.size() == 2
+	for path in refused.quarantined_paths:
+		evidence_matches = evidence_matches and (_bytes(str(path)) == before_primary or _bytes(str(path)) == before_temp)
+	_check(evidence_matches, "failed save retains byte-exact conflict evidence")
+	_check(FileAccess.file_exists(primary + Recovery.MARKER_SUFFIX), "failed save retains the conflict marker")
+	_check(_bytes(primary) == before_primary and _bytes(primary + ".tmp") == before_temp and _bytes(backup) == before_backup, "conflicted save leaves every original slot byte unchanged")
+	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "conflicted save releases lease")
+	var loaded := service.load()
+	_check(loaded.ok and not loaded.writable and loaded.read_only and loaded.code == Session.CONFLICT, "conflict with older snapshot remains a usable read-only load")
+	_check(loaded.generation == 3 and loaded.selected_slot == "backup" and loaded.profile.get("credits", -1) == 30, "read-only load exposes only the older unambiguous snapshot")
+	_check(loaded.conflicts.size() == 1 and loaded.conflicts[0]["generation"] == 5, "read-only load preserves conflict diagnostics")
+	_check(_bytes(primary) == before_primary and _bytes(primary + ".tmp") == before_temp and _bytes(backup) == before_backup, "read-only load leaves conflict evidence slots unchanged")
+	_check(not DirAccess.dir_exists_absolute(primary + ".lock"), "read-only load releases lease")
 
 func _conflict_and_menu_selection() -> void:
 	var folder := _folder("conflict")

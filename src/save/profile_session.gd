@@ -87,6 +87,8 @@ func save(profile: Variant, accept_recovered_primary := false) -> Result:
 			var refused := _copy_failure(recovery, true) if not recovery.ok else _from_recovery(recovery)
 			if recovery.code == Recovery.NOT_FOUND:
 				refused = _failure(STALE_WRITER, "Saved profile was removed. Reload before saving.")
+			refused.ok = false
+			refused.writable = false
 			var release := _finish(lease, acquired)
 			if not release.ok:
 				return _failure(release.code, release.message)

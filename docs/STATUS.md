@@ -2044,3 +2044,9 @@ Quick Race now refuses non-Guest entry after a profile write or load refusal,
 with conflict, stale-writer and corrupt-profile regression coverage. Guest
 finish eligibility and pending-result retry/export remain open.
 [Evidence](evidence/quick-race-profile-refusal-20261205.md).
+
+Profile saves now refuse a read-only recovery result instead of reporting it
+as a successful write. The underlying conflict and older readable snapshot
+remain available for recovery. Pending-result handling is still incomplete;
+the second independent review was waived after alternate routes failed.
+[Evidence](evidence/profile-save-refusal-20261205.md).
