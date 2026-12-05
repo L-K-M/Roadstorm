@@ -1726,3 +1726,11 @@ The Jolt proposal loop now shares its pre-advance ranking across observations.
 Focused trace parity and recovery checks pass, as do runner controls and
 independent reviews. Four eight-car timing runs all exceeded the 4 ms p99
 target; no speedup is established. See [evidence](evidence/jolt-ranking-reuse-20261205.md).
+
+## 2026-12-05 Opt-in host preparation
+
+The private Jolt training host accepts a trusted synchronous preparation
+callback and checks its bounded state invariants before building the world.
+The eight-body lab and negative controls pass. Its planar placement tolerance
+does not establish route-coordinate parity, and this is not wired into
+training. See [evidence](evidence/jolt-host-preparation-20261205.md).

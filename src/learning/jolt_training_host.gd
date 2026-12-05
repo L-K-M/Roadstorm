@@ -57,13 +57,26 @@ var _world: World3D
 var _host: Node3D
 var _course: Node3D
 var _course_summary: Dictionary = {}
+var _prepare: Callable
+var _prepared_positions: Dictionary = {}
+## Planar world-anchor tolerance only (metres). This is deliberately not a
+## route-coordinate parity claim: RouteProjection.project uses cached chords and
+## can differ from the interpolated route frame (0.0217927 m at station 420 in
+## the committed Riviera case; maximum observed lateral discrepancy 0.0434505 m).
+const PREPARATION_PLANAR_TOLERANCE_M := 0.01
 
 
 ## Starts one host generation and waits for real placement. The bridge is
 ## reset only after all caller-supplied identities and Jolt configuration have
 ## been validated. Retry is allowed from FAILED with a new valid argument set.
-func setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0) -> Dictionary:
-	var started := start_setup(p_tree, p_bridge, p_scene, p_seed)
+## Optional preparation runs synchronously on the freshly reset bridge, before
+## any host node/backend/body exists. It must return {"ok": true}; a false ok is
+## a preparation refusal and every other return is invalid. The callable is
+## retained for deterministic same-configuration resets. Empty preparation
+## preserves the historical setup/reset path. Only in-corridor arrangement is
+## supported: off_line_recovery is explicitly refused before Jolt can clamp it.
+func setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable()) -> Dictionary:
+	var started := start_setup(p_tree, p_bridge, p_scene, p_seed, p_prepare)
 	if not bool(started.get("ok", false)):
 		return started
 	var pending: PendingOperation = started["operation"]
@@ -74,7 +87,7 @@ func setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription,
 ## Non-awaiting setup entry point for callers that need to inspect or cancel
 ## the SETTING_UP state. Await the returned operation's finished signal, then
 ## read operation.result. shutdown() may be called before that signal.
-func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0) -> Dictionary:
+func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescription, p_seed: int = 0, p_prepare: Callable = Callable()) -> Dictionary:
 	if _operation != Operation.NONE or _state in [State.SETTING_UP, State.RESETTING]:
 		return _error("busy", "another host operation is still pending")
 	if _state not in [State.EMPTY, State.FAILED]:
@@ -93,6 +106,8 @@ func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescri
 	_tree = p_tree
 	_bridge = p_bridge
 	_scene = p_scene
+	_prepare = p_prepare
+	_prepared_positions = {}
 	_last_error = ""
 	_state = State.SETTING_UP
 	_operation = Operation.SETUP
@@ -102,6 +117,9 @@ func start_setup(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneDescri
 	if not bool(reset_result.get("ok", false)):
 		return _fail_current("bridge_reset_failed", str(reset_result.get("detail", reset_result.get("error", "reset failed"))), operation_id)
 	_simulation = _bridge.simulation
+	var prepared := _run_preparation(operation_id)
+	if not bool(prepared.get("ok", false)):
+		return _fail_current(str(prepared.get("error", "preparation_failed")), str(prepared.get("detail", "")), operation_id)
 	var constructed := _construct_host()
 	if not bool(constructed.get("ok", false)):
 		return _fail_current(str(constructed.get("error", "host_construct_failed")), str(constructed.get("detail", "")), operation_id)
@@ -141,6 +159,9 @@ func start_reset(p_seed: int) -> Dictionary:
 	if not bool(reset_result.get("ok", false)):
 		return _fail_current("bridge_reset_failed", str(reset_result.get("detail", reset_result.get("error", "reset failed"))), operation_id)
 	_simulation = _bridge.simulation
+	var prepared := _run_preparation(operation_id)
+	if not bool(prepared.get("ok", false)):
+		return _fail_current(str(prepared.get("error", "preparation_failed")), str(prepared.get("detail", "")), operation_id)
 	var constructed := _construct_host()
 	if not bool(constructed.get("ok", false)):
 		return _fail_current(str(constructed.get("error", "host_construct_failed")), str(constructed.get("detail", "")), operation_id)
@@ -240,6 +261,82 @@ func _validate_inputs(p_tree: SceneTree, p_bridge: Bridge, p_scene: Baker.SceneD
 		return _error("invalid_scene", "baked scene digest is unavailable")
 	if str(ProjectSettings.get_setting("physics/3d/physics_engine")) != "Jolt Physics":
 		return _error("jolt_required", "explicit Jolt Physics engine is required")
+	return {"ok": true}
+
+
+func _run_preparation(operation_id: int) -> Dictionary:
+	if not _operation_is_current(operation_id):
+		return _interrupted()
+	if not _prepare.is_valid():
+		return {"ok": true}
+	var bridge := _bridge
+	var simulation := _simulation
+	var initial_capture := bridge.initial_capture.duplicate(true)
+	var progress := bridge.progress
+	var training_id := bridge.training_id
+	var difficulty := simulation.difficulty
+	var episode_id := str(bridge._episode_id)
+	var reset_generation := int(bridge._reset_generation)
+	var phase := int(simulation.state.phase)
+	# The callback is trusted project code, not a sandbox. These are bounded
+	# integrity assertions (episode identity, phase, finite car state and
+	# logical/car position consistency); they do not attempt to contain arbitrary
+	# mutation of unlisted caller/bridge fields or resource allocation.
+	var returned: Variant = _prepare.call(bridge)
+	# Preparation is caller code and may re-enter shutdown(). Never continue or
+	# clean a replacement generation after that cancellation.
+	if not _operation_is_current(operation_id):
+		return _interrupted()
+	if not (returned is Dictionary):
+		return _error("invalid_preparation_return", "preparation must return a Dictionary")
+	var result: Dictionary = returned
+	if not result.has("ok") or typeof(result["ok"]) != TYPE_BOOL:
+		return _error("invalid_preparation_return", "preparation must return a boolean ok member")
+	if not bool(result["ok"]):
+		var detail := str(result.get("detail", result.get("error", "preparation refused")))
+		return _error("preparation_refused", detail)
+	if bridge == null or bridge.simulation != simulation or simulation == null:
+		return _error("ownership_changed", "preparation replaced the captured bridge simulation")
+	if simulation.jolt_backend != null:
+		return _error("preparation_backend_attached", "preparation must not attach a Jolt backend")
+	if bridge.progress != progress or bridge.training_id != training_id or bridge.initial_capture != initial_capture:
+		return _error("preparation_changed_bridge_identity", "preparation changed bridge identity or initial capture")
+	if str(bridge._episode_id) != episode_id or int(bridge._reset_generation) != reset_generation:
+		return _error("preparation_changed_episode_identity", "preparation changed bridge episode id or reset generation")
+	if int(simulation.state.phase) != phase:
+		return _error("preparation_changed_phase", "preparation changed the race phase")
+	if simulation.difficulty != difficulty or simulation._logical_ticks() != 0 or simulation.state.race_ticks != 0 \
+			or bridge.episode_steps != 0 or bridge.elapsed_ticks != 0 or bridge.terminal or bridge.truncated:
+		return _error("preparation_changed_episode", "preparation must only arrange the fresh zero-tick episode")
+	var positions := {}
+	for raw_id in simulation.cars:
+		var id := str(raw_id)
+		var runtime: RaceSimulation.CarRuntime = simulation.cars[id]
+		var station := float(runtime.station_m)
+		var lateral := float(runtime.lateral_m)
+		if not is_finite(station) or not is_finite(lateral) or station < 0.0 or station > progress.lap_length_m:
+			return _error("invalid_preparation_position", "non-finite or out-of-range prepared position: " + id)
+		var distance := float(runtime.distance_m)
+		var car_position := runtime.car.position_m
+		var car_velocity := runtime.car.velocity_m_s
+		var heading := float(runtime.car.heading_rad)
+		if not is_finite(distance) or not is_finite(car_position.x) or not is_finite(car_position.y) \
+				or not is_finite(car_velocity.x) or not is_finite(car_velocity.y) or not is_finite(heading):
+			return _error("invalid_preparation_car_state", "non-finite prepared car distance/position/velocity/heading: " + id)
+		if not car_position.is_equal_approx(Vector2(lateral, station)):
+			return _error("preparation_inconsistent_car_position", "prepared car position disagrees with logical station/lateral: " + id)
+		# Conservative corridor: width/2 - 1.4 m, which is 0.5 m inside the
+		# backend's legal width/2 - 0.9 m clamp on each side. Intentional.
+		var half_width := (float(simulation._frame_at(station)["width_m"]) - 1.8) * 0.5 - 0.5
+		if half_width <= 0.0 or absf(lateral) > half_width + 1.0e-9:
+			return _error("preparation_outside_corridor", "prepared position is outside the conservative preparation corridor: " + id)
+		positions[id] = {"station_m": station, "lateral_m": lateral}
+	_prepared_positions = positions
+	# The callback arranges the freshly reset cars; its caller should not need
+	# to know about bridge-owned history or cached observations. Replace the
+	# tick-zero sample before constructing the observation consumed by a policy.
+	bridge._record_traffic()
+	bridge._last_observation = bridge.observation()
 	return {"ok": true}
 
 
@@ -355,6 +452,40 @@ func _validate_placement() -> Dictionary:
 			return _error("placement_not_ready", "Jolt hull has no safe placed transform: " + str(id))
 		if not _finite_transform(item.body.global_transform):
 			return _error("invalid_body_transform", "Jolt hull has a non-finite transform: " + str(id))
+	if _prepare.is_valid():
+		for raw_id in _prepared_positions:
+			var id := str(raw_id)
+			if not backend.bodies.has(id):
+				return _error("preparation_body_missing", "prepared participant has no Jolt hull: " + id)
+			var requested: Dictionary = _prepared_positions[id]
+			var runtime: RaceSimulation.CarRuntime = _simulation.cars[id]
+			var item := backend.body_for(id)
+			var projection := backend.route.project(float(runtime.station_m), item.body.global_transform.origin)
+			if not projection.get_ok():
+				return _error("preparation_projection_failed", id + ": " + projection.error)
+			# RouteProjection.project uses cached polyline chords, while the backend
+			# anchors at the interpolated route frame. In the committed Riviera
+			# preparation case the requested station 420 / lateral 1.2 projects to
+			# lateral 1.178207... (0.0217927 m discrepancy); the maximum observed
+			# lateral projection discrepancy is 0.0434505 m. The backend also writes
+			# projected station/lateral back into the runtime after a step. Thus
+			# projection values are diagnostics only: the enforced predicate is the
+			# planar world anchor against the exact frame place_on_route must use.
+			# This is not route-coordinate parity and implies no training/parity claim.
+			var station := float(requested["station_m"])
+			var lateral := _simulation._road_lateral(station, float(requested["lateral_m"]))
+			var expected := backend._route_transform(station, lateral, backend._route_heading(station))
+			var actual_origin := item.body.global_transform.origin
+			var planar_error := Vector2(actual_origin.x - expected.origin.x, actual_origin.z - expected.origin.z).length()
+			if planar_error > PREPARATION_PLANAR_TOLERANCE_M:
+				var detail := {"participant_id": id, "planar_tolerance_m": PREPARATION_PLANAR_TOLERANCE_M,
+					"requested": requested.duplicate(true),
+					"runtime": {"station_m": runtime.station_m, "lateral_m": runtime.lateral_m},
+					"expected_origin": [expected.origin.x, expected.origin.y, expected.origin.z],
+					"actual": {"station_m": projection.station_s, "lateral_m": projection.lateral_m,
+						"origin": [actual_origin.x, actual_origin.y, actual_origin.z]},
+					"planar_error_m": planar_error, "planar_only": true}
+				return _error("preparation_planar_mismatch", JSON.stringify(detail))
 	return {"ok": true}
 
 
@@ -389,6 +520,7 @@ func _cleanup_epoch() -> Dictionary:
 	_viewport = null
 	_world = null
 	_course_summary = {}
+	_prepared_positions = {}
 	_placement_awaited = false
 	return proof
 
@@ -397,6 +529,8 @@ func _clear_configuration() -> void:
 	_tree = null
 	_bridge = null
 	_scene = null
+	_prepare = Callable()
+	_prepared_positions = {}
 
 
 func _ready_or_error() -> Dictionary:
