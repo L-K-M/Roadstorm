@@ -72,5 +72,7 @@ func _run() -> void:
 			elif owner == "saved" and (world._solo_profile_session != expected_session or world._solo_profile_persistence != GameFlow.ProfilePersistence.SAVED or world._solo_profile.get("profile_id") != "player_one" or world._solo_event_id.is_empty()):
 				failures.append(mode + "/saved: wrong ownership")
 			await _clear()
+	await create_timer(0.5).timeout
+	await process_frame
 	print("RECORD_GUARD_PROBE ", JSON.stringify({"pass": failures.is_empty(), "failures": failures, "cases": 8, "user_data": folder}))
 	quit(0 if failures.is_empty() else 1)

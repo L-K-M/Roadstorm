@@ -74,4 +74,6 @@ func _run() -> void:
 	var ok := refused and unchanged and wrong_event and wrong_round and missing_cup and saved_mismatch and matching and stale_rematch and valid_rematch
 	print("WRONG_CAREER_TOKEN ", JSON.stringify({"pass": ok, "refused": refused, "unchanged": unchanged, "wrong_event": wrong_event, "wrong_round": wrong_round, "missing_cup": missing_cup, "saved_mismatch": saved_mismatch, "matching_started": matching, "stale_rematch": stale_rematch, "valid_rematch": valid_rematch}))
 	world.free()
+	await create_timer(0.5).timeout
+	await process_frame
 	quit(0 if ok else 1)
