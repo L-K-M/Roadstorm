@@ -1807,3 +1807,13 @@ focused regression, eight-car runtime lab, legacy trace and motion-tick checks
 passed locally. Two independent reviews and scoped rechecks are recorded.
 The 4 ms race budget and release gates remain open.
 [Evidence](evidence/jolt-recovery-hold-20261205.md).
+
+## 2026-12-05 Exact-pin Python candidate
+
+A private CPython 3.11.9 build from the signed upstream source and a separate
+hash-locked 25-package environment now match the intended direct version pins.
+The remote installed-file audit passed with nine historical-evidence warnings.
+One independent review and rechecks are recorded; alternative reviewers timed
+out and were waived under the user's direction. Backend freeze, checker and
+smoke rebinding, model-card provenance, notices and M4B acceptance remain open.
+[Evidence](evidence/python-3119-exact-pin-20261205.md).
