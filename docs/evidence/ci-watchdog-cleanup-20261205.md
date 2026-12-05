@@ -63,3 +63,18 @@ blocking issue. Its report misdates the review as 2025 and attributes the
 missing directory to the CI provider; the failing self-tests intentionally set
 that path. It did not independently execute the tests. A GLM review ended
 without a written verdict; an alternate Mistral review was requested.
+
+The follow-up hosted run `47508333083` reduced the export self-test failures
+from 29 to two, but still failed. Both remaining assertions counted every
+`mktemp` invocation to detect repeated report reservations. The watchdog now
+creates its own temporary state file, so the total became two despite one
+reservation attempt. The two shims now count only `.ci-report-body.XXXXXX`
+requests. A focused reproduction of both no-link and broken-link paths returned
+exit 2 with the expected error: the old all-file count was two and the
+reservation-only count was one. This preserves the intended retry check; a
+new hosted run must verify the entire export suite.
+
+A focused Nemotron review timed out without a verdict; a Mistral review was
+also requested. The coordinator inspected the two shell shims and reproduced
+both old and corrected counts. The user authorized waiving unavailable
+reviews after alternate routes; no missing review is counted as a pass.

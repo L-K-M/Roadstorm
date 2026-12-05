@@ -4148,7 +4148,8 @@ EOF
 	_real_mktemp2="$(command -v mktemp)"
 	cat >"$NO_MECH/mktemp" <<EOF
 #!/bin/sh
-printf 'x\\n' >> "$CONC/mktemp-count"
+# Count only reservation bodies, not unrelated watchdog state files.
+case "\$1" in */.ci-report-body.XXXXXX) printf 'x\\n' >> "$CONC/mktemp-count" ;; esac
 exec "$_real_mktemp2" "\$@"
 EOF
 	chmod +x "$NO_MECH/uname" "$NO_MECH/python3" "$NO_MECH/mktemp"
@@ -4231,7 +4232,8 @@ EOF
 	printf '#!/bin/sh\nexit 1\n' >"$LIN_BAD/ln"
 	cat >"$LIN_BAD/mktemp" <<EOF
 #!/bin/sh
-printf 'x\\n' >> "$CONC/mktemp-count"
+# Count only reservation bodies, not unrelated watchdog state files.
+case "\$1" in */.ci-report-body.XXXXXX) printf 'x\\n' >> "$CONC/mktemp-count" ;; esac
 exec "$_real_mktemp2" "\$@"
 EOF
 	chmod +x "$LIN_BAD/uname" "$LIN_BAD/python3" "$LIN_BAD/ln" "$LIN_BAD/mktemp"

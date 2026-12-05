@@ -1734,3 +1734,8 @@ callback and checks its bounded state invariants before building the world.
 The eight-body lab and negative controls pass. Its planar placement tolerance
 does not establish route-coordinate parity, and this is not wired into
 training. See [evidence](evidence/jolt-host-preparation-20261205.md).
+
+The follow-up watchdog run still failed two export self-tests because their
+retry counters included the new watchdog state file. Those counters now count
+only report-reservation files; focused reproductions pass for both failure
+paths. Full hosted validation remains pending.
