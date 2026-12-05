@@ -2005,3 +2005,11 @@ contact normal and point. Real-Jolt tests cover indexed binding and impact
 coalescing across artificially repositioned contacts. Continuous wall behavior,
 near-zero recovery and the race timing budget remain open. Two independent
 reviews passed. [Evidence](evidence/wall-witness-identity-20261205.md).
+
+## 2026-12-05 Practice key repeat after focus loss
+
+Practice now ignores keyboard auto-repeat events, preventing a cleared reset
+key from being re-latched without a fresh press. The synthetic real-scene test
+passes 19 checks, with both independent reviews complete. Real OS focus and
+repeat delivery remain unverified.
+[Evidence](evidence/practice-key-repeat-20261205.md).

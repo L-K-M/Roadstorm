@@ -537,6 +537,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
+		if key.echo:
+			return
 		if key.keycode != 0:
 			_keys[key.keycode] = key.pressed
 		_apply_presentation_key(key)

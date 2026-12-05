@@ -8,6 +8,8 @@ extends SceneTree
 ## NOTIFICATION_PHYSICS_PROCESS notifications delivered on each frame reset
 ## the `OneSlotControls` digital-steering ramp to zero and armed the reset
 ## fresh-press suppression, which kills a continuous one-second R hold.
+## It also checks that an auto-repeat event cannot restore a reset key cleared
+## by focus loss and cause an unintended reset.
 ##
 ## The cases drive a real `scenes/laboratory/drive_lab.tscn` instance in
 ## keyboard mode through real scene-tree physics frames, so the lab receives
@@ -131,6 +133,12 @@ func _run() -> void:
 	lab._unhandled_input(_key_event(DriveLabScript.KEY_RESET, true))
 	await _run_ticks(lab, 30)
 	root.propagate_notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	await _run_ticks(lab, 2)
+	var repeat := _key_event(DriveLabScript.KEY_RESET, true)
+	repeat.echo = true
+	lab._unhandled_input(repeat)
+	_check(not bool(lab._keys.get(DriveLabScript.KEY_RESET, false)),
+		"focus.repeat_does_not_restore_cleared_key")
 	await _run_ticks(lab, 90)
 	_check(lab.reset_count == resets_focus,
 		"focus.reset_does_not_fire_after_focus_loss_clears_keys",
