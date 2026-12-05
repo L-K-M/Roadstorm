@@ -1615,3 +1615,11 @@ digest and exercised all three publication branches; the strict build passed.
 The timing samples were contended and the 4 ms eight-car gate remains open.
 One static review passed and the unavailable second review was waived after
 alternate routes failed. See [lookup evidence](evidence/jolt-lazy-frame-20261205.md).
+
+## 2026-12-05 Jolt bridge decision probe
+
+An opt-in lab runs one twelve-tick training-bridge decision through eight
+production Jolt bodies and checks idle freeze. Positive and injected-failure
+checks pass; the final runner has separate pin, path and interruption controls.
+This is a laboratory proof, not a production training backend or reset parity.
+See [bridge evidence](evidence/jolt-training-bridge-probe-20261205.md).
