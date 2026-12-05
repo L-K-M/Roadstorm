@@ -1,3 +1,5 @@
+Reviewer route: Mistral Large 4 via Vibe (`mistral-large-4-0-3`).
+
 > Coordinator note: the recovered branch never reads `frame`; this conclusion does not depend on the report's description of the default dictionary value.
 
 # Static review: `work/agents/resume-lazy-frame/lazy-frame.patch` (SHA-256 `480b15a1…ffa65`, verified)
