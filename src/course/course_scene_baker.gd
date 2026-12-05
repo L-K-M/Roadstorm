@@ -80,6 +80,9 @@ const OPTION_KEYS: Array = [
 	OPTION_COLLISION_OWNERS,
 ]
 
+const OPEN_GRID_MESH_ID := "open_grid_approach"
+const OPEN_GRID_NODE_NAME := "Road/OpenGridApproach"
+
 const SHOULDER_OPTION_WIDTH_M := "width_m"
 const SHOULDER_OPTION_DROP_M := "drop_m"
 const SHOULDER_OPTION_MAX_DRAW_DISTANCE_M := "max_draw_distance_m"
@@ -157,6 +160,8 @@ const ELEMENT_POLICY := (
 	+ "generators returned them; the scene node copies their instance "
 	+ "transforms and LOD metadata but never mutates the element"
 )
+
+const OPEN_GRID_COLLISION_POLICY := COLLISION_POLICY + " Open grids also own the approach road shape."
 
 ## Stable refusal codes. Every refusal also carries `code_name`, a readable
 ## `error`, a machine-readable `diagnostic`, `scene:null`.
@@ -324,6 +329,7 @@ class SceneDescription extends RefCounted:
 	var _bounds := AABB()
 	var _elements: Dictionary = {}
 	var _shapes: Dictionary = {}
+	var _meshes: Dictionary = {}
 	var _strip_bake: CourseSceneBaker.RoadStripBaker.Bake = null
 	var _progress: CourseSceneBaker.CourseProgress.Progress = null
 	var _generator_results: Dictionary = {}
@@ -343,6 +349,7 @@ class SceneDescription extends RefCounted:
 	var bounds: AABB: get = _get_bounds
 	var elements: Dictionary: get = _get_elements
 	var shapes: Dictionary: get = _get_shapes
+	var meshes: Dictionary: get = _get_meshes
 	var strip_bake: CourseSceneBaker.RoadStripBaker.Bake: get = _get_strip_bake
 	var strip_digest: String: get = _get_strip_digest
 	var progress: CourseSceneBaker.CourseProgress.Progress: get = _get_progress
@@ -363,7 +370,8 @@ class SceneDescription extends RefCounted:
 		p_strip_bake: CourseSceneBaker.RoadStripBaker.Bake,
 		p_progress: CourseSceneBaker.CourseProgress.Progress,
 		p_generator_results: Dictionary,
-		p_policies: Dictionary
+		p_policies: Dictionary,
+		p_meshes: Dictionary = {}
 	) -> SceneDescription:
 		var scene := SceneDescription.new()
 		scene._course_id = str(p_course_id)
@@ -378,6 +386,7 @@ class SceneDescription extends RefCounted:
 		scene._bounds = p_bounds
 		scene._elements = p_elements.duplicate(true)
 		scene._shapes = p_shapes.duplicate(true)
+		scene._meshes = p_meshes.duplicate(true)
 		scene._strip_bake = p_strip_bake
 		scene._progress = p_progress
 		scene._generator_results = p_generator_results.duplicate(true)
@@ -425,6 +434,9 @@ class SceneDescription extends RefCounted:
 
 	func _get_shapes() -> Dictionary:
 		return _shapes.duplicate(true)
+
+	func _get_meshes() -> Dictionary:
+		return _meshes.duplicate(true)
 
 	func _get_strip_bake() -> CourseSceneBaker.RoadStripBaker.Bake:
 		return _strip_bake
@@ -475,7 +487,11 @@ class SceneDescription extends RefCounted:
 			element_summaries[str(key)] = (
 				CourseSceneBaker.element_summary(element) if element != null else null
 			)
-		return {
+		var mesh_descriptions: Dictionary = {}
+		for key in _meshes:
+			var mesh: CourseGeneratorMesh = _meshes[key]
+			mesh_descriptions[str(key)] = mesh.to_dictionary() if mesh != null else null
+		var result := {
 			"schema": RESULT_SCHEMA,
 			"course_id": _course_id,
 			"revision": _revision,
@@ -491,6 +507,9 @@ class SceneDescription extends RefCounted:
 			"elements": element_summaries,
 			"policies": _policies.duplicate(true),
 		}
+		if not mesh_descriptions.is_empty():
+			result["scene_meshes"] = mesh_descriptions
+		return result
 
 	func summary() -> Dictionary:
 		return {
@@ -665,12 +684,18 @@ static func bake(p_table: Variant, p_options: Variant = {}) -> Dictionary:
 		ELEMENT_KEY_TERRAIN: _shape_from_mesh(terrain.element.lod(0)),
 	}
 
+	var open_grid := _build_open_grid_approach(progress)
+	if open_grid.has("error"):
+		return _refuse(Refusal.DEGENERATE_GEOMETRY, str(open_grid["error"]), {"course_id": table.course_id})
+	if not open_grid.is_empty():
+		shapes[OPEN_GRID_MESH_ID] = _shape_from_mesh(open_grid["mesh"])
 	var builder := _SceneBuilder.new()
 	builder.build(
 		table,
 		strip_bake,
 		progress,
 		elements,
+		open_grid,
 		options[OPTION_COLLISION_OWNERS] as Array
 	)
 	if not builder.ok:
@@ -703,11 +728,12 @@ static func bake(p_table: Variant, p_options: Variant = {}) -> Dictionary:
 			"sign": sign_result["raw"],
 		},
 		{
-			"collision": COLLISION_POLICY,
+			"collision": COLLISION_POLICY if open_grid.is_empty() else OPEN_GRID_COLLISION_POLICY,
 			"shoulder": SHOULDER_POLICY,
 			"markers": MARKER_POLICY,
 			"elements": ELEMENT_POLICY,
-		}
+		},
+		builder.meshes
 	)
 	return {
 		"ok": true,
@@ -1001,6 +1027,69 @@ static func _build_shoulder_element(
 	)
 
 
+# --- Open-grid approach ------------------------------------------------------
+
+
+## The first progress sample is the frame-0 seam. Grid slots are behind it;
+## the rear edge adds the documented hull margin to the rearmost slot.
+static func _build_open_grid_approach(
+	p_progress: CourseProgress.Progress
+) -> Dictionary:
+	if p_progress.closed:
+		return {}
+	if p_progress.progress_sample_count == 0 or p_progress.start_grid == null \
+			or p_progress.start_grid.slots.is_empty():
+		return {"error": "the open-grid approach requires progress samples and grid slots"}
+	var sample: CourseProgress.ProgressSample = p_progress.progress_sample(0)
+	var rear_station := INF
+	for slot in p_progress.start_grid.slots:
+		rear_station = minf(rear_station, float(slot.station_s))
+	rear_station -= CourseProgress.OPEN_GRID_REAR_MARGIN_M
+	var forward: Vector3 = sample.forward.normalized()
+	var right: Vector3 = sample.right.normalized()
+	var up: Vector3 = sample.up.normalized()
+	var width := sample.width_m
+	if not _finite_vector3(forward) or not _finite_vector3(right) \
+			or not _finite_vector3(up) or not is_finite(rear_station) \
+			or not is_finite(width) or width <= 0.0 \
+			or forward.length_squared() < 0.5 or right.length_squared() < 0.5 \
+			or up.length_squared() < 0.5:
+		return {"error": "the open-grid approach frame is invalid"}
+	var half_width := width * 0.5
+	var front_left := sample.position - right * half_width
+	var front_right := sample.position + right * half_width
+	var rear_left := front_left - forward * (sample.station_s - rear_station)
+	var rear_right := front_right - forward * (sample.station_s - rear_station)
+	var vertices := PackedVector3Array([rear_left, rear_right, front_left, front_right])
+	var builder := CourseGeneratorMesh.Builder.new()
+	var surface := builder.add_surface("road")
+	var normals := PackedVector3Array([up, up, up, up])
+	var uvs := PackedVector2Array([
+		Vector2(0.0, rear_station), Vector2(1.0, rear_station),
+		Vector2(0.0, sample.station_s), Vector2(1.0, sample.station_s),
+	])
+	for index in range(4):
+		builder.add_vertex(vertices[index], normals[index], uvs[index], surface)
+	builder.add_quad(0, 1, 3, 2, up)
+	var mesh := builder.build()
+	if mesh == null or mesh.triangle_count != 2 or not _finite_aabb(mesh.bounds):
+		return {"error": "the open-grid approach mesh is degenerate"}
+	var descriptor := {
+		"kind": OPEN_GRID_MESH_ID,
+		"mesh_id": OPEN_GRID_MESH_ID,
+		"sample_position": sample.position,
+		"forward": forward,
+		"right": right,
+		"up": up,
+		"width_m": width,
+		"seam_station_s": sample.station_s,
+		"rear_station_s": rear_station,
+		"vertex_count": 4,
+		"triangle_count": 2,
+	}
+	return {"mesh": mesh, "descriptor": descriptor}
+
+
 # --- Scene assembly ----------------------------------------------------------
 
 
@@ -1022,12 +1111,14 @@ class _SceneBuilder extends RefCounted:
 	var _names := {}
 	var _owners: Array[String] = []
 	var _nodes_by_owner: Dictionary = {}
+	var meshes: Dictionary = {}
 
 	func build(
 		p_table: RoadTransportFrame.FrameTable,
 		p_strip_bake: CourseSceneBaker.RoadStripBaker.Bake,
 		p_progress: CourseSceneBaker.CourseProgress.Progress,
 		p_elements: Dictionary,
+		p_open_grid: Dictionary,
 		p_required_owners: Array
 	) -> void:
 		_owners = []
@@ -1041,6 +1132,8 @@ class _SceneBuilder extends RefCounted:
 
 		_add_group(CourseSceneBaker.ROOT_NODE_NAME, "")
 		_add_road_nodes(p_strip_bake)
+		if not p_open_grid.is_empty():
+			_add_open_grid_node(p_open_grid)
 		_add_element_nodes(p_elements)
 		_add_progress_markers(p_progress)
 
@@ -1086,7 +1179,7 @@ class _SceneBuilder extends RefCounted:
 			"owners": present_owners,
 			"required_owners": _owners.duplicate(),
 			"nodes_by_owner": _nodes_by_owner.duplicate(true),
-			"policy": CourseSceneBaker.COLLISION_POLICY,
+			"policy": CourseSceneBaker.COLLISION_POLICY if p_open_grid.is_empty() else CourseSceneBaker.OPEN_GRID_COLLISION_POLICY,
 		}
 
 	func _fail(p_code: int, p_error: String, p_diagnostic: Dictionary) -> void:
@@ -1171,6 +1264,31 @@ class _SceneBuilder extends RefCounted:
 					}
 				)
 			)
+
+	func _add_open_grid_node(p_open_grid: Dictionary) -> void:
+		var mesh: CourseGeneratorMesh = p_open_grid["mesh"]
+		meshes[CourseSceneBaker.OPEN_GRID_MESH_ID] = mesh
+		# A flat road has a zero-thickness AABB, so expand its vertices directly.
+		for vertex in mesh.vertices():
+			_expand_point(vertex)
+		_register_node(
+			CourseSceneBaker.SceneNode.make(
+				CourseSceneBaker.OPEN_GRID_NODE_NAME,
+				CourseSceneBaker.ROAD_GROUP_NAME,
+				"mesh",
+				Transform3D(),
+				{"kind": CourseSceneBaker.OPEN_GRID_MESH_ID, "mesh_id": CourseSceneBaker.OPEN_GRID_MESH_ID},
+				{"lod_count": 1},
+				[],
+				{
+					"owner": CourseSceneBaker.COLLISION_OWNER_ROAD,
+					"shape_ref": {"kind": "scene_shape", "shape_id": CourseSceneBaker.OPEN_GRID_MESH_ID},
+					"shape_kind": "concave_polygon",
+				},
+				["road"],
+				{"open_grid_approach": p_open_grid["descriptor"].duplicate(true)}
+			)
+		)
 
 	func _add_element_nodes(p_elements: Dictionary) -> void:
 		_add_group(CourseSceneBaker.SHOULDER_GROUP_NAME, CourseSceneBaker.ROOT_NODE_NAME)

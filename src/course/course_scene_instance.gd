@@ -355,6 +355,8 @@ static func _validate_tree(p_description: CourseSceneBaker.SceneDescription) -> 
 				"node '%s' has a nonfinite transform" % node.name,
 				{"node": node.name}
 			)
+		if node.collision.is_empty() and node.mesh_ref.get("kind") == CourseSceneBaker.OPEN_GRID_MESH_ID:
+			return _refuse(Refusal.BAD_COLLISION_REFERENCE, "open-grid approach must own collision", {"node": node.name})
 		if not node.collision.is_empty():
 			var owner := str(node.collision.get("owner", ""))
 			if not CourseSceneBaker.COLLISION_OWNER_KEYS.has(owner):
@@ -363,6 +365,10 @@ static func _validate_tree(p_description: CourseSceneBaker.SceneDescription) -> 
 					"node '%s' has unknown collision owner '%s'" % [node.name, owner],
 					{"node": node.name, "owner": owner}
 				)
+		if node.mesh_ref.get("kind") == CourseSceneBaker.OPEN_GRID_MESH_ID:
+			var approach := _validated_open_grid_mesh(node, p_description)
+			if not bool(approach["ok"]):
+				return _refuse(Refusal.BAD_MESH_REFERENCE, str(approach["error"]), {"node": node.name})
 	if root_count != 1:
 		return _refuse(
 			Refusal.INVALID_NODE_TREE,
@@ -384,6 +390,85 @@ static func _make_described_node(p_node: CourseSceneBaker.SceneNode) -> Node3D:
 	return node
 
 
+## Resolve the scene-owned approach only after checking its explicit course
+## descriptor against both the authoritative progress and every mesh array.
+static func _validated_open_grid_mesh(
+	p_node: CourseSceneBaker.SceneNode,
+	p_description: CourseSceneBaker.SceneDescription
+) -> Dictionary:
+	var mesh_ref: Dictionary = p_node.mesh_ref
+	var raw: Variant = p_node.metadata.get("open_grid_approach", null)
+	if typeof(raw) != TYPE_DICTIONARY or p_description.closed or p_description.progress == null \
+			or p_description.progress.progress_sample_count == 0 \
+			or p_description.progress.start_grid == null \
+			or p_description.progress.start_grid.slots.is_empty():
+		return {"ok": false, "error": "open-grid approach descriptor or progress is missing"}
+	var d: Dictionary = raw
+	for key in ["kind", "mesh_id"]:
+		if str(d.get(key, "")) != CourseSceneBaker.OPEN_GRID_MESH_ID \
+				or str(mesh_ref.get("mesh_id", "")) != CourseSceneBaker.OPEN_GRID_MESH_ID:
+			return {"ok": false, "error": "open-grid approach reference does not match its descriptor"}
+	for key in ["sample_position", "forward", "right", "up"]:
+		if typeof(d.get(key)) != TYPE_VECTOR3:
+			return {"ok": false, "error": "open-grid approach descriptor vector is invalid"}
+	for key in ["width_m", "seam_station_s", "rear_station_s"]:
+		if typeof(d.get(key)) != TYPE_FLOAT and typeof(d.get(key)) != TYPE_INT:
+			return {"ok": false, "error": "open-grid approach descriptor number is invalid"}
+	var sample: CourseSceneBaker.CourseProgress.ProgressSample = p_description.progress.progress_sample(0)
+	var rear_station := INF
+	for slot in p_description.progress.start_grid.slots:
+		rear_station = minf(rear_station, float(slot.station_s))
+	rear_station -= CourseProgress.OPEN_GRID_REAR_MARGIN_M
+	if d["sample_position"] != sample.position or float(d["seam_station_s"]) != sample.station_s \
+			or float(d["rear_station_s"]) != rear_station or float(d["width_m"]) != sample.width_m \
+			or int(d.get("vertex_count", -1)) != 4 or int(d.get("triangle_count", -1)) != 2:
+		return {"ok": false, "error": "open-grid approach descriptor disagrees with progress"}
+	# The baker stores normalized axes and builds vertices from those exact
+	# values. Normalizing again can change float bits and reject its own mesh.
+	var forward: Vector3 = d["forward"]
+	var right: Vector3 = d["right"]
+	var up: Vector3 = d["up"]
+	if not _finite_vector3(forward) or not _finite_vector3(right) or not _finite_vector3(up) \
+			or forward.length_squared() < 0.5 or right.length_squared() < 0.5 or up.length_squared() < 0.5 \
+			or not forward.is_equal_approx(sample.forward.normalized()) \
+			or not right.is_equal_approx(sample.right.normalized()) or not up.is_equal_approx(sample.up.normalized()):
+		return {"ok": false, "error": "open-grid approach frame disagrees with progress"}
+	if not p_description.meshes.has(CourseSceneBaker.OPEN_GRID_MESH_ID):
+		return {"ok": false, "error": "open-grid approach mesh is missing"}
+	var mesh: CourseSceneBaker.CourseGeneratorMesh = p_description.meshes[CourseSceneBaker.OPEN_GRID_MESH_ID]
+	if mesh == null or mesh.vertex_count != 4 or mesh.triangle_count != 2:
+		return {"ok": false, "error": "open-grid approach mesh must have four vertices and two triangles"}
+	var half_width := sample.width_m * 0.5
+	var front_left := sample.position - right * half_width
+	var front_right := sample.position + right * half_width
+	var expected := PackedVector3Array([
+		front_left - forward * (sample.station_s - rear_station),
+		front_right - forward * (sample.station_s - rear_station),
+		front_left, front_right,
+	])
+	if mesh.vertices() != expected:
+		return {"ok": false, "error": "open-grid approach vertices disagree with its course descriptor"}
+	for index in range(4):
+		if mesh.normal(index) != up:
+			return {"ok": false, "error": "open-grid approach normal disagrees with its course descriptor"}
+	# This fixed winding covers the rectangle without overlap and matches the
+	# road-facing triangles produced by the scene baker.
+	if mesh.indices() != PackedInt32Array([0, 3, 1, 0, 2, 3]):
+		return {"ok": false, "error": "open-grid approach triangle topology is invalid"}
+	var shape: Variant = p_description.shapes.get(CourseSceneBaker.OPEN_GRID_MESH_ID, null)
+	if shape is not ConcavePolygonShape3D or shape.get_faces() != _mesh_faces(mesh):
+		return {"ok": false, "error": "open-grid approach collision differs from visible vertices"}
+	return {"ok": true, "mesh": mesh}
+
+
+static func _mesh_faces(p_mesh: CourseSceneBaker.CourseGeneratorMesh) -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	for triangle in range(p_mesh.triangle_count):
+		for corner in range(3):
+			faces.append(p_mesh.vertex(p_mesh.index(triangle * 3 + corner)))
+	return faces
+
+
 static func _attach_meshes(
 	p_node: Node3D,
 	p_described: CourseSceneBaker.SceneNode,
@@ -394,6 +479,21 @@ static func _attach_meshes(
 	p_report: Dictionary = {}
 ) -> Dictionary:
 	var mesh_ref: Dictionary = p_described.mesh_ref
+	if mesh_ref.get("kind") == CourseSceneBaker.OPEN_GRID_MESH_ID:
+		var approach := _validated_open_grid_mesh(p_described, p_description)
+		if not bool(approach["ok"]):
+			return _collision_or_mesh_refusal(Refusal.BAD_MESH_REFERENCE, p_described, str(approach["error"]))
+		var lod_node := Node3D.new()
+		lod_node.name = "LOD_0"
+		lod_node.set_meta(LOD_LEVEL_META, 0)
+		var road := MeshInstance3D.new()
+		road.name = "Instance_0000"
+		road.mesh = _array_mesh(approach["mesh"], PackedColorArray())
+		if p_binding != null:
+			road.material_override = p_binding.road_material(0)
+		lod_node.add_child(road)
+		p_node.add_child(lod_node)
+		return {"ok": true, "instances": 1}
 	if mesh_ref.get("kind") == "strip_chunk":
 		var chunk_index := int(mesh_ref.get("chunk_index", -1))
 		var bake := p_description.strip_bake
@@ -581,6 +681,13 @@ static func _attach_collision(
 			if kind != "concave_polygon" or not p_description.shapes.has(str(shape_ref.get("shape_id", ""))):
 				return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "unknown scene shape")
 			shape = p_description.shapes[str(shape_ref["shape_id"])]
+			if str(shape_ref.get("shape_id", "")) == CourseSceneBaker.OPEN_GRID_MESH_ID:
+				var approach := _validated_open_grid_mesh(p_described, p_description)
+				if not bool(approach["ok"]):
+					return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, str(approach["error"]))
+				var expected := _mesh_faces(approach["mesh"])
+				if shape is not ConcavePolygonShape3D or shape.get_faces() != expected:
+					return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "open-grid shape differs from visible mesh")
 		"generator_element_instances":
 			if kind != "instanced_concave_polygon" or not p_description.elements.has(str(shape_ref.get("element_key", ""))):
 				return _collision_or_mesh_refusal(Refusal.BAD_COLLISION_REFERENCE, p_described, "unknown instanced collision element")

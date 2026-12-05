@@ -126,6 +126,8 @@ const MIN_GRID_EDGE_CLEARANCE_M := 0.5
 ## grid occupancy check uses this half-length so a gate cannot sit inside a
 ## car's station span.
 const CAR_HALF_LENGTH_M := 2.4
+# Extra road behind the final open-grid centre for the hull and local motion.
+const OPEN_GRID_REAR_MARGIN_M := CAR_HALF_LENGTH_M + 2.0
 
 const FRAME_AXIS_TOLERANCE := 0.0001
 const STATION_ENDPOINT_TOLERANCE_M := 1.0e-6

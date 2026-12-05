@@ -1838,3 +1838,16 @@ Focused behavior checks and a byte-identical 120-tick Jolt trace passed; an
 isolated call benchmark improved, while contended whole-race samples could not
 establish a speedup. The 4 ms target remains open. Independent review attempts
 timed out and were waived under the user's direction. [Evidence](evidence/jolt-proximity-cache-20261205.md).
+
+## 2026-12-05 Open-course grid and airborne fixes
+
+An open-course start now has a bounded, visible and collidable approach road,
+negative route projection and full-frame banked placement. An existing
+terminal-speed fall freeze and an open-course support-cache issue were also
+corrected. The final focused source passed 157 route, 60 geometry, 65 flat and
+67 banked/graded eight-car Jolt checks; the final runtime source preserved the
+closed 120-tick trace. A previous strict build failed two export-lock tests
+when its watchdog waited for the full timeout; the CI race is under repair.
+Independent final-model review remains waived after alternate routes timed out,
+per the user's direction. This is not performance, four-player visual or
+release acceptance. [Evidence](evidence/open-course-grid-20261205.md).

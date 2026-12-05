@@ -25,6 +25,9 @@ const STATIC_MASK := 1
 const RACER_LAYER := 2
 const GROUND_CLEARANCE_M := 0.05
 const MAX_FOOTPRINT_RISE_M := 0.36
+# Open roads can carry simultaneous bank and grade under an upright hull.
+const MAX_OPEN_FOOTPRINT_RISE_M := 0.8
+const SUPPORT_CLEARANCE_MARGIN_M := 0.4
 const MAX_INVALID_WORLD_RECOVERIES_PER_TICK := 8
 
 ## Only trusted host setup may preserve its already validated initial offsets.
@@ -40,6 +43,7 @@ class CarBody extends RefCounted:
 	var last_safe_transform := Transform3D()
 	var support_transform := Transform3D()
 	var cached_support: SupportProbe.Result
+	var cached_support_distance_m := NAN
 	var projection_valid := false
 	# Unwrapped physical route cursor; runtime.distance_m is credited travel.
 	var projection_station_s := 0.0
@@ -386,10 +390,10 @@ func step(p_overrides: Dictionary) -> Dictionary:
 				if bool(corner["valid"]):
 					var point: Vector3 = corner["position"]
 					footprint_rise = maxf(footprint_rise, point.y - sensed.support_point.y)
-			var clearance := GROUND_CLEARANCE_M + minf(footprint_rise, MAX_FOOTPRINT_RISE_M)
+			var clearance := GROUND_CLEARANCE_M + minf(footprint_rise, _footprint_rise_limit())
 			var clearance_error := sensed.support_distance_m - (0.5 * item.shape.size.y + clearance)
 			displacement.y = support_height - clampf(clearance_error, -0.15, 0.15)
-		elif item.support.air_velocity_world_m_s.y > -45.0:
+		else:
 			item.support.air_velocity_world_m_s.y = maxf(-45.0, item.support.air_velocity_world_m_s.y - 18.0 * tick_duration_s)
 			displacement.y += item.support.air_velocity_world_m_s.y * tick_duration_s
 		if sensed.grounded:
@@ -569,9 +573,28 @@ func _commit_record(p_events: Array) -> void:
 	})
 
 func _sense(item: CarBody, frame: Transform3D) -> SupportProbe.Result:
-	# The course collision is fixed. Reuse the end-of-step static support
-	# witness when the next tick starts at exactly that pose.
-	if item.cached_support != null and frame == item.support_transform:
+	# Match the support envelope to the expected hull clearance on open road.
+	# Flat roads retain the original 0.95 m threshold; the extra distance on
+	# banked grades compensates only for the upright hull's raised footprint.
+	if not owner_simulation().progress.closed:
+		var progress: CourseProgress.Progress = owner_simulation().progress
+		var station := maxf(0.0, item.projection_station_s)
+		var lo := 0
+		var hi := progress.progress_sample_count - 1
+		while lo < hi:
+			var mid := (lo + hi + 1) / 2
+			if progress.progress_sample(mid).station_s <= station:
+				lo = mid
+			else:
+				hi = mid - 1
+		var road_normal: Vector3 = progress.progress_sample(lo).up
+		var rise := _planar_footprint_rise(item, frame.basis, road_normal)
+		item.support.support_config.max_support_distance_m = minf(item.support.support_config.ray_length_m,
+			maxf(0.95, 0.5 * item.shape.size.y + GROUND_CLEARANCE_M + rise + SUPPORT_CLEARANCE_MARGIN_M))
+	# A route change can alter the open-course support envelope even when the
+	# body pose is unchanged, so the threshold is part of the cache key.
+	var support_distance := item.support.support_config.max_support_distance_m
+	if item.cached_support != null and frame == item.support_transform and item.cached_support_distance_m == support_distance:
 		return item.cached_support
 	item.body.collision_mask = STATIC_MASK
 	var result := SupportProbe.probe(item.body, item.shape, item.support.support_config, frame)
@@ -579,17 +602,21 @@ func _sense(item: CarBody, frame: Transform3D) -> SupportProbe.Result:
 	if result.status == SupportProbe.Status.OK:
 		item.cached_support = result
 		item.support_transform = frame
+		item.cached_support_distance_m = support_distance
 	return result
 
 func _grounded(item: CarBody) -> bool:
 	return _sense(item, item.body.global_transform).grounded
+
+func _footprint_rise_limit() -> float:
+	return MAX_FOOTPRINT_RISE_M if owner_simulation().progress.closed else MAX_OPEN_FOOTPRINT_RISE_M
 
 func _planar_footprint_rise(item: CarBody, basis: Basis, normal: Vector3) -> float:
 	if normal.y <= 0.0:
 		return 0.0
 	var across := absf(normal.dot(basis.x)) * item.shape.size.x * 0.5
 	var along := absf(normal.dot(basis.z)) * item.shape.size.z * 0.5
-	return minf((across + along) / normal.y, MAX_FOOTPRINT_RISE_M)
+	return minf((across + along) / normal.y, _footprint_rise_limit())
 
 func _world_record(participant: RaceState.RaceParticipant, runtime, result: MotionTick.CarResult) -> Dictionary:
 	var item := body_for(participant.participant_id)
@@ -649,6 +676,30 @@ func _route_heading(station: float) -> float:
 	return atan2(pose["forward"].x, pose["forward"].y)
 
 func _route_transform(station: float, lateral: float, heading: float) -> Transform3D:
+	var progress: CourseProgress.Progress = owner_simulation().progress
+	if not progress.closed:
+		# The off-table grid extends the first transported frame. Use the same
+		# full road-plane right axis on the table to avoid a banked seam jump.
+		var first := progress.progress_sample(0)
+		if station < 0.0:
+			var position := first.position + first.forward * station + first.right * lateral
+			return Transform3D(MotorBody.basis_from_heading(heading), position)
+		var lookup := clampf(station, 0.0, progress.lap_length_m)
+		var lo := 0
+		var hi := progress.progress_sample_count - 1
+		while lo < hi:
+			var mid := (lo + hi + 1) / 2
+			if progress.progress_sample(mid).station_s <= lookup:
+				lo = mid
+			else:
+				hi = mid - 1
+		var a := progress.progress_sample(lo)
+		var b := progress.progress_sample(mini(lo + 1, progress.progress_sample_count - 1))
+		var span := b.station_s - a.station_s
+		var weight := clampf((lookup - a.station_s) / span, 0.0, 1.0) if span > 0.0 else 0.0
+		var centre := a.position.lerp(b.position, weight)
+		var road_right := a.right.lerp(b.right, weight).normalized()
+		return Transform3D(MotorBody.basis_from_heading(heading), centre + road_right * lateral)
 	var pose = owner_simulation()._route_pose_at(station)
 	var right := Vector3(pose["forward"].y, 0.0, pose["forward"].x)
 	# Progress positions are absolute world-space samples. RouteProjection

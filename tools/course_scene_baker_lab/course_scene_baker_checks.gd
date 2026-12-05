@@ -1029,8 +1029,8 @@ func _case_open_straight() -> Dictionary:
 		case.check(bake.chunk_count > 0, "open scene has road chunks")
 		case.equal(
 			scene.nodes_with_owner(CourseSceneBaker.COLLISION_OWNER_ROAD).size(),
-			bake.chunk_count,
-			"open road owner node count"
+			bake.chunk_count + 1,
+			"open road owner node count includes grid approach"
 		)
 
 	var terrain_generated: Dictionary = CourseTerrainGenerator.generate(table)

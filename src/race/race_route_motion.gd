@@ -135,6 +135,8 @@ var _samples: Array[CourseProgress.ProgressSample] = []
 var _gates: Array[CourseProgress.Gate] = []
 var _lap_length_m := 0.0
 var _closed := false
+var _prestart_min_station_s := NAN
+var _prestart_position := Vector3.ZERO
 
 
 func _init(p_progress: CourseProgress.Progress, p_config: Config) -> void:
@@ -147,6 +149,7 @@ func _init(p_progress: CourseProgress.Progress, p_config: Config) -> void:
 			_samples.append(sample as CourseProgress.ProgressSample)
 		for gate in _progress.gates:
 			_gates.append(gate as CourseProgress.Gate)
+		_cache_open_prestart_segment()
 
 
 ## Project one accepted world position into the local route branch containing
@@ -160,6 +163,21 @@ func project(p_previous_station_s: float, p_world_position: Vector3) -> RoutePro
 	if _samples.size() < 2:
 		result.error = "route needs at least two cached progress samples"
 		return result
+	# A later open-course bend can lie behind the starting tangent. Only
+	# enforce the virtual segment's rear boundary while the previous cursor is
+	# itself on that segment; ordinary course projection handles later bends.
+	if is_finite(_prestart_min_station_s) and p_previous_station_s < _samples[0].station_s:
+		var prestart_first := _samples[0]
+		var signed_station := prestart_first.station_s + (p_world_position - prestart_first.position).dot(prestart_first.forward)
+		if signed_station < prestart_first.station_s - EPSILON:
+			if signed_station < _prestart_min_station_s - EPSILON:
+				result.status = Status.OUTSIDE_SEARCH_BOUNDS
+				result.error = "position is outside the bounded open start-grid segment"
+				return result
+			if absf(signed_station - p_previous_station_s) > _config.search_radius_m + EPSILON:
+				result.status = Status.OUTSIDE_SEARCH_BOUNDS
+				result.error = "open start-grid position is outside the local search"
+				return result
 
 	var lookup_station := p_previous_station_s
 	if _closed:
@@ -179,6 +197,7 @@ func project(p_previous_station_s: float, p_world_position: Vector3) -> RoutePro
 	var best_fraction := 0.0
 	var best_point := Vector3.ZERO
 	var best_station := p_previous_station_s
+	var best_found := false
 
 	for index in candidate_indices:
 		var a := _samples[index]
@@ -217,8 +236,43 @@ func project(p_previous_station_s: float, p_world_position: Vector3) -> RoutePro
 			best_fraction = fraction
 			best_point = point
 			best_station = station
+			best_found = true
 
-	if best_index < 0:
+	if _prestart_segment_in_search(minimum, maximum):
+		var first := _samples[0]
+		var start_station := _prestart_min_station_s
+		var end_station := first.station_s
+		var chord := first.position - _prestart_position
+		var length_squared := chord.length_squared()
+		if length_squared > EPSILON * EPSILON:
+			var raw_fraction := (p_world_position - _prestart_position).dot(chord) / length_squared
+			# Unlike an ordinary sampled segment, the virtual grid segment has no
+			# authored continuation beyond either endpoint. Do not clamp a point
+			# from outside that bounded interval onto its nearest end.
+			if raw_fraction >= -EPSILON and raw_fraction <= 1.0 + EPSILON:
+				var fraction := clampf(raw_fraction, 0.0, 1.0)
+				var point := _prestart_position + chord * fraction
+				var distance := point.distance_to(p_world_position)
+				var station := lerpf(start_station, end_station, fraction)
+				var station_delta := absf(station - p_previous_station_s)
+				# The virtual segment can be much longer than the local search.
+				# Window overlap alone must not permit a distant projection.
+				if station_delta <= _config.search_radius_m + EPSILON and (
+					distance < best_distance - EPSILON
+					or (
+						absf(distance - best_distance) <= EPSILON
+						and station_delta < best_station_delta - EPSILON
+					)
+				):
+					best_distance = distance
+					best_station_delta = station_delta
+					best_index = -1
+					best_fraction = fraction
+					best_point = point
+					best_station = station
+					best_found = true
+
+	if not best_found:
 		result.status = Status.OUTSIDE_SEARCH_BOUNDS
 		result.error = "no route segment in the bounded local search"
 		return result
@@ -368,6 +422,38 @@ func _input_valid() -> bool:
 	)
 
 
+func _cache_open_prestart_segment() -> void:
+	if _closed or _samples.size() < 2 or _progress.start_grid == null:
+		return
+	var minimum := INF
+	for raw in _progress.start_grid.slots:
+		var slot := raw as CourseProgress.GridSlot
+		if slot == null or not is_finite(slot.station_s):
+			continue
+		minimum = minf(minimum, slot.station_s)
+	var first := _samples[0]
+	if not is_finite(minimum) or minimum >= first.station_s - EPSILON:
+		return
+	minimum -= CourseProgress.OPEN_GRID_REAR_MARGIN_M
+	if not _finite_vector(first.position) or not _finite_vector(first.forward):
+		return
+	var position := first.position + first.forward * (minimum - first.station_s)
+	var chord := first.position - position
+	if not _finite_vector(position) or chord.length_squared() <= EPSILON * EPSILON:
+		return
+	_prestart_min_station_s = minimum
+	_prestart_position = position
+
+
+func _prestart_segment_in_search(minimum: float, maximum: float) -> bool:
+	if not is_finite(_prestart_min_station_s):
+		return false
+	return (
+		minimum <= _samples[0].station_s + EPSILON
+		and maximum >= _prestart_min_station_s - EPSILON
+	)
+
+
 func _finite_vector(p_value: Vector3) -> bool:
 	return is_finite(p_value.x) and is_finite(p_value.y) and is_finite(p_value.z)
 
@@ -399,6 +485,9 @@ func _continuous_gate_station(p_gate: CourseProgress.Gate, p_near_station: float
 
 
 func _frame_at(p_index: int, p_fraction: float) -> Dictionary:
+	if p_index < 0:
+		var first := _samples[0]
+		return {"right": first.right.normalized(), "up": first.up.normalized()}
 	var a := _samples[p_index]
 	var b := _samples[p_index + 1]
 	return {
