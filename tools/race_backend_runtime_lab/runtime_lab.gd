@@ -182,6 +182,20 @@ func _run() -> void:
 			stopped_reason = "tick %d did not advance the common race clock" % tick
 			break
 		completed_ticks += 1
+		if tick == 1408 and OS.get_environment("ROADSTORM_STATIC_CLIP_REGRESSION") == "1":
+			_check(not sim.jolt_backend.last_invalid_world_recoveries.has("slidewinder.ai1"),
+				"witnessed clear-start wall contact avoids automatic recovery")
+			var racer = sim.jolt_backend.last_result.car_for("slidewinder.ai1")
+			var matched_shape_witness := false
+			if racer != null:
+				for witness in racer.wall_witnesses:
+					if witness.collider_id >= 0 and witness.shape_index >= 0:
+						matched_shape_witness = true
+			_check(matched_shape_witness, "clipped contact retains its collider and shape witness")
+			var body = sim.jolt_backend.body_for("slidewinder.ai1")
+			var clearance := WorldPhysics.Session.new(body.body, body.shape, sim.jolt_backend.motion.world_config)
+			_check(clearance.plan(body.body.global_transform).status == WorldPhysics.Status.PLANNED,
+				"clipped committed body remains static-clear")
 		if tick == 750 and invalid_injected:
 			_check(sim.jolt_backend.last_invalid_world_recoveries.has(world.HUMAN_ID),
 				"injected human overlap is recovered on the same tick")

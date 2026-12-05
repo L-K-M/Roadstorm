@@ -1921,3 +1921,13 @@ atomic physics. The retained failure and retry labs pass; the eight-car 4 ms
 budget remains unmet. The required independent candidate reviews were waived
 under the user's instruction after the available attempts timed out or hit
 usage limits. [Evidence](evidence/jolt-tick-transaction-20261205.md).
+
+## 2026-12-05 Witnessed static-contact backoff
+
+A bounded fallback now backs off a clear-start translation only when the
+same-hull body sweep is clear and a unique collider/shape supplies an opposing
+wall witness. It avoids one reproduced automatic recovery; near-zero clearance
+and ambiguous contacts still refuse. The real-Jolt fixture and opt-in race
+witness pass, but two spontaneous recovery cases and the 4 ms performance
+budget remain open. The second independent review was waived under the user's
+instruction after alternate routes timed out. [Evidence](evidence/jolt-static-contact-backoff-20261205.md).

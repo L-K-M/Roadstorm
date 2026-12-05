@@ -19,6 +19,7 @@ const MIN_SEGMENT_LENGTH_M := 1e-9
 const MAX_CONTACTS_PER_SEGMENT := 8
 ## Largest accepted prediction/commit error before refusing the commit.
 const MAX_COMMIT_DISCREPANCY_M := 1e-3
+const ENDPOINT_BACKOFF_CLEARANCE_M := 0.00025
 const ENDPOINT_HULL_OVERLAP_REASON := "accepted endpoint hull overlaps static geometry"
 
 enum Status {
@@ -231,10 +232,12 @@ class Session extends RefCounted:
 		# Only the endpoint orientation is checked; the intermediate sweep uses
 		# the tick-start basis. This is not a continuous-rotation guarantee.
 		if _hull_overlaps(Transform3D(proposed_transform.basis, cursor)):
-			status = Status.REFUSED_MOTION_BOUND
-			result.status = status
-			result.reason = ENDPOINT_HULL_OVERLAP_REASON
-			return result
+			if proposed_transform.basis != start_transform.basis or not _backoff_translation_overlap(result):
+				status = Status.REFUSED_MOTION_BOUND
+				result.status = status
+				result.reason = ENDPOINT_HULL_OVERLAP_REASON
+				return result
+			cursor = start_transform.origin + result.accepted_motion_m
 		result.accepted_transform = Transform3D(proposed_transform.basis, cursor)
 		motion_plan = result
 		status = Status.PLANNED
@@ -371,6 +374,133 @@ class Session extends RefCounted:
 		status = Status.IDLE
 		motion_plan = null
 		return result
+
+	# Some Jolt casts report a safe fraction whose endpoint still intersects.
+	# Clip only a translation with a clear preceding segment and an independently
+	# identified opposing wall witness. Otherwise retain the existing refusal.
+	func _backoff_translation_overlap(plan: Plan) -> bool:
+		if not _body_matches_query_hull() or plan.segments.is_empty():
+			return false
+		for index in range(plan.segments.size() - 1):
+			if _hull_overlaps(plan.segments[index].to_transform):
+				return false
+		var last: PathSegment = plan.segments.back()
+		if last.fraction <= 0.0 or _hull_overlaps(last.from_transform):
+			return false
+		var hits := body.get_world_3d().direct_space_state.intersect_shape(
+			_motion_query(last.to_transform, Vector3.ZERO), MAX_CONTACTS_PER_SEGMENT)
+		# Multiple overlapping shapes cannot be attributed unambiguously.
+		if hits.size() != 1:
+			return false
+		var low := 0.0
+		var high := last.fraction
+		for _iteration in range(20):
+			var middle := (low + high) * 0.5
+			var at := Transform3D(last.from_transform.basis, last.from_transform.origin + last.motion_m * middle)
+			if _hull_overlaps(at):
+				high = middle
+			else:
+				low = middle
+		# If there is no room to retreat, keeping a stationary wall contact can
+		# glue the car to the barrier. Preserve the existing recovery instead.
+		if low * last.motion_m.length() <= ENDPOINT_BACKOFF_CLEARANCE_M:
+			return false
+		low -= ENDPOINT_BACKOFF_CLEARANCE_M / last.motion_m.length()
+		var witness := PathSegment.new()
+		witness.from_transform = last.from_transform
+		witness.motion_m = last.motion_m
+		witness.fraction = low
+		witness.to_transform = Transform3D(last.from_transform.basis, last.from_transform.origin + last.motion_m * low)
+		if _hull_overlaps(witness.to_transform) or not _backoff_path_is_clear(plan, witness):
+			return false
+		if not _bind_backoff_contact(witness, hits):
+			return false
+		plan.accepted_motion_m += last.motion_m * (low - last.fraction)
+		last.fraction = low
+		last.to_transform = witness.to_transform
+		last.contact = true
+		last.contact_point = witness.contact_point
+		last.contact_normal = witness.contact_normal
+		last.collider_id = witness.collider_id
+		last.shape_index = witness.shape_index
+		plan.remainder_m = (plan.proposed_motion_m - plan.accepted_motion_m).length()
+		plan.contact = true
+		if not plan.has_wall_contact:
+			plan.has_wall_contact = true
+			plan.wall_contact_point = witness.contact_point
+			plan.wall_contact_normal = witness.contact_normal
+		return true
+
+	# The body sweep and explicit hull overlap query must describe the same
+	# geometry. More complex body shapes retain the existing refusal path.
+	func _body_matches_query_hull() -> bool:
+		var owners := body.get_shape_owners()
+		if owners.size() != 1:
+			return false
+		var owner_id: int = owners[0]
+		return not body.is_shape_owner_disabled(owner_id) \
+			and body.shape_owner_get_transform(owner_id) == Transform3D.IDENTITY \
+			and body.shape_owner_get_shape_count(owner_id) == 1 \
+			and body.shape_owner_get_shape(owner_id, 0) == hull_shape
+
+	# Endpoint overlap is not necessarily monotonic along a segment. Verify
+	# each proposed leg with the same nonmutating body sweep used for commit.
+	func _backoff_path_is_clear(plan: Plan, clipped: PathSegment) -> bool:
+		for index in range(plan.segments.size() - 1):
+			var earlier: PathSegment = plan.segments[index]
+			if not _body_sweep_is_clear(earlier.from_transform, earlier.motion_m * earlier.fraction):
+				return false
+		return _body_sweep_is_clear(clipped.from_transform, clipped.motion_m * clipped.fraction)
+
+	func _body_sweep_is_clear(from: Transform3D, motion: Vector3) -> bool:
+		if motion.length_squared() <= 1e-18:
+			return true
+		var previous_mask := body.collision_mask
+		body.collision_mask = config.static_collision_mask
+		var blocked := body.test_move(from, motion, null, 0.0, false, MAX_CONTACTS_PER_SEGMENT)
+		body.collision_mask = previous_mask
+		return not blocked
+
+	# Match both collider and shape: a course body can own many distinct shapes.
+	# The witness must be an opposing wall at the endpoint that actually overlapped.
+	func _bind_backoff_contact(segment: PathSegment, overlaps: Array) -> bool:
+		var direction := segment.motion_m.normalized()
+		var previous_mask := body.collision_mask
+		body.collision_mask = config.static_collision_mask
+		var collision := KinematicCollision3D.new()
+		var hit := body.test_move(
+			Transform3D(segment.to_transform.basis, segment.to_transform.origin - direction * 0.02),
+			direction * 0.04, collision, 0.0, false, MAX_CONTACTS_PER_SEGMENT)
+		body.collision_mask = previous_mask
+		if not hit:
+			return false
+		var found := false
+		for index in range(collision.get_collision_count()):
+			var collider := collision.get_collider(index)
+			if collider == null:
+				continue
+			var collider_id := collider.get_instance_id()
+			var shape_index := collision.get_collider_shape_index(index)
+			if not _matches_overlap_hit(overlaps, collider_id, shape_index):
+				continue
+			var normal := collision.get_normal(index)
+			if not _usable_vector(normal) or normal.length_squared() <= 1e-12 \
+					or absf(normal.normalized().dot(Vector3.UP)) > 0.5 \
+					or normal.dot(segment.motion_m) >= -1e-9:
+				continue
+			if not found or normal.dot(segment.motion_m) < segment.contact_normal.dot(segment.motion_m):
+				segment.contact_normal = normal
+				segment.contact_point = collision.get_position(index)
+				segment.collider_id = collider_id
+				segment.shape_index = shape_index
+				found = true
+		return found
+
+	func _matches_overlap_hit(overlaps: Array, collider_id: int, shape_index: int) -> bool:
+		for overlap in overlaps:
+			if int(overlap.get("collider_id", -1)) == collider_id and int(overlap.get("shape", -1)) == shape_index:
+				return true
+		return false
 
 	func _motion_query(from: Transform3D, motion: Vector3) -> PhysicsShapeQueryParameters3D:
 		var query := PhysicsShapeQueryParameters3D.new()
