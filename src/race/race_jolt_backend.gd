@@ -41,6 +41,8 @@ class CarBody extends RefCounted:
 	var support_transform := Transform3D()
 	var cached_support: SupportProbe.Result
 	var projection_valid := false
+	# Unwrapped physical route cursor; runtime.distance_m is credited travel.
+	var projection_station_s := 0.0
 	var recovery_hold_ticks := 0
 
 class TrackedProbe extends MotionProbe:
@@ -111,6 +113,7 @@ func setup(p_world: World3D) -> String:
 		var id := str(raw)
 		var runtime = owner_simulation().cars[id]
 		var item := CarBody.new()
+		item.projection_station_s = runtime.distance_m
 		item.body = CharacterBody3D.new()
 		item.body.name = "JoltRacer_" + id
 		item.body.collision_layer = RACER_LAYER
@@ -162,7 +165,42 @@ func _place_all(p_placement: InitialPlacement = InitialPlacement.CLAMPED) -> voi
 
 func place_on_route(id: String, station: float, lateral: float) -> String:
 	# Public relocation and recovery always retain the normal road clamp.
-	return _place_initial_or_recovery(id, station, lateral, InitialPlacement.CLAMPED)
+	var item := body_for(id)
+	if item == null:
+		return "unknown Jolt racer " + id
+	if not is_instance_valid(item.body):
+		return "Jolt racer body was freed: " + id
+	var previous_pose := item.body.global_transform
+	var previous_anchor := item.last_safe_transform
+	var previous_cursor := item.projection_station_s
+	var error := _place_initial_or_recovery(id, station, lateral, InitialPlacement.CLAMPED)
+	if not error.is_empty():
+		item.body.global_transform = previous_pose
+		item.last_safe_transform = previous_anchor
+		return error
+	var runtime = owner_simulation().cars[id]
+	var continuous_station := station
+	if owner_simulation().progress.closed:
+		var lap_length: float = owner_simulation().progress.lap_length_m
+		continuous_station += roundf((runtime.distance_m - station) / lap_length) * lap_length
+	# Placement may have fallen back to an older safe anchor. Derive the cursor
+	# from the accepted body, not the requested position.
+	var projection := route.project(continuous_station, item.body.global_position)
+	if not projection.get_ok():
+		projection = route.project(previous_cursor, item.body.global_position)
+	if not projection.get_ok():
+		item.body.global_transform = previous_pose
+		item.last_safe_transform = previous_anchor
+		return "placed Jolt body could not be projected onto the route"
+	item.projection_station_s = projection.station_s
+	item.projection_valid = false
+	# A backward relocation cannot make already credited route earnable twice.
+	runtime.distance_m = minf(runtime.distance_m, projection.station_s)
+	runtime.station_m = owner_simulation()._station_for(owner_simulation().progress, projection.station_s)
+	runtime.lateral_m = projection.lateral_m
+	runtime.car.position_m = Vector2(runtime.lateral_m, runtime.station_m)
+	runtime.car.valid_progress_m = runtime.distance_m
+	return ""
 
 
 func _place_initial_or_recovery(id: String, station: float, lateral: float, p_placement: InitialPlacement) -> String:
@@ -272,7 +310,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			proposals.append(_zero_input(str(id), item, start))
 			continue
 		var known_route_pose := item.projection_valid and item.last_result != null and item.last_result.final_transform == start
-		if not known_route_pose and not route.project(runtime.station_m, start.origin).get_ok():
+		if not known_route_pose and not route.project(item.projection_station_s, start.origin).get_ok():
 			var projection_error := _recover_invalid_world(id)
 			if not projection_error.is_empty():
 				return _refuse("Jolt projection recovery refused: " + projection_error)
@@ -420,7 +458,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		for segment in result.ordered_segments:
 			segments.append(RouteMotion.AcceptedSegment.make(segment.from_transform.origin,
 				segment.to_transform.origin, RouteMotion.MotionKind.TRAVEL if segment.phase == MotionTick.PHASE_TRAVEL else RouteMotion.MotionKind.CORRECTION))
-		var swept := route.sweep(runtime.distance_m, segments, participant.lap_index, participant.next_gate_index)
+		var swept := route.sweep(item.projection_station_s, segments, participant.lap_index, participant.next_gate_index)
 		item.projection_valid = not recovered.has(id) and swept.get_ok() and swept.projection != null
 		var next_distance: float = runtime.distance_m
 		var next_station: float = runtime.station_m
@@ -432,8 +470,9 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			crossings_by_id[id] = []
 			result = null
 		elif swept.get_ok() and swept.projection != null:
-			next_distance = swept.projection.station_s
-			next_station = owner_simulation()._station_for(owner_simulation().progress, next_distance)
+			item.projection_station_s = swept.projection.station_s
+			next_distance += swept.credited_station_delta_m
+			next_station = owner_simulation()._station_for(owner_simulation().progress, item.projection_station_s)
 			next_lateral = swept.projection.lateral_m
 			frame = _frame_at_station(next_station)
 			crossings_by_id[id] = swept.crossings
@@ -467,7 +506,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			if owner_simulation().drift_phase_revision != 0:
 				owner_simulation()._reset_drift(runtime)
 		runtime.car.valid_progress_m = next_distance
-		rules_input[id] = _world_record(participant, runtime)
+		rules_input[id] = _world_record(participant, runtime, result)
 	var rule_result = owner_simulation().rules.advance_tick(owner_simulation().state, rules_input)
 	if not bool(rule_result.get("ok", false)):
 		return rule_result
@@ -552,10 +591,13 @@ func _planar_footprint_rise(item: CarBody, basis: Basis, normal: Vector3) -> flo
 	var along := absf(normal.dot(basis.z)) * item.shape.size.z * 0.5
 	return minf((across + along) / normal.y, MAX_FOOTPRINT_RISE_M)
 
-func _world_record(participant: RaceState.RaceParticipant, runtime) -> Dictionary:
+func _world_record(participant: RaceState.RaceParticipant, runtime, result: MotionTick.CarResult) -> Dictionary:
 	var item := body_for(participant.participant_id)
-	var frame := _frame_at_station(runtime.station_m)
-	var velocity: Vector3 = frame["right"] * runtime.car.velocity_m_s.x + frame["forward"] * runtime.car.velocity_m_s.y
+	# Rules use accepted travel, not motor velocity that can remain high when a
+	# wall prevents motion. Correction displacement is not driven travel.
+	var velocity := Vector3.ZERO
+	if result != null:
+		velocity = result.accepted_travel_m * owner_simulation().state.tick_rate_hz
 	return {"participant_id": participant.participant_id,
 		"position_m": Vector2(item.body.global_position.x, -item.body.global_position.z),
 		"velocity_m_s": Vector2(velocity.x, -velocity.z),
@@ -583,11 +625,12 @@ func _failed_car_id(reason: String) -> String:
 func _recover_invalid_world(id: String) -> String:
 	var runtime = owner_simulation().cars[id]
 	var item := body_for(id)
-	var error := place_on_route(id, runtime.station_m, 0.0)
+	# Reanchor at credited progress, not a correction-displaced physical pose.
+	var recovery_station: float = owner_simulation()._station_for(owner_simulation().progress, runtime.distance_m)
+	var error := place_on_route(id, recovery_station, 0.0)
 	if not error.is_empty():
 		return error
-	runtime.lateral_m = 0.0
-	runtime.car.position_m = Vector2(runtime.lateral_m, runtime.station_m)
+	# place_on_route reconciled the actual accepted anchor and progress.
 	runtime.car.heading_rad = 0.0
 	runtime.car.velocity_m_s = Vector2.ZERO
 	runtime.command = Command.create(0.0, 0.0, 1.0, 0.0)

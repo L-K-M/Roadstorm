@@ -1817,3 +1817,16 @@ One independent review and rechecks are recorded; alternative reviewers timed
 out and were waived under the user's direction. Backend freeze, checker and
 smoke rebinding, model-card provenance, notices and M4B acceptance remain open.
 [Evidence](evidence/python-3119-exact-pin-20261205.md).
+
+## 2026-12-05 Jolt progress and stalled-car correction
+
+A development candidate now separates physical route positions from credited
+race progress, blocks correction-assisted progress farming, and uses physical
+traffic/proximity distances. Placement rollback and actual fallback-anchor
+reconciliation are covered. Rules read accepted movement for stall detection,
+fixing a scripted race that otherwise remained against a wall. Focused tests,
+the 1,500-tick eight-car race, race-rules and Jolt protocol checks passed; the
+4 ms target remains unmet. Earlier independent reviews led to fixes, while
+three final-source attempts timed out and were waived under the user's
+direction. This is not whole-race, learning, performance or release acceptance.
+[Evidence](evidence/jolt-progress-correction-20261205.md).

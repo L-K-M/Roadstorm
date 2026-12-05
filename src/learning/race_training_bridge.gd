@@ -668,7 +668,7 @@ func observation() -> Dictionary:
 		var record: Dictionary = snapshot[id]
 		if delayed_ego.is_empty():
 			continue
-		var gap := float(record["distance"]) - float(delayed_ego["distance"])
+		var gap := _traffic_distance(record) - _traffic_distance(delayed_ego)
 		if gap > 70.0 or gap < -35.0:
 			continue
 		candidates.append({"id": id, "record": record, "gap": gap})
@@ -1014,13 +1014,22 @@ func _snapshot_now() -> Dictionary:
 			"executed_label": str(runtime.last_planner_telemetry.get("commitment", {}).get("executed_label", "")),
 			"commit_started": int(runtime.last_planner_telemetry.get("commitment", {}).get("commit_started_tick", -1)) >= 0,
 			"steer": runtime.command.steer}
+		if simulation.jolt_backend != null:
+			snapshot[id]["physical_distance"] = simulation._traffic_distance(str(id))
 	return snapshot
 
 
 func _ego_snapshot(p_runtime: RaceSimulation.CarRuntime) -> Dictionary:
-	return {"distance": p_runtime.distance_m, "lateral": p_runtime.lateral_m,
+	var snapshot := {"distance": p_runtime.distance_m, "lateral": p_runtime.lateral_m,
 		"speed": p_runtime.car.forward_speed_m_s(), "lateral_speed": p_runtime.car.lateral_speed_m_s(),
 		"heading": p_runtime.car.heading_rad, "slip": deg_to_rad(p_runtime.car.slip_deg())}
+	if simulation.jolt_backend != null:
+		snapshot["physical_distance"] = simulation._traffic_distance(training_id)
+	return snapshot
+
+
+func _traffic_distance(p_snapshot: Dictionary) -> float:
+	return float(p_snapshot.get("physical_distance", p_snapshot.get("distance", NAN)))
 
 
 func _occupancy(p_candidates: Array, p_lateral: float, p_side: float, p_road_width: float) -> float:
@@ -1046,7 +1055,7 @@ func _note_realized_attempt(p_steer: float) -> void:
 	for id in snapshot:
 		if id == training_id:
 			continue
-		var gap := float(snapshot[id]["distance"]) - float(ego.get("distance", NAN))
+		var gap := _traffic_distance(snapshot[id]) - _traffic_distance(ego)
 		if gap >= 0.0 and gap <= 25.0 and gap < nearest_gap:
 			nearest = id
 			nearest_gap = gap
@@ -1196,7 +1205,7 @@ func _surge_window_qualifies(p_cross_tick: int, p_opponent: String) -> bool:
 		var snapshot: Dictionary = entry["snapshot"]
 		var ego: Dictionary = snapshot[training_id]
 		var other: Dictionary = snapshot[p_opponent]
-		var gap := float(other["distance"]) - float(ego["distance"])
+		var gap := _traffic_distance(other) - _traffic_distance(ego)
 		if gap >= 0.0 and gap <= 25.0 and float(ego["speed"]) - float(other["speed"]) >= 0.5:
 			run += 1
 			best = maxi(best, run)
@@ -1220,7 +1229,7 @@ func _switch_window_qualifies(p_cross_tick: int, p_opponent: String) -> bool:
 		var snapshot: Dictionary = entry["snapshot"]
 		var ego: Dictionary = snapshot[training_id]
 		var other: Dictionary = snapshot[p_opponent]
-		var gap := float(other["distance"]) - float(ego["distance"])
+		var gap := _traffic_distance(other) - _traffic_distance(ego)
 		var label := str(ego.get("executed_label", ""))
 		var defended := gap >= 0.0 and gap <= 25.0 and absf(float(other["lateral"]) - float(ego["lateral"])) <= 2.5 and label in ["wait", "follow"] and not bool(ego.get("commit_started", false))
 		wait = wait + 1 if defended else 0

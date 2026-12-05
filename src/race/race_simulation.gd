@@ -546,6 +546,17 @@ func _needs_replan(p_tick: int, p_runtime: CarRuntime) -> bool:
 	return p_runtime.last_planner_telemetry.is_empty() or p_tick % ClassicPlanner.PERIOD_TICKS == 0
 
 
+# Traffic geometry follows physical route positions even when correction
+# displacement is excluded from validated race progress.
+func _traffic_distance(p_id: String) -> float:
+	var runtime: CarRuntime = cars[p_id]
+	if jolt_backend != null:
+		var item = jolt_backend.body_for(p_id)
+		if item != null:
+			return item.projection_station_s
+	return runtime.distance_m
+
+
 func _observation(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntime,
 		p_ranking: Array = []) -> ClassicPlanner.ClassicObservation:
 	var observation := ClassicPlanner.ClassicObservation.new()
@@ -573,11 +584,12 @@ func _observation(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntim
 	# An empty ranking keeps the historical per-caller `state.ranking()` read.
 	# A non-empty ranking is a caller-owned pre-advance snapshot.
 	var ranking: Array = p_ranking if not p_ranking.is_empty() else state.ranking()
+	var ego_traffic_distance := _traffic_distance(p_participant.participant_id)
 	for other_id in ranking:
 		if other_id == p_participant.participant_id:
 			continue
 		var other: CarRuntime = cars[other_id]
-		var gap := other.distance_m - p_runtime.distance_m
+		var gap := _traffic_distance(str(other_id)) - ego_traffic_distance
 		if absf(gap) > ClassicPlanner.NEIGHBOR_AHEAD_M:
 			continue
 		var neighbour := ClassicPlanner.Neighbor.new()
@@ -887,7 +899,7 @@ func _proximity_pairs() -> Array:
 		for second in range(first + 1, ids.size()):
 			var a: CarRuntime = cars[ids[first]]
 			var b: CarRuntime = cars[ids[second]]
-			if absf(a.distance_m - b.distance_m) <= CONTACT_DISTANCE_M and absf(a.lateral_m - b.lateral_m) <= CONTACT_DISTANCE_M:
+			if absf(_traffic_distance(str(ids[first])) - _traffic_distance(str(ids[second]))) <= CONTACT_DISTANCE_M and absf(a.lateral_m - b.lateral_m) <= CONTACT_DISTANCE_M:
 				a.proximity_ticks += 1
 				b.proximity_ticks += 1
 				if drift_phase_revision != 0:

@@ -118,6 +118,11 @@ class GateCrossing extends RefCounted:
 class TickResult extends RefCounted:
 	var status: int = Status.INVALID_INPUT
 	var projection: RouteProjection = null
+	## Signed station change earned by accepted TRAVEL segments in this sweep.
+	## Published only after the complete sweep succeeds.
+	var travel_station_delta_m := 0.0
+	# Forward correction never earns credit; backward correction offsets travel.
+	var credited_station_delta_m := 0.0
 	var crossings: Array[GateCrossing] = []
 	var error := ""
 
@@ -262,6 +267,8 @@ func sweep(
 		return result
 
 	var station := p_previous_station_s
+	var travel_station_delta_m := 0.0
+	var credited_station_delta_m := 0.0
 	var previous_to := Vector3.ZERO
 	for index in range(p_segments.size()):
 		var segment := p_segments[index]
@@ -299,6 +306,13 @@ func sweep(
 			result.error = "segment end: " + to_projection.error
 			return result
 		station = to_projection.station_s
+		var segment_delta := to_projection.station_s - from_projection.station_s
+		if segment.motion_kind == MotionKind.TRAVEL:
+			travel_station_delta_m += segment_delta
+			credited_station_delta_m += segment_delta
+		else:
+			# Backward correction offsets travel; forward correction never earns credit.
+			credited_station_delta_m += minf(0.0, segment_delta)
 		previous_to = segment.to_position
 		result.projection = to_projection
 
@@ -338,6 +352,8 @@ func sweep(
 		result.crossings.append(crossing)
 
 	result.status = Status.OK
+	result.travel_station_delta_m = travel_station_delta_m
+	result.credited_station_delta_m = credited_station_delta_m
 	return result
 
 
