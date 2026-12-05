@@ -132,6 +132,9 @@ class TickResult extends RefCounted:
 var _progress: CourseProgress.Progress
 var _config: Config
 var _samples: Array[CourseProgress.ProgressSample] = []
+# Progress samples expose read-only values; cache invariant segment geometry.
+var _segment_chords: Array[Vector3] = []
+var _segment_lengths_squared := PackedFloat64Array()
 var _gates: Array[CourseProgress.Gate] = []
 var _lap_length_m := 0.0
 var _closed := false
@@ -147,6 +150,12 @@ func _init(p_progress: CourseProgress.Progress, p_config: Config) -> void:
 		_lap_length_m = _progress.lap_length_m
 		for sample in _progress.progress_samples:
 			_samples.append(sample as CourseProgress.ProgressSample)
+		for index in range(maxi(0, _samples.size() - 1)):
+			var a := _samples[index]
+			var b := _samples[index + 1]
+			var chord := b.position - a.position if a != null and b != null else Vector3.ZERO
+			_segment_chords.append(chord)
+			_segment_lengths_squared.append(chord.length_squared())
 		for gate in _progress.gates:
 			_gates.append(gate as CourseProgress.Gate)
 		_cache_open_prestart_segment()
@@ -214,8 +223,8 @@ func project(p_previous_station_s: float, p_world_position: Vector3) -> RoutePro
 			or start_station > p_previous_station_s + _config.search_radius_m + EPSILON
 		):
 			continue
-		var chord := b.position - a.position
-		var length_squared := chord.length_squared()
+		var chord := _segment_chords[index]
+		var length_squared := _segment_lengths_squared[index]
 		if length_squared <= EPSILON * EPSILON:
 			continue
 		var fraction := clampf((p_world_position - a.position).dot(chord) / length_squared, 0.0, 1.0)

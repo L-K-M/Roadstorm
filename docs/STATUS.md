@@ -1861,3 +1861,13 @@ receive timeout signals without an intermediate shell wrapper. The final
 runtime scripts passed the strict project build; the synchronized follow-up
 regression passed under both `sh` and Dash. The pre-existing completion versus
 timeout PID-reuse window remains open. [Evidence](evidence/ci-watchdog-startup-20261205.md).
+
+## 2026-12-05 Route projection segment cache
+
+Route projection reuses immutable segment chords and squared lengths. Exact
+projection comparisons, open-course Jolt checks, a byte-identical closed trace,
+and a fresh strict-warning import and seven engine checks passed. Two different
+models reviewed the change. Four shared-host race samples exceeded the 4 ms
+target; their variability prevents a race-level speedup claim. Collision-path
+refusals observed in the scripted race are under separate investigation.
+[Evidence](evidence/route-projection-cache-20261205.md).
