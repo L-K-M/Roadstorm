@@ -18,16 +18,16 @@ One report phrase remains stronger than the supplied evidence, and a few attribu
 
 ## Remaining qualification
 
-1. **“Independently downloaded” is not fully demonstrated.**  
+1. **“Independently downloaded” is not fully demonstrated.**
    `REPORT.md:53-54` uses this wording, but `wheel-download.log` repeatedly says **“Using cached …whl”**. The log demonstrates a separate `pip download` operation and saved wheelhouse copies, not necessarily fresh network downloads independent of an existing cache. The invocation, including `--require-hashes`, is also absent. “Separately obtained hash-checked wheel files” would be better supported.
 
-2. **`verify.py` attribution remains indirect.**  
+2. **`verify.py` attribution remains indirect.**
    `verify-uv.log` contains appropriate PASS output, addressing the missing-log finding. However, it does not identify the executable, invocation, working directory, or interpreter. The report’s attribution to `tools/learning_toolchain/verify.py` therefore remains an asserted association rather than something established by the log alone.
 
-3. **The Python.org key-link provenance is still asserted.**  
+3. **The Python.org key-link provenance is still asserted.**
    The source signature result is now inspectable, but neither the script nor the logs demonstrate retrieval or validation of the HTTPS key link. The report appropriately limits identity trust to that link instead of claiming a local web of trust.
 
-4. **Cache payload bytes are still not directly hashed by the attestation.**  
+4. **Cache payload bytes are still not directly hashed by the attestation.**
    `uv_cache_selected_sha256` comes from cache metadata; `retained_wheel_sha256` comes from the wheelhouse file. The script records the resolved archive path but does not hash a cached wheel payload or reconstruct the installed environment from it. The report’s narrower wording about cache filenames and metadata SHA values is accurate; this is a reproducibility limitation, not a contradiction.
 
 ## Limitations
