@@ -9,6 +9,7 @@ const SELECT := "res://scenes/select.tscn"
 const GAME := "res://scenes/game.tscn"
 const RESULTS := "res://scenes/results.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
+const DriftPhase := preload("res://src/simulation/drift_phase_model.gd")
 
 var checks := 0
 var failures: Array[String] = []
@@ -139,8 +140,80 @@ func _navigation_case() -> void:
 		_check(game._tutorial.status_label.text.contains("skipped"), "tutorial skip honest")
 		game._tutorial.replay()
 		_check(game._tutorial.step == 0 and not game._tutorial.skipped, "tutorial replay")
-		game._tutorial.step = 5
-		game._tutorial.refresh()
+		lab.set_auto_tick(false)
+		var tutorial = game._tutorial
+		tutorial.step = 3
+		tutorial._initialized = true
+		lab.drift_phase = DriftPhase.Phase.AIRBORNE
+		tutorial._process(0.0)
+		_check(tutorial.step == 3, "airborne does not initiate tutorial drift")
+		tutorial.step = 3
+		tutorial._drift_seen = false
+		lab.drift_phase = DriftPhase.Phase.RECOVERY
+		tutorial._process(0.0)
+		_check(tutorial.step == 3, "recovery does not initiate tutorial drift")
+		tutorial.step = 4
+		tutorial._drift_seen = false
+		lab.drift_phase = DriftPhase.Phase.GRIP
+		tutorial._process(0.0)
+		_check(tutorial.step == 4, "grip alone cannot claim an unseen drift")
+		tutorial.step = 3
+		lab.drift_phase = DriftPhase.Phase.ENTRY
+		tutorial._process(0.0)
+		_check(tutorial.step == 4 and tutorial._drift_seen, "entry advances to recovery")
+		lab.drift_phase = DriftPhase.Phase.SUSTAINED
+		tutorial._process(0.0)
+		_check(tutorial.step == 4, "sustained drift does not complete recovery")
+		lab.drift_phase = DriftPhase.Phase.RECOVERY
+		tutorial._process(0.0)
+		_check(tutorial.step == 4, "recovery phase waits for restored grip")
+		lab.drift_phase = DriftPhase.Phase.GRIP
+		tutorial._process(0.0)
+		_check(tutorial.step == 5, "restored grip advances to reset")
+		tutorial._process(0.0)
+		_check(tutorial.step == 5, "restored grip advances only once")
+		tutorial.replay()
+		_check(not tutorial._drift_seen and tutorial.step == 0, "replay clears witnessed drift")
+		tutorial.step = 1
+		tutorial._initialized = true
+		tutorial._last_speed = 20.0
+		lab.reset_to_authored_start()
+		tutorial._process(0.0)
+		_check(tutorial.step == 1, "reset does not count as braking")
+		tutorial.step = 4
+		tutorial.completed_steps = 4
+		tutorial._drift_seen = true
+		tutorial._initialized = true
+		lab.drift_phase = DriftPhase.Phase.SUSTAINED
+		lab.reset_to_authored_start()
+		tutorial._process(0.0)
+		_check(tutorial.step == 3 and not tutorial._drift_seen and tutorial.completed_steps == 3,
+			"reset during recovery requires a new drift")
+		tutorial.replay()
+		lab.state.velocity_m_s = Vector2(0.0, 5.0)
+		lab.state.heading_rad = 0.0
+		tutorial._process(0.0)
+		lab.state.velocity_m_s = Vector2(0.0, 7.0)
+		tutorial._process(0.0)
+		_check(tutorial.step == 1, "full tutorial measures acceleration")
+		lab.state.velocity_m_s = Vector2(0.0, 3.0)
+		tutorial._process(0.0)
+		_check(tutorial.step == 2, "full tutorial measures braking")
+		lab.state.heading_rad = 0.1
+		tutorial._process(0.0)
+		_check(tutorial.step == 3, "full tutorial measures a bend")
+		lab.drift_phase = DriftPhase.Phase.ENTRY
+		tutorial._process(0.0)
+		_check(tutorial.step == 4, "full tutorial measures drift entry")
+		lab.drift_phase = DriftPhase.Phase.GRIP
+		tutorial._process(0.0)
+		_check(tutorial.step == 5, "full tutorial measures restored grip")
+		lab.reset_to_authored_start()
+		_check(tutorial.step == 6 and tutorial.completed_steps == 6,
+			"full tutorial completes on committed reset")
+		tutorial.replay()
+		tutorial.step = 5
+		tutorial.refresh()
 		_check(game._tutorial.status_label.text.contains("hold " + OS.get_keycode_string(Key.KEY_R)), "tutorial reset current R prompt")
 		var tutorial_resets := lab.reset_count
 		game._tutorial._process(0.0)
@@ -152,7 +225,38 @@ func _navigation_case() -> void:
 		game._tutorial._skip()
 		lab.reset_to_authored_start()
 		_check(game._tutorial.skipped and game._tutorial.step == 0, "tutorial reset does not bypass skip")
+	# Real committed commands exercise tutorial drift and recovery.
 	lab.set_auto_tick(false)
+	lab.reset_to_authored_start()
+	game._tutorial.replay()
+	game._tutorial.step = 3
+	var drift_seen := false
+	var grip_seen := false
+	var driven_ticks := 0
+	for index in range(200):
+		var steer := 0.0
+		var throttle := 1.0
+		var brake := 0.0
+		if index >= 120 and index < 160:
+			steer = 1.0
+			brake = 1.0 if index == 120 else 0.0
+		elif index >= 160:
+			throttle = 0.0
+		var driven = lab.step_once(DriverCommand.create(steer, throttle, brake, 0.0))
+		if driven == null or driven.status != MotorBodyAdapter.Status.COMMITTED:
+			break
+		driven_ticks += 1
+		game._tutorial._process(0.0)
+		if lab.drift_phase in [DriftPhase.Phase.ENTRY, DriftPhase.Phase.SUSTAINED]:
+			drift_seen = true
+		if drift_seen and lab.drift_phase == DriftPhase.Phase.GRIP:
+			grip_seen = true
+	print("DRIVEN_TUTORIAL_PROBE ", JSON.stringify({"ticks": driven_ticks, "drift_seen": drift_seen,
+		"grip_seen": grip_seen, "tutorial_step": game._tutorial.step, "failed": lab.failed,
+		"halted": lab.halted, "speed": lab.state.speed_m_s(), "phase": lab.drift_phase}))
+	_check(drift_seen and grip_seen and game._tutorial.step == 5, "driven drift and recovery advance tutorial")
+	lab.reset_to_authored_start()
+	game._tutorial._skip()
 	var moved := 0
 	while moved < 4:
 		var result: MotorBodyAdapter.Result = lab.step_once(DriverCommand.create(0.0, 1.0, 0.0, 0.0))

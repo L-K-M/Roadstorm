@@ -5,12 +5,14 @@ extends Control
 ## Every advancement is based on measured laboratory telemetry. Reset uses the
 ## laboratory's committed-reset signal, not the availability of a menu button.
 
+const DriftPhase := preload("res://src/simulation/drift_phase_model.gd")
+
 const STEPS := [
 	"Accelerate: hold %s or %s",
 	"Brake: hold %s, %s or %s",
 	"Take a bend: steer with %s / %s",
 	"Initiate drift: steer and tap brake above 12 m/s; handbrake is inert",
-	"Recover: release steering until grip returns",
+	"Recover: let the car return to grip",
 	"Reset: hold %s for one second, or choose Reset Car from Escape",
 ]
 
@@ -124,8 +126,11 @@ func _process(_delta: float) -> void:
 			if speed > 1.0 and heading_delta > 0.001:
 				_advance()
 		3:
-			if lab.drift_phase != 0:
+			if lab.drift_phase in [DriftPhase.Phase.ENTRY, DriftPhase.Phase.SUSTAINED]:
 				_drift_seen = true
+				_advance()
+		4:
+			if _drift_seen and lab.drift_phase == DriftPhase.Phase.GRIP:
 				_advance()
 		5:
 			if lab.reset_count > _last_reset_count:
@@ -136,10 +141,18 @@ func _process(_delta: float) -> void:
 
 func _on_reset_committed(reset_count: int) -> void:
 	_last_reset_count = reset_count
-	if skipped or step != 5:
-		return
+	# A reset changes speed and heading without the action being taught.
 	_initialized = false
-	_advance()
+	if skipped:
+		return
+	if step == 4:
+		# A reset restores grip without a driving recovery; require another drift.
+		_drift_seen = false
+		step = 3
+		completed_steps = mini(completed_steps, step)
+		refresh()
+	elif step == 5:
+		_advance()
 
 
 func _advance() -> void:

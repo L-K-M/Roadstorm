@@ -1950,3 +1950,13 @@ matched the baseline, as did one completed six-car race. Broader race seeds
 and repeated stuck/shortcut comparisons remain open. The second review was
 waived under the user's instruction after alternate routes timed out.
 [Evidence](evidence/jolt-observation-ego-speed-20261205.md).
+
+## 2026-12-05 Tutorial drift recovery
+
+The Practice tutorial now distinguishes actual drift phases from airborne and
+recovery, advances when grip returns, and prevents committed resets from
+counting as braking or recovery. The 158-check UI flow includes a scripted
+committed-command drift and reset cases. Frame-cadence and human playtesting
+remain open, as does an intermittent audio shutdown warning. One final recheck
+passed; the second was waived after a timeout and alternate rate limit.
+[Evidence](evidence/tutorial-drift-recovery-20261205.md).
