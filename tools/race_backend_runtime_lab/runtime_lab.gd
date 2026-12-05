@@ -5,7 +5,10 @@ const WorldScript := preload("res://src/presentation/race_world.gd")
 const Simulation := preload("res://src/race/race_simulation.gd")
 const Replay := preload("res://src/race/race_replay.gd")
 const MotionTick := preload("res://src/race/race_motion_tick.gd")
+const WorldPhysics := preload("res://src/race/race_world_physics.gd")
 const MotorBody := preload("res://src/simulation/motor_body_adapter.gd")
+const Motor := preload("res://src/simulation/arcade_motor.gd")
+const Command := preload("res://src/simulation/driver_command.gd")
 const SEQUENTIAL_TICKS := 1500
 const P99_BUDGET_MS := 4.0
 
@@ -87,6 +90,10 @@ func _run() -> void:
 		_finish()
 		return
 	var sim = world.simulation
+	var yaw_witnesses: Array[Dictionary] = []
+	sim.jolt_backend._yaw_retry_observer = func(witness: Dictionary) -> void:
+		if witness["id"] == "comet.ai1":
+			yaw_witnesses.append(witness)
 	_check(sim._telemetry_limit == Simulation.PRACTICE_TELEMETRY_LIMIT, "RaceWorld opts into live telemetry bound")
 	_check(sim.jolt_backend != null, "explicit Jolt backend attached")
 	_check(Replay.capture(sim, {}).get("code") == Replay.Refusal.BAD_SCHEMA, "kinematic replay capture refuses attached Jolt")
@@ -125,12 +132,18 @@ func _run() -> void:
 	var invalid_injected := false
 	var invalid_recovered := false
 	var invalid_before_distance := 0.0
-	var invalid_before_recoveries := 0
 	var invalid_tick := -1
+	var early_comet_recovery := false
 	for tick in range(SEQUENTIAL_TICKS):
 		if sim.state.is_finished:
 			stopped_reason = "race finished before scripted tick cap"
 			break
+		if tick == 500:
+			_check(not early_comet_recovery, "comet wall contact avoids invalid-world recovery in the first 500 ticks")
+			_check(not yaw_witnesses.is_empty(), "comet wall contact exercised the yaw retry")
+			var comet = sim.jolt_backend.body_for("comet.ai1")
+			_check(comet != null and comet.projection_valid and comet.recovery_hold_ticks == 0,
+				"comet remains on a validated route pose without a recovery hold")
 		if tick == 750:
 			invalid_target = _overlap_target(world)
 			_check(is_finite(invalid_target.x), "deterministic static overlap target available")
@@ -141,7 +154,6 @@ func _run() -> void:
 				item.body.global_transform = displaced
 				invalid_injected = true
 				invalid_before_distance = sim.cars[world.HUMAN_ID].distance_m
-				invalid_before_recoveries = sim.jolt_backend.invalid_world_recoveries
 				invalid_tick = sim.state.race_ticks
 		var steer := 0.0
 		var throttle := 1.0
@@ -157,6 +169,8 @@ func _run() -> void:
 		var before_distance: float = sim.cars[world.HUMAN_ID].distance_m
 		var before_recoveries: int = sim.cars[world.HUMAN_ID].recovery_count
 		var before_ticks = sim.state.race_ticks
+		var witnesses_before := yaw_witnesses.size()
+		var comet_recoveries_before: int = sim.cars["comet.ai1"].recovery_count
 		var started_us := Time.get_ticks_usec()
 		world.advance_fixed_tick(DriverCommand.create(steer, throttle))
 		durations.append(float(Time.get_ticks_usec() - started_us) / 1000.0)
@@ -168,6 +182,44 @@ func _run() -> void:
 			stopped_reason = "tick %d did not advance the common race clock" % tick
 			break
 		completed_ticks += 1
+		if tick == 750 and invalid_injected:
+			_check(sim.jolt_backend.last_invalid_world_recoveries.has(world.HUMAN_ID),
+				"injected human overlap is recovered on the same tick")
+		for index in range(witnesses_before, yaw_witnesses.size() if tick < 500 else witnesses_before):
+			var witness: Dictionary = yaw_witnesses[index]
+			var original = witness["command"]
+			var neutral = Command.create(0.0, original.throttle, original.brake, original.handbrake,
+				original.reset_requested, original.reset_held)
+			var expected = Motor.propose(witness["state"], neutral, sim.tuning_by_id["comet.ai1"],
+				witness["duration_s"], witness["blend"], witness["stability"])
+			_check(expected != null, "yaw retry has an independently reproducible neutral motor proposal")
+			if expected != null:
+				var frame: Dictionary = witness["frame"]
+				var expected_velocity: Vector3 = frame["right"] * expected.state.velocity_m_s.x + frame["forward"] * expected.state.velocity_m_s.y
+				var expected_displacement: Vector3 = frame["right"] * expected.displacement_m.x + frame["forward"] * expected.displacement_m.y
+				var proposed: Transform3D = witness["proposed_transform"]
+				var initial: Transform3D = witness["start_transform"]
+				var actual_displacement := proposed.origin - initial.origin
+				_check((witness["velocity_world"] as Vector3).distance_to(expected_velocity) < 0.00001,
+					"yaw retry uses velocity from the neutral motor")
+				_check(Vector2(actual_displacement.x, actual_displacement.z).distance_to(Vector2(expected_displacement.x, expected_displacement.z)) < 0.00001,
+					"yaw retry uses travel from the neutral motor")
+				var comet = sim.jolt_backend.body_for("comet.ai1")
+				_check(sim.jolt_backend.last_result.ok and comet.last_result != null,
+					"yaw retry commits in the same successful race tick")
+				if comet.last_result != null:
+					var committed: Transform3D = comet.last_result.final_transform
+					_check(committed.basis.is_equal_approx(initial.basis), "yaw retry commits the original heading")
+					_check(comet.body.global_transform.is_equal_approx(committed) and comet.last_safe_transform.is_equal_approx(committed),
+						"yaw retry body and saved safe pose match its committed result")
+					_check(not sim.jolt_backend.last_invalid_world_recoveries.has("comet.ai1")
+						and sim.cars["comet.ai1"].recovery_count == comet_recoveries_before,
+						"yaw retry commits without an invalid-world or rules recovery")
+					var clearance_session := WorldPhysics.Session.new(comet.body, comet.shape, sim.jolt_backend.motion.world_config)
+					var clearance = clearance_session.plan(committed)
+					_check(clearance.status == WorldPhysics.Status.PLANNED, "yaw retry commits a static-clear hull")
+		if tick < 500 and sim.jolt_backend.last_invalid_world_recoveries.has("comet.ai1"):
+			early_comet_recovery = true
 		var after_distance: float = sim.cars[world.HUMAN_ID].distance_m
 		max_tick_forward_gain = maxf(max_tick_forward_gain, after_distance - before_distance)
 		if tick == 719:
@@ -175,7 +227,7 @@ func _run() -> void:
 		if sim.cars[world.HUMAN_ID].recovery_count > before_recoveries:
 			recovery_ticks += 1
 			max_recovery_gain = maxf(max_recovery_gain, after_distance - before_distance)
-		if invalid_injected and not invalid_recovered and sim.jolt_backend.invalid_world_recoveries > invalid_before_recoveries:
+		if invalid_injected and not invalid_recovered and sim.jolt_backend.last_invalid_world_recoveries.has(world.HUMAN_ID):
 			invalid_recovered = true
 			_check(after_distance <= invalid_before_distance + 0.01, "invalid-world recovery earns no forward gain")
 		grounded_ticks += 1 if sim.cars[world.HUMAN_ID].car.grounded else 0

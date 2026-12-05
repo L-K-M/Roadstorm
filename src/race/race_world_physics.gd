@@ -19,6 +19,7 @@ const MIN_SEGMENT_LENGTH_M := 1e-9
 const MAX_CONTACTS_PER_SEGMENT := 8
 ## Largest accepted prediction/commit error before refusing the commit.
 const MAX_COMMIT_DISCREPANCY_M := 1e-3
+const ENDPOINT_HULL_OVERLAP_REASON := "accepted endpoint hull overlaps static geometry"
 
 enum Status {
 	IDLE,
@@ -232,7 +233,7 @@ class Session extends RefCounted:
 		if _hull_overlaps(Transform3D(proposed_transform.basis, cursor)):
 			status = Status.REFUSED_MOTION_BOUND
 			result.status = status
-			result.reason = "accepted endpoint hull overlaps static geometry"
+			result.reason = ENDPOINT_HULL_OVERLAP_REASON
 			return result
 		result.accepted_transform = Transform3D(proposed_transform.basis, cursor)
 		motion_plan = result

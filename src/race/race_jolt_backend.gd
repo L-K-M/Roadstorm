@@ -68,6 +68,8 @@ var last_impact_report: ImpactFeed.Report
 var setup_error := ""
 var invalid_world_recoveries := 0
 var last_invalid_world_recoveries: Array[String] = []
+# Optional, private lab witness. Unset during normal racing.
+var _yaw_retry_observer := Callable()
 
 func owner_simulation():
 	return _simulation_ref.get_ref() if _simulation_ref != null else null
@@ -84,6 +86,7 @@ func shutdown() -> void:
 	last_result = null
 	impact_feed = null
 	last_impact_report = null
+	_yaw_retry_observer = Callable()
 	route = null
 	motion = null
 
@@ -279,6 +282,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	var crossings_by_id: Dictionary = {}
 	var motor_states: Dictionary = {}
 	var drift_states: Dictionary = {}
+	var sensed_by_id: Dictionary = {}
 	var recovered: Dictionary = {}
 	var tick_duration_s: float = 1.0 / owner_simulation().state.tick_rate_hz
 	# One pre-advance ranking is shared by the proposal loop and every
@@ -332,6 +336,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		var sensed := _sense(item, start)
 		if sensed.status != SupportProbe.Status.OK:
 			return _refuse("support failed for %s: %s" % [id, sensed.rejection_reason])
+		sensed_by_id[id] = sensed
 		runtime.car.grounded = sensed.grounded
 		item.support.last_support_normal = sensed.support_normal if sensed.support_is_grounding_witness else item.support.last_support_normal
 		var command = runtime.command
@@ -413,7 +418,10 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	var probe := TrackedProbe.new()
 	probe.configure(proposals, motion.world_config)
 	last_result = motion.tick(proposals, owner_simulation().state.race_ticks, probe)
-	for _attempt in range(MAX_INVALID_WORLD_RECOVERIES_PER_TICK):
+	# Each car may first retry a blocked yaw, then require safe recovery.
+	var yaw_retry_attempted := {}
+	var invalid_recovery_attempts := 0
+	for _attempt in range(MAX_INVALID_WORLD_RECOVERIES_PER_TICK * 2):
 		if last_result.ok or not _invalid_world_refusal(last_result):
 			break
 		var failed_id := ""
@@ -426,6 +434,78 @@ func step(p_overrides: Dictionary) -> Dictionary:
 			failed_id = _failed_car_id(last_result.reason)
 		if failed_id.is_empty() or recovered.has(failed_id):
 			break
+		# Translation was swept with the start basis, but a requested yaw can
+		# put a corner into the wall at its endpoint. Retry that car once with
+		# its start heading; the full tick still has to pass every world and
+		# car-contact check. A blocked retry takes the existing recovery path.
+		if last_result.status == MotionTick.Status.REFUSED_STATIC_PLAN \
+				and last_result.reason == failed_id + ": " + WorldPhysics.ENDPOINT_HULL_OVERLAP_REASON \
+				and not yaw_retry_attempted.has(failed_id):
+			yaw_retry_attempted[failed_id] = true
+			var retry_heading := false
+			for input in proposals:
+				if input.id != failed_id or input.proposed_transform.basis == input.tick_start_transform.basis:
+					continue
+				var retry_runtime = owner_simulation().cars[failed_id]
+				var original_command = retry_runtime.executed_command
+				var neutral = Command.create(0.0, original_command.throttle, original_command.brake,
+					original_command.handbrake, original_command.reset_requested, original_command.reset_held)
+				var retry_motor: ArcadeMotor.MotorProposal = null
+				if owner_simulation().drift_phase_revision != 0:
+					var drift: Dictionary = drift_states[failed_id]
+					retry_motor = Motor.propose(retry_runtime.car, neutral, owner_simulation().tuning_by_id[failed_id],
+						tick_duration_s, drift["blend"], drift["stability"])
+				else:
+					retry_motor = Motor.propose(retry_runtime.car, neutral,
+						owner_simulation().tuning_by_id[failed_id], tick_duration_s)
+				if retry_motor == null:
+					break
+				var retry_frame := _frame_at_station(retry_runtime.station_m)
+				var retry_displacement: Vector3 = retry_frame["right"] * retry_motor.displacement_m.x \
+					+ retry_frame["forward"] * retry_motor.displacement_m.y
+				var sensed = sensed_by_id[failed_id]
+				if sensed.grounded:
+					var normal: Vector3 = sensed.support_normal
+					var support_height := -normal.dot(retry_displacement) / normal.y
+					var item := body_for(failed_id)
+					var footprint_rise := _planar_footprint_rise(item, input.tick_start_transform.basis, normal)
+					for corner: Dictionary in sensed.probes:
+						if bool(corner["valid"]):
+							var point: Vector3 = corner["position"]
+							footprint_rise = maxf(footprint_rise, point.y - sensed.support_point.y)
+					var clearance := GROUND_CLEARANCE_M + minf(footprint_rise, _footprint_rise_limit())
+					var clearance_error: float = sensed.support_distance_m - (0.5 * item.shape.size.y + clearance)
+					retry_displacement.y = support_height - clampf(clearance_error, -0.15, 0.15)
+				else:
+					# Gravity was already integrated for this tick; do not integrate it twice.
+					retry_displacement.y = input.proposed_transform.origin.y - input.tick_start_transform.origin.y
+				input.proposed_transform = Transform3D(input.tick_start_transform.basis,
+					input.tick_start_transform.origin + retry_displacement)
+				input.proposed_heading_rad = input.start_heading_rad
+				input.proposed_velocity_m_s = retry_frame["right"] * retry_motor.state.velocity_m_s.x \
+					+ retry_frame["forward"] * retry_motor.state.velocity_m_s.y
+				motor_states[failed_id] = retry_motor.state
+				if _yaw_retry_observer.is_valid():
+					var drift_data: Dictionary = drift_states.get(failed_id, {})
+					_yaw_retry_observer.call({
+						"id": failed_id, "start_transform": input.tick_start_transform,
+						"proposed_transform": input.proposed_transform,
+						"velocity_world": input.proposed_velocity_m_s,
+						"state": retry_runtime.car.copy(), "command": original_command.copy(),
+						"blend": float(drift_data.get("blend", 0.0)),
+						"stability": float(drift_data.get("stability", 1.0)),
+						"duration_s": tick_duration_s, "frame": retry_frame.duplicate(true),
+					})
+				retry_heading = true
+				break
+			if retry_heading:
+				probe = TrackedProbe.new()
+				probe.configure(proposals, motion.world_config)
+				last_result = motion.tick(proposals, owner_simulation().state.race_ticks, probe)
+				continue
+		if invalid_recovery_attempts >= MAX_INVALID_WORLD_RECOVERIES_PER_TICK:
+			break
+		invalid_recovery_attempts += 1
 		var error := _recover_invalid_world(failed_id)
 		if not error.is_empty():
 			return _refuse("Jolt invalid-world recovery refused: " + error)

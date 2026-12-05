@@ -1871,3 +1871,15 @@ models reviewed the change. Four shared-host race samples exceeded the 4 ms
 target; their variability prevents a race-level speedup claim. Collision-path
 refusals observed in the scripted race are under separate investigation.
 [Evidence](evidence/route-projection-cache-20261205.md).
+
+## 2026-12-05 Blocked-yaw retry
+
+A car whose proposed yaw overlaps static geometry may retry once with neutral
+steering and a newly computed motor proposal; the complete coordinated collision
+checks still govern the result. The specific real-Jolt wall-contact regression,
+98-check race, motion, heading, impact and failure controls passed. One model
+reviewed the successive candidates; the second review was waived after alternate
+routes timed out or returned no verdict. A separate test reproduced an inherited
+refused-tick recovery rollback defect, which remains open, as do other collision
+refusals and the 4 ms target.
+[Evidence](evidence/jolt-blocked-yaw-retry-20261205.md).
