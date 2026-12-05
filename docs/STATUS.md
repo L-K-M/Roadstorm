@@ -2023,3 +2023,9 @@ change. Focus, pause and GUI routing passed synthetic tests and a bounded real
 macOS focus-loss/return probe; physical keys, audible output and other OSes
 remain unverified. Two full reviews and scoped follow-ups were completed.
 [Evidence](evidence/drivelab-preset-focus-20261205.md).
+
+The DriveLab tutorial preset commit `6935d82` passed hosted CI run
+`47569445843`, including all six jobs. A separate muted, frame-driven vehicle
+feedback teardown probe tracks stream and playback lifetimes over 50 cycles;
+the immediate-exit audio warning and audible race validation remain open.
+[Audio evidence](evidence/audio-teardown-probe-20261205.md).
