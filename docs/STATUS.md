@@ -1960,3 +1960,13 @@ committed-command drift and reset cases. Frame-cadence and human playtesting
 remain open, as does an intermittent audio shutdown warning. One final recheck
 passed; the second was waived after a timeout and alternate rate limit.
 [Evidence](evidence/tutorial-drift-recovery-20261205.md).
+
+## 2026-12-05 Tutorial keyboard prompts
+
+Practice now labels S/Down as brake and Space as handbrake; the drift prompt
+describes both supported entry methods. The 163-check UI lab covers keyboard
+routing and committed drift/recovery with both controls. Fixed keyboard text,
+remapping and controller prompts remain open. One focused review passed; the
+second final recheck for the tutorial checkpoint was waived after alternate
+routes timed out or hit a rate limit.
+[Evidence](evidence/tutorial-control-prompts-20261205.md).

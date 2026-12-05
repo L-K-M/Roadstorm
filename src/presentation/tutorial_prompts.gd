@@ -9,9 +9,9 @@ const DriftPhase := preload("res://src/simulation/drift_phase_model.gd")
 
 const STEPS := [
 	"Accelerate: hold %s or %s",
-	"Brake: hold %s, %s or %s",
+	"Brake: hold %s or %s",
 	"Take a bend: steer with %s / %s",
-	"Initiate drift: steer and tap brake above 12 m/s; handbrake is inert",
+	"Initiate drift above 12 m/s: steer and tap %s (handbrake) or brake",
 	"Recover: let the car return to grip",
 	"Reset: hold %s for one second, or choose Reset Car from Escape",
 ]
@@ -81,9 +81,11 @@ func refresh() -> void:
 	if step == 0:
 		text = text % [_key_label(Key.KEY_W), _key_label(Key.KEY_UP)]
 	elif step == 1:
-		text = text % [_key_label(Key.KEY_S), _key_label(Key.KEY_DOWN), _key_label(Key.KEY_SPACE)]
+		text = text % [_key_label(Key.KEY_S), _key_label(Key.KEY_DOWN)]
 	elif step == 2:
 		text = text % [_key_label(Key.KEY_A), _key_label(Key.KEY_D)]
+	elif step == 3:
+		text = text % _key_label(Key.KEY_SPACE)
 	elif step == 5:
 		text = text % _key_label(Key.KEY_R)
 	status_label.text = "%d/%d  %s" % [step + 1, STEPS.size(), text]

@@ -136,6 +136,24 @@ func _navigation_case() -> void:
 	_check(String(lab.get_meta(&"flow_profile_id", "")) == "player_one", "active profile reaches DriveLab identity")
 	_check(game._tutorial != null, "tutorial prompts attached over same DriveLab")
 	if game._tutorial != null:
+		game._tutorial.step = 1
+		game._tutorial.refresh()
+		_check(not game._tutorial.status_label.text.contains(OS.get_keycode_string(Key.KEY_SPACE)),
+			"brake prompt does not label handbrake as brake")
+		game._tutorial.step = 3
+		game._tutorial.refresh()
+		_check(game._tutorial.status_label.text.contains(OS.get_keycode_string(Key.KEY_SPACE)) and not game._tutorial.status_label.text.contains("inert"),
+			"drift prompt identifies the working handbrake")
+		lab._keys[Key.KEY_SPACE] = true
+		var space_command = lab._sample_keyboard_command()
+		lab._keys.erase(Key.KEY_SPACE)
+		_check(space_command != null and space_command.brake == 0.0 and space_command.handbrake == 1.0,
+			"Space is routed as handbrake, not brake")
+		lab._keys[Key.KEY_S] = true
+		var brake_command = lab._sample_keyboard_command()
+		lab._keys.erase(Key.KEY_S)
+		_check(brake_command != null and brake_command.brake == 1.0 and brake_command.handbrake == 0.0,
+			"S is routed as brake")
 		game._tutorial._skip()
 		_check(game._tutorial.status_label.text.contains("skipped"), "tutorial skip honest")
 		game._tutorial.replay()
@@ -225,36 +243,44 @@ func _navigation_case() -> void:
 		game._tutorial._skip()
 		lab.reset_to_authored_start()
 		_check(game._tutorial.skipped and game._tutorial.step == 0, "tutorial reset does not bypass skip")
-	# Real committed commands exercise tutorial drift and recovery.
+	# Exercise both brake-assisted and handbrake drift with committed commands.
 	lab.set_auto_tick(false)
-	lab.reset_to_authored_start()
-	game._tutorial.replay()
-	game._tutorial.step = 3
-	var drift_seen := false
-	var grip_seen := false
-	var driven_ticks := 0
-	for index in range(200):
-		var steer := 0.0
-		var throttle := 1.0
-		var brake := 0.0
-		if index >= 120 and index < 160:
-			steer = 1.0
-			brake = 1.0 if index == 120 else 0.0
-		elif index >= 160:
-			throttle = 0.0
-		var driven = lab.step_once(DriverCommand.create(steer, throttle, brake, 0.0))
-		if driven == null or driven.status != MotorBodyAdapter.Status.COMMITTED:
-			break
-		driven_ticks += 1
-		game._tutorial._process(0.0)
-		if lab.drift_phase in [DriftPhase.Phase.ENTRY, DriftPhase.Phase.SUSTAINED]:
-			drift_seen = true
-		if drift_seen and lab.drift_phase == DriftPhase.Phase.GRIP:
-			grip_seen = true
-	print("DRIVEN_TUTORIAL_PROBE ", JSON.stringify({"ticks": driven_ticks, "drift_seen": drift_seen,
-		"grip_seen": grip_seen, "tutorial_step": game._tutorial.step, "failed": lab.failed,
-		"halted": lab.halted, "speed": lab.state.speed_m_s(), "phase": lab.drift_phase}))
-	_check(drift_seen and grip_seen and game._tutorial.step == 5, "driven drift and recovery advance tutorial")
+	for use_handbrake in [false, true]:
+		lab.reset_to_authored_start()
+		game._tutorial.replay()
+		game._tutorial.step = 3
+		var drift_seen := false
+		var grip_seen := false
+		var handbrake_entry_seen := false
+		var driven_ticks := 0
+		for index in range(200):
+			var steer := 0.0
+			var throttle := 1.0
+			var brake := 0.0
+			var handbrake := 0.0
+			if index >= 120 and index < 160:
+				steer = 1.0
+				if index == 120:
+					handbrake = 1.0 if use_handbrake else 0.0
+					brake = 0.0 if use_handbrake else 1.0
+			elif index >= 160:
+				throttle = 0.0
+			var driven = lab.step_once(DriverCommand.create(steer, throttle, brake, handbrake))
+			if driven == null or driven.status != MotorBodyAdapter.Status.COMMITTED:
+				break
+			driven_ticks += 1
+			game._tutorial._process(0.0)
+			if lab.drift_event == DriftPhase.Event.DRIFT_ENTRY_HANDBRAKE:
+				handbrake_entry_seen = true
+			if lab.drift_phase in [DriftPhase.Phase.ENTRY, DriftPhase.Phase.SUSTAINED]:
+				drift_seen = true
+			if drift_seen and lab.drift_phase == DriftPhase.Phase.GRIP:
+				grip_seen = true
+		print("DRIVEN_TUTORIAL_PROBE ", JSON.stringify({"ticks": driven_ticks, "handbrake": use_handbrake,
+			"drift_seen": drift_seen, "grip_seen": grip_seen, "handbrake_entry_seen": handbrake_entry_seen,
+			"tutorial_step": game._tutorial.step, "failed": lab.failed, "halted": lab.halted}))
+		_check(drift_seen and grip_seen and game._tutorial.step == 5 and (not use_handbrake or handbrake_entry_seen),
+			"driven drift and recovery advance tutorial, handbrake=" + str(use_handbrake))
 	lab.reset_to_authored_start()
 	game._tutorial._skip()
 	var moved := 0
