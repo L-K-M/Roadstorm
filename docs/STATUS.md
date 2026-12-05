@@ -1623,3 +1623,12 @@ production Jolt bodies and checks idle freeze. Positive and injected-failure
 checks pass; the final runner has separate pin, path and interruption controls.
 This is a laboratory proof, not a production training backend or reset parity.
 See [bridge evidence](evidence/jolt-training-bridge-probe-20261205.md).
+
+## 2026-12-05 Jolt training host reconstruction
+
+A separate opt-in lab rebuilds a Jolt training host with the same seed and
+compares real body transforms, logical state and one decision after verifying
+old-object cleanup. Its positive, injected-failure and strict local checks pass.
+Independent reviews timed out and were waived by the user after an alternate
+route failed. This does not add Jolt lifecycle support to the production bridge. See
+[reset evidence](evidence/jolt-training-reset-probe-20261205.md).

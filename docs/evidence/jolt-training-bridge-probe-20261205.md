@@ -5,7 +5,8 @@ production Jolt backend and eight production hulls on the baked Riviera course.
 After deferred placement, one nonterminal decision consumes twelve logical and
 race ticks. The host is idle across physics frames before and after the decision:
 the bridge state digest and all body transforms remain unchanged. This is a
-lab-owned host, not a production training backend or a parity claim.
+lab-owned host, not a production training backend or a parity claim. The lab
+was authored with StepFun 5 via Pi; the coordinator corrected its runner.
 
 On a fresh `38ba22b` source archive, the coordinator ran the final lab with
 pinned Godot 4.7.2. The positive validator passed 23 checks. Injecting an extra
