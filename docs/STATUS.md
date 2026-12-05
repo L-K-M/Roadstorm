@@ -2039,3 +2039,8 @@ blocked candidates and deterministic ties. It consumes supplied safety facts;
 it is not yet connected to live recovery. The one-second reset, occupancy,
 rollback and immunity gates remain open.
 [Evidence](evidence/recovery-anchor-selector-20261205.md).
+
+Quick Race now refuses non-Guest entry after a profile write or load refusal,
+with conflict, stale-writer and corrupt-profile regression coverage. Guest
+finish eligibility and pending-result retry/export remain open.
+[Evidence](evidence/quick-race-profile-refusal-20261205.md).

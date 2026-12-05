@@ -272,9 +272,18 @@ func _conflict_and_menu_selection() -> void:
 	_check(menu._conflict_choices.item_count == 2, "menu lists both explicit slots")
 	var menu_primary_before := _bytes(menu_primary)
 	var menu_temp_before := _bytes(menu_primary + ".tmp")
+	var menu_scene_before := current_scene
 	menu._on_save_pressed()
 	menu._on_local_lobby_pressed()
 	menu._on_practice_pressed()
+	menu._on_race_graybox_pressed()
+	await process_frame
+	_check(current_scene == menu_scene_before, "read-only conflict Quick Race does not change scenes")
+	_check(menu._profile_status.text.contains("Quick Race refused") and menu._profile_status.text.contains("Resolve or reload"), "read-only conflict Quick Race gives an actionable profile refusal")
+	if current_scene != menu_scene_before and current_scene != null:
+		current_scene.queue_free()
+		await process_frame
+		await process_frame
 	_check(_bytes(menu_primary) == menu_primary_before and _bytes(menu_primary + ".tmp") == menu_temp_before, "read-only menu save and navigation write no progression")
 	_check(not FlowSceneScript.has_valid_profile, "read-only menu publishes no valid progression snapshot")
 	menu._conflict_choices.select(1)

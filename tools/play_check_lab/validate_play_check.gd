@@ -74,7 +74,7 @@ func _play_race(course_id: String, car_id: String) -> bool:
 	menu._apply_profile(preload_profile.profile)
 	menu._publish_profile_snapshot(false)
 	# This race-cadence lab does not award progression for a synthetic driver.
-	menu._profile_write_refused = true
+	menu._guest = true
 	if not _select(_course_options(menu), course_id):
 		_check(false, label + " course menu selection")
 		return false

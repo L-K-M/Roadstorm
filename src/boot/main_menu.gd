@@ -922,6 +922,12 @@ func _on_join_pressed() -> void:
 
 
 func _on_race_graybox_pressed() -> void:
+	if _profile_load_refused and not _guest:
+		_profile_status.text = "Quick Race refused: restore or recover the profile first."
+		return
+	if _profile_write_refused and not _guest:
+		_profile_status.text = "Quick Race refused: profile is read-only. Resolve or reload the profile first."
+		return
 	if _solo_configuration.selected == 1 and not _garage_racing_available():
 		_car_status.visible = true
 		_car_status.text = "Quick Race Garage requires a saved profile."

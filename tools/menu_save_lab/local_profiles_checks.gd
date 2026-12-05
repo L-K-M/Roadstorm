@@ -134,6 +134,17 @@ func _run() -> void:
 	menu._on_save_pressed()
 	_check(menu._profile_write_refused and menu._save_button.disabled, "stale menu save becomes explicitly read-only")
 	_check(Store.parse_profile(FileAccess.get_file_as_string(_path(2))).profile["credits"] == 1100, "stale menu refusal preserves fresh same-slot bytes")
+	var refused_bytes := FileAccess.get_file_as_bytes(_path(2))
+	var scene_before := current_scene
+	menu._on_race_graybox_pressed()
+	await process_frame
+	_check(current_scene == scene_before, "write-refused Quick Race does not change scenes")
+	_check(menu._profile_status.text.contains("Quick Race refused") and menu._profile_status.text.contains("Resolve or reload"), "write-refused Quick Race gives an actionable profile refusal")
+	_check(FileAccess.get_file_as_bytes(_path(2)) == refused_bytes, "write-refused Quick Race preserves saved bytes")
+	if current_scene != scene_before and current_scene != null:
+		current_scene.queue_free()
+		await process_frame
+		await process_frame
 	menu._load_profile()
 	_check(not menu._profile_write_refused and menu._credits.text == "1100 credits", "explicit reload clears stale refusal")
 	var corrupt_path := _path(4)
@@ -144,6 +155,17 @@ func _run() -> void:
 	_check(menu._profile_load_refused, "corrupt requested slot is refused")
 	_check(menu._profile["profile_id"] == "local_profile_four" and menu._credits.text == "0 credits", "corrupt slot cannot retain another profile's data")
 	_check(Flow.profile_snapshot["profile_id"] == "local_profile_four" and not Flow.has_valid_profile, "publication cannot expose another slot's profile")
+	var corrupt_bytes := FileAccess.get_file_as_bytes(corrupt_path)
+	var corrupt_scene_before := current_scene
+	menu._on_race_graybox_pressed()
+	await process_frame
+	_check(current_scene == corrupt_scene_before, "load-refused Quick Race does not change scenes")
+	_check(menu._profile_status.text.contains("Quick Race refused") and menu._profile_status.text.contains("restore"), "load-refused Quick Race gives a recovery instruction")
+	_check(FileAccess.get_file_as_bytes(corrupt_path) == corrupt_bytes, "load-refused Quick Race preserves corrupt bytes")
+	if current_scene != corrupt_scene_before and current_scene != null:
+		current_scene.queue_free()
+		await process_frame
+		await process_frame
 	menu._select_profile_slot(2)
 	var saved_snapshot := _snapshot()
 	menu._select_profile_slot(0)
@@ -151,6 +173,26 @@ func _run() -> void:
 	_check(menu._career_button.disabled, "Guest career disabled")
 	_check(Schema.validate(Flow.profile_snapshot).ok, "Guest publishes a sealed memory-only snapshot for the local lobby")
 	menu._on_save_pressed()
+	menu._quick_race_laps.select(0)
+	menu._on_race_graybox_pressed()
+	for frame in 8:
+		await process_frame
+	var guest_race := current_scene as RaceWorld
+	if guest_race == null:
+		_check(false, "Guest enters the real Quick Race scene")
+		_finish_failed()
+		return
+	_check(guest_race._initialized and guest_race._active_event.mode == "quick_race" and guest_race._solo_profile_session == null, "Guest can run stock Quick Race without a writable binding")
+	_check(_snapshot() == saved_snapshot, "Guest Quick Race leaves top-level saved files untouched")
+	_check(guest_race.return_to_menu(), "Guest Quick Race can return to the ordinary menu")
+	for frame in 8:
+		await process_frame
+	menu = current_scene as MainMenuPlaceholder
+	if menu == null:
+		_check(false, "Guest returns to the ordinary menu after Quick Race")
+		_finish_failed()
+		return
+	_check(menu._guest and menu._profile_slot.selected == 0, "Guest selection survives Quick Race return")
 	menu._on_time_attack_pressed()
 	for frame in 8:
 		await process_frame
@@ -170,6 +212,25 @@ func _run() -> void:
 		_finish_failed()
 		return
 	_check(menu._guest and menu._profile_slot.selected == 0 and menu._profile_slot.has_focus(), "Guest selection and focus survive menu return")
+	menu._on_practice_pressed()
+	for frame in 8:
+		await process_frame
+	var guest_practice := current_scene as RaceWorld
+	if guest_practice == null:
+		_check(false, "Guest enters the real Practice scene")
+		_finish_failed()
+		return
+	_check(guest_practice._initialized and guest_practice._active_event.mode == "practice" and guest_practice._solo_profile_session == null, "Guest can run Practice without a writable binding")
+	_check(_snapshot() == saved_snapshot, "Guest Practice leaves top-level saved files untouched")
+	_check(guest_practice.return_to_menu(), "Guest Practice can return to the ordinary menu")
+	for frame in 8:
+		await process_frame
+	menu = current_scene as MainMenuPlaceholder
+	if menu == null:
+		_check(false, "Guest returns to the ordinary menu after Practice")
+		_finish_failed()
+		return
+	_check(menu._guest and menu._profile_slot.selected == 0, "Guest selection survives Practice return")
 	menu._on_local_lobby_pressed()
 	for frame in 8:
 		await process_frame
