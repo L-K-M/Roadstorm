@@ -1,12 +1,12 @@
 # Provider-terms intake
 
-Status: **OWNER-ACCEPTED WITH CONDITIONS — no entry is `VERIFIED`. All 24 identified routes are `COMPATIBLE-WITH-CONDITIONS` under the owner's 2026-12-04 direction. The two entries whose route is unknown remain `UNKNOWN/BLOCKING` for attribution, not pending owner approval.** This status records the project's use decision, not provider permission, account verification, or a legal determination. Exact accepted revisions, account applicability and legal conclusions remain unverified. Public candidate documents remain evidence, not verification. This register covers all LLM-produced project material, including software, docs, tests, recipes, scores, review reports and training tools.
+Status: **OWNER-ACCEPTED WITH CONDITIONS — no entry is `VERIFIED`. All 29 currently identified routes are `COMPATIBLE-WITH-CONDITIONS` under the owner's 2026-12-04 direction. The two entries whose route is unknown remain `UNKNOWN/BLOCKING` for attribution, not pending owner approval.** This status records the project's use decision, not provider permission, account verification, or a legal determination. Exact accepted revisions, account applicability and legal conclusions remain unverified. Public candidate documents remain evidence, not verification. This register covers all LLM-produced project material, including software, docs, tests, recipes, scores, review reports and training tools.
 
 ## Owner direction and project disposition, 2026-12-04
 
 The owner states: "All of the models you have access to allow usage of generated assets in this project. You don't need to ask for each one." The owner specifically directed retention of the DeepSeek/OpenCode engine sounds, Claude contributions and Z.ai code, and extended the earlier LongCat/StepFun acceptance to other harnesses. This authorizes use and project decisions for registered routes, including authoring, coordination and review output. It supersedes the per-route acceptance questions in OI-12/OI-13. No further individual owner approval is required.
 
-The 24 identified routes are **COMPATIBLE-WITH-CONDITIONS** on that basis. The earlier `pi-longcat` and `pi-stepfun` dispositions remain included; their 2026-11-28 evidence is retained. The two `unknown-*` entries preserve missing route evidence and are not resolved by guessing a harness, model or account.
+The currently identified routes are **COMPATIBLE-WITH-CONDITIONS** on that basis. The earlier `pi-longcat` and `pi-stepfun` dispositions remain included; their 2026-11-28 evidence is retained. The two `unknown-*` entries preserve missing route evidence and are not resolved by guessing a harness, model or account.
 
 Conditions for identified routes:
 
@@ -195,6 +195,7 @@ labels only). Historical questions are retained in
 
 | Route ID | Role | Service / harness | Model(s) | Evidence | Terms | Verification |
 | --- | --- | --- | --- | --- | --- | --- |
+| `pi-openrouter-ernie` | **authoring** and review | Pi through OpenRouter | `baidu/ernie-5.5-flash-preview:free` | Ranking reuse experiment and scenario-runner final recheck (2026-12-05) | [OpenRouter / ERNIE intake](provider_terms/pi-openrouter-ernie/INTAKE.md); hosted model terms unverified | **COMPATIBLE-WITH-CONDITIONS** under owner direction; account and actual upstream unverified |
 | `opencode-deepseek` | **authoring** and review | OpenCode hosted free model | `opencode/deepseek-v4.1-flash-free` | Engine-family loops (`audio.engine_family_loops_candidate_01`, job `ff26a92c`, `1c3b9a6`); review `m5-checkpoint-9b91df4-deepseek-eb250f44` | [OpenCode](provider_terms/opencode/INTAKE.md); DeepSeek [candidate upstream terms](provider_terms/opencode-deepseek/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction); engine loops retained as directed; account facts unknown |
 | `unknown-j47-glm54` | review | Harness and account unrecorded | GLM 5.4, as attributed by the coordinator | `j47-local-exhibition-6ad623e-glm-5-4` | Candidate provider terms depend on the unidentified route | **UNKNOWN/BLOCKING** for route attribution; no owner approval pending |
 | `command-code-reflection-beam` | review, authoring | Command Code hosted preview | `reflection/beam-contributor:free` | `playable-adc399b-reflection-beam` and later scoped verification, plus five draft drift zone records | [Command Code and Reflection intake](provider_terms/command-code/INTAKE.md) | **COMPATIBLE-WITH-CONDITIONS** (2026-12-04 owner direction) |

@@ -54,6 +54,10 @@
     ],
     "mimo": [
       "mimo"
+    ],
+    "ernie": [
+      "ernie",
+      "baidu"
     ]
   },
   "route_name_lexicon": [
@@ -97,6 +101,8 @@
     "hy4",
     "jev",
     "openrouter",
+    "ernie",
+    "baidu",
     "cline"
   ],
   "routes": [
@@ -129,6 +135,29 @@
         "longcat/LongCat-2\\.5",
         "LongCat[- ]2\\.5 \\(Pi\\)",
         "LongCat[- ]2\\.5 (through|via) Pi"
+      ]
+    },
+    {
+      "id": "pi-openrouter-ernie",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
+      "roles": [
+        "authoring",
+        "review"
+      ],
+      "family": "ernie",
+      "service": "ERNIE 5.5 Flash Preview through OpenRouter and the Pi harness",
+      "models": [
+        "baidu/ernie-5.5-flash-preview:free"
+      ],
+      "terms": [
+        "provenance/provider_terms/pi-openrouter-ernie/INTAKE.md"
+      ],
+      "identifiers": [
+        "pi:openrouter:baidu/ernie-5.5-flash-preview:free"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "baidu/ernie-5\\.5-flash-preview:free"
       ]
     },
     {

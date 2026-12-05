@@ -1692,3 +1692,12 @@ training and release gates are unchanged. [Host evidence](evidence/jolt-training
 The coordinator reran the complete host lab from a fresh archive of `789ba7a`:
 96 positive checks and both intended negative controls passed. Hosted checks
 for that commit are running.
+
+## 2026-12-05 Jolt curriculum placement diagnostic
+
+An opt-in eight-body lab confirms that logical curriculum arrangement alone
+does not move Jolt bodies. In its tested recovery case, the production placement
+clamp produces a roughly 0.3 m lateral shortfall. Its 107 positive checks,
+negative controls, runner safety checks and independent reviews pass within the
+recorded geometry limits. This is not a placement fix or a training-parity
+claim. [Diagnostic evidence](evidence/jolt-scenario-placement-20261205.md).
