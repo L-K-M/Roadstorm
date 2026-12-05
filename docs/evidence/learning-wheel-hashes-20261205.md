@@ -27,7 +27,9 @@ independently verified all 25 results and found that the one-off downloader
 checks lock hashes but does not compare lock versions. The coordinator's
 independent comparison did check those versions; all 25 agree. The downloader
 is retained as historical evidence, not accepted as a reusable verification
-tool without those corrections.
+tool without those corrections. A second review attempt through OpenCode
+`opencode/mimo-v2.6-flash-free` timed out without a verdict; it is not counted
+as a completed review.
 
 This establishes byte identity with the recorded archive digests, not
 publisher-signature verification or equivalence of the installed environment

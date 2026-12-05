@@ -143,3 +143,29 @@ hashes are available; later runs can therefore report different check counts.
   the boundary; other contact timings can be pruned before a consumer reads them.
 - No production diagnostics, rewards, event injection, or existing-file changes
   were made. No commit or push was performed.
+
+## Opt-in decision diagnostic
+
+`RaceTrainingBridge.set_decision_impact_diagnostic(true)` enables a bounded
+copy of the next decision's per-tick impact reports in the step response and
+through `decision_impact_diagnostic()`. Capture is disabled by default and
+changes neither observations nor rewards. The schema is
+`roadstorm.jolt_decision_impact.v1`.
+
+Successful countdown calls are counted separately in `countdown_tick_count`;
+they have no running motion attribution and do not consume the twelve running
+record slots. Each running record identifies its pre-step race tick and has
+`published`, `coalesced`, `no_contact`, `refused`, or `unavailable`
+attribution. Failed calls are recorded without events. `overflow_tick_count`
+reports any records beyond the bound. `complete` covers the observed running
+reports: it is false for failed, unavailable, refused or overflowed records.
+When a refusal has no allocated report, the diagnostic copies the available
+`last_refusal()` string; it cannot reconstruct a complete report array.
+It does not assert that the feed can attribute every physical contact. A new
+valid decision replaces the prior diagnostic, and disabling it clears the
+stored copy. Invalid step requests leave the last completed diagnostic intact.
+
+The diagnostic lab covers a real one-hull wall impact and controlled countdown,
+refusal, failed-tick and finish transitions. It does not establish multi-car
+attribution, a production Jolt reset lifecycle, rewards, training parity or
+performance readiness.

@@ -72,13 +72,18 @@ echo "[jolt-contact-probe] $(tail -n 1 "$stage/version.log")"
 run_godot "$stage/import.log" "$GODOT_BIN" --headless --path "$stage" --import || { tail -n 40 "$stage/import.log" >&2; exit 1; }
 if grep -nE "$error_re" "$stage/import.log"; then echo 'import errors' >&2; exit 1; fi
 status=0
-for mode in wall no-wall; do
+for mode in wall no-wall decision; do
 	: >"$stage/$mode.log"
+	script=validate_contact_probe.gd
+	if [ "$mode" = decision ]; then script=validate_decision_probe.gd; fi
 	run_godot "$stage/$mode.log" "$GODOT_BIN" --headless --fixed-fps 60 --path "$stage" \
-		--script res://tools/jolt_bridge_contact_probe/validate_contact_probe.gd -- "--control=$mode"
+		--script "res://tools/jolt_bridge_contact_probe/$script" -- "--control=$mode"
 	rc=$?
 	if grep -nE "$error_re" "$stage/$mode.log"; then status=1; fi
-	if [ "$mode" = wall ]; then
+	if [ "$mode" = decision ]; then
+		[ "$rc" -eq 0 ] || status=1
+		grep '^DECISION_IMPACT_SUMMARY ' "$stage/$mode.log" | grep -q '"pass":true' || status=1
+	elif [ "$mode" = wall ]; then
 		[ "$rc" -eq 0 ] || status=1
 		grep '^JOLT_CONTACT_SUMMARY ' "$stage/$mode.log" | grep -q '"pass":true' || status=1
 	else
@@ -88,15 +93,20 @@ for mode in wall no-wall; do
 		if ! grep '^JOLT_CONTACT_FAIL ' "$stage/$mode.log" | grep -Fxq 'JOLT_CONTACT_FAIL decision contains a committed attributable wall event'; then status=1; fi
 		if ! grep '^JOLT_CONTACT_FAIL ' "$stage/$mode.log" | grep -Fxq 'JOLT_CONTACT_FAIL decision boundary last_impact_report omits an earlier same-decision wall event'; then status=1; fi
 	fi
-	grep '^JOLT_CONTACT_SUMMARY ' "$stage/$mode.log"
+	if [ "$mode" = decision ]; then
+		grep '^DECISION_IMPACT_SUMMARY ' "$stage/$mode.log"
+	else
+		grep '^JOLT_CONTACT_SUMMARY ' "$stage/$mode.log"
+	fi
 done
 if [ "$status" -ne 0 ]; then
 	tail -n 80 "$stage/wall.log"
 	tail -n 80 "$stage/no-wall.log"
+	tail -n 80 "$stage/decision.log"
 fi
 if [ -n "$LOG_FILE" ]; then
 	mkdir -p "$(dirname -- "$LOG_FILE")"
-	cat "$stage/version.log" "$stage/import.log" "$stage/wall.log" "$stage/no-wall.log" >"$LOG_FILE" || status=1
+	cat "$stage/version.log" "$stage/import.log" "$stage/wall.log" "$stage/no-wall.log" "$stage/decision.log" >"$LOG_FILE" || status=1
 	if [ "$status" -eq 0 ]; then
 		printf '%s\n' '[jolt-contact-probe] PASS' >>"$LOG_FILE" || status=1
 	fi

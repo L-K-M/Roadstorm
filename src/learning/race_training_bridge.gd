@@ -13,6 +13,8 @@ const RaceRules := preload("res://src/race/race_rules.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const CourseProgress := preload("res://src/course/course_progress.gd")
 const RoadstormerIntent := preload("res://src/learning/roadstormer_intent.gd")
+const RaceMotionTick := preload("res://src/race/race_motion_tick.gd")
+const ImpactEvent := preload("res://src/simulation/impact_event.gd")
 
 const PROTOCOL_VERSION := "roadstorm.training_bridge.v1"
 const OBSERVATION_SCHEMA := "1.0.0"
@@ -40,6 +42,7 @@ const ACTION_NAMES := ["steer", "throttle", "brake", "handbrake"]
 const INTENT_ACTION_NAMES := ["lateral_target", "desired_speed_fraction", "commitment", "drift_preference"]
 const TICK_RATE_HZ := 60.0
 const DECISION_TICKS := 12
+const DECISION_IMPACT_SCHEMA := "roadstorm.jolt_decision_impact.v1"
 const MAX_EPISODE_TICKS := 1000000
 const TRAFFIC_AGES := {"rookie": 18, "racer": 12, "expert": 7}
 const TRAFFIC_HISTORY_TICKS := 180
@@ -98,6 +101,21 @@ var action_decode_revision := ""
 var style := "none"
 var _intent := RoadstormerIntent.new()
 var _last_intent_telemetry: Dictionary = {}
+var _decision_impact_enabled := false
+var _decision_impact: Dictionary = {}
+
+
+## Explicit, local-only Jolt decision diagnostic. Disabled by default and
+## excluded from observations, rewards, protocol responses when disabled,
+## state digests and lifecycle behavior. Enabling/clearing never ticks state.
+func set_decision_impact_diagnostic(p_enabled: bool) -> void:
+	_decision_impact_enabled = p_enabled
+	_decision_impact.clear()
+
+
+## A deep copy of the most recent attempted decision, or {} when disabled.
+func decision_impact_diagnostic() -> Dictionary:
+	return _decision_impact.duplicate(true) if _decision_impact_enabled else {}
 
 
 static func configure(
@@ -186,6 +204,7 @@ func reset(p_seed: int = 0, p_difficulty: String = "") -> Dictionary:
 	truncated = false
 	termination_reason = ""
 	last_error = ""
+	_decision_impact.clear()
 	_reset_generation += 1
 	# The generation makes every v2 episode in one bridge lifetime (one run)
 	# distinct, including repeated resets of the same seed. It stays
@@ -307,10 +326,17 @@ func _step_command(command: DriverCommand, executed_steer: float) -> Dictionary:
 	var cap := int(simulation.max_ticks)
 	var consumed := 0
 	var tick_failure := ""
+	_begin_decision_impact(start_ticks)
 	var participant: RaceState.RaceParticipant = simulation.state.participant(training_id)
 	while simulation._logical_ticks() < target_ticks:
 		if participant.status == RaceState.ParticipantStatus.FINISHED or simulation.state.is_finished or simulation._logical_ticks() >= cap:
 			break
+		var expected_logical := simulation._logical_ticks()
+		# The phase and race clock must come from before the tick. The final
+		# countdown tick can leave RUNNING state with race_ticks == 0, and the
+		# logical clock does not advance during countdown at all.
+		var pre_phase := simulation.state.phase
+		var pre_race_tick := simulation.state.race_ticks
 		var result := simulation._step_tick({training_id: {
 			"steer": command.steer, "throttle": command.throttle,
 			"brake": command.brake, "handbrake": command.handbrake,
@@ -318,8 +344,11 @@ func _step_command(command: DriverCommand, executed_steer: float) -> Dictionary:
 		if not bool(result["ok"]):
 			tick_failure = str(result.get("error", "tick failed"))
 			last_error = tick_failure
+			_record_decision_impact_failure(expected_logical, pre_phase, pre_race_tick, tick_failure)
 			break
 		consumed += 1
+		# Copy before the next synchronous tick replaces last_result/report.
+		_capture_decision_impact(expected_logical, pre_phase, pre_race_tick)
 		# Capture immediately after each commit, while runtimes still belong
 		# to the tick reported by this telemetry record.
 		_record_traffic()
@@ -371,12 +400,203 @@ func _step_command(command: DriverCommand, executed_steer: float) -> Dictionary:
 		# has been charged under the ordinary rule.
 		_no_progress_decisions = 0
 	var response := _response()
+	_finish_decision_impact()
+	if _decision_impact_enabled:
+		response["decision_impact_diagnostic"] = decision_impact_diagnostic()
 	response["consumed_ticks"] = consumed
 	if not tick_failure.is_empty():
 		response["ok"] = false
 		response["error"] = "environment_error"
 		response["detail"] = tick_failure
 	return response
+
+
+func _begin_decision_impact(p_start_tick: int) -> void:
+	if not _decision_impact_enabled:
+		return
+	_decision_impact = {"schema": DECISION_IMPACT_SCHEMA, "enabled": true,
+		"episode_steps": episode_steps + 1, "start_logical_tick": p_start_tick,
+		"end_logical_tick": p_start_tick, "records": [], "complete": false,
+		"committed_tick_count": 0, "unavailable_tick_count": 0,
+		"refusal_tick_count": 0, "failed_tick_count": 0,
+		"countdown_tick_count": 0, "overflow_tick_count": 0}
+
+
+func _capture_decision_impact(p_logical_tick: int, p_pre_phase: int, p_pre_race_tick: int) -> void:
+	if not _decision_impact_enabled:
+		return
+	var record := _decision_tick_record(p_logical_tick, p_pre_phase, p_pre_race_tick)
+	if p_pre_phase != RaceState.Phase.RUNNING:
+		# The final countdown tick leaves RUNNING state, so the post-step phase
+		# cannot decide whether this tick had running motion attribution.
+		record["status"] = "countdown" if p_pre_phase == RaceState.Phase.COUNTDOWN else "not_running"
+		record["attribution"] = "unavailable"
+		record["reason"] = "pre-step phase has no running motion attribution"
+		_append_decision_tick(record)
+		return
+	var backend := simulation.jolt_backend
+	if backend == null:
+		record["attribution"] = "unavailable"
+		record["reason"] = "Jolt backend unavailable"
+		_append_decision_tick(record)
+		return
+	var motion_tick := p_pre_race_tick
+	var post_phase := simulation.state.phase
+	if (post_phase != RaceState.Phase.RUNNING and post_phase != RaceState.Phase.FINISHED) \
+			or simulation.state.race_ticks != motion_tick + 1:
+		record["attribution"] = "unavailable"
+		record["reason"] = "post-step race tick did not advance once from the captured running tick"
+		_append_decision_tick(record)
+		return
+	var result := backend.last_result
+	if result == null:
+		record["attribution"] = "unavailable"
+		record["reason"] = "null motion result"
+		_append_decision_tick(record)
+		return
+	record["result_tick"] = result.tick_index
+	record["result_status"] = result.status
+	if not result.ok or result.status != RaceMotionTick.Status.COMMITTED or result.rolled_back \
+			or result.tick_index != motion_tick:
+		record["attribution"] = "unavailable"
+		record["reason"] = "motion result is not a matching committed running tick"
+		_append_decision_tick(record)
+		return
+	record["status"] = "committed"
+	if backend.impact_feed == null or backend.impact_feed.last_report_tick() != motion_tick:
+		record["attribution"] = "unavailable"
+		record["reason"] = "impact report is not bound to the committed tick"
+		_append_decision_tick(record)
+		return
+	record["report_tick"] = backend.impact_feed.last_report_tick()
+	var report := backend.last_impact_report
+	if report == null:
+		var refusal := backend.impact_feed.last_refusal()
+		if refusal.is_empty():
+			# The production feed intentionally allocates no report for clean ticks.
+			record["attribution"] = "no_contact"
+		else:
+			# A null refusal has no report array; capture only the available string.
+			record["attribution"] = "refused"
+			record["reason"] = refusal
+			record["refused"] = [refusal]
+		_append_decision_tick(record)
+		return
+	record["refused"] = report.refused.duplicate()
+	record["coalesced"] = report.coalesced
+	var event_ids := {}
+	var capacity := backend.impact_feed.ledger.per_tick_capacity()
+	for event in report.published:
+		if event == null or not event.committed or not event.is_valid() or event.tick_index != motion_tick:
+			record["attribution"] = "unavailable"
+			record["reason"] = "published event is not valid and committed at this tick"
+			record["published"] = []
+			_append_decision_tick(record)
+			return
+		if event_ids.has(event.event_id):
+			record["attribution"] = "unavailable"
+			record["reason"] = "duplicate published event identity"
+			record["published"] = []
+			_append_decision_tick(record)
+			return
+		event_ids[event.event_id] = true
+		record["published"].append(_decision_event_record(event))
+	if record["published"].size() > capacity:
+		record["attribution"] = "unavailable"
+		record["reason"] = "published report exceeds the feed per-tick limit"
+		record["published"] = []
+	elif not report.refused.is_empty():
+		record["attribution"] = "refused"
+	elif not record["published"].is_empty():
+		record["attribution"] = "published"
+	elif report.coalesced > 0:
+		# An empty published list with coalescing is sustained contact that the
+		# feed deliberately did not republish, not an absence of contact.
+		record["attribution"] = "coalesced"
+		record["reason"] = "sustained contact coalesced; no new event published"
+	else:
+		record["attribution"] = "no_contact"
+	_append_decision_tick(record)
+
+
+func _decision_tick_record(p_logical_tick: int, p_pre_phase: int, p_pre_race_tick: int) -> Dictionary:
+	return {"logical_tick": p_logical_tick, "race_tick": p_pre_race_tick,
+		"phase": RaceState.PHASE_NAMES.get(p_pre_phase, "unknown_phase_%d" % p_pre_phase),
+		"status": "successful", "attribution": "unavailable", "result_tick": null,
+		"result_status": null, "report_tick": null, "published": [], "refused": [],
+		"coalesced": 0, "reason": ""}
+
+
+## One step can execute the full configured countdown and then twelve running
+## ticks because countdown_ticks is constant and the logical clock does not
+## move until race ticks begin. Successful countdown calls have no running
+## motion attribution: they are counted in countdown_tick_count and never
+## consume a record. Running and failed ticks keep at most DECISION_TICKS
+## records in commit order; any later tick increments overflow_tick_count so a
+## bound breach is visible instead of silently truncating late impacts.
+## complete means every running tick was committed with an attributable
+## report, no tick failed, refused or became unavailable, and no record
+## overflowed. Countdown calls are excluded from attribution by design.
+func _append_decision_tick(p_record: Dictionary) -> void:
+	if not _decision_impact_enabled:
+		return
+	if p_record["status"] == "countdown":
+		_decision_impact["countdown_tick_count"] = int(_decision_impact["countdown_tick_count"]) + 1
+	else:
+		var records: Array = _decision_impact["records"]
+		if records.size() < DECISION_TICKS:
+			records.append(p_record)
+		else:
+			_decision_impact["overflow_tick_count"] = int(_decision_impact["overflow_tick_count"]) + 1
+	_decision_impact["end_logical_tick"] = simulation._logical_ticks()
+
+
+func _record_decision_impact_failure(p_logical_tick: int, p_pre_phase: int, p_pre_race_tick: int, p_reason: String) -> void:
+	if not _decision_impact_enabled:
+		return
+	var record := _decision_tick_record(p_logical_tick, p_pre_phase, p_pre_race_tick)
+	record["status"] = "failed"
+	record["attribution"] = "failed"
+	record["reason"] = p_reason
+	_append_decision_tick(record)
+
+
+func _finish_decision_impact() -> void:
+	if not _decision_impact_enabled:
+		return
+	var records: Array = _decision_impact["records"]
+	var overflow := int(_decision_impact["overflow_tick_count"])
+	var committed := 0
+	var unavailable := 0
+	var refused := 0
+	var failed := 0
+	for record in records:
+		if record["status"] == "committed":
+			committed += 1
+		if record["attribution"] in ["unavailable", "failed"]:
+			unavailable += 1
+		if record["attribution"] == "refused":
+			refused += 1
+		if record["status"] == "failed":
+			failed += 1
+	_decision_impact["committed_tick_count"] = committed
+	_decision_impact["unavailable_tick_count"] = unavailable
+	_decision_impact["refusal_tick_count"] = refused
+	_decision_impact["failed_tick_count"] = failed
+	_decision_impact["complete"] = failed == 0 and unavailable == 0 and refused == 0 \
+		and overflow == 0 and records.size() == elapsed_ticks and elapsed_ticks <= DECISION_TICKS
+
+
+func _decision_event_record(p_event: ImpactEvent) -> Dictionary:
+	return {"event_id": p_event.event_id, "contact_id": p_event.contact_id,
+		"tick_index": p_event.tick_index, "primary_car_id": p_event.primary_car_id,
+		"other_car_id": p_event.other_car_id, "region": p_event.region_name(),
+		"severity_m_s": p_event.severity_m_s, "committed": p_event.committed,
+		"contact_point_world_m": [p_event.contact_point_world_m.x, p_event.contact_point_world_m.y, p_event.contact_point_world_m.z],
+		"contact_point_local_m": [p_event.contact_point_local_m.x, p_event.contact_point_local_m.y, p_event.contact_point_local_m.z],
+		"contact_normal_world_m": [p_event.contact_normal_world_m.x, p_event.contact_normal_world_m.y, p_event.contact_normal_world_m.z],
+		"post_contact_velocity_world_m_s": [p_event.post_contact_velocity_world_m_s.x, p_event.post_contact_velocity_world_m_s.y, p_event.post_contact_velocity_world_m_s.z],
+		"imparted_motion_m": [p_event.imparted_motion_m.x, p_event.imparted_motion_m.y, p_event.imparted_motion_m.z]}
 
 
 func observation() -> Dictionary:

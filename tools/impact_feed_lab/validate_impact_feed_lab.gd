@@ -4,7 +4,7 @@ const Feed := preload("res://src/race/race_impact_feed.gd")
 const Reducer := preload("res://src/presentation/cosmetic_damage_state.gd")
 const HULL := Vector3(1.8, 1.0, 3.8)
 const Y := 0.5
-const CASES := ["wall_retry_reset", "prepared_wall_contact_frame", "paired_events", "refused_and_rolled_back", "negative_controls", "trace_isolation", "simultaneous_walls", "fingerprint_controls", "mixed_independent", "multiple_pairs"]
+const CASES := ["wall_retry_reset", "prepared_wall_contact_frame", "paired_events", "refused_and_rolled_back", "negative_controls", "trace_isolation", "simultaneous_walls", "fingerprint_controls", "mixed_independent", "multiple_pairs", "null_structure_refusal"]
 
 var checks := 0
 var failures := 0
@@ -41,6 +41,7 @@ func _ready() -> void:
 			"fingerprint_controls": _fingerprint_controls()
 			"mixed_independent": _mixed_independent()
 			"multiple_pairs": _multiple_pairs()
+			"null_structure_refusal": _null_structure_refusal()
 		_clear_world()
 		print("IMPACT_FEED_CASE " + JSON.stringify({"id": id, "failed": failures - before, "measurements": measurements}))
 	print("IMPACT_FEED_SUMMARY " + JSON.stringify({"schema": "roadstorm.impact_feed.summary.v1", "physics": ProjectSettings.get_setting("physics/3d/physics_engine"), "cases": selected.size(), "checks": checks, "failed": failures, "pass": failures == 0, "full_m1_8_acceptance": false, "full_m5_9_acceptance": false}))
@@ -500,6 +501,16 @@ func _simultaneous_walls() -> void:
 	check(mixed.published.is_empty() and mixed.refused.size() == 1, "mixed valid and malformed walls fail closed")
 	check(mixed_feed.ledger.event_count() == 0 and mixed_feed._next_contact == 0, "mixed wall refusal is atomic")
 	result.cars[1].wall_witnesses[0].point_world = saved_point
+	var saved_a_point := result.cars[0].wall_witnesses[0].point_world
+	result.cars[0].wall_witnesses[0].point_world.x += 0.01
+	result.cars[1].wall_witnesses[0].point_world.x += 0.01
+	var multiple_refusals := _new_feed()
+	var multiple_report := multiple_refusals.accept(result)
+	check(multiple_report.refused.size() == 2, "two independent malformed walls produce two refusals")
+	if multiple_report.refused.size() == 2:
+		check(multiple_refusals.last_refusal() == multiple_report.refused[0], "last refusal remains the first reported reason")
+	result.cars[0].wall_witnesses[0].point_world = saved_a_point
+	result.cars[1].wall_witnesses[0].point_world = saved_point
 	var saved_final := result.cars[0].final_velocity_m_s
 	result.cars[0].final_velocity_m_s = Vector3(5, 0, 0)
 	var post_feed := _new_feed()
@@ -572,6 +583,40 @@ func _multiple_pairs() -> void:
 	var report := _new_feed().accept(result)
 	check(report.published.is_empty() and report.refused.size() == 1, "multi-pair attribution refuses without fabricated events")
 	measurements["multiple_pair_witnesses"] = result.pair_witnesses.size()
+
+func _null_structure_refusal() -> void:
+	var result := _tick(_pair_inputs(true), 0)
+	check(result.ok and result.status == RaceMotionTick.Status.COMMITTED and result.pair_witnesses.is_empty(), "clear tick 0 committed")
+	result.wall_witnesses.append(null)
+	var feed := _new_feed()
+	var before := feed.ledger.state_digest()
+	var initial := feed.accept(result, false)
+	check(initial == null, "production conflicting-retry contract returns no report for structural refusal")
+	check(feed.last_refusal() == "null top-level wall witness", "structural refusal preserves its reason")
+	check(feed._last_tick == 0 and feed._last_refusals == ["null top-level wall witness"], "structural refusal binds tick and refusal list")
+	check(feed.ledger.state_digest() == before and feed._next_contact == 0, "structural refusal leaves ledger and contact sequence untouched")
+	var replay := feed.accept(result, false)
+	check(replay != null and replay.published.is_empty() and replay.refused == ["null top-level wall witness"] and replay.coalesced == 0, "same-tick structural refusal replay preserves report contract")
+	check(feed.ledger.state_digest() == before and feed._next_contact == 0, "refusal replay leaves ledger and contact sequence untouched")
+	var saved_start := result.cars[0].start_transform
+	result.cars[0].start_transform = Transform3D(saved_start.basis, saved_start.origin + Vector3.RIGHT)
+	var conflict := feed.accept(result, false)
+	var bound_fingerprint := feed._last_fingerprint
+	check(conflict != null and conflict.published.is_empty() and conflict.refused == ["conflicting same-tick retry"], "conflicting same-tick structural retry refuses")
+	check(feed._last_refusals == ["null top-level wall witness"] and feed._last_fingerprint == bound_fingerprint, "conflicting retry does not overwrite bound structural refusal")
+	check(feed.ledger.state_digest() == before and feed._next_contact == 0, "conflicting retry leaves ledger and contact sequence untouched")
+	result.cars[0].start_transform = saved_start
+	check(feed._last_fingerprint == bound_fingerprint, "conflicting retry leaves original fingerprint binding unchanged")
+	var restored := feed.accept(result, false)
+	check(restored != null and restored.refused == ["null top-level wall witness"], "restored same-tick payload replays original refusal")
+	_clear_world()
+	var later := _tick(_pair_inputs(true), 1)
+	check(feed.accept(later, false) == null and feed.last_refusal().is_empty(), "later clean tick clears refusal without allocating a report")
+	check(feed._last_tick == 1 and feed._last_refusals.is_empty() and feed.ledger.state_digest() == before, "later clean tick advances ordering without publishing")
+	var backwards := feed.accept(result, false)
+	check(backwards == null and feed.last_refusal() == "motion tick moved backwards", "backwards tick still refuses in allocation-free mode")
+	measurements["null_structure_initial_report_allocated"] = initial != null
+	measurements["null_structure_replay_refusals"] = replay.refused if replay != null else []
 
 func _fingerprint(result: RaceMotionTick.Result) -> String:
 	var values := []

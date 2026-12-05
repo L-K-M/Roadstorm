@@ -19,6 +19,7 @@ var _ordered_active := {}
 var _ordered_active_tick := -1
 var _next_contact := 0
 var _last_tick := -1
+var _last_report_tick := -1
 var _last_reason := ""
 var _last_fingerprint := ""
 var _last_refusals: Array[String] = []
@@ -38,6 +39,7 @@ func reset() -> void:
 	_ordered_active.clear()
 	_ordered_active_tick = -1
 	_last_tick = -1
+	_last_report_tick = -1
 	_last_reason = ""
 	_last_fingerprint = ""
 	_last_refusals.clear()
@@ -46,11 +48,19 @@ func reset() -> void:
 func last_refusal() -> String:
 	return _last_reason
 
+
+## Tick owning the most recent accept() outcome. A null clean report still
+## has this binding; callers must not borrow an older non-null report.
+func last_report_tick() -> int:
+	return _last_report_tick
+
 func accept(result: RaceMotionTick.Result, allocate_report := true) -> Report:
 	var report: Report = Report.new() if allocate_report else null
 	_last_reason = ""
+	_last_report_tick = -1
 	if result == null:
 		return _refuse(report, "null motion result")
+	_last_report_tick = result.tick_index
 	if not result.ok or result.status != RaceMotionTick.Status.COMMITTED or result.rolled_back:
 		return _refuse(report, "motion tick is not committed")
 	if result.tick_index < 0:
@@ -116,12 +126,19 @@ func _accept_ordered_pairs(result: RaceMotionTick.Result, report: Report) -> Rep
 	return _commit_ordered_candidates(candidates, result, report)
 
 func _bind_refusal(result: RaceMotionTick.Result, report: Report) -> Report:
+	var refusal := _last_reason
 	_last_tick = result.tick_index
 	_last_fingerprint = _fingerprint(result)
-	_last_refusals = report.refused.duplicate()
-	report.coalesced = 0
+	if report != null:
+		_last_refusals = report.refused.duplicate()
+		report.coalesced = 0
+		_last_reason = report.refused[0] if not report.refused.is_empty() else ""
+	else:
+		_last_refusals.clear()
+		if not refusal.is_empty():
+			_last_refusals.append(refusal)
+		_last_reason = refusal
 	_last_coalesced = 0
-	_last_reason = report.refused[0] if not report.refused.is_empty() else ""
 	return report
 
 func _ordered_pair_candidates(

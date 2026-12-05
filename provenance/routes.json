@@ -48,6 +48,12 @@
     ],
     "hy4": [
       "hy4"
+    ],
+    "nemotron": [
+      "nemotron"
+    ],
+    "mimo": [
+      "mimo"
     ]
   },
   "route_name_lexicon": [
@@ -573,6 +579,50 @@
         "VIBE_ACTIVE_MODEL=",
         "through Vibe",
         "Mistral Large 4 via Vibe"
+      ]
+    },
+    {
+      "id": "opencode-mimo",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
+      "roles": [
+        "review"
+      ],
+      "family": "mimo",
+      "service": "OpenCode hosted free model",
+      "models": [
+        "opencode/mimo-v2.6-flash-free"
+      ],
+      "terms": [
+        "provenance/provider_terms/opencode/INTAKE.md"
+      ],
+      "identifiers": [
+        "opencode/mimo-v2.6-flash-free"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "opencode/mimo-v2\\.6-flash-free"
+      ]
+    },
+    {
+      "id": "opencode-nemotron",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
+      "roles": [
+        "review"
+      ],
+      "family": "nemotron",
+      "service": "OpenCode hosted free model",
+      "models": [
+        "opencode/nemotron-3.5-super-vl-free"
+      ],
+      "terms": [
+        "provenance/provider_terms/opencode/INTAKE.md"
+      ],
+      "identifiers": [
+        "opencode/nemotron-3.5-super-vl-free"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "opencode/nemotron-3\\.5-super-vl-free"
       ]
     },
     {

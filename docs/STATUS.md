@@ -1658,3 +1658,15 @@ independently rehashed against their environment record, versioned lock entries
 and retained PyPI metadata. This does not verify publisher signatures or prove
 installed-file equivalence; interpreter and training-backend gates remain open.
 See [wheel evidence](evidence/learning-wheel-hashes-20261205.md).
+
+## 2026-12-05 Jolt decision impact diagnostics
+
+An opt-in bridge diagnostic now copies each running tick's committed impact
+feed report within a decision and distinguishes refusals from clean ticks.
+It remains disabled by default. The combined development candidate passed
+255 diagnostic checks, impact/motion/heading labs, matching feed-on/off race
+traces, both kinematic bridge labs, and the strict build. Earlier independent
+reviews are recorded; two final scoped rechecks timed out without verdicts,
+and an alternate recheck is running. This does not close a milestone review,
+complete multi-car attribution, or establish training or performance readiness.
+See [diagnostic evidence](evidence/jolt-decision-impact-capture-20261205.md).
