@@ -1789,3 +1789,12 @@ Focused and legacy bridge checks passed, as did a clean import and script scan.
 Review routes failed or timed out and were waived under the user's instruction,
 not counted as approvals. Jolt transport, training parity and release gates
 remain open. [Evidence](evidence/learning-episode-namespace-20261205.md).
+
+## 2026-12-05 Experimental Jolt learning protocol
+
+An opt-in laboratory now connects the local request protocol to an eight-car
+Jolt training host. Its 27-request clean-export lab and five short Gym-wrapper
+cases passed; neither is a training run. One independent review and scoped
+recheck were completed; a second route timed out and was waived under the
+user's direction. Full-route, contact/reward, throughput, performance and
+learning acceptance remain open. [Evidence](evidence/jolt-learning-transport-lab-20261205.md).
