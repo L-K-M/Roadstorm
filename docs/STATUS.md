@@ -1893,3 +1893,13 @@ One independent review completed; the second was waived after alternate
 routes timed out. This is not full tick atomicity: other pre-commit mutations
 and failures after motion commits remain open, as does the 4 ms target.
 [Evidence](evidence/jolt-recovery-rollback-20261205.md).
+
+## 2026-12-05 Pre-commit planning rollback
+
+A refused Jolt motion tick now restores ordinary planning, follower-cache,
+car and support fields as well as prepared recoveries. The 44-check real-Jolt
+failure lab, planner and collision labs, clean engine checks, and 120-tick
+trace comparison passed. One independent review completed; a second was
+waived after an alternate route timed out. Failures after motion commit, other
+collision limitations and the 4 ms performance target remain open.
+[Evidence](evidence/jolt-planning-rollback-20261205.md).

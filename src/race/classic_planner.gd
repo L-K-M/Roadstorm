@@ -497,6 +497,30 @@ class PlannerState extends RefCounted:
 	var last_decision_tick := -1
 	var previous_pass_side := 0
 
+	func assign_from(other: PlannerState) -> void:
+		reset_generation = other.reset_generation
+		history_valid = other.history_valid
+		post_reset_defaults_applied = other.post_reset_defaults_applied
+		executed_drift_preference = other.executed_drift_preference
+		executed_label = other.executed_label
+		commit_started_tick = other.commit_started_tick
+		interrupted = other.interrupted
+		interruption_reason = other.interruption_reason
+		pass_opportunity_decisions = other.pass_opportunity_decisions
+		last_decision_tick = other.last_decision_tick
+		previous_pass_side = other.previous_pass_side
+
+
+## Reusable checkpoint for a not-yet-committed race proposal.
+class PrecommitCheckpoint extends RefCounted:
+	var state_ref: PlannerState
+	var state_values := PlannerState.new()
+	var state_saved := false
+	var follow_path: CalibrationDriverScript.CalibrationPath
+	var follow_tuning: CalibrationDriverScript.Tuning
+	var follow_offset := NAN
+	var follow_speed := NAN
+
 
 ## One tactical decision before intent decoding.
 class DecisionPlan extends RefCounted:
@@ -570,6 +594,29 @@ var _follow_path: CalibrationDriverScript.CalibrationPath
 var _follow_tuning: CalibrationDriverScript.Tuning
 var _follow_offset := NAN
 var _follow_speed := NAN
+
+
+## Capture mutable planner data before a coordinated race tick. Only a plan
+## call mutates the state object; following may also replace the cached path.
+func checkpoint_precommit(target: PrecommitCheckpoint, will_plan: bool) -> void:
+	target.state_ref = state
+	target.state_saved = will_plan
+	if will_plan:
+		target.state_values.assign_from(state)
+	target.follow_path = _follow_path
+	target.follow_tuning = _follow_tuning
+	target.follow_offset = _follow_offset
+	target.follow_speed = _follow_speed
+
+
+func restore_precommit(saved: PrecommitCheckpoint) -> void:
+	state = saved.state_ref
+	if saved.state_saved:
+		state.assign_from(saved.state_values)
+	_follow_path = saved.follow_path
+	_follow_tuning = saved.follow_tuning
+	_follow_offset = saved.follow_offset
+	_follow_speed = saved.follow_speed
 
 
 ## Clear all per-participant history and timers.

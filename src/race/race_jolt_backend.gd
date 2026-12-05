@@ -34,6 +34,26 @@ const MAX_INVALID_WORLD_RECOVERIES_PER_TICK := 8
 ## All normal grid placement and later recovery retain the historical clamp.
 enum InitialPlacement { CLAMPED, PRESERVE_PREPARED }
 
+# Reused per car so ordinary ticks do not allocate a fresh rollback record.
+class PreparationCheckpoint extends RefCounted:
+	var id := ""
+	var car: CarState
+	var heading := 0.0
+	var grounded := false
+	var command: DriverCommand
+	var executed_command: DriverCommand
+	var planner_telemetry: Dictionary
+	var intent: Dictionary
+	var planner := ClassicPlanner.PrecommitCheckpoint.new()
+	var support_normal := Vector3.ZERO
+	var air_velocity := Vector3.ZERO
+	var support_distance := 0.0
+	var cached_support: SupportProbe.Result
+	var support_transform := Transform3D()
+	var cached_support_distance := NAN
+	var collision_mask := 0
+
+
 class CarBody extends RefCounted:
 	var body: CharacterBody3D
 	var shape: BoxShape3D
@@ -48,6 +68,7 @@ class CarBody extends RefCounted:
 	# Unwrapped physical route cursor; runtime.distance_m is credited travel.
 	var projection_station_s := 0.0
 	var recovery_hold_ticks := 0
+	var preparation := PreparationCheckpoint.new()
 
 class TrackedProbe extends MotionProbe:
 	var fault_ids: Array[String] = []
@@ -73,6 +94,7 @@ var _yaw_retry_observer := Callable()
 # Recovery side effects remain provisional until the coordinated motion commits.
 var _recovery_journal: Dictionary = {}
 var _held_tick_journal: Dictionary = {}
+var _planning_journal: Array[CarBody] = []
 var _recovery_precommit_active := false
 
 func owner_simulation():
@@ -93,6 +115,7 @@ func shutdown() -> void:
 	_yaw_retry_observer = Callable()
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
+	_planning_journal.clear()
 	_recovery_precommit_active = false
 	route = null
 	motion = null
@@ -287,16 +310,19 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	var previous_recoveries: Array[String] = last_invalid_world_recoveries.duplicate()
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
+	_planning_journal.clear()
 	_recovery_precommit_active = true
 	var result := _step_running(p_overrides)
 	if not bool(result.get("ok", false)) and _recovery_precommit_active:
 		_restore_prepared_recoveries()
+		_restore_prepared_planning()
 		for id in _held_tick_journal:
 			body_for(str(id)).recovery_hold_ticks = _held_tick_journal[id]
 		invalid_world_recoveries = previous_recovery_count
 		last_invalid_world_recoveries = previous_recoveries
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
+	_planning_journal.clear()
 	_recovery_precommit_active = false
 	return result
 
@@ -354,6 +380,8 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			start = item.body.global_transform
 			proposals.append(_zero_input(str(id), item, start))
 			continue
+		var will_plan: bool = owner_simulation()._needs_replan(owner_simulation().state.race_ticks, runtime)
+		_capture_prepared_planning(str(id), item, runtime, will_plan)
 		var route_heading := _route_heading(runtime.station_m)
 		var start_heading := _body_heading(start)
 		# Planning and the motor must read the same committed body heading.
@@ -369,7 +397,7 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		var observation: ClassicPlanner.ClassicObservation = owner_simulation()._observation(
 			participant, runtime, ranked_ids)
 		var accepted_grounded_follow := false
-		if owner_simulation()._needs_replan(owner_simulation().state.race_ticks, runtime):
+		if will_plan:
 			var plan = runtime.planner.plan(observation, runtime.personality)
 			if plan.command == null:
 				return _refuse("planner failed for " + str(id))
@@ -561,6 +589,7 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		owner_simulation().rules.note_respawn(str(id))
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
+	_planning_journal.clear()
 	_recovery_precommit_active = false
 	var tick_inputs: Dictionary = {}
 	for input in proposals:
@@ -762,6 +791,50 @@ func _invalid_world_refusal(result: MotionTick.Result) -> bool:
 func _failed_car_id(reason: String) -> String:
 	var prefix := reason.split(":", false, 1)[0].strip_edges()
 	return prefix if bodies.has(prefix) else ""
+
+# Keep rollback state for the fields mutated by sensing and planning. The
+# per-car record and planner checkpoint are reused across committed ticks.
+func _capture_prepared_planning(id: String, item: CarBody, runtime, will_plan: bool) -> void:
+	var saved := item.preparation
+	saved.id = id
+	saved.car = runtime.car
+	saved.heading = runtime.car.heading_rad
+	saved.grounded = runtime.car.grounded
+	saved.command = runtime.command
+	saved.executed_command = runtime.executed_command
+	saved.planner_telemetry = runtime.last_planner_telemetry
+	saved.intent = item.intent
+	runtime.planner.checkpoint_precommit(saved.planner, will_plan)
+	saved.support_normal = item.support.last_support_normal
+	saved.air_velocity = item.support.air_velocity_world_m_s
+	saved.support_distance = item.support.support_config.max_support_distance_m
+	saved.cached_support = item.cached_support
+	saved.support_transform = item.support_transform
+	saved.cached_support_distance = item.cached_support_distance_m
+	saved.collision_mask = item.body.collision_mask
+	_planning_journal.append(item)
+
+
+func _restore_prepared_planning() -> void:
+	for item in _planning_journal:
+		var saved := item.preparation
+		var runtime = owner_simulation().cars[saved.id]
+		runtime.car = saved.car
+		runtime.car.heading_rad = saved.heading
+		runtime.car.grounded = saved.grounded
+		runtime.command = saved.command
+		runtime.executed_command = saved.executed_command
+		runtime.last_planner_telemetry = saved.planner_telemetry
+		item.intent = saved.intent
+		runtime.planner.restore_precommit(saved.planner)
+		item.support.last_support_normal = saved.support_normal
+		item.support.air_velocity_world_m_s = saved.air_velocity
+		item.support.support_config.max_support_distance_m = saved.support_distance
+		item.cached_support = saved.cached_support
+		item.support_transform = saved.support_transform
+		item.cached_support_distance_m = saved.cached_support_distance
+		item.body.collision_mask = saved.collision_mask
+
 
 # Isolate the car state and remember only fields recovery preparation can
 # change. Planner reset and rules immunity are deferred until motion commits.
