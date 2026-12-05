@@ -20,3 +20,6 @@ and regression and found no blocking issue. After review, only the test
 header was updated to describe the new case. The Step review notes that the
 candidate run did not inject camera or rear-view repeats specifically. Two
 free Command Code routes were unavailable due to insufficient credits.
+
+Scope clarification: this evidence covers the DriveLab-backed Tutorial and
+legacy Practice host. The current main-menu Practice button opens RaceWorld.

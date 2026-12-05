@@ -161,6 +161,8 @@ const CarCatalogScript := preload("res://src/data/car_catalog.gd")
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const OneSlotControlsScript := preload("res://src/input/one_slot_controls.gd")
 const ResetHoldGateScript := preload("res://src/input/reset_hold_gate.gd")
+const BindingPresetScript := preload("res://src/input/binding_preset.gd")
+const PracticeKeyboardPresetScript := preload("res://src/input/practice_keyboard_preset.gd")
 
 ## Hard cap on recorded gearbox shift events. Further events are counted as
 ## dropped instead of growing without bound.
@@ -242,11 +244,10 @@ const FAILURE_COLOR := Color(0.85, 0.12, 0.10)
 ## Speed unit preference handed to the HUD. The laboratory reports the road-plane
 ## speed in km/h, matching the HUD's default unit.
 const HUD_SPEED_UNIT: int = SpeedHudScript.SpeedUnit.KM_H
-## Keyboard mode presentation controls.
+## Default key constants remain available to existing laboratory tools.
 const KEY_CAMERA_CYCLE := Key.KEY_C
 const KEY_REAR_VIEW := Key.KEY_SHIFT
 const KEY_RESET := Key.KEY_R
-
 ## Scripted schedules consume one array entry per tick; keyboard mode ignores
 ## the array and samples live key state instead.
 var command_mode: CommandMode = CommandMode.SCRIPTED
@@ -258,6 +259,8 @@ var selected_car_id := ""
 var qualification_turn_context: Dictionary = {}
 var controlled_surge_test := false
 var _keyboard_controls := OneSlotControlsScript.new()
+var _keyboard_input_enabled := true
+var _keyboard_preset := BindingPresetScript.keyboard_default()
 var _surge_policy := SurgePolicyScript.State.new()
 var _selected_tuning_applied := false
 var adapter_config: MotorBodyAdapter.Config = null
@@ -533,22 +536,32 @@ func _physics_process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if command_mode != CommandMode.KEYBOARD:
-		return
 	if event is InputEventKey:
-		var key := event as InputEventKey
-		if key.echo:
-			return
-		if key.keycode != 0:
-			_keys[key.keycode] = key.pressed
-		_apply_presentation_key(key)
+		handle_keyboard_event(event as InputEventKey)
+
+
+## Hosts may route bound driving keys before GUI focus consumes them. Standalone
+## DriveLab scenes continue to use _unhandled_input through the same method.
+func handle_keyboard_event(key: InputEventKey) -> void:
+	if command_mode != CommandMode.KEYBOARD or not _keyboard_input_enabled or key.echo:
+		return
+	var code := keyboard_event_code(key)
+	if code != 0:
+		_keys[code] = key.pressed
+	_apply_presentation_key(key, code)
+
+
+## Saved presets use the same physical key positions as LocalRaceControls.
+## The logical code is a fallback for synthetic or platform events with no
+## physical code.
+static func keyboard_event_code(key: InputEventKey) -> Key:
+	return key.physical_keycode if key.physical_keycode != 0 else key.keycode
 
 
 func _notification(what: int) -> void:
 	if what == Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT \
 			or what == Node.NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_clear_keyboard_lifecycle_state()
-		_keyboard_controls.clear_lifecycle_state()
 
 
 # --- Public laboratory API -------------------------------------------------
@@ -662,6 +675,45 @@ func configure(p_tuning, p_config, p_commands: Array = []) -> bool:
 	return true
 
 
+func set_keyboard_preset(p_preset: BindingPreset) -> bool:
+	if p_preset == null or p_preset.device_kind != PlayerRoster.Device.DeviceKind.KEYBOARD:
+		return false
+	var checked := BindingPresetScript.from_bindings(
+		PlayerRoster.Device.DeviceKind.KEYBOARD,
+		p_preset.bindings, p_preset.deadzone, p_preset.sensitivity
+	)
+	if checked == null or not PracticeKeyboardPresetScript.has_usable_keys(checked):
+		return false
+	_keyboard_preset = checked
+	_clear_keyboard_lifecycle_state()
+	return true
+
+
+func keyboard_preset() -> BindingPreset:
+	return _keyboard_preset.copy()
+
+
+## Query an installed binding without exposing its mutable backing arrays.
+func keyboard_action_is_bound(action: String, code: Key) -> bool:
+	return code != Key.KEY_NONE and _keyboard_preset.is_bound(action, code)
+
+
+## Pause is handled by the host; every other bound action belongs to DriveLab.
+func keyboard_code_is_driving(code: Key) -> bool:
+	if code == Key.KEY_NONE:
+		return false
+	for action in BindingPresetScript.KEYBOARD_ACTIONS:
+		if action != "pause" and _keyboard_preset.is_bound(action, code):
+			return true
+	return false
+
+
+## Suspend or resume keyboard delivery at a host lifecycle boundary.
+func set_keyboard_input_enabled(enabled: bool) -> void:
+	_keyboard_input_enabled = enabled
+	_clear_keyboard_lifecycle_state()
+
+
 func start() -> void:
 	if failed or halted:
 		return
@@ -693,7 +745,6 @@ func reset_to_authored_start() -> bool:
 		return false
 	var resume_running := _running
 	_clear_keyboard_lifecycle_state()
-	_keyboard_controls.clear_lifecycle_state()
 	_reset_run_state()
 	_drive_body_pose_stale = false
 	_drive_body_pose_block_reason = ""
@@ -1946,12 +1997,12 @@ func _sample_keyboard_command():
 	# Existing headless scripts bypass this path; live Practice alone normalizes input.
 	var command := _keyboard_controls.sample(
 		0.0,
-		1.0 if (_keys.get(Key.KEY_W, false) or _keys.get(Key.KEY_UP, false)) else 0.0,
-		1.0 if (_keys.get(Key.KEY_S, false) or _keys.get(Key.KEY_DOWN, false)) else 0.0,
-		1.0 if _keys.get(Key.KEY_SPACE, false) else 0.0,
-		_keys.get(KEY_RESET, false), DT,
-		_keys.get(Key.KEY_A, false) or _keys.get(Key.KEY_LEFT, false),
-		_keys.get(Key.KEY_D, false) or _keys.get(Key.KEY_RIGHT, false)
+		1.0 if _keyboard_action_pressed("throttle") else 0.0,
+		1.0 if _keyboard_action_pressed("brake") else 0.0,
+		1.0 if _keyboard_action_pressed("handbrake") else 0.0,
+		_keyboard_action_pressed("reset"), DT,
+		_keyboard_action_pressed("steer_left"),
+		_keyboard_action_pressed("steer_right")
 	)
 	if command == null:
 		return DriverCommandScript.create()
@@ -1959,6 +2010,13 @@ func _sample_keyboard_command():
 		reset_to_authored_start()
 		return DriverCommandScript.create()
 	return command
+
+
+func _keyboard_action_pressed(p_action: String) -> bool:
+	for code in _keyboard_preset.bindings.get(p_action, []):
+		if _keys.get(int(code), false):
+			return true
+	return false
 
 
 ## Apply the selected Practice car through the committed normal recipe mapper.
@@ -2288,17 +2346,16 @@ func _reject_audio_update(reason: String) -> void:
 		audio_error = reason
 
 
-## Keyboard-mode presentation controls. Called only from `_unhandled_input()`,
-## which returns immediately in scripted and headless mode, so no GUI input is
-## ever read there.
-func _apply_presentation_key(key: InputEventKey) -> void:
-	match key.keycode:
-		KEY_CAMERA_CYCLE:
-			# Auto-repeat must not advance the mode more than once per press.
-			if key.pressed and not key.echo:
-				cycle_camera_mode()
-		KEY_REAR_VIEW:
-			set_rear_view_held(key.pressed)
+## Keyboard-mode presentation controls. The shared keyboard-event handler
+## ignores scripted and headless modes, whether the host forwards an event or
+## the standalone laboratory receives it as unhandled input.
+func _apply_presentation_key(key: InputEventKey, code: Key) -> void:
+	if _keyboard_preset.is_bound("camera", code):
+		# Auto-repeat must not advance the mode more than once per press.
+		if key.pressed and not key.echo:
+			cycle_camera_mode()
+	elif _keyboard_preset.is_bound("rear_view", code):
+		set_rear_view_held(_keyboard_action_pressed("rear_view"))
 
 
 ## Drops every held keyboard level and releases momentary rear view. Called on
@@ -2309,6 +2366,7 @@ func _apply_presentation_key(key: InputEventKey) -> void:
 ## normally.
 func _clear_keyboard_lifecycle_state() -> void:
 	_keys.clear()
+	_keyboard_controls.clear_lifecycle_state()
 	_reset_gate.clear_lifecycle_state()
 	set_rear_view_held(false)
 

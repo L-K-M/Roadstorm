@@ -34,3 +34,6 @@ focus case does not prove behavior for a continuing physical hold or repeated
 key events, and the one-second reset threshold is not directly asserted. Its
 scripted-mode case has an empty schedule. Test labels were corrected after
 review to avoid claiming these stronger assertions.
+
+Scope clarification: this evidence covers the DriveLab-backed Tutorial and
+legacy Practice host. The current main-menu Practice button opens RaceWorld.

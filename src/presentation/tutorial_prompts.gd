@@ -8,15 +8,16 @@ extends Control
 const DriftPhase := preload("res://src/simulation/drift_phase_model.gd")
 
 const STEPS := [
-	"Accelerate: hold %s or %s",
-	"Brake: hold %s or %s",
+	"Accelerate: hold %s",
+	"Brake: hold %s",
 	"Take a bend: steer with %s / %s",
 	"Initiate drift above 12 m/s: steer and tap %s (handbrake) or brake",
 	"Recover: let the car return to grip",
-	"Reset: hold %s for one second, or choose Reset Car from Escape",
+	"Reset: hold %s for one second, or choose Reset Car from %s",
 ]
 
 var lab: DriveLab
+var preset: BindingPreset
 var step := 0
 var completed_steps := 0
 var skipped := false
@@ -62,11 +63,13 @@ func _ready() -> void:
 		_last_reset_count = lab.reset_count
 		lab.reset_committed.connect(_on_reset_committed)
 		lab.drift_phase_committed.connect(_observe_drift_phase)
+	if preset == null:
+		preset = BindingPreset.keyboard_default()
 	refresh()
 
 
 func _key_label(code: Key) -> String:
-	return OS.get_keycode_string(code)
+	return PracticeKeyboardPreset.label_for_physical(code)
 
 
 func refresh() -> void:
@@ -78,18 +81,48 @@ func refresh() -> void:
 	if step >= STEPS.size():
 		status_label.text = "Tutorial complete: 6 measured steps."
 		return
+	var active := _active_preset()
 	var text: String = STEPS[step]
 	if step == 0:
-		text = text % [_key_label(Key.KEY_W), _key_label(Key.KEY_UP)]
+		text = text % [_joined_binding_labels(active, "throttle", " or ")]
 	elif step == 1:
-		text = text % [_key_label(Key.KEY_S), _key_label(Key.KEY_DOWN)]
+		text = text % [_joined_binding_labels(active, "brake", " or ")]
 	elif step == 2:
-		text = text % [_key_label(Key.KEY_A), _key_label(Key.KEY_D)]
+		text = text % [_primary_binding_label(active, "steer_left"), _primary_binding_label(active, "steer_right")]
 	elif step == 3:
-		text = text % _key_label(Key.KEY_SPACE)
+		text = text % [_joined_binding_labels(active, "handbrake", " or ")]
 	elif step == 5:
-		text = text % _key_label(Key.KEY_R)
+		text = text % [_joined_binding_labels(active, "reset", " or "), _pause_menu_label(active)]
 	status_label.text = "%d/%d  %s" % [step + 1, STEPS.size(), text]
+
+
+func _active_preset() -> BindingPreset:
+	return preset if preset != null else BindingPreset.keyboard_default()
+
+
+func _binding_labels(p_preset: BindingPreset, p_action: String) -> Array[String]:
+	var labels: Array[String] = []
+	for code in p_preset.bindings.get(p_action, []):
+		labels.append(_key_label(int(code)))
+	return labels
+
+
+func _joined_binding_labels(p_preset: BindingPreset, p_action: String, p_separator: String) -> String:
+	var labels := _binding_labels(p_preset, p_action)
+	return p_separator.join(labels) if not labels.is_empty() else "Unbound"
+
+
+func _primary_binding_label(p_preset: BindingPreset, p_action: String) -> String:
+	var labels := _binding_labels(p_preset, p_action)
+	return labels[0] if not labels.is_empty() else "Unbound"
+
+
+func _pause_menu_label(p_preset: BindingPreset) -> String:
+	var labels := _binding_labels(p_preset, "pause")
+	if labels.is_empty():
+		return "Unbound"
+	var pause_code := int(p_preset.bindings["pause"][0])
+	return "Escape" if pause_code == Key.KEY_ESCAPE else labels[0]
 
 
 func _skip() -> void:

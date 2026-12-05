@@ -1963,7 +1963,7 @@ passed; the second was waived after a timeout and alternate rate limit.
 
 ## 2026-12-05 Tutorial keyboard prompts
 
-Practice now labels S/Down as brake and Space as handbrake; the drift prompt
+The DriveLab tutorial labels S/Down as brake and Space as handbrake; the drift prompt
 describes both supported entry methods. The 163-check UI lab covers keyboard
 routing and committed drift/recovery with both controls. Fixed keyboard text,
 remapping and controller prompts remain open. One focused review passed; the
@@ -1990,9 +1990,9 @@ no production physics changed. The separate unwitnessed AI case and the race
 performance budget remain unresolved.
 [Evidence](evidence/jolt-tangent-probe-20261205.md).
 
-## 2026-12-05 Practice input lifecycle
+## 2026-12-05 DriveLab input lifecycle
 
-Practice now preserves steering ramp and reset-hold state across ordinary node
+The Tutorial and legacy DriveLab Practice host preserve steering ramp and reset-hold state across ordinary node
 notifications while still clearing them on focus loss. The synthetic real-scene
 regression passes 18 checks; real OS focus and physical input remain unverified.
 Two independent reviews passed with test limitations recorded.
@@ -2006,10 +2006,20 @@ coalescing across artificially repositioned contacts. Continuous wall behavior,
 near-zero recovery and the race timing budget remain open. Two independent
 reviews passed. [Evidence](evidence/wall-witness-identity-20261205.md).
 
-## 2026-12-05 Practice key repeat after focus loss
+## 2026-12-05 DriveLab key repeat after focus loss
 
-Practice now ignores keyboard auto-repeat events, preventing a cleared reset
+The Tutorial and legacy DriveLab Practice host ignore keyboard auto-repeat events, preventing a cleared reset
 key from being re-latched without a fresh press. The synthetic real-scene test
 passes 19 checks, with both independent reviews complete. Real OS focus and
 repeat delivery remain unverified.
 [Evidence](evidence/practice-key-repeat-20261205.md).
+
+## 2026-12-05 DriveLab saved keys and focus pause
+
+Tutorial and the legacy DriveLab Practice host now consume validated saved
+keyboard presets, display layout-aware prompts, and pause on focus loss. The
+current main-menu Practice button opens RaceWorld and is not covered by this
+change. Focus, pause and GUI routing passed synthetic tests and a bounded real
+macOS focus-loss/return probe; physical keys, audible output and other OSes
+remain unverified. Two full reviews and scoped follow-ups were completed.
+[Evidence](evidence/drivelab-preset-focus-20261205.md).

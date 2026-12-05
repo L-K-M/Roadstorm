@@ -9,6 +9,7 @@ extends Node3D
 const MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const TutorialScript := preload("res://src/presentation/tutorial_prompts.gd")
+const PracticeKeyboardPresetScript := preload("res://src/input/practice_keyboard_preset.gd")
 
 @onready var _drive_lab: DriveLab = $DriveLab as DriveLab
 
@@ -19,7 +20,9 @@ var _pause_panel: Control
 var _pause_cover: Control
 var _pause_status: Label
 var _resume_button: Button
+var _back_hint: Label
 var _paused := false
+var _controls_ready := false
 var _auto_tick_before_pause := true
 var _submitted := false
 var _tutorial: TutorialPrompts
@@ -37,9 +40,22 @@ func _ready() -> void:
 		push_error("[game] DriveLab instance is missing from scenes/game.tscn")
 		_show_diagnostic("Driving Lab unavailable: DriveLab instance is missing")
 		return
+	var profile_snapshot := FlowSceneScript.profile_snapshot.duplicate(true)
+	var has_valid_profile := FlowSceneScript.has_valid_profile
+	var preset_result := PracticeKeyboardPresetScript.from_profile_snapshot(profile_snapshot, has_valid_profile)
+	if not preset_result.ok:
+		_drive_lab.set_auto_tick(false)
+		_show_diagnostic("Practice keyboard controls refused: " + preset_result.message)
+		return
+	if not _drive_lab.set_keyboard_preset(preset_result.preset):
+		_drive_lab.set_auto_tick(false)
+		_show_diagnostic("Practice keyboard controls refused: DriveLab rejected the validated preset.")
+		return
+	_controls_ready = true
 	# Must happen before the first physics tick: KEYBOARD samples live keys.
 	_drive_lab.command_mode = DriveLab.CommandMode.KEYBOARD
 	_drive_lab.reset_committed.connect(_on_drive_reset)
+	_update_back_hint(preset_result.preset)
 	_attempt_id = int(FlowSceneScript.flow.snapshot().attempt_id)
 	# DriveLab owns its laboratory wall-event identity. Publish the selected
 	# catalog car separately so J26 can tune this same instance without
@@ -51,22 +67,54 @@ func _ready() -> void:
 		_tutorial = TutorialScript.new()
 		_tutorial.name = "TutorialPrompts"
 		_tutorial.lab = _drive_lab
+		_tutorial.preset = preset_result.preset.copy()
 		(_drive_lab.hud_layer as CanvasLayer).add_child(_tutorial)
 
 
+## Losing focus pauses the active attempt and requires an explicit resume.
+func _notification(what: int) -> void:
+	if what != Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT \
+			and what != Node.NOTIFICATION_APPLICATION_FOCUS_OUT:
+		return
+	if _controls_ready and not _paused and not _submitted:
+		_open_pause()
+
+
 func _input(event: InputEvent) -> void:
-	# Pause is global. GUI focus must not consume Escape before the host sees
-	# it (a focused menu button can otherwise swallow ui_cancel).
-	if event.is_action_pressed("ui_cancel"):
+	# Handle the current pause binding before GUI focus can consume it. Escape
+	# remains a menu back action while paused, but may be bound to driving when
+	# the car is active. Non-keyboard ui_cancel remains available as before.
+	var pause := false
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo:
+			var code := DriveLab.keyboard_event_code(key)
+			if code != Key.KEY_NONE and _controls_ready and _drive_lab != null:
+				pause = _drive_lab.keyboard_action_is_bound("pause", code)
+			if not pause and (_paused or not _controls_ready):
+				pause = event.is_action_pressed("ui_cancel")
+	else:
+		pause = event.is_action_pressed("ui_cancel")
+	if pause:
 		get_viewport().set_input_as_handled()
-		if _paused:
-			_resume()
-		else:
-			_open_pause()
+		_toggle_pause()
+		return
+	if event is InputEventKey and _controls_ready and not _paused and _drive_lab != null:
+		var key := event as InputEventKey
+		if _drive_lab.keyboard_code_is_driving(DriveLab.keyboard_event_code(key)):
+			_drive_lab.handle_keyboard_event(key)
+			get_viewport().set_input_as_handled()
+
+
+func _toggle_pause() -> void:
+	if _paused:
+		_resume()
+	else:
+		_open_pause()
 
 
 func _physics_process(_delta: float) -> void:
-	if _drive_lab == null or _paused or _submitted:
+	if not _controls_ready or _drive_lab == null or _paused or _submitted:
 		return
 	_elapsed_ticks += 1
 	_drift_active_s += _drive_lab.DT if _drive_lab.drift_phase != 0 else 0.0
@@ -77,7 +125,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	if _drive_lab == null:
+	if not _controls_ready or _drive_lab == null:
 		return
 	if _drive_lab.failed:
 		_show_diagnostic("Driving Lab failed: %s" % _failure_text(_drive_lab.failure_reason, "no reason recorded"))
@@ -125,7 +173,7 @@ func _open_pause() -> void:
 	_paused = true
 	_auto_tick_before_pause = _drive_lab.is_auto_tick()
 	_drive_lab.set_auto_tick(false)
-	_drive_lab._clear_keyboard_lifecycle_state()
+	_drive_lab.set_keyboard_input_enabled(false)
 	_drive_lab.stop()
 	_pause_cover.visible = true
 	_pause_panel.visible = true
@@ -134,6 +182,8 @@ func _open_pause() -> void:
 
 
 func _resume() -> void:
+	# Resume with no held keyboard controls from before or during pause.
+	_drive_lab.set_keyboard_input_enabled(true)
 	_paused = false
 	_pause_cover.visible = false
 	_pause_panel.visible = false
@@ -253,6 +303,7 @@ func _build_overlay() -> void:
 	hint.add_theme_font_override("font", FlowSceneScript.font())
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_layer.add_child(hint)
+	_back_hint = hint
 
 	var diagnostic := Label.new()
 	diagnostic.name = "Diagnostic"
@@ -268,6 +319,14 @@ func _build_overlay() -> void:
 	diagnostic.add_theme_constant_override("outline_size", 6)
 	_pause_layer.add_child(diagnostic)
 	_diagnostic_label = diagnostic
+
+
+func _update_back_hint(p_preset: BindingPreset) -> void:
+	if _back_hint == null:
+		return
+	var pause_code := int(p_preset.bindings["pause"][0])
+	var pause_label := "Esc" if pause_code == Key.KEY_ESCAPE else PracticeKeyboardPresetScript.label_for_physical(pause_code)
+	_back_hint.text = pause_label + " - pause / confirm"
 
 
 func _show_diagnostic(message: String) -> void:
