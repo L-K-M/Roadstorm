@@ -1701,3 +1701,6 @@ clamp produces a roughly 0.3 m lateral shortfall. Its 107 positive checks,
 negative controls, runner safety checks and independent reviews pass within the
 recorded geometry limits. This is not a placement fix or a training-parity
 claim. [Diagnostic evidence](evidence/jolt-scenario-placement-20261205.md).
+The committed scenario lab was reproduced from `1a3e914`, and its hosted CI
+runs passed. Its earlier strict-build self-test left an owned timeout watchdog;
+the coordinator stopped it and opened a separate cleanup investigation.

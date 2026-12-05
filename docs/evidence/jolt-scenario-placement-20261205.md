@@ -65,3 +65,10 @@ The coordinator also ran `scripts/build.sh -- --strict-warnings` on a fresh
 `4ccfa00` source export with the final diagnostic files. Import, settings,
 resource/script scan, tooling self-tests, all seven engine checks and the
 failure-exit proofs passed.
+The strict build's signaled-export self-test also left an orphaned timeout
+watchdog and its `sleep 300` child after the build reported success. The
+coordinator terminated those owned processes. The build result above records
+the test assertions, not complete subprocess cleanup; the watchdog behavior
+is under separate investigation.
+A fresh archive of committed source `1a3e914` subsequently reproduced the
+107-check positive run and the four intended negative-control failures.
