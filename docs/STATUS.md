@@ -2065,3 +2065,9 @@ change, and the 205-check RaceWorld lab passed. The larger scene probes
 originally reported audio-object shutdown warnings; two repeated runs after a
 test-only drain had none. Pending-result handling remains incomplete.
 [Evidence](evidence/career-token-and-record-entry-20261206.md).
+
+An unused in-memory pending-result comparison core now has fail-closed HOLD
+semantics and 440 focused checks registered with CI. Its decisions are
+advisory only; it neither owns a lease nor saves, retries, acknowledges or
+retains a result across restart. Live pending-result handling remains open.
+[Evidence](evidence/pending-result-reconcile-20261206.md).
