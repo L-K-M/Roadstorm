@@ -392,7 +392,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		var next_distance: float = runtime.distance_m
 		var next_station: float = runtime.station_m
 		var next_lateral: float = runtime.lateral_m
-		var frame := _frame_at_station(next_station)
+		var frame: Dictionary
 		if recovered.has(id):
 			# Safe-anchor recovery is positional only. Even route projection of
 			# the anchor cannot manufacture a crossing or forward gain.
@@ -407,6 +407,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		else:
 			# Keep off-corridor cars available to RaceRules recovery. Their last
 			# valid station is retained and no crossing or forward gain is made.
+			frame = _frame_at_station(next_station)
 			crossings_by_id[id] = []
 			var pose_now = owner_simulation()._route_pose_at(runtime.station_m)
 			var centre := Vector3(pose_now["position"].x, result.final_transform.origin.y, -pose_now["position"].y)

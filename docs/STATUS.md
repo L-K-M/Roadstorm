@@ -1606,3 +1606,12 @@ checks, and a fresh import no longer emits the two parsing notices caused by
 the old literals. One static review passed; the unavailable second review was
 waived after alternate reviewers did not produce verdicts. See
 [decoder evidence](evidence/license-decoder-nul-20261205.md).
+
+## 2026-12-05 Jolt publication lookup
+
+The Jolt backend avoids an unused route-frame lookup in successful projection
+and recovery. A 1,500-tick instrumented comparison retained the same behavior
+digest and exercised all three publication branches; the strict build passed.
+The timing samples were contended and the 4 ms eight-car gate remains open.
+One static review passed and the unavailable second review was waived after
+alternate routes failed. See [lookup evidence](evidence/jolt-lazy-frame-20261205.md).
