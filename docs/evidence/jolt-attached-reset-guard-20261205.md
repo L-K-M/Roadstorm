@@ -29,3 +29,6 @@ also passed. Neither reviewer ran the engine.
 The coordinator also ran `scripts/build.sh -- --strict-warnings` on the fresh
 combined candidate. Import, resource scan, tooling self-tests, all seven engine
 checks and both failure-exit proofs passed locally.
+
+A fresh archive of committed `06b6e07` subsequently passed the complete bridge
+lab, including the attached-reset check and both injected-failure controls.
