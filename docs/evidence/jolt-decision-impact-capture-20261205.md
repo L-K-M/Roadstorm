@@ -108,5 +108,18 @@ Final SHA-256 values:
 
 The two final scoped rechecks on the corrected combined source, through
 Mistral Large 4 via Vibe and OpenCode `opencode/nemotron-3.5-super-vl-free`,
-timed out without verdicts. A further GLM 5.3 Flash via Vibe recheck was
-started. These timeouts are not passes or a milestone acceptance review.
+timed out without verdicts. An alternate [GLM 5.3 Flash recheck](../../review/implementation/jolt-decision-final-glm-20261205.md)
+passed the corrected refusal paths and independently ran both named labs. A
+second final scoped verdict remains unavailable. The user directed continuing
+the implementation; this is not a milestone acceptance review.
+
+The coordinator exported committed source `c04247a`, verified its changed
+runtime and test files byte-for-byte against the tested candidate, and reran
+the contact runner from a private scratch project. The committed source passed
+42 wall checks, the 40-check no-wall control with two expected failures, and
+all 255 decision checks. The hosted workflows for that commit were still
+running when this was recorded.
+
+Hosted CI run `47465310110` and Windows manifest run `47465310113` subsequently
+passed on `c04247a`. The CI run includes the engine checks, export preparation,
+contract suites and native headless launches on Ubuntu and Windows.

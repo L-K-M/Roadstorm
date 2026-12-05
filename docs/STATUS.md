@@ -1667,6 +1667,7 @@ It remains disabled by default. The combined development candidate passed
 255 diagnostic checks, impact/motion/heading labs, matching feed-on/off race
 traces, both kinematic bridge labs, and the strict build. Earlier independent
 reviews are recorded; two final scoped rechecks timed out without verdicts,
-and an alternate recheck is running. This does not close a milestone review,
+and an alternate GLM recheck passed. A second final verdict remains unavailable.
+This does not close a milestone review,
 complete multi-car attribution, or establish training or performance readiness.
 See [diagnostic evidence](evidence/jolt-decision-impact-capture-20261205.md).
