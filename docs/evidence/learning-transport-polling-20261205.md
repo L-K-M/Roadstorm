@@ -32,3 +32,24 @@ after alternate routes; the missing review is not a pass. The lab uses a
 private imported source and direct-child process handles; it does not contain
 engine descendants. This change is not wired to Jolt host setup, training,
 reward/contact parity, or release acceptance.
+
+## Guarded asynchronous dispatch
+
+The transport now waits for a handler's response before accepting another
+request. Existing synchronous handlers continue to pass the polling lab. A
+synthetic handler that yields over process and physics frames passes ordered
+request checks; omitting `await` produces an engine error, and removing the
+pending guard allows a later request to overtake. A separate test-only handler
+uses the actual `JoltTrainingHost` with eight Riviera bodies. Its queued setup,
+query and 12-tick decision pass in order; the no-guard variant produces
+`not_ready` responses ahead of setup. The real handler is test-only, and no
+training backend or reward/contact parity is claimed.
+
+The candidate transport SHA-256 was
+`7564048d817c8223b5dbb14d7766d276344eb10c21728cf6f57c70745665aa33`.
+Independent Nemotron, GLM and alternate Mistral reviews timed out without
+verdicts. The user authorized waiving unavailable reviews after alternate
+routes; none is recorded as a pass. The coordinator inspected the focused
+diff and ran both asynchronous controls and the real-Jolt test. A handler
+that encounters an uncaught script error or never completes can leave the
+request pending; the external client timeout remains the failure boundary.

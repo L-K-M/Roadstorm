@@ -1756,3 +1756,8 @@ real eight-body Jolt placement. Ordered requests, idle freeze, an overtaking
 control and repeated setup-refusal handling pass. One final review passed; an
 unavailable second review was waived after alternatives. It is not the
 training protocol. See [evidence](evidence/jolt-serialized-spool-20261205.md).
+
+The development transport now also serializes handlers that wait for physics
+frames. Synthetic and real-eight-body Jolt tests passed with negative controls.
+All three review routes timed out, so review is waived under the user's
+instruction; Jolt training integration and its parity gates remain open.

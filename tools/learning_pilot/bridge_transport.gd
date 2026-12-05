@@ -21,6 +21,7 @@ var input: FileAccess
 var _shutdown := false
 var action_mode := ""
 var _pending_bytes := PackedByteArray()
+var _request_pending := false
 
 
 func _init() -> void:
@@ -52,7 +53,7 @@ func _init() -> void:
 
 
 func _poll_spool() -> void:
-	if _shutdown:
+	if _shutdown or _request_pending:
 		return
 	# Drain complete buffered lines before reading more, so a fast producer
 	# cannot grow memory without bound while we handle one request per frame.
@@ -77,7 +78,16 @@ func _poll_spool() -> void:
 	if line.is_empty():
 		return
 	next_id += 1
-	_write(_handle(JSON.parse_string(line)))
+	_request_pending = true
+	_serve_request(JSON.parse_string(line))
+
+
+func _serve_request(request: Variant) -> void:
+	# A future host reset may suspend over physics frames. Keep later requests
+	# queued until this response is complete; synchronous handlers also work.
+	var response: Dictionary = await _handle(request)
+	_write(response)
+	_request_pending = false
 	if _shutdown:
 		quit(0)
 
