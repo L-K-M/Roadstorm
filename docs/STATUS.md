@@ -2057,3 +2057,10 @@ binding controls pass, as does an 18-check saved-player kinematic race control;
 a second review was waived after reviewer failures.
 Pending-result handling and full physical Guest race validation remain open.
 [Evidence](evidence/guest-result-20261205.md).
+
+Career checks now reject stale cup/event/round tokens before advancing the race
+flow, and Time Attack and Arcade Rush refuse known non-Guest profile load or
+write failures at entry. Focused isolated probes, two reviews per production
+change, and the 205-check RaceWorld lab passed; the larger record scene probe
+still reports a shutdown warning. Pending-result handling remains incomplete.
+[Evidence](evidence/career-token-and-record-entry-20261206.md).

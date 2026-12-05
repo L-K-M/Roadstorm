@@ -958,6 +958,12 @@ func _on_race_graybox_pressed() -> void:
 
 
 func _on_time_attack_pressed() -> void:
+	if _profile_load_refused and not _guest:
+		_profile_status.text = "Time Attack refused: restore or recover the profile first."
+		return
+	if _profile_write_refused and not _guest:
+		_profile_status.text = "Time Attack refused: profile is read-only. Resolve or reload the profile first."
+		return
 	var course_id := _selected_course_id()
 	var car_id := _selected_car_id()
 	if course_id.is_empty() or car_id.is_empty():
@@ -983,6 +989,12 @@ func _on_time_attack_pressed() -> void:
 
 
 func _on_arcade_rush_pressed() -> void:
+	if _profile_load_refused and not _guest:
+		_profile_status.text = "Arcade Rush refused: restore or recover the profile first."
+		return
+	if _profile_write_refused and not _guest:
+		_profile_status.text = "Arcade Rush refused: profile is read-only. Resolve or reload the profile first."
+		return
 	var course_id := _selected_course_id()
 	var car_id := _selected_car_id()
 	if course_id.is_empty() or car_id.is_empty() or not _profile.get("unlocked_car_ids", []).has(car_id):

@@ -1136,6 +1136,22 @@ func _begin_attempt() -> void:
 		_local_notice = last_step_error
 		_update_status()
 		return
+	var next_event_id := _solo_event_id
+	if _solo_profile_session != null:
+		next_event_id = "event-%012d" % int(_solo_profile["next_event_sequence"])
+	if _active_event.mode == "career":
+		# A result is accepted only for the saved cup, event and pending round.
+		# Validate all three before changing the flow or replacing simulation.
+		var cup_id := str(career_context["cup_id"])
+		var round_index := int(career_context["round_index"])
+		var track: Dictionary = _solo_profile.get("cups", {}).get(cup_id, {})
+		var completed: Variant = track.get("event_results")
+		var expected_token := "%s:%s:%d" % [cup_id, next_event_id, round_index]
+		if _solo_profile_session == null or not completed is Array or completed.size() != round_index \
+				or str(track.get("pending_token", "")) != expected_token \
+				or str(career_context["pending_token"]) != expected_token:
+			last_step_error = "career pending token is stale; reload the cup from the menu"
+			return
 	var start_event := Flow.Event.START_RACE
 	if attempt_id > 0:
 		start_event = Flow.Event.RESTART_PRACTICE if _active_event.mode == "practice" else Flow.Event.REMATCH
@@ -1168,14 +1184,7 @@ func _begin_attempt() -> void:
 	if cosmetic_damage_development_enabled:
 		_reset_cosmetic_attempt_state()
 	if _solo_profile_session != null:
-		_solo_event_id = "event-%012d" % int(_solo_profile["next_event_sequence"])
-	if _active_event.mode == "career":
-		# The bound pending token must still name this saved sequence: a result for
-		# any other event would be refused by CareerCup, so never start it.
-		var token_event := str(career_context["pending_token"]).get_slice(":", 1)
-		if token_event != _solo_event_id:
-			last_step_error = "career pending token is stale; reload the cup from the menu"
-			return
+		_solo_event_id = next_event_id
 	_career_last = {}
 	if _active_event.mode == "time_attack":
 		var identity := _time_attack_identity()
