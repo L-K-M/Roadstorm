@@ -1650,3 +1650,11 @@ sampled at the decision boundary. That report is intentionally per tick;
 decision-level consumers must collect it during the decision. The no-wall
 control and runner failure controls pass. This is not multi-car or training
 parity evidence. See [contact evidence](evidence/jolt-decision-contact-20261205.md).
+
+## 2026-12-05 learning wheel archive verification
+
+All 25 selected learning wheel archives were fetched without installation and
+independently rehashed against their environment record, versioned lock entries
+and retained PyPI metadata. This does not verify publisher signatures or prove
+installed-file equivalence; interpreter and training-backend gates remain open.
+See [wheel evidence](evidence/learning-wheel-hashes-20261205.md).
