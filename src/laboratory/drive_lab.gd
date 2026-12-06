@@ -2155,12 +2155,16 @@ func _append_drift_log(proposal, refused: bool) -> void:
 
 var _surge_qualifying := false
 
+## `drift_slip_deg` keeps the `CarState`/`DriftPhaseModel` convention (positive
+## when the velocity is right of the nose) for telemetry and the HUD.
+## `SurgePolicy` expects nose-rotation-positive slip (`slip * zone_sign`), as
+## the race style sample also passes it, so the sample negates it.
 func _surge_sample(drift_proposal) -> Dictionary:
 	var context := qualification_turn_context
 	return {
 		"lap": context.get("lap", -1), "turn_key": context.get("turn_key", ""),
 		"zone_sign": context.get("zone_sign", 0), "grounded": state.grounded,
-		"speed": state.speed_m_s(), "slip_deg": drift_slip_deg,
+		"speed": state.speed_m_s(), "slip_deg": -drift_slip_deg,
 		"drift_sign": drift_sign, "contact": last_result.contact if last_result != null else false,
 		"reset": context.get("reset", false), "immunity": context.get("immunity", false),
 		"phase": drift_phase, "event": drift_proposal.event,

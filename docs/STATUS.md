@@ -2241,3 +2241,19 @@ chase camera part-way along the jump for one frame (a 239 m reset left them
 approved. StepFun found no code defect and corrected the evidence. Frame
 times are vsync-paced and support no performance claim.
 [Evidence](evidence/pier-batching-20261206.md).
+
+J39 grip versus drift (M1.7 measurement): a laboratory compares a grip
+driver and a drift driver on the committed sweeper, hairpin, esses and
+gravel fixtures and an open mixed chain. Both drivers get the same line
+family, speed law, search budget and ten paired entries, using the
+production motor kernels and cross-checked on Jolt. In this bounded
+controller and search, drift is 11.6-17.3% slower than grip on the sweeper
+(aim 5%) and 21.7-28.0% slower on the chain (aim 3%). The cause is not
+isolated, and the M1.7 mixed-loop requirement of ten clean pairs is not met.
+Drift holds the 12-40 degree slip band. Surge candidates of 0.5-1.5 m/s
+narrow the gap by under one point each. The lab also found and fixed a
+DriveLab bug: surge slip had the wrong sign, so a clean drift there never
+qualified for surge (a regression test failed first). StepFun requested
+changes in round 1 and approved round 2; GLM approved round 1. This is not
+M1 acceptance; any drift retune belongs to M8.1.
+[Evidence](evidence/grip-drift-comparison-20261206.md).
