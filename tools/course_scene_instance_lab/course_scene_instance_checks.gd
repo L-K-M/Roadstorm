@@ -376,6 +376,35 @@ func _scenery_multimeshes(p_scene: CourseSceneBaker.SceneDescription) -> Diction
 			break
 	var groups: Array = report["groups"]
 	c.equal(groups.size(), int(report["multimesh_count"]), "every MultiMesh reported once")
+	var banded_names := {}
+	for record in built["summary"]["lod_visibility"]["elements"]:
+		banded_names[record["description_name"]] = bool(record["banded"])
+	# Bridge piers: one merged mesh per spatial cell, unbanded under the deck.
+	var merged_groups: Array = report["merged_groups"]
+	c.equal(merged_groups.size(), int(report["merged_mesh_count"]), "every merged cell reported once")
+	c.check(not merged_groups.is_empty(), "bridge piers are merged per spatial cell")
+	c.equal(banded_names.get("Bridge/Piers", true), false, "bridge piers stay unbanded under the course-spanning deck")
+	var merged_instances := 0
+	for group in merged_groups:
+		c.equal(group["description_name"], "Bridge/Piers", "only bridge piers are merged")
+		var described: CourseSceneBaker.SceneNode = by_name[group["description_name"]]
+		var level := int(group["lod_level"])
+		var found: MeshInstance3D = null
+		for child in _described_nodes(root)[described.name].get_node("LOD_%d" % level).get_children():
+			if child is MeshInstance3D and child.get_meta(&"course_scenery_cell", null) == Vector3i(group["cell"][0], group["cell"][1], group["cell"][2]):
+				found = child
+		c.check(found != null, "reported merged cell exists")
+		if found == null:
+			continue
+		var mesh_data: CourseSceneBaker.CourseGeneratorMesh = p_scene.elements[described.mesh_ref["element_key"]].lod(level)
+		var arrays: Array = found.mesh.surface_get_arrays(0)
+		c.equal((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), int(group["count"]) * mesh_data.vertex_count, "merged cell holds each pier's vertices once")
+		c.equal((arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3, int(group["count"]) * mesh_data.triangle_count, "merged cell holds each pier's triangles once")
+		c.check((group["visibility_band"] as Dictionary).is_empty() and found.visibility_range_end == 0.0 and found.visibility_parent.is_empty(), "merged pier cell has no distance range")
+		c.check(found.custom_aabb.grow(1.0e-3).encloses(found.mesh.get_aabb()), "merged cell bounds enclose its mesh")
+		merged_instances += int(group["count"])
+	c.equal(merged_instances, int(report["merged_instance_count"]), "merged instance count reported")
+	c.equal(merged_instances, (p_scene.elements["bridge_piers"] as CourseSceneBaker.CourseGeneratorElement).instance_count, "every bridge pier merged once")
 	for group in groups:
 		var described: CourseSceneBaker.SceneNode = by_name[group["description_name"]]
 		var node: Node3D = _described_nodes(root)[described.name]
@@ -391,9 +420,11 @@ func _scenery_multimeshes(p_scene: CourseSceneBaker.SceneDescription) -> Diction
 		c.check(multi.mesh != null and multi.mesh.get_surface_count() == 1, "one baked surface per MultiMesh")
 		c.check(found.get_meta(&"course_lod_level") == int(group["lod_level"]), "LOD level recorded on MultiMesh")
 		var band: Dictionary = group["visibility_band"]
-		c.check(not band.is_empty(), "repeated scenery is distance-banded")
+		c.equal(not band.is_empty(), bool(banded_names.get(described.name, false)), "cell band follows the element's LOD decision")
 		c.equal(found.get_parent().visible, not band.is_empty() or int(group["lod_level"]) == 0, "banded LOD groups visible")
-		if not band.is_empty():
+		if band.is_empty():
+			c.check(found.visibility_range_begin == 0.0 and found.visibility_range_end == 0.0 and found.visibility_parent.is_empty(), "unbanded cell has no distance range")
+		else:
 			c.check(is_equal_approx(float(found.visibility_range_begin), float(band["begin_m"])), "cell starts at its LOD band")
 			if int(group["lod_level"]) == int(described.lod["lod_count"]) - 1:
 				c.check(is_equal_approx(float(found.visibility_range_end), float(band["end_m"])), "last LOD cell culls at its band end")

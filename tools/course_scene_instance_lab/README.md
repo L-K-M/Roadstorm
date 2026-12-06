@@ -23,7 +23,12 @@ instance at the next LOD through `visibility_parent`, and the last LOD culls at
 the element's last switch distance. Course-spanning elements keep only LOD 0
 visible, with no range, and so do bridge piers while the deck they hold up is
 unbanded (`LOD_HOLDS_UP`, `summary.lod_visibility`). Instance
-transforms and variation metadata are preserved on those children. Road and
+transforms and variation metadata are preserved on those children.
+`instantiate_with_scenery_multimeshes` (RaceWorld's path) groups trees, barrier
+posts and signs into deterministic spatial MultiMesh cells and merges bridge
+piers into one mesh per cell of the same kind (reported as `merged_groups`);
+pier cells carry no range while the deck is unbanded, and the
+`scenery_multimeshes` case checks each cell's band and pier counts. Road and
 described concave shapes reuse the baker's resources. The
 barrier post mesh is converted to one shape shared by per-instance collision
 children. Physics registration is not implemented.

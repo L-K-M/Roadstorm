@@ -167,6 +167,8 @@ var _pending_waiting := ""
 var _car_nodes: Dictionary = {}
 var _previous_poses: Dictionary = {}
 var _current_poses: Dictionary = {}
+## Per-car recovery counts at the last committed pose (`_snap_recovered_poses`).
+var _pose_recovery_counts: Dictionary = {}
 var _recipe_for_id: Dictionary = {}
 var _course: Node3D = null
 var _environment: WorldEnvironment = null
@@ -569,6 +571,7 @@ func _initialize() -> bool:
 		return false
 	_previous_poses = _snapshot_poses()
 	_current_poses = _snapshot_poses()
+	_pose_recovery_counts.clear()
 	if not _initialize_audio():
 		setup_error = "audio setup failed: " + _audio_error
 		return false
@@ -1298,6 +1301,7 @@ func _begin_attempt() -> void:
 	_clear_held_input()
 	_previous_poses = _snapshot_poses()
 	_current_poses = _snapshot_poses()
+	_pose_recovery_counts.clear()
 	_ticks_advanced = 0
 	_results.visible = false
 	_rebuild_buttons(ButtonSet.RACING)
@@ -1361,6 +1365,7 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 	_ticks_advanced += 1
 	_previous_poses = _current_poses.duplicate(true)
 	_current_poses = _snapshot_poses()
+	_snap_recovered_poses()
 	_refresh_cosmetic_event_view()
 	_sync_cosmetic_event_poses()
 	_consume_committed_cosmetic_impacts()
@@ -1813,6 +1818,18 @@ func _update_audio_from_simulation() -> void:
 	else:
 		_audio_reject(_audio_director.get_last_error())
 	_sync_audio_state()
+
+
+## A recovery moves a car within one tick. Interpolating across that move
+## would draw the car, and the chase camera that follows it exactly, part-way
+## along the jump until the next tick, so a recovered car starts its
+## interpolation at its new pose.
+func _snap_recovered_poses() -> void:
+	for id in simulation.cars:
+		var count: int = simulation.cars[id].recovery_count
+		if count != int(_pose_recovery_counts.get(id, count)):
+			_previous_poses[id] = _current_poses[id]
+		_pose_recovery_counts[id] = count
 
 
 func _snapshot_poses() -> Dictionary:

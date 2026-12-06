@@ -2227,3 +2227,17 @@ plain ground strip still visible between the grass and the sea from one
 bend. That void predates the change, and a follow-up is queued. Only the
 job's agent has looked at the captures, not a human.
 [Evidence](evidence/landmarks-remaining-20261206.md).
+
+Pier batching and recovery snap: in the race scene, bridge piers are now
+merged per 64 m cell into one mesh, using the same cells as trees and
+posts. That recovers the draw-call saving J12 gave up to keep distant piers:
+per four-view frame, Riviera 588 to 449 draws, Canyon 608 to 440, Stormpeak
+663 to 506, with triangles unchanged. Piers are not culled, and lighting
+matches individual piers. A MultiMesh changed pier lighting in Godot 4.7.2,
+so it was rejected. Pier masks differ by 122 silhouette-edge pixels in 198
+views. Separately, a respawn or shortcut reset no longer draws the car and
+chase camera part-way along the jump for one frame (a 239 m reset left them
+120 m off). No gameplay, collision or race-trace digest changed. GLM
+approved. StepFun found no code defect and corrected the evidence. Frame
+times are vsync-paced and support no performance claim.
+[Evidence](evidence/pier-batching-20261206.md).

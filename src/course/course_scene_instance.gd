@@ -39,6 +39,10 @@ extends RefCounted
 ## that hold up an unbanded one (`LOD_HOLDS_UP`: bridge piers under a
 ## course-spanning deck), so they draw wherever it draws.
 ## `summary.lod_visibility` records the decision per element.
+## In the MultiMesh path the piers are still batched: each spatial cell draws
+## its piers as one pre-transformed mesh (`MERGED_ELEMENT_KEYS`), one draw
+## call with no range, culled only against the camera frustum by bounds that
+## enclose every pier in it.
 ##
 ## Collision owners get a StaticBody3D child with the described shape source.
 ## Instanced collision uses one CollisionShape3D per instance, never a
@@ -67,6 +71,16 @@ const LOD_LEVEL_META := &"course_lod_level"
 const LOOK_PALETTE_META := &"course_look_palette_id"
 const LOOK_DIGEST_META := &"course_look_digest"
 const SCENERY_GENERATORS := ["tree", "barrier", "sign"]
+## Repeated elements that the MultiMesh path batches as one merged mesh per
+## spatial cell instead of a MultiMesh. Bridge piers stay unbanded under the
+## course-spanning deck (`LOD_HOLDS_UP`), so drawn one by one they cost a draw
+## call each at any distance. They scale a shared-corner unit box (averaged
+## corner normals) only vertically, and Godot 4.7 transforms MultiMesh normals
+## by the instance basis rather than its inverse transpose, which tilts those
+## normals towards the vertical and visibly changes the piers' lighting. A
+## merged cell is transformed on the CPU the way a MeshInstance3D's normal
+## matrix transforms it on the GPU (`_merged_cell_mesh`).
+const MERGED_ELEMENT_KEYS := [CourseSceneBaker.ELEMENT_KEY_BRIDGE_PIERS]
 const SCENERY_CELL_SIZE_M := 64.0
 const LOD_VISIBILITY_SCHEMA := "roadstorm.course_lod_visibility.v1"
 ## Hysteresis margin at each LOD boundary, as a fraction of its distance. GL
@@ -94,6 +108,10 @@ const LOD_HOLDS_UP := {
 }
 
 enum SceneryMode { INDIVIDUAL, MULTIMESH }
+
+## How the MultiMesh path draws one described node: per instance, one
+## MultiMesh per spatial cell, or one merged mesh per spatial cell.
+enum SceneryBatch { NONE, MULTIMESH, MERGED_MESH }
 
 enum Refusal {
 	NONE = 0,
@@ -127,9 +145,11 @@ static func instantiate(p_description: Variant, p_look: Variant = null) -> Dicti
 
 
 ## Opt-in rendering path. `cell_size_m` spatially bounds deterministic
-## MultiMeshes for repeated tree, barrier-post and sign generator elements.
-## Other nodes keep the exact individual-instance representation. Cells use
-## the same LOD bands as individual instances, measured from the cell centre.
+## MultiMeshes for repeated tree, barrier-post and sign generator elements, and
+## merged cell meshes for bridge piers (`MERGED_ELEMENT_KEYS`). Other nodes
+## keep the exact individual-instance representation. Cells use the same LOD
+## bands as individual instances, measured from the cell centre; cells of an
+## unbanded element carry no range, exactly like its individual instances.
 static func instantiate_with_scenery_multimeshes(
 	p_description: Variant, p_look: Variant = null, p_options: Variant = {}
 ) -> Dictionary:
@@ -188,7 +208,8 @@ static func _instantiate(
 	var allocated_nodes: Array[Node3D] = []
 	var mesh_nodes := 0
 	var mesh_instances := 0
-	var scenery_report := {"enabled": p_scenery_multimeshes, "groups": [], "multimesh_count": 0, "instance_count": 0, "individual_fallback_count": 0}
+	var scenery_report := {"enabled": p_scenery_multimeshes, "groups": [], "multimesh_count": 0, "instance_count": 0, "individual_fallback_count": 0,
+		"merged_groups": [], "merged_mesh_count": 0, "merged_instance_count": 0}
 	var lod_elements: Array = []
 	var collision_shapes := 0
 	for described in description.nodes:
@@ -711,12 +732,13 @@ static func _attach_meshes(
 		"banded": banded,
 		"bands": bands if banded else [],
 	})
-	var multimeshes := p_scenery_multimeshes and _is_repeated_scenery(p_described) \
+	var batch := _scenery_batch(p_described) if p_scenery_multimeshes else SceneryBatch.NONE
+	var batched := batch != SceneryBatch.NONE \
 		and _finite_transform(p_described.transform) and p_described.transform.is_equal_approx(Transform3D())
-	if p_scenery_multimeshes and _is_repeated_scenery(p_described) and not multimeshes:
+	if batch != SceneryBatch.NONE and not batched:
 		p_report["individual_fallback_count"] = int(p_report.get("individual_fallback_count", 0)) + 1
 	var cells: Array = []
-	if multimeshes:
+	if batched:
 		cells = _scenery_cells(p_described, reference, float(p_options.get("cell_size_m", SCENERY_CELL_SIZE_M)))
 	for level in range(lod_count):
 		var lod_node := Node3D.new()
@@ -726,8 +748,8 @@ static func _attach_meshes(
 		lod_node.set_meta(LOD_LEVEL_META, level)
 		var band: Dictionary = bands[level] if banded else {}
 		var mesh := meshes[level]
-		if multimeshes:
-			_attach_scenery_multimeshes(lod_node, level, mesh, material, band, cells, p_described, element, p_options, p_report)
+		if batched:
+			_attach_scenery_cells(lod_node, level, batch, mesh, material, band, cells, p_described, element, p_options, p_report)
 			p_node.add_child(lod_node)
 			continue
 		for index in range(element.instance_count):
@@ -797,9 +819,16 @@ static func _is_repeated_scenery(p_described: CourseSceneBaker.SceneNode) -> boo
 		and SCENERY_GENERATORS.has(str(p_described.mesh_ref.get("generator", "")))
 
 
+static func _scenery_batch(p_described: CourseSceneBaker.SceneNode) -> SceneryBatch:
+	if p_described.instances.size() > 1 \
+			and MERGED_ELEMENT_KEYS.has(str(p_described.mesh_ref.get("element_key", ""))):
+		return SceneryBatch.MERGED_MESH
+	return SceneryBatch.MULTIMESH if _is_repeated_scenery(p_described) else SceneryBatch.NONE
+
+
 ## Deterministic spatial cells shared by every LOD of one element. Each cell's
-## bounds enclose all LOD meshes of its instances, so every level's MultiMesh
-## has the same AABB.
+## bounds enclose all LOD meshes of its instances, so every level's cell
+## (MultiMesh or merged mesh) has the same AABB.
 static func _scenery_cells(
 	p_described: CourseSceneBaker.SceneNode, p_reference: AABB, p_cell_size: float
 ) -> Array:
@@ -843,10 +872,13 @@ static func _scenery_cells(
 
 
 ## `p_band` is the level's `lod_bands()` band, or empty for an unbanded element.
-static func _attach_scenery_multimeshes(
+## `p_batch` draws each cell as one MultiMesh or as one merged mesh
+## (`_merged_cell_mesh`); both use the same cell, bounds, metadata and band.
+static func _attach_scenery_cells(
 	p_lod: Node3D,
 	p_level: int,
-	p_mesh: Mesh,
+	p_batch: SceneryBatch,
+	p_mesh: ArrayMesh,
 	p_material: Material,
 	p_band: Dictionary,
 	p_cells: Array,
@@ -856,6 +888,10 @@ static func _attach_scenery_multimeshes(
 	p_report: Dictionary
 ) -> void:
 	var cell_size := float(p_options.get("cell_size_m", SCENERY_CELL_SIZE_M))
+	var merged := p_batch == SceneryBatch.MERGED_MESH
+	# The individual instances' own arrays, so a merged cell draws exactly
+	# what they draw (including look colours).
+	var source: Array = p_mesh.surface_get_arrays(0) if merged else []
 	for record in p_cells:
 		# Each level keeps its own copies, as before the cells were shared.
 		var indices: Array = (record["indices"] as Array).duplicate()
@@ -863,19 +899,28 @@ static func _attach_scenery_multimeshes(
 		var bounds: AABB = record["bounds"]
 		var cell_variations: Array[int] = (record["variations"] as Array[int]).duplicate()
 		var cell_transforms: Array[Transform3D] = (record["transforms"] as Array[Transform3D]).duplicate()
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = p_mesh
-		multi.instance_count = indices.size()
-		multi.visible_instance_count = indices.size()
-		for local_index in range(indices.size()):
-			multi.set_instance_transform(local_index, cell_transforms[local_index])
-		multi.custom_aabb = bounds
-		var instance := MultiMeshInstance3D.new()
+		var instance: GeometryInstance3D = null
+		if merged:
+			var merged_instance := MeshInstance3D.new()
+			merged_instance.mesh = _merged_cell_mesh(source, cell_transforms)
+			# Every level of a cell measures from the same box centre.
+			merged_instance.custom_aabb = bounds
+			instance = merged_instance
+		else:
+			var multi := MultiMesh.new()
+			multi.transform_format = MultiMesh.TRANSFORM_3D
+			multi.mesh = p_mesh
+			multi.instance_count = indices.size()
+			multi.visible_instance_count = indices.size()
+			for local_index in range(indices.size()):
+				multi.set_instance_transform(local_index, cell_transforms[local_index])
+			multi.custom_aabb = bounds
+			var multi_instance := MultiMeshInstance3D.new()
+			multi_instance.multimesh = multi
+			instance = multi_instance
 		instance.name = "SceneryCell_%d_%d_%d" % [cell.x, cell.y, cell.z]
 		if not p_band.is_empty():
 			apply_lod_band(instance, p_band, _next_level_path(p_level, p_element.lod_count, instance.name))
-		instance.multimesh = multi
 		if p_material != null:
 			instance.material_override = p_material
 		instance.set_meta(&"course_lod_level", p_level)
@@ -884,9 +929,7 @@ static func _attach_scenery_multimeshes(
 		instance.set_meta(&"course_instance_variations", cell_variations)
 		instance.set_meta(&"course_instance_transforms", cell_transforms)
 		p_lod.add_child(instance)
-		p_report["multimesh_count"] = int(p_report.get("multimesh_count", 0)) + 1
-		p_report["instance_count"] = int(p_report.get("instance_count", 0)) + indices.size()
-		p_report["groups"].append({
+		var group := {
 			"description_name": p_described.name, "lod_level": p_level,
 			"cell": [cell.x, cell.y, cell.z], "cell_size_m": cell_size,
 			"count": indices.size(), "indices": indices,
@@ -896,7 +939,65 @@ static func _attach_scenery_multimeshes(
 			"max_draw_distance_m": p_element.max_draw_distance_m,
 			"lod_switch_distances_m": p_element.lod_switch_distances,
 			"visibility_band": p_band.duplicate(),
-		})
+		}
+		if merged:
+			p_report["merged_mesh_count"] = int(p_report.get("merged_mesh_count", 0)) + 1
+			p_report["merged_instance_count"] = int(p_report.get("merged_instance_count", 0)) + indices.size()
+			p_report["merged_groups"].append(group)
+		else:
+			p_report["multimesh_count"] = int(p_report.get("multimesh_count", 0)) + 1
+			p_report["instance_count"] = int(p_report.get("instance_count", 0)) + indices.size()
+			p_report["groups"].append(group)
+
+
+## One mesh holding the surface arrays `p_source` once per transform, in
+## order. Positions are transformed by each transform. Normals are
+## transformed by the basis's cofactor matrix (its determinant times the
+## inverse transpose, defined even for a singular basis), signed and
+## normalised: the direction a MeshInstance3D's normal matrix gives, which a
+## MultiMesh instance basis does not give under non-uniform scale. A mirroring
+## basis reverses each triangle's winding, as Godot does for a mirrored
+## MeshInstance3D.
+static func _merged_cell_mesh(p_source: Array, p_transforms: Array[Transform3D]) -> ArrayMesh:
+	var source_vertices: PackedVector3Array = p_source[Mesh.ARRAY_VERTEX]
+	var source_normals: PackedVector3Array = p_source[Mesh.ARRAY_NORMAL]
+	var source_uvs: Variant = p_source[Mesh.ARRAY_TEX_UV]
+	var source_colors: Variant = p_source[Mesh.ARRAY_COLOR]
+	var source_indices: PackedInt32Array = p_source[Mesh.ARRAY_INDEX]
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for transform in p_transforms:
+		var basis := transform.basis
+		var cofactor := Basis(basis.y.cross(basis.z), basis.z.cross(basis.x), basis.x.cross(basis.y))
+		var mirrored := basis.determinant() < 0.0
+		var offset := vertices.size()
+		for index in source_vertices.size():
+			vertices.append(transform * source_vertices[index])
+			var normal := (cofactor * source_normals[index]).normalized()
+			normals.append(-normal if mirrored else normal)
+		if source_uvs is PackedVector2Array:
+			uvs.append_array(source_uvs)
+		if source_colors is PackedColorArray:
+			colors.append_array(source_colors)
+		for corner in range(0, source_indices.size(), 3):
+			indices.append(offset + source_indices[corner])
+			indices.append(offset + source_indices[corner + (2 if mirrored else 1)])
+			indices.append(offset + source_indices[corner + (1 if mirrored else 2)])
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	if not uvs.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+	if not colors.is_empty():
+		arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 static func _attach_collision(

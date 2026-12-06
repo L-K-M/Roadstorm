@@ -1,6 +1,7 @@
 extends SceneTree
 ## ci-timeout: 300
-## LOD switching for course scenery and authored landmark cull distances.
+## LOD switching for course scenery and authored landmark cull distances, and
+## bridge pier batching in the MultiMesh path.
 ##
 ## Headless, so nothing is rendered. The checks read the visibility-range
 ## properties written on every render node and evaluate them with a model of
@@ -37,6 +38,8 @@ const MIN_CHECKS := 400
 ## Elements that hold up another one. Bridge piers carry the deck, so they must
 ## draw wherever it draws; barrier posts do not carry the wall.
 const HOLDS_UP := {"bridge_piers": "bridge_deck"}
+## Builds one merged cell mesh; called dynamically like the band rule.
+const MERGED_METHOD := "_merged_cell_mesh"
 
 ## Untyped handle so the band rule is called dynamically and a source without
 ## it fails checks instead of failing to parse.
@@ -55,6 +58,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_check_band_rule()
+	_check_merged_winding()
 	for course_id in SCENE_COURSES:
 		var scene: Variant = _bake(course_id)
 		_check(scene != null, "%s bakes" % course_id)
@@ -193,6 +197,8 @@ func _check_scene(p_course_id: String, p_scene: CourseBaker.SceneDescription, p_
 	_check(deck != null and piers != null, "%s: the course has a bridge deck and piers" % label)
 	if deck != null and piers != null:
 		_check(_reach(piers) >= _reach(deck), "%s: bridge piers draw wherever the deck draws (piers %.0f m, deck %.0f m)" % [label, _reach(piers), _reach(deck)])
+	if piers != null:
+		_check_pier_render_nodes(label, p_scene, piers, p_multimesh, built["summary"])
 	var report: Variant = built["summary"].get("lod_visibility")
 	_check(report is Dictionary, "%s: summary reports LOD visibility" % label)
 	if report is Dictionary:
@@ -286,7 +292,8 @@ func _check_banded(p_label: String, p_described: CourseBaker.SceneNode, p_elemen
 					and geometry.visibility_range_fade_mode == GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 			else:
 				margin_ok = false
-			var key: Variant = geometry.get_meta(&"course_scenery_cell") if geometry is MultiMeshInstance3D \
+			# Spatial cells (MultiMesh or merged mesh) group by cell.
+			var key: Variant = geometry.get_meta(&"course_scenery_cell") if geometry.has_meta(&"course_scenery_cell") \
 				else geometry.get_meta(&"course_instance_index", -1)
 			if not groups.has(key):
 				groups[key] = []
@@ -324,6 +331,160 @@ func _check_unbanded(p_label: String, p_described: CourseBaker.SceneNode, p_elem
 			if geometry != null:
 				unranged = unranged and geometry.visibility_range_begin == 0.0 and geometry.visibility_range_end == 0.0
 		_check(unranged, "%s: LOD %d has no distance band (centre distance is meaningless)" % [name, level])
+
+
+## Bridge piers stay unbanded while the deck they hold up is course-spanning.
+## In the MultiMesh path (RaceWorld's) they are batched by the deterministic
+## spatial cells trees and posts use, one merged mesh per cell with no
+## distance range. Each cell's bounds hold every vertex of its piers, so
+## culling a cell against the camera frustum never drops a visible pier. The
+## merged normals follow each pier's inverse transpose, as a MeshInstance3D
+## draws them; a MultiMesh would apply the pier's vertically scaled basis to
+## the averaged corner normals and light the piers differently. The
+## individual-instance path keeps one MeshInstance3D per pier.
+func _check_pier_render_nodes(p_label: String, p_scene: CourseBaker.SceneDescription, p_piers: Node3D,
+		p_multimesh: bool, p_summary: Dictionary) -> void:
+	var name := "%s Bridge/Piers" % p_label
+	var described: CourseBaker.SceneNode = null
+	for node in p_scene.nodes:
+		if node.name == "Bridge/Piers":
+			described = node
+	var element: CourseBaker.CourseGeneratorElement = p_scene.elements.get("bridge_piers")
+	_check(described != null and element != null and element.lod_count == 1
+		and described.instances.size() == element.instance_count and element.instance_count > 1,
+		"%s: one-level repeated pier element is described" % name)
+	if described == null or element == null or element.lod_count != 1:
+		return
+	var lod := p_piers.get_node_or_null("LOD_0") as Node3D
+	_check(lod != null and _shown(lod), "%s: LOD 0 group is shown" % name)
+	if lod == null:
+		return
+	var per_pier := 0
+	var cells: Array[MeshInstance3D] = []
+	for child in lod.get_children():
+		if child is MeshInstance3D and child.has_meta(&"course_scenery_cell"):
+			cells.append(child)
+		elif child is MeshInstance3D:
+			per_pier += 1
+	var multimeshes := p_piers.find_children("*", "MultiMeshInstance3D", true, false).size()
+	if not p_multimesh:
+		_check(cells.is_empty() and multimeshes == 0 and per_pier == element.instance_count,
+			"%s: individual mode keeps one MeshInstance3D per pier" % name)
+		return
+	_check(per_pier == 0 and multimeshes == 0 and not cells.is_empty() and cells.size() < element.instance_count,
+		"%s: piers are batched into merged cell meshes (%d cells, %d per-pier nodes, %d MultiMeshes, %d piers)"
+		% [name, cells.size(), per_pier, multimeshes, element.instance_count])
+	var cell_size := float(CourseInstance.SCENERY_CELL_SIZE_M)
+	var source := element.lod(0)
+	var source_vertices := source.vertices()
+	var source_normals := source.normals()
+	var source_indices := source.indices()
+	var seen := {}
+	var keys: Array[String] = []
+	var assigned := not cells.is_empty()
+	var unculled := not cells.is_empty()
+	var contained := not cells.is_empty()
+	var placed := not cells.is_empty()
+	var lit := not cells.is_empty()
+	for cell in cells:
+		var key: Variant = cell.get_meta(&"course_scenery_cell", null)
+		var indices: Array = cell.get_meta(&"course_instance_indices", [])
+		var retained: Array = cell.get_meta(&"course_instance_transforms", [])
+		var bounds := cell.custom_aabb
+		keys.append("%d,%d,%d" % [key.x, key.y, key.z] if key is Vector3i else "")
+		unculled = unculled and cell.visible and cell.visibility_range_begin == 0.0 and cell.visibility_range_end == 0.0 \
+			and cell.visibility_range_begin_margin == 0.0 and cell.visibility_range_end_margin == 0.0 \
+			and cell.visibility_parent.is_empty()
+		var arrays: Array = cell.mesh.surface_get_arrays(0) if cell.mesh != null and cell.mesh.get_surface_count() == 1 else []
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] if not arrays.is_empty() else PackedVector3Array()
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if not arrays.is_empty() else PackedVector3Array()
+		var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if not arrays.is_empty() else PackedInt32Array()
+		placed = placed and cell.transform == Transform3D() and retained.size() == indices.size() \
+			and vertices.size() == indices.size() * source_vertices.size() \
+			and normals.size() == vertices.size() and triangles.size() == indices.size() * source_indices.size()
+		# A cell is culled as one unit by this box, so it must be set and hold
+		# every pier vertex.
+		contained = contained and bounds.size.x > 0.0 and bounds.size.y > 0.0 and bounds.size.z > 0.0
+		for local in indices.size():
+			var index := int(indices[local])
+			var expected: Transform3D = element.instance(index)["transform"]
+			seen[index] = int(seen.get(index, 0)) + 1
+			var origin := expected.origin
+			assigned = assigned and key == Vector3i(floori(origin.x / cell_size), floori(origin.y / cell_size), floori(origin.z / cell_size)) \
+				and (local == 0 or index > int(indices[local - 1]))
+			placed = placed and local < retained.size() and (retained[local] as Transform3D).is_equal_approx(expected)
+			var normal_basis := expected.basis.inverse().transposed()
+			var offset := local * source_vertices.size()
+			for vertex_index in source_vertices.size():
+				var world := expected * source_vertices[vertex_index]
+				contained = contained and bounds.grow(1.0e-3).has_point(world)
+				if offset + vertex_index < vertices.size():
+					placed = placed and vertices[offset + vertex_index].distance_to(world) <= 1.0e-3
+					lit = lit and normals[offset + vertex_index].distance_to((normal_basis * source_normals[vertex_index]).normalized()) <= 2.0e-3
+			for corner in source_indices.size():
+				if local * source_indices.size() + corner < triangles.size():
+					placed = placed and triangles[local * source_indices.size() + corner] == offset + source_indices[corner]
+	var once := seen.size() == element.instance_count
+	for index in seen:
+		once = once and int(seen[index]) == 1
+	_check(once, "%s: every pier is in exactly one cell" % name)
+	var sorted_keys := keys.duplicate()
+	sorted_keys.sort()
+	_check(assigned and keys == sorted_keys and not keys.has(""),
+		"%s: cells follow the floor(origin / %.0f m) rule in sorted order, piers in descriptor order" % [name, cell_size])
+	_check(unculled, "%s: pier cells have no distance range or visibility parent" % name)
+	_check(placed, "%s: each cell mesh is its piers' mesh placed by their descriptor transforms, winding kept" % name)
+	_check(lit, "%s: cell normals follow each pier's inverse transpose, as a MeshInstance3D draws them" % name)
+	_check(contained, "%s: every cell's bounds contain every vertex of its piers" % name)
+	var reported := 0
+	var reported_unbanded := true
+	var report: Dictionary = p_summary.get("scenery_multimeshes", {})
+	for group in report.get("merged_groups", []):
+		if str(group.get("description_name", "")) == "Bridge/Piers":
+			reported += int(group.get("count", 0))
+			reported_unbanded = reported_unbanded and (group.get("visibility_band", {"x": 0}) as Dictionary).is_empty()
+	for group in report.get("groups", []):
+		reported_unbanded = reported_unbanded and str(group.get("description_name", "")) != "Bridge/Piers"
+	_check(reported == element.instance_count and reported_unbanded,
+		"%s: summary reports every pier once in an unbanded merged cell (%d of %d)" % [name, reported, element.instance_count])
+
+
+## The merged cell mesh keeps each triangle facing the way its normals point,
+## also under a mirroring transform (Godot flips a mirrored MeshInstance3D's
+## winding; a merged mesh must reverse its triangles instead).
+func _check_merged_winding() -> void:
+	var available := _has_static(CourseInstance, MERGED_METHOD)
+	_check(available, "CourseSceneInstance exposes %s()" % MERGED_METHOD)
+	if not available:
+		return
+	var box := BoxMesh.new()
+	var source: Array = box.get_mesh_arrays()
+	var transforms: Array[Transform3D] = [
+		Transform3D(Basis.from_scale(Vector3(1.0, 30.0, 1.0)).rotated(Vector3.UP, 0.7), Vector3(10.0, -4.0, 3.0)),
+		Transform3D(Basis.from_scale(Vector3(-1.0, 2.0, 1.0)), Vector3(-5.0, 0.0, 0.0)),
+	]
+	var mesh: ArrayMesh = _instance_script.call(MERGED_METHOD, source, transforms)
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var source_vertices: PackedVector3Array = source[Mesh.ARRAY_VERTEX]
+	var source_normals: PackedVector3Array = source[Mesh.ARRAY_NORMAL]
+	var source_triangles: PackedInt32Array = source[Mesh.ARRAY_INDEX]
+	var agrees := triangles.size() == source_triangles.size() * transforms.size() and vertices.size() == source_vertices.size() * transforms.size()
+	for copy in transforms.size():
+		for corner in range(0, source_triangles.size(), 3):
+			if not agrees:
+				break
+			var a := source_triangles[corner]
+			var b := source_triangles[corner + 1]
+			var c := source_triangles[corner + 2]
+			var before := (source_vertices[b] - source_vertices[a]).cross(source_vertices[c] - source_vertices[a]).dot(source_normals[a])
+			var t := copy * source_triangles.size() + corner
+			var p := vertices[triangles[t]]
+			var after := (vertices[triangles[t + 1]] - p).cross(vertices[triangles[t + 2]] - p).dot(normals[triangles[t]])
+			agrees = agrees and signf(before) == signf(after) and before != 0.0
+	_check(agrees, "merged cell triangles face their normals, also under a mirroring transform")
 
 
 ## Reads one instance's render nodes (ordered by level) into the visibility
@@ -479,8 +640,39 @@ func _check_look_carry(p_scene: CourseBaker.SceneDescription) -> void:
 		carried = carried and materials[key] == multi.material_override
 		cells += 1
 	_check(cells > 0, "looked build has MultiMesh cells")
+	_check_merged_look_carry(p_scene, built["root"], binding)
 	_check(carried, "every MultiMesh cell carries the element material and its LOD's vertex colours")
 	(built["root"] as Node).free()
+
+
+## Merged pier cells carry the pier material (one shared material with the
+## look binding's settings; the build binds its own copy) and, per pier, the
+## look's vertex colours.
+func _check_merged_look_carry(p_scene: CourseBaker.SceneDescription, p_root: Node, p_binding: CourseLook.Binding) -> void:
+	var colors := p_binding.vertex_colors("bridge_piers", 0)
+	var bound := p_binding.element_material("bridge_piers") as BaseMaterial3D
+	var cells := 0
+	var colored := not colors.is_empty()
+	var materials := {}
+	var same_settings := bound != null
+	for node in p_root.find_children("SceneryCell_*", "MeshInstance3D", true, false):
+		var cell := node as MeshInstance3D
+		if str(cell.get_parent().get_parent().get_meta(&"course_description_name", "")) != "Bridge/Piers":
+			continue
+		var count := (cell.get_meta(&"course_instance_indices", []) as Array).size()
+		var expected := PackedColorArray()
+		for _copy in count:
+			expected.append_array(colors)
+		var actual: Variant = cell.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		colored = colored and actual is PackedColorArray and actual == expected
+		var material := cell.material_override as BaseMaterial3D
+		materials[material] = true
+		same_settings = same_settings and material != null and bound != null \
+			and material.get_class() == bound.get_class() and material.vertex_color_use_as_albedo and bound.vertex_color_use_as_albedo \
+			and material.albedo_color == bound.albedo_color and material.roughness == bound.roughness
+		cells += 1
+	_check(cells > 0 and colored, "%s: merged pier cells carry every pier's look colours (%d cells)" % [p_scene.course_id, cells])
+	_check(cells > 0 and materials.size() == 1 and same_settings, "%s: merged pier cells share the look's pier material" % p_scene.course_id)
 
 
 func _check_distance_disagreement_refused(p_scene: CourseBaker.SceneDescription) -> void:
