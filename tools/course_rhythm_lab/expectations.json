@@ -1,6 +1,6 @@
 {
   "schema": "roadstorm.course_rhythm_lab.expectations.v1",
-  "note": "Current verdict of each catalog course under rhythm_thresholds.provisional.v1, with findings the lab must keep detecting. A course reshape or retag that changes a verdict must update its entry in the same change. Recorded 2026-12-03 (J19).",
+  "note": "Current verdict of each catalog course under rhythm_thresholds.provisional.v1, with findings the lab must keep detecting. A course reshape or retag that changes a verdict must update its entry in the same change. Recorded 2026-12-03 (J19); Alpine, Canyon, Stormpeak and Emerald updated 2026-12-06 after the J33/J34 0.2.0 reshape.",
   "courses": {
     "course.riviera_run": {
       "verdict": "pass",
@@ -9,54 +9,48 @@
       "note": "Reference course. Passes with advisory profile-tag findings only."
     },
     "course.emerald_rally": {
-      "verdict": "fail",
+      "verdict": "pass",
       "single_direction_loop": false,
-      "required_findings": [
-        {"code": "grid_zone_not_straight", "severity": "failure"},
-        {"code": "plan_tag_unsupported", "tag": "tight_medium_sequence", "section_id": "emerald_rally.13_cascade_bend"},
-        {"code": "requirement_unmet", "requirement": "crest_or_compression"}
-      ],
-      "note": "Grid sits in a 34 m bend (J33). Corner, sequence and profile tags are also unsupported."
+      "required_findings": [],
+      "note": "0.2.0 reshape (J33): the grid sits on the straight start return; every tag verifies."
     },
     "course.metro_sunset": {
       "verdict": "fail",
       "single_direction_loop": false,
       "required_findings": [
-        {"code": "plan_tag_unsupported", "tag": "medium_corner", "section_id": "metro_sunset.16_crane_return"},
-        {"code": "requirement_unmet", "requirement": "acceleration_straight"},
-        {"code": "requirement_unmet", "requirement": "sustained_climb_or_descent"}
+        {
+          "code": "plan_tag_unsupported",
+          "tag": "medium_corner",
+          "section_id": "metro_sunset.16_crane_return"
+        },
+        {
+          "code": "requirement_unmet",
+          "requirement": "acceleration_straight"
+        },
+        {
+          "code": "requirement_unmet",
+          "requirement": "sustained_climb_or_descent"
+        }
       ],
       "note": "Grid passes. Several corner tags misclassify their radius and the profile is nearly flat; no reshape job owns Metro yet."
     },
     "course.alpine_switchback": {
-      "verdict": "fail",
-      "single_direction_loop": true,
-      "required_findings": [
-        {"code": "plan_tag_unsupported", "tag": "tight_corner", "section_id": "alpine_switchback.04_switchback_hairpin"},
-        {"code": "plan_tag_unsupported", "tag": "tight_medium_sequence", "section_id": "alpine_switchback.03_switchback_entry"},
-        {"code": "requirement_unmet", "requirement": "tight_medium_sequences"}
-      ],
-      "note": "Convex single-direction loop; the hairpin is a 178 m bend (J33)."
+      "verdict": "pass",
+      "single_direction_loop": false,
+      "required_findings": [],
+      "note": "0.2.0 reshape (J33): hairpin stack, crest traverse and downhill esses; mixed left/right rhythm."
     },
     "course.canyon_voltage": {
-      "verdict": "fail",
-      "single_direction_loop": true,
-      "required_findings": [
-        {"code": "plan_tag_unsupported", "tag": "tight_corner", "section_id": "canyon_voltage.04_gorge_compression"},
-        {"code": "plan_tag_unsupported", "tag": "tight_medium_sequence", "section_id": "canyon_voltage.09_red_rock_esses"},
-        {"code": "requirement_unmet", "requirement": "tight_medium_sequences"}
-      ],
-      "note": "Convex single-direction loop; esses and gorge corners are 250-320 m bends (J34)."
+      "verdict": "pass",
+      "single_direction_loop": false,
+      "required_findings": [],
+      "note": "0.2.0 reshape (J34): cambered gorge sequence, rolling ridge and red-rock chicane; mixed rhythm."
     },
     "course.stormpeak_finale": {
-      "verdict": "fail",
-      "single_direction_loop": true,
-      "required_findings": [
-        {"code": "plan_tag_unsupported", "tag": "tight_corner", "section_id": "stormpeak_finale.05_summit_tight_right"},
-        {"code": "plan_tag_unsupported", "tag": "tight_medium_sequence", "section_id": "stormpeak_finale.09_turbine_esses"},
-        {"code": "requirement_unmet", "requirement": "tight_medium_sequences"}
-      ],
-      "note": "Convex single-direction loop; the summit tight right is a 114 m bend (J34)."
+      "verdict": "pass",
+      "single_direction_loop": false,
+      "required_findings": [],
+      "note": "0.2.0 reshape (J34): four technical sequences with wide exits; mixed rhythm."
     }
   }
 }

@@ -10,6 +10,15 @@ const SCHEMA := "roadstorm.time_attack_medal_catalog.v1"
 const STOCK_CONFIGURATION_HASH := "bf11299ed6cfcaffbc7c5c7bfbc2b62741a66613414d13687e2c0538fdfd8803"
 const HANDLING_REVISION := "0.2.0-drift.1"
 const RECIPE_SHA256 := "246e4e654dff288b1d6ffb23862c559d55262e8e8db09cb152037ce8b571c6ec"
+const CATALOG_SOURCE_REVISION := "94158595081fa1d861c4242cb535c9fe4dfbf393"
+## Known measurement sources. An entry may name its own `source_revision`;
+## otherwise it inherits the catalog's. An unknown source refuses the entry,
+## so catalog data alone cannot claim new provenance. The reshape overlay is
+## an uncommitted snapshot; its entries record the measured archive SHA-256.
+const PROVENANCE_BY_SOURCE := {
+	CATALOG_SOURCE_REVISION: "Exact-drift source 94158595081fa1d861c4242cb535c9fe4dfbf393; reference-lap-lab.route-local.v2; five clean deterministic stock Comet laps",
+	"course-reshape-20261206": "Course reshape 0.2.0 overlay on d85e97ef2ff9e82b57e6f47b07495d89105e66be; reference-lap-lab.route-local.v2; five clean deterministic stock Comet laps",
+}
 
 
 static func for_identity(identity: Dictionary, course_source_sha256: String, recipe_sha256: String) -> Dictionary:
@@ -19,7 +28,7 @@ static func for_identity(identity: Dictionary, course_source_sha256: String, rec
 		return {}
 	var catalog: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 	if not catalog is Dictionary or catalog.get("schema") != SCHEMA \
-			or catalog.get("source_revision") != "94158595081fa1d861c4242cb535c9fe4dfbf393" \
+			or catalog.get("source_revision") != CATALOG_SOURCE_REVISION \
 			or catalog.get("engine_revision") != identity.get("engine_revision", "") \
 			or catalog.get("drift_phase_revision") != Drift.RULE_REVISION \
 			or not catalog.get("entries") is Array:
@@ -34,11 +43,14 @@ static func for_identity(identity: Dictionary, course_source_sha256: String, rec
 		if not (median is int or median is float) or not is_finite(float(median)) \
 				or float(median) <= 0.0 or float(median) > SessionCode.MAX_DURATION_US or float(median) != floorf(float(median)):
 			return {}
+		var source: Variant = entry.get("source_revision", CATALOG_SOURCE_REVISION)
+		if not source is String or not PROVENANCE_BY_SOURCE.has(source):
+			return {}
 		median = int(median)
 		return {
 			"schema": SessionCode.REFERENCE_SCHEMA,
 			"revision": "roadstorm.ta.measured." + str(identity.get("course_id", "")) + "." + str(median),
-			"provenance": "Exact-drift source 94158595081fa1d861c4242cb535c9fe4dfbf393; reference-lap-lab.route-local.v2; five clean deterministic stock Comet laps",
+			"provenance": PROVENANCE_BY_SOURCE[source],
 			"measured": true,
 			"flying_lap_median_us": median,
 			"binding": identity.duplicate(true),

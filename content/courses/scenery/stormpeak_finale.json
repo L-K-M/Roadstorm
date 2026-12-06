@@ -1,12 +1,12 @@
 {
   "schema": "roadstorm.course_scenery.v1",
   "course_id": "course.stormpeak_finale",
-  "recipe_revision": "0.1.0",
+  "recipe_revision": "0.2.0",
   "status": "stub",
   "authored_against": {
-    "road_revision": "0.1.0"
+    "road_revision": "0.2.0"
   },
-  "notes": "Stub recipe. Declares the three GAME_DESIGN set pieces with placeholder placements keyed by section. The route is due for reshaping (J34); re-run the loader after the reshape and re-key any stale references.",
+  "notes": "Re-keyed to the reshaped 0.2.0 road (J34): dam beside the climb, portal at the end of the mountain tunnel, storm vista ahead-left of the tunnel exit beyond the storm sweeper, turbines along the descending ridge and the summit beyond the finish straight. Placements are provisional and have no human visual review.",
   "environment": {
     "palette_id": "stormpeak_finale",
     "palette_keywords": [
@@ -37,25 +37,36 @@
     "chevron_spacing_m": 10.0,
     "decision_points": [
       {
-        "decision_id": "stormpeak_finale.dp.summit_tight_right",
+        "decision_id": "stormpeak_finale.dp.summit_left",
         "at": {
-          "section_id": "stormpeak_finale.05_summit_tight_right",
+          "section_id": "stormpeak_finale.05_summit_left",
+          "fraction": 0.0
+        },
+        "direction": "left",
+        "severity": "tight",
+        "braking_warning_m": 150.0,
+        "chevron_count": 3
+      },
+      {
+        "decision_id": "stormpeak_finale.dp.summit_hairpin",
+        "at": {
+          "section_id": "stormpeak_finale.06_summit_hairpin",
           "fraction": 0.0
         },
         "direction": "right",
-        "severity": "tight",
-        "braking_warning_m": 150.0,
+        "severity": "hairpin",
+        "braking_warning_m": 40.0,
         "chevron_count": 4
       },
       {
         "decision_id": "stormpeak_finale.dp.turbine_esses",
         "at": {
-          "section_id": "stormpeak_finale.09_turbine_esses",
+          "section_id": "stormpeak_finale.18_turbine_esses_right",
           "fraction": 0.0
         },
         "direction": "right",
         "severity": "tight",
-        "braking_warning_m": 150.0,
+        "braking_warning_m": 120.0,
         "chevron_count": 4
       }
     ]
@@ -66,11 +77,11 @@
       "kind": "dam",
       "range": {
         "from": {
-          "section_id": "stormpeak_finale.03_dam_spillway",
+          "section_id": "stormpeak_finale.03_dam_climb",
           "fraction": 0.2
         },
         "to": {
-          "section_id": "stormpeak_finale.03_dam_spillway",
+          "section_id": "stormpeak_finale.03_dam_climb",
           "fraction": 0.8
         }
       },
@@ -92,11 +103,11 @@
       "kind": "tunnel_portal",
       "range": {
         "from": {
-          "section_id": "stormpeak_finale.06_tunnel_crest",
+          "section_id": "stormpeak_finale.11_mountain_tunnel",
           "fraction": 0.96
         },
         "to": {
-          "section_id": "stormpeak_finale.06_tunnel_crest",
+          "section_id": "stormpeak_finale.11_mountain_tunnel",
           "fraction": 1.0
         }
       },
@@ -119,11 +130,11 @@
       "kind": "storm_vista",
       "range": {
         "from": {
-          "section_id": "stormpeak_finale.07_storm_light_burst",
+          "section_id": "stormpeak_finale.15_storm_sweeper",
           "fraction": 0.2
         },
         "to": {
-          "section_id": "stormpeak_finale.07_storm_light_burst",
+          "section_id": "stormpeak_finale.15_storm_sweeper",
           "fraction": 0.8
         }
       },
@@ -145,11 +156,11 @@
       "kind": "turbine_ridge",
       "range": {
         "from": {
-          "section_id": "stormpeak_finale.08_turbine_sweeper",
+          "section_id": "stormpeak_finale.16_ridge_descent",
           "fraction": 0.2
         },
         "to": {
-          "section_id": "stormpeak_finale.08_turbine_sweeper",
+          "section_id": "stormpeak_finale.16_ridge_descent",
           "fraction": 0.8
         }
       },
@@ -171,11 +182,11 @@
       "kind": "summit",
       "range": {
         "from": {
-          "section_id": "stormpeak_finale.12_finish_return",
+          "section_id": "stormpeak_finale.27_finish_return",
           "fraction": 0.3
         },
         "to": {
-          "section_id": "stormpeak_finale.12_finish_return",
+          "section_id": "stormpeak_finale.27_finish_return",
           "fraction": 0.7
         }
       },
@@ -200,11 +211,11 @@
       "mode": "continuous",
       "range": {
         "from": {
-          "section_id": "stormpeak_finale.03_dam_spillway",
+          "section_id": "stormpeak_finale.03_dam_climb",
           "fraction": 0.3
         },
         "to": {
-          "section_id": "stormpeak_finale.03_dam_spillway",
+          "section_id": "stormpeak_finale.03_dam_climb",
           "fraction": 0.7
         }
       },
@@ -220,11 +231,11 @@
       "mode": "continuous",
       "range": {
         "from": {
-          "section_id": "stormpeak_finale.08_turbine_sweeper",
+          "section_id": "stormpeak_finale.16_ridge_descent",
           "fraction": 0.0
         },
         "to": {
-          "section_id": "stormpeak_finale.08_turbine_sweeper",
+          "section_id": "stormpeak_finale.16_ridge_descent",
           "fraction": 1.0
         }
       },
@@ -272,11 +283,11 @@
       "zone_id": "stormpeak_finale.az.mountain_tunnel",
       "range": {
         "from": {
-          "section_id": "stormpeak_finale.06_tunnel_crest",
+          "section_id": "stormpeak_finale.11_mountain_tunnel",
           "fraction": 0.0
         },
         "to": {
-          "section_id": "stormpeak_finale.06_tunnel_crest",
+          "section_id": "stormpeak_finale.11_mountain_tunnel",
           "fraction": 1.0
         }
       },
@@ -290,11 +301,11 @@
       "kind": "exposure_shift",
       "range": {
         "from": {
-          "section_id": "stormpeak_finale.06_tunnel_crest",
+          "section_id": "stormpeak_finale.11_mountain_tunnel",
           "fraction": 0.05
         },
         "to": {
-          "section_id": "stormpeak_finale.06_tunnel_crest",
+          "section_id": "stormpeak_finale.11_mountain_tunnel",
           "fraction": 0.95
         }
       },
@@ -303,7 +314,7 @@
   ],
   "race_layout": {
     "grid": {
-      "section_id": "stormpeak_finale.12_finish_return",
+      "section_id": "stormpeak_finale.27_finish_return",
       "columns": 2,
       "rows": 4,
       "column_spacing_m": 3.2,

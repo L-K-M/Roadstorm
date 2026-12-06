@@ -25,7 +25,8 @@ in the printed run directory for inspection.
 ## Checks
 
 `validate_source.py` uses only the Python standard library. It checks exact
-source keys, types, finite vectors, 12 closed spans, unique section IDs, the
+source keys, types, finite vectors, one closed span per knot (23, 23 and 27
+after the 0.2.0 reshape), unique section IDs, the
 9–20 m design width band, +/-12 degree bank band, and the cohort surface
 allowlist (`asphalt`, `concrete`, `gravel`). The shared Godot source parser treats
 surface IDs as route-local strings; the cohort allowlist is an additional

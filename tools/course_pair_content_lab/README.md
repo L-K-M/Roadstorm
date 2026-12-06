@@ -5,6 +5,11 @@ Focused source-content validation for the two owned closed-loop recipes,
 are the complete owned deliverable. No central scene, project file, RaceWorld,
 manifest, art or release artifact is modified.
 
+`generate_sources.py` now writes only `metro_sunset.json`. The reshaped
+Emerald Rally 0.2.0 source comes from
+[`tools/course_reshape_lab/`](../course_reshape_lab/generate_reshaped_courses.py);
+this lab still validates it.
+
 ## Run
 
 From the repository root:

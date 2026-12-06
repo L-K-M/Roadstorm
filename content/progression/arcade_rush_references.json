@@ -1,7 +1,7 @@
 {
   "entries": {
     "course.alpine_switchback/car.arrowhead": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -13,30 +13,30 @@
           0
         ],
         "racer": [
-          394894,
-          343643,
-          341627,
-          259206
+          84673,
+          117307,
+          172154,
+          477688
         ],
         "rookie": [
-          394894,
-          343643,
-          341627,
-          259206
+          84673,
+          117307,
+          172154,
+          477688
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 aa78a952f69174f80981b9d6c9b9f40fe3232c1feac7a1cb47862fe453f88cb4",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 e0bdcd5c39e16730a936ce24aeef8ed0af307d576b38d0e4fbeb94c93115cf8e",
       "recipe_sha256": "75713980314fb929bccf0b592481e520d86e4d8b8a9c2b247172b0c0ba1a1ce4",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        33945744,
-        32488026,
-        32190449,
-        31342304
+        38030361,
+        34462126,
+        33827995,
+        31959236
       ]
     },
     "course.alpine_switchback/car.balanced_starter": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -48,30 +48,30 @@
           0
         ],
         "racer": [
-          750801,
-          738109,
-          660271,
-          640075
+          142517,
+          180333,
+          207352,
+          852238
         ],
         "rookie": [
-          750801,
-          738109,
-          660271,
-          640075
+          142517,
+          180333,
+          207352,
+          852238
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 eca16f460b17abbbdbfa5aa57332e54bc1290fe26b212b325398029495bda0ed",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 7351544e66f92e9cc85bc27716cc3dba72511d050a99077883aa08ede29f977b",
       "recipe_sha256": "246e4e654dff288b1d6ffb23862c559d55262e8e8db09cb152037ce8b571c6ec",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        33362531,
-        32171736,
-        31804973,
-        31072870
+        37454667,
+        34279001,
+        33598197,
+        31746365
       ]
     },
     "course.alpine_switchback/car.longshot": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -83,30 +83,30 @@
           0
         ],
         "racer": [
-          307957,
-          247263,
-          270291,
-          163531
+          61599,
+          87656,
+          139415,
+          357632
         ],
         "rookie": [
-          307957,
-          247263,
-          270291,
-          163531
+          61599,
+          87656,
+          139415,
+          357632
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 9045ad606da849ff745087b5e54f916db08d5e30d24a294b806e51f16e301ade",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 f7513af8a6ca27b44e4b071310e6008ffbbd38f2b4caff72fab7301e2b8f9138",
       "recipe_sha256": "bad4517e07406ee2da594744d3c92140c3e246296486b77a6d599d19dd0bad0b",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        32654665,
-        31699360,
-        31230034,
-        30646264
+        36889010,
+        34038761,
+        33321292,
+        31451790
       ]
     },
     "course.alpine_switchback/car.meridian": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -118,30 +118,30 @@
           0
         ],
         "racer": [
-          382017,
-          322301,
-          331242,
-          238581
+          69776,
+          109414,
+          167487,
+          455488
         ],
         "rookie": [
-          382017,
-          322301,
-          331242,
-          238581
+          69776,
+          109414,
+          167487,
+          455488
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 f246d8b90697bb0436839d64733b26445c35fd11fa235013d089ad94468778ef",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 8c01e252db095852b0ff960126eb6e0a096cff56bffe3a0fddc13928d21dff78",
       "recipe_sha256": "e113ec8f78e8bf39c89b92befd3d124db8c4854a3bff407c6f20401be9e1d73b",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        33939715,
-        32452167,
-        32139672,
-        31303090
+        38059276,
+        34454205,
+        33810832,
+        31940559
       ]
     },
     "course.alpine_switchback/car.prism": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -153,30 +153,30 @@
           0
         ],
         "racer": [
-          362726,
-          303249,
-          313547,
-          216260
+          78791,
+          102108,
+          160138,
+          427266
         ],
         "rookie": [
-          362726,
-          303249,
-          313547,
-          216260
+          78791,
+          102108,
+          160138,
+          427266
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 a7f649382d7f16cfaf31eb2d37cd4f67c7ab322b721b7ac8926301444bc3511e",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 88074f3c40da355ab6f8001bd685d19f2c05bac2a36c75f8eec11d8480776102",
       "recipe_sha256": "e8de61d77797e39bdc213db097b04a3e85c71e602bbb8b884be8a2592faf8edd",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        33505293,
-        32148404,
-        31760844,
-        31029649
+        37700717,
+        34289590,
+        33609337,
+        31737289
       ]
     },
     "course.alpine_switchback/car.rook": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -188,30 +188,30 @@
           0
         ],
         "racer": [
-          353589,
-          301155,
-          304907,
-          226341
+          68084,
+          101132,
+          157307,
+          422199
         ],
         "rookie": [
-          353589,
-          301155,
-          304907,
-          226341
+          68084,
+          101132,
+          157307,
+          422199
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 740c1ac393530462072ebb495144229213311bca45f812a2013a33617291229b",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 765dc10dd4236630f7913ed5f989d78af12e459e65963f9f678f7c84d71f3996",
       "recipe_sha256": "b3f7f2e21a405911d49a147a0576660e90418987e90db43449b3fa0bba2b860f",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        33357629,
-        32149582,
-        31779175,
-        31051978
+        37476839,
+        34278553,
+        33596938,
+        31739737
       ]
     },
     "course.alpine_switchback/car.sandhammer": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -223,30 +223,30 @@
           0
         ],
         "racer": [
-          319666,
-          263871,
-          278034,
-          176738
+          64235,
+          93442,
+          141624,
+          370496
         ],
         "rookie": [
-          319666,
-          263871,
-          278034,
-          176738
+          64235,
+          93442,
+          141624,
+          370496
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 35f65a588461e984fd59c296faff4c1004cb88bb20e56eecf7d37ea135b6a2bc",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 38c96f6f0233446dc9c72269787ad345531e85ac4f96833a6a1a3c67e7544c02",
       "recipe_sha256": "a8718cd0877b99b5d5d5d37d267a4c13c8f1d52da7a21f077fd58525c75c4c64",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        32661079,
-        31724439,
-        31255810,
-        30676001
+        36889033,
+        34060758,
+        33343856,
+        31474702
       ]
     },
     "course.alpine_switchback/car.slidewinder": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -258,30 +258,30 @@
           0
         ],
         "racer": [
-          499257,
-          451026,
-          429683,
-          345254
+          73298,
+          113060,
+          165158,
+          569552
         ],
         "rookie": [
-          499257,
-          451026,
-          429683,
-          345254
+          73298,
+          113060,
+          165158,
+          569552
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 f8eb4d99119b664f928e7b2969f465721bb3ed249d92fee5ef5015d058373455",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 bf72a6a468cbfefd1ea3a10f7f2a3411e1c996937a45343f1b8e78400df67c83",
       "recipe_sha256": "9514f98515a94369a9fb8a90a73c15a2aaf120f8035788d1c5ca550f5ea87a82",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        33397298,
-        32046517,
-        31650397,
-        30947232
+        37582853,
+        34227218,
+        33537098,
+        31677514
       ]
     },
     "course.alpine_switchback/car.sparrow": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -293,30 +293,30 @@
           0
         ],
         "racer": [
-          587158,
-          566777,
-          515134,
-          474391
+          100826,
+          141863,
+          187527,
+          693862
         ],
         "rookie": [
-          587158,
-          566777,
-          515134,
-          474391
+          100826,
+          141863,
+          187527,
+          693862
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 c38574ca938028adf243e3d563e77888fa2532c14ab7e8131138dbcc7318e189",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 44cfaa614ba8614b58378c9fd78d147804a1eb8d0de455b0cf7b89b8ff16d7cc",
       "recipe_sha256": "8c00042afad609e95d52bd651ef77f0de59da165767d31f2f550866bc9bb879e",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        33942252,
-        32537709,
-        32256709,
-        31427854
+        37869378,
+        34454162,
+        33836580,
+        31995667
       ]
     },
     "course.alpine_switchback/car.thunderbrick": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -328,30 +328,30 @@
           0
         ],
         "racer": [
-          315378,
-          252644,
-          275271,
-          170838
+          65489,
+          89236,
+          140754,
+          361703
         ],
         "rookie": [
-          315378,
-          252644,
-          275271,
-          170838
+          65489,
+          89236,
+          140754,
+          361703
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 b2bd2707ba8aa7cc7e1649d58d86509db32d85259206781d8eb05155ca8d5f7c",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 d9fa1a53571a5d8e943cf2683dd10764c4e7d248ef5af890f5921f2b61d17a32",
       "recipe_sha256": "9119557d70168c40762d5f0a3a19902f2b1c78bd472d7d53748cd1f83c934981",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        32596170,
-        31688627,
-        31210485,
-        30642922
+        36827809,
+        34043644,
+        33323690,
+        31453299
       ]
     },
     "course.alpine_switchback/car.trailbox": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -363,30 +363,30 @@
           0
         ],
         "racer": [
-          369931,
-          320831,
-          321272,
-          238764
+          81990,
+          108608,
+          162587,
+          442534
         ],
         "rookie": [
-          369931,
-          320831,
-          321272,
-          238764
+          81990,
+          108608,
+          162587,
+          442534
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 255fab163d3e5939e3549af7cf8a0280ee342fdfe3fe2eed4ef45420ac6d9f64",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 d364b6ddfb489e274c8602643b1a079a3bb8cb0020a9c6bf5ba6c2b3e10732e9",
       "recipe_sha256": "510c3f7842d816cfc8b70f0542bbf8b844e1277515577b5ca6ee430872db05b1",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        33551198,
-        32288123,
-        31946281,
-        31181200
+        37627761,
+        34346603,
+        33683331,
+        31831928
       ]
     },
     "course.alpine_switchback/car.vortex": {
-      "course_sha256": "8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616",
+      "course_sha256": "70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -398,30 +398,30 @@
           0
         ],
         "racer": [
-          340249,
-          282441,
-          292880,
-          192155
+          74350,
+          98124,
+          149406,
+          395142
         ],
         "rookie": [
-          340249,
-          282441,
-          292880,
-          192155
+          74350,
+          98124,
+          149406,
+          395142
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 7d8cec1964c7e93b52afa642c44eae5050df26b606ab3658e34d32ece180ff56",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 34a0b498977ea06c3351f092a969eabdf51b8a21bdb278b4b9f0526741dd5f1d",
       "recipe_sha256": "1589948981db53747e1bcf5bc798ebf62d910bdd2345b3a81cca3ec6e1374f19",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        33021868,
-        31928010,
-        31501654,
-        30849495
+        37217702,
+        34157377,
+        33457738,
+        31593926
       ]
     },
     "course.canyon_voltage/car.arrowhead": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -433,30 +433,30 @@
           0
         ],
         "racer": [
-          384803,
-          265116,
-          315301,
-          111729
+          92389,
+          320439,
+          48205,
+          36414
         ],
         "rookie": [
-          384803,
-          265116,
-          315301,
-          111729
+          92389,
+          320439,
+          48205,
+          36414
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 17645abac65cba9284fb21276eb939c5f6f6fc8a819dd62fea6b93ebb538d9a4",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 93995801eb5dd97c48510468bbe8ebe1957769ffed45ed36fb3ad55f4c85f99d",
       "recipe_sha256": "75713980314fb929bccf0b592481e520d86e4d8b8a9c2b247172b0c0ba1a1ce4",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        35192664,
-        34239294,
-        33547247,
-        32355554
+        30543443,
+        34142421,
+        31677806,
+        32351334
       ]
     },
     "course.canyon_voltage/car.balanced_starter": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -468,30 +468,30 @@
           0
         ],
         "racer": [
-          823080,
-          734345,
-          663114,
-          503697
+          239928,
+          324442,
+          116149,
+          117243
         ],
         "rookie": [
-          823080,
-          734345,
-          663114,
-          503697
+          239928,
+          324442,
+          116149,
+          117243
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 61dc1175916d452f4fba12b8967cd5c0f40dbd1f678f47d4914f0e190f30a7c2",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 3fa0bce1915ea95f3779aa7ab2404916329fb9fec3525bf1f99bdee9090b71c5",
       "recipe_sha256": "246e4e654dff288b1d6ffb23862c559d55262e8e8db09cb152037ce8b571c6ec",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        34694573,
-        34001350,
-        33239899,
-        32207501
+        30081452,
+        33946425,
+        31596420,
+        32142103
       ]
     },
     "course.canyon_voltage/car.longshot": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -503,30 +503,30 @@
           0
         ],
         "racer": [
-          257737,
-          175862,
-          240158,
-          81440
+          71206,
+          217911,
+          38458,
+          29793
         ],
         "rookie": [
-          257737,
-          175862,
-          240158,
-          81440
+          71206,
+          217911,
+          38458,
+          29793
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 dca73e3bc093bc7661fb2f63b8ac5260371a64ef92a2e60defe0573f57e794ee",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 2900670a7f483e628e0204a0bfe2536ed3ffab96d34782121826f28fc7d4e32d",
       "recipe_sha256": "bad4517e07406ee2da594744d3c92140c3e246296486b77a6d599d19dd0bad0b",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        34146354,
-        33633251,
-        32750801,
-        31972379
+        29618435,
+        33691450,
+        31516675,
+        31860409
       ]
     },
     "course.canyon_voltage/car.meridian": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -538,30 +538,30 @@
           0
         ],
         "racer": [
-          365716,
-          248739,
-          301479,
-          99666
+          85769,
+          302555,
+          47464,
+          33272
         ],
         "rookie": [
-          365716,
-          248739,
-          301479,
-          99666
+          85769,
+          302555,
+          47464,
+          33272
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 516598f587ff19e26a9d65b5e142b25e7e307bb29822e14948bce1938b930220",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 3d8dfad3026623a79f66a3705ffc2c448fbd7125cf4ba1891e74c84851767a90",
       "recipe_sha256": "e113ec8f78e8bf39c89b92befd3d124db8c4854a3bff407c6f20401be9e1d73b",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        35212718,
-        34203843,
-        33502697,
-        32342133
+        30577439,
+        34120254,
+        31680670,
+        32334748
       ]
     },
     "course.canyon_voltage/car.prism": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -573,30 +573,30 @@
           0
         ],
         "racer": [
-          329574,
-          225831,
-          284626,
-          97593
+          84273,
+          279055,
+          48519,
+          34398
         ],
         "rookie": [
-          329574,
-          225831,
-          284626,
-          97593
+          84273,
+          279055,
+          48519,
+          34398
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 4d2b8dd1882916cc08552fcad7fcfe17a3356cfb812d847a868c20f4caeececf",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 891693fecd006b3cd6ea7df2cc0b63b4b693dcb49083739a6ebc401f2d3cef04",
       "recipe_sha256": "e8de61d77797e39bdc213db097b04a3e85c71e602bbb8b884be8a2592faf8edd",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        34859742,
-        33968411,
-        33183689,
-        32187598
+        30282364,
+        33950620,
+        31624679,
+        32137262
       ]
     },
     "course.canyon_voltage/car.rook": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -608,30 +608,30 @@
           0
         ],
         "racer": [
-          328764,
-          233089,
-          276949,
-          99762
+          82927,
+          270430,
+          45298,
+          33028
         ],
         "rookie": [
-          328764,
-          233089,
-          276949,
-          99762
+          82927,
+          270430,
+          45298,
+          33028
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 270852332fe4ee035c46bc9d284d20b5fd936f6aca0ee057306e38b3dbeabcff",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 31c3185be924d1c94a41f7f686a8488142713a501afdc93abdf04024d0a15b2c",
       "recipe_sha256": "b3f7f2e21a405911d49a147a0576660e90418987e90db43449b3fa0bba2b860f",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        34704683,
-        33990066,
-        33222014,
-        32202185
+        30100176,
+        33943362,
+        31605344,
+        32138369
       ]
     },
     "course.canyon_voltage/car.sandhammer": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -643,30 +643,30 @@
           0
         ],
         "racer": [
-          267745,
-          184061,
-          248089,
-          93691
+          74952,
+          228791,
+          41597,
+          31039
         ],
         "rookie": [
-          267745,
-          184061,
-          248089,
-          93691
+          74952,
+          228791,
+          41597,
+          31039
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 1b975bf3d6111a13566cf7b6cae20ac70394c1f03764f40ee7cc024b7df90209",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 210983802b89c44ce6719ba93fa0ce86dfccb6f28154c54577f5bf21de51f7da",
       "recipe_sha256": "a8718cd0877b99b5d5d5d37d267a4c13c8f1d52da7a21f077fd58525c75c4c64",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        34149859,
-        33669109,
-        32791331,
-        32006336
+        29618385,
+        33721768,
+        31546711,
+        31887634
       ]
     },
     "course.canyon_voltage/car.slidewinder": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -678,30 +678,30 @@
           0
         ],
         "racer": [
-          490002,
-          362748,
-          412187,
-          185255
+          113406,
+          256053,
+          54724,
+          50830
         ],
         "rookie": [
-          490002,
-          362748,
-          412187,
-          185255
+          113406,
+          256053,
+          54724,
+          50830
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 1d05704333962bb08a58c224dff20251c3342f1f4b9c9eeaaff4be24688c7078",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 e03a5e2ce0bf6d2c2bc8a3beb0a80f6349f71b2c05dca56aeba5efbf298e3a11",
       "recipe_sha256": "9514f98515a94369a9fb8a90a73c15a2aaf120f8035788d1c5ca550f5ea87a82",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        34780385,
-        33901194,
-        33094476,
-        32142560
+        30215523,
+        33888398,
+        31586001,
+        32078904
       ]
     },
     "course.canyon_voltage/car.sparrow": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -713,30 +713,30 @@
           0
         ],
         "racer": [
-          662437,
-          563167,
-          504496,
-          312514
+          154154,
+          312079,
+          66785,
+          71670
         ],
         "rookie": [
-          662437,
-          563167,
-          504496,
-          312514
+          154154,
+          312079,
+          66785,
+          71670
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 37b94a4f500e2bd160c4f5a9a556e8432e1e95732d803c178b0cf27d916d7efc",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 0d56552872c4d690f35896dfda95512168638d9c14c55b2b5b6b503c41fe9d1a",
       "recipe_sha256": "8c00042afad609e95d52bd651ef77f0de59da165767d31f2f550866bc9bb879e",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        35171581,
-        34299382,
-        33660650,
-        32395285
+        30471022,
+        34153483,
+        31643044,
+        32367931
       ]
     },
     "course.canyon_voltage/car.thunderbrick": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -748,30 +748,30 @@
           0
         ],
         "racer": [
-          262268,
-          181311,
-          242880,
-          91337
+          74835,
+          221165,
+          47471,
+          31915
         ],
         "rookie": [
-          262268,
-          181311,
-          242880,
-          91337
+          74835,
+          221165,
+          47471,
+          31915
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 3047f4d0324a63ea63987397abc2b02db2f03ea1967fc33859faa856d65b9f7c",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 76892c23897f6aa9e8fa0b96e3b9e24838e81195ce40ac7bd4141622b8188d97",
       "recipe_sha256": "9119557d70168c40762d5f0a3a19902f2b1c78bd472d7d53748cd1f83c934981",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        34101179,
-        33641078,
-        32753788,
-        31993022
+        29576701,
+        33698336,
+        31540784,
+        31866672
       ]
     },
     "course.canyon_voltage/car.trailbox": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -783,30 +783,30 @@
           0
         ],
         "racer": [
-          355357,
-          251795,
-          293725,
-          106281
+          87405,
+          289091,
+          46680,
+          35585
         ],
         "rookie": [
-          355357,
-          251795,
-          293725,
-          106281
+          87405,
+          289091,
+          46680,
+          35585
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 0e57460848f70d9cd3df48ecf99a2cf830a5b51f8b8a439f0b733d9286cc0ffb",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 c3922ee3522f8745e77aff79b744bb5f3dec2afcd6aaa71c22d8a1284311121f",
       "recipe_sha256": "510c3f7842d816cfc8b70f0542bbf8b844e1277515577b5ca6ee430872db05b1",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        34859791,
-        34098137,
-        33361319,
-        32275961
+        30226586,
+        34025685,
+        31633851,
+        32222497
       ]
     },
     "course.canyon_voltage/car.vortex": {
-      "course_sha256": "42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6",
+      "course_sha256": "2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -818,30 +818,30 @@
           0
         ],
         "racer": [
-          297501,
-          203721,
-          264323,
-          88847
+          78751,
+          252822,
+          44878,
+          31232
         ],
         "rookie": [
-          297501,
-          203721,
-          264323,
-          88847
+          78751,
+          252822,
+          44878,
+          31232
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 68d6d67806e7b9cb2465510561546e3e9a41968655366e219e5f85e167811c8a",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 d375d46c5b0ebe616bf4455164c30768f97ab9c3b1936a3bf7bea38c4ad81f9f",
       "recipe_sha256": "1589948981db53747e1bcf5bc798ebf62d910bdd2345b3a81cca3ec6e1374f19",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        34435155,
-        33810050,
-        32978582,
-        32084953
+        29878953,
+        33820608,
+        31564254,
+        31997056
       ]
     },
     "course.emerald_rally/car.arrowhead": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -853,30 +853,30 @@
           0
         ],
         "racer": [
-          184754,
-          48950,
-          230465,
-          82840
+          291406,
+          546516,
+          96683,
+          76397
         ],
         "rookie": [
-          184754,
-          48950,
-          230465,
-          82840
+          291406,
+          546516,
+          96683,
+          76397
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 c34f9671546b5dc73aadffba66f9f7bbbbdfb1a3abd35839867588a307d9183c",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 e8f229a18ffdbde59cd4d513fc810b1ece2a22e28d54f314705f996ad7128e0a",
       "recipe_sha256": "75713980314fb929bccf0b592481e520d86e4d8b8a9c2b247172b0c0ba1a1ce4",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        26196333,
-        23105591,
-        20215117,
-        30198503
+        28388737,
+        26992049,
+        24338393,
+        28287469
       ]
     },
     "course.emerald_rally/car.balanced_starter": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -888,30 +888,30 @@
           0
         ],
         "racer": [
-          499769,
-          163957,
-          695704,
-          224420
+          666412,
+          540017,
+          256015,
+          204505
         ],
         "rookie": [
-          499769,
-          163957,
-          695704,
-          224420
+          666412,
+          540017,
+          256015,
+          204505
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 d48cc911df9cf38dd71d679f31a48856f840a9768d29580cf7694bb68cf42610",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 033c8c9a0c20a4eed28e7983c68b3a414fd4337e54714585c4b4b3aa568160d9",
       "recipe_sha256": "246e4e654dff288b1d6ffb23862c559d55262e8e8db09cb152037ce8b571c6ec",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        25674242,
-        23055696,
-        20191558,
-        30097713
+        27885719,
+        26802579,
+        24308708,
+        28105830
       ]
     },
     "course.emerald_rally/car.longshot": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -923,30 +923,30 @@
           0
         ],
         "racer": [
-          125660,
-          30794,
-          146892,
-          61939
+          160412,
+          417684,
+          74347,
+          67467
         ],
         "rookie": [
-          125660,
-          30794,
-          146892,
-          61939
+          160412,
+          417684,
+          74347,
+          67467
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 c4b67565f2c26b2003fcc065b994f6f8724639dc4661217bb53d3f819bf72350",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 21b2019479c88a8f712fe2f18b3f739a525c2f32d0ef45e93207c4fc9babaa02",
       "recipe_sha256": "bad4517e07406ee2da594744d3c92140c3e246296486b77a6d599d19dd0bad0b",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        25107467,
-        22917692,
-        20100759,
-        29994880
+        27405324,
+        26565590,
+        24255923,
+        27874858
       ]
     },
     "course.emerald_rally/car.meridian": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -958,30 +958,30 @@
           0
         ],
         "racer": [
-          178269,
-          44262,
-          212372,
-          75155
+          277352,
+          526817,
+          90743,
+          74456
         ],
         "rookie": [
-          178269,
-          44262,
-          212372,
-          75155
+          277352,
+          526817,
+          90743,
+          74456
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 f39b13697343600f8d0a6b2ecca39ea883ff606a2775dbcc9d4563f2e09b0947",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 da6eab0067edc1bb719c57d7e335724c16f52c79d404c0adb227ec19980b0df9",
       "recipe_sha256": "e113ec8f78e8bf39c89b92befd3d124db8c4854a3bff407c6f20401be9e1d73b",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        26217273,
-        23089651,
-        20204483,
-        30193119
+        28419293,
+        26979331,
+        24337858,
+        28272612
       ]
     },
     "course.emerald_rally/car.prism": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -993,30 +993,30 @@
           0
         ],
         "racer": [
-          165818,
-          39264,
-          189925,
-          77535
+          236911,
+          501127,
+          87978,
+          71935
         ],
         "rookie": [
-          165818,
-          39264,
-          189925,
-          77535
+          236911,
+          501127,
+          87978,
+          71935
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 c2852badf87c8163bb8354b4f837e003a016a8e0c3dd32f392c9d9b3d78c9d90",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 bb22c2af620c723be46b1bbd63b5e622069d71a55e5b882111c1238093152780",
       "recipe_sha256": "e8de61d77797e39bdc213db097b04a3e85c71e602bbb8b884be8a2592faf8edd",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        25860132,
-        23014325,
-        20156050,
-        30120372
+        28102489,
+        26801221,
+        24302129,
+        28113044
       ]
     },
     "course.emerald_rally/car.rook": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -1028,30 +1028,30 @@
           0
         ],
         "racer": [
-          163591,
-          42865,
-          202644,
-          72439
+          240356,
+          476752,
+          87170,
+          69825
         ],
         "rookie": [
-          163591,
-          42865,
-          202644,
-          72439
+          240356,
+          476752,
+          87170,
+          69825
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 165c7243035bca027984a4ce6da95ad35863d97c869be8624a5c852962ce7d6d",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 63e188580b4e38b2aef5117200055a30c68225aba1c6f0030dd5a6628f364e25",
       "recipe_sha256": "b3f7f2e21a405911d49a147a0576660e90418987e90db43449b3fa0bba2b860f",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        25681593,
-        23048979,
-        20190843,
-        30101412
+        27903158,
+        26801880,
+        24314572,
+        28110193
       ]
     },
     "course.emerald_rally/car.sandhammer": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -1063,30 +1063,30 @@
           0
         ],
         "racer": [
-          133665,
-          33615,
-          160464,
-          66996
+          174548,
+          429218,
+          78515,
+          69758
         ],
         "rookie": [
-          133665,
-          33615,
-          160464,
-          66996
+          174548,
+          429218,
+          78515,
+          69758
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 916d9e1586c79c742ebefbdd8e04ccc5720c1677b3680d9a488d76e41030652a",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 ff644eb38061dc5b352c61da599580b8de5a6cde30b059e1d42645fa1c5dc78e",
       "recipe_sha256": "a8718cd0877b99b5d5d5d37d267a4c13c8f1d52da7a21f077fd58525c75c4c64",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        25098420,
-        22943193,
-        20130719,
-        30011911
+        27400731,
+        26584483,
+        24283958,
+        27902414
       ]
     },
     "course.emerald_rally/car.slidewinder": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -1098,30 +1098,30 @@
           0
         ],
         "racer": [
-          224527,
-          63405,
-          320576,
-          98743
+          361929,
+          477853,
+          121701,
+          104008
         ],
         "rookie": [
-          224527,
-          63405,
-          320576,
-          98743
+          361929,
+          477853,
+          121701,
+          104008
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 343bee7580a629c01ae741b8a8005f674048634c975356e3fbf9f0eeceed0bed",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 67da1f352ec43156fd80146c514de339ed6ca95b98deb89064ebeb5cb36eb25a",
       "recipe_sha256": "9514f98515a94369a9fb8a90a73c15a2aaf120f8035788d1c5ca550f5ea87a82",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        25780964,
-        22999717,
-        20149664,
-        30075594
+        28022552,
+        26751848,
+        24291506,
+        28054174
       ]
     },
     "course.emerald_rally/car.sparrow": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -1133,30 +1133,30 @@
           0
         ],
         "racer": [
-          368716,
-          118541,
-          523428,
-          137825
+          505964,
+          535384,
+          165927,
+          125462
         ],
         "rookie": [
-          368716,
-          118541,
-          523428,
-          137825
+          505964,
+          535384,
+          165927,
+          125462
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 f25dee3f4537ca389abf96851a092e2fc46af56cef727e2e151ad1dd5be51f1a",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 fc6720a6f8c7c9cbaff0fee3d5cff62c393d76ed3e9843fbbc42d8858eaed3f2",
       "recipe_sha256": "8c00042afad609e95d52bd651ef77f0de59da165767d31f2f550866bc9bb879e",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        26135914,
-        23173742,
-        20282737,
-        30160905
+        28290581,
+        27028887,
+        24358658,
+        28287997
       ]
     },
     "course.emerald_rally/car.thunderbrick": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -1168,30 +1168,30 @@
           0
         ],
         "racer": [
-          130470,
-          34894,
-          154718,
-          66503
+          162477,
+          425697,
+          77207,
+          72542
         ],
         "rookie": [
-          130470,
-          34894,
-          154718,
-          66503
+          162477,
+          425697,
+          77207,
+          72542
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 aff35b1fb015c6df4ae426e27e28c594f39bd00adf06e652040608f722accebd",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 478a525a404aef929eb4e1c48e637660b85a4718acec30caef0ea4f936367aaa",
       "recipe_sha256": "9119557d70168c40762d5f0a3a19902f2b1c78bd472d7d53748cd1f83c934981",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        25046293,
-        22936069,
-        20131039,
-        30002028
+        27358164,
+        26568110,
+        24285932,
+        27881526
       ]
     },
     "course.emerald_rally/car.trailbox": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -1203,30 +1203,30 @@
           0
         ],
         "racer": [
-          172980,
-          46875,
-          222645,
-          80280
+          264858,
+          508409,
+          92447,
+          81614
         ],
         "rookie": [
-          172980,
-          46875,
-          222645,
-          80280
+          264858,
+          508409,
+          92447,
+          81614
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 a7ebfefc94f828bceb5a13e9a55a5b396d98ef0063a696792e528bdf56b6ede2",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 04fcd32e4cf293acc9cd89ba6f35a8315ce1f7bf8e22b5bbad7d655942697812",
       "recipe_sha256": "510c3f7842d816cfc8b70f0542bbf8b844e1277515577b5ca6ee430872db05b1",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        25833365,
-        23088138,
-        20219284,
-        30136591
+        28038050,
+        26877499,
+        24335045,
+        28179132
       ]
     },
     "course.emerald_rally/car.vortex": {
-      "course_sha256": "ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc",
+      "course_sha256": "f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -1238,26 +1238,26 @@
           0
         ],
         "racer": [
-          144417,
-          36561,
-          174622,
-          69657
+          203355,
+          462151,
+          82135,
+          75361
         ],
         "rookie": [
-          144417,
-          36561,
-          174622,
-          69657
+          203355,
+          462151,
+          82135,
+          75361
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 fdc2009c2b4ff6134c9937643f1fad447c12395e7d99a3ecc949f40af3b0ac8b",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 7ce2e07c7c305d9adbc0aeb647402aa3438b04158bd78ea10b0beb87c9d6e981",
       "recipe_sha256": "1589948981db53747e1bcf5bc798ebf62d910bdd2345b3a81cca3ec6e1374f19",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        25415919,
-        22978219,
-        20137662,
-        30054200
+        27677488,
+        26676653,
+        24279176,
+        27990448
       ]
     },
     "course.metro_sunset/car.arrowhead": {
@@ -2101,7 +2101,7 @@
       ]
     },
     "course.stormpeak_finale/car.arrowhead": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2113,30 +2113,30 @@
           0
         ],
         "racer": [
-          393659,
-          364506,
-          275005,
-          106536
+          90474,
+          133213,
+          103005,
+          133940
         ],
         "rookie": [
-          393659,
-          364506,
-          275005,
-          106536
+          90474,
+          133213,
+          103005,
+          133940
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 64ed15690ab45393b5188643addc1a86e99908ec4bb06ea1f70a75b1cdac4e3f",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 0dacf65fe66b525387c3b1144d4956aab64a3e5e10ded9bd1fde5eadbfec631e",
       "recipe_sha256": "75713980314fb929bccf0b592481e520d86e4d8b8a9c2b247172b0c0ba1a1ce4",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        36739650,
-        36285865,
-        36256393,
-        33549969
+        32460497,
+        30999377,
+        36516319,
+        32650854
       ]
     },
     "course.stormpeak_finale/car.balanced_starter": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2148,30 +2148,30 @@
           0
         ],
         "racer": [
-          826400,
-          819781,
-          577101,
-          513305
+          182119,
+          275901,
+          183116,
+          144184
         ],
         "rookie": [
-          826400,
-          819781,
-          577101,
-          513305
+          182119,
+          275901,
+          183116,
+          144184
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 3337037f080ac6ee1436cce8361b304c647cd0107d4b955ff602827617c3a9ce",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 3e6cd1844535a4b164e7234d6a50da8e7cf86fd405a452e5774b47478528ed9d",
       "recipe_sha256": "246e4e654dff288b1d6ffb23862c559d55262e8e8db09cb152037ce8b571c6ec",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        36208920,
-        35985003,
-        35867089,
-        33382951
+        31952732,
+        30839976,
+        36333980,
+        32368562
       ]
     },
     "course.stormpeak_finale/car.longshot": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2183,30 +2183,30 @@
           0
         ],
         "racer": [
-          268214,
-          259314,
-          209087,
-          82717
+          67020,
+          89068,
+          82669,
+          100088
         ],
         "rookie": [
-          268214,
-          259314,
-          209087,
-          82717
+          67020,
+          89068,
+          82669,
+          100088
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 1ddd2439343a78e134e8f08307cf7ecf6685411d8f9f70b623d27899662bd20c",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 a23997cfc65459e8bf7f4aeda0b0e8f52ac19a7b2022b6179199f2fab574aecd",
       "recipe_sha256": "bad4517e07406ee2da594744d3c92140c3e246296486b77a6d599d19dd0bad0b",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        35627275,
-        35536088,
-        35266114,
-        33117428
+        31421436,
+        30614613,
+        36128855,
+        31999237
       ]
     },
     "course.stormpeak_finale/car.meridian": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2218,30 +2218,30 @@
           0
         ],
         "racer": [
-          377019,
-          345621,
-          261530,
-          99737
+          84249,
+          122229,
+          99364,
+          125495
         ],
         "rookie": [
-          377019,
-          345621,
-          261530,
-          99737
+          84249,
+          122229,
+          99364,
+          125495
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 7ba6bcc78e11a345eded219929388a2afaf698e8078ddf0ca29d57e80d3e4c00",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 08ef0277156f3d86d6bc38234d12728f3f108c50e02eeb4c9f8538938a6f37bc",
       "recipe_sha256": "e113ec8f78e8bf39c89b92befd3d124db8c4854a3bff407c6f20401be9e1d73b",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        36754718,
-        36249068,
-        36199288,
-        33526143
+        32480912,
+        30979858,
+        36512504,
+        32621585
       ]
     },
     "course.stormpeak_finale/car.prism": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2253,30 +2253,30 @@
           0
         ],
         "racer": [
-          342453,
-          317598,
-          248035,
-          97170
+          82637,
+          115235,
+          96835,
+          122681
         ],
         "rookie": [
-          342453,
-          317598,
-          248035,
-          97170
+          82637,
+          115235,
+          96835,
+          122681
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 cf252bb3bc937d733e8ebb9f691b3f3480297886d8deb3e07ec524516f114f72",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 0a01d9e94fe0b52a7a5df2752f27719b8ce6b4d951c8d98189eaab409d3c338c",
       "recipe_sha256": "e8de61d77797e39bdc213db097b04a3e85c71e602bbb8b884be8a2592faf8edd",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        36377941,
-        35959664,
-        35806755,
-        33357651
+        32150843,
+        30830980,
+        36365232,
+        32362249
       ]
     },
     "course.stormpeak_finale/car.rook": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2288,30 +2288,30 @@
           0
         ],
         "racer": [
-          341412,
-          321198,
-          239554,
-          100569
+          80614,
+          112310,
+          89268,
+          117307
         ],
         "rookie": [
-          341412,
-          321198,
-          239554,
-          100569
+          80614,
+          112310,
+          89268,
+          117307
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 9d039a150e298893753ead834a08caa6b805fafc6eb133f850a4512e2bb68452",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 1673d740d10169cce29181e840fa242eaf51d180fc03756e5602fdbdde8d3be2",
       "recipe_sha256": "b3f7f2e21a405911d49a147a0576660e90418987e90db43449b3fa0bba2b860f",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        36222813,
-        35969461,
-        35837761,
-        33378519
+        31966540,
+        30834831,
+        36341365,
+        32361012
       ]
     },
     "course.stormpeak_finale/car.sandhammer": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2323,30 +2323,30 @@
           0
         ],
         "racer": [
-          280810,
-          270631,
-          213120,
-          88610
+          70721,
+          95287,
+          84337,
+          104798
         ],
         "rookie": [
-          280810,
-          270631,
-          213120,
-          88610
+          70721,
+          95287,
+          84337,
+          104798
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 1a252c2c1c3a93e39db3386b538dca7175b0e02b579d10de1197f47b008f28ce",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 3cb3e73e4cad52d911c4ef300d0da20d8c8cfba0a99841d45833bfce905493f8",
       "recipe_sha256": "a8718cd0877b99b5d5d5d37d267a4c13c8f1d52da7a21f077fd58525c75c4c64",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        35636825,
-        35568128,
-        35303726,
-        33153891
+        31423064,
+        30645038,
+        36150201,
+        32023043
       ]
     },
     "course.stormpeak_finale/car.slidewinder": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2358,30 +2358,30 @@
           0
         ],
         "racer": [
-          501453,
-          480536,
-          347794,
-          187015
+          92958,
+          138090,
+          104324,
+          111713
         ],
         "rookie": [
-          501453,
-          480536,
-          347794,
-          187015
+          92958,
+          138090,
+          104324,
+          111713
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 259c80edbce6dd0d980ca25a96bddee1794b679ad606e21047c5b8984d08c5b3",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 87b4ee8780a3b0cafdf51194bec1f34718f96a4be442fd36c89899d52012365a",
       "recipe_sha256": "9514f98515a94369a9fb8a90a73c15a2aaf120f8035788d1c5ca550f5ea87a82",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        36295695,
-        35867823,
-        35699133,
-        33304654
+        32060557,
+        30775731,
+        36303874,
+        32281309
       ]
     },
     "course.stormpeak_finale/car.sparrow": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2393,30 +2393,30 @@
           0
         ],
         "racer": [
-          660562,
-          657568,
-          436080,
-          316487
+          124069,
+          202316,
+          136950,
+          123832
         ],
         "rookie": [
-          660562,
-          657568,
-          436080,
-          316487
+          124069,
+          202316,
+          136950,
+          123832
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 d796c981b65b81668c3bdf55d4057348d5fde2b21157f2efdb02bca85229ed98",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 c1dc9e06b4e059667441f4d656049970cddb1300362ca893f4dba8a4e293f3ef",
       "recipe_sha256": "8c00042afad609e95d52bd651ef77f0de59da165767d31f2f550866bc9bb879e",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        36721793,
-        36342560,
-        36373824,
-        33605889
+        32381147,
+        31024048,
+        36481652,
+        32685425
       ]
     },
     "course.stormpeak_finale/car.thunderbrick": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2428,30 +2428,30 @@
           0
         ],
         "racer": [
-          274807,
-          269405,
-          211901,
-          87702
+          70730,
+          91046,
+          83527,
+          101013
         ],
         "rookie": [
-          274807,
-          269405,
-          211901,
-          87702
+          70730,
+          91046,
+          83527,
+          101013
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 995519ccf7ccb070d24a11b46ddda4f36735101f6d5a496451508b9fa9cf05a9",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 807cbed02fa606833499dae74b35a9a2c2634399ff0623e7ef1cda055a3e0715",
       "recipe_sha256": "9119557d70168c40762d5f0a3a19902f2b1c78bd472d7d53748cd1f83c934981",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        35585923,
-        35529811,
-        35258691,
-        33136955
+        31373572,
+        30631719,
+        36136614,
+        31994953
       ]
     },
     "course.stormpeak_finale/car.trailbox": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2463,30 +2463,30 @@
           0
         ],
         "racer": [
-          365024,
-          340305,
-          255839,
-          107202
+          85203,
+          121378,
+          99286,
+          124841
         ],
         "rookie": [
-          365024,
-          340305,
-          255839,
-          107202
+          85203,
+          121378,
+          99286,
+          124841
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 142df3c457777355d513efe41258129488e83c3eb3d4f1f53ae1238d1f3ce05b",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 1517e3a6325232fc149bba8b289b3e0531d2cda9d2a5c702d6080ed1e30c357e",
       "recipe_sha256": "510c3f7842d816cfc8b70f0542bbf8b844e1277515577b5ca6ee430872db05b1",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        36387676,
-        36104693,
-        36014228,
-        33459317
+        32112561,
+        30905872,
+        36401544,
+        32480101
       ]
     },
     "course.stormpeak_finale/car.vortex": {
-      "course_sha256": "ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca",
+      "course_sha256": "a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710",
       "drift_phase_revision": 1,
       "driver_revision": "reference-lap-lab.route-local.v2+mistake.brake-steer.v1",
       "engine_revision": "4.7.2-stable (official)",
@@ -2498,26 +2498,26 @@
           0
         ],
         "racer": [
-          307901,
-          295537,
-          229218,
-          91001
+          77416,
+          102569,
+          86723,
+          114616
         ],
         "rookie": [
-          307901,
-          295537,
-          229218,
-          91001
+          77416,
+          102569,
+          86723,
+          114616
         ]
       },
-      "provenance": "Pinned stock control matrix dac6ba156d0ab5e1dc77585fdc8cdc01db10a456; course/car attempt SHA-256 1dff239c9105adee3265235ccccb6b97585fb301f63b2460b1bc47ab04b29461",
+      "provenance": "Course reshape 0.2.0 overlay on d85e97e, archive SHA-256 b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663; course/car attempt SHA-256 de90229722d411b322ca9ee72a0495518d7d6e3c17719bbffd54b6d7d9492040",
       "recipe_sha256": "1589948981db53747e1bcf5bc798ebf62d910bdd2345b3a81cca3ec6e1374f19",
-      "revision": "roadstorm.rush.development.dac6ba1",
+      "revision": "roadstorm.rush.development.course-reshape-20261206",
       "sector_us": [
-        35935991,
-        35754528,
-        35549023,
-        33243914
+        31716284,
+        30725627,
+        36240109,
+        32180155
       ]
     }
   },

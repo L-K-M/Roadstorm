@@ -47,9 +47,11 @@ func _run() -> void:
 	legacy_identity["handling_revision"] = world._human_car["revision"]
 	_check(TimeAttackRecords.key_for_validated_identity(identity) != TimeAttackRecords.key_for_validated_identity(legacy_identity),
 		"the playable drift rules keep older personal bests and ghosts in their original namespace")
-	if course == "course.stormpeak_finale":
-		_check(world._time_attack.session.snapshot()["route_gate_indices"].size() > 64,
-			"Stormpeak opens its complete extended route")
+	# Routes longer than 64 gates are covered by tools/time_attack_lab; the
+	# reshaped 0.2.0 Stormpeak is shorter, so check the full route instead.
+	var route_size: int = world._time_attack.session.snapshot()["route_gate_indices"].size()
+	_check(route_size > 2 and route_size == world.simulation.progress.gates.size(),
+		"Time Attack opens the selected course's complete gate route")
 	_check(world.simulation.cars.size() == 1 and world._active_event.mode == "time_attack", "Time Attack launches without opponents")
 	_check(world.simulation.cars[world.HUMAN_ID].distance_m <= -80.0, "car spawns with a real approach before the seam")
 	_check(world._time_attack.session.snapshot()["lap_start_us"] == -1, "flying clock has not started in the grid")

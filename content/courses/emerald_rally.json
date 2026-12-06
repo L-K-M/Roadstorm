@@ -1,7 +1,7 @@
 {
   "schema": "roadstorm.road_source.v1",
   "course_id": "course.emerald_rally",
-  "revision": "0.1.0",
+  "revision": "0.2.0",
   "closed": true,
   "knots": [
     {
@@ -11,14 +11,14 @@
         0.0
       ],
       "handle_in": [
-        -33.592530975,
         0.0,
-        59.986662455
+        0.0,
+        81.324825351
       ],
       "handle_out": [
-        33.592530975,
         0.0,
-        -59.986662455
+        0.0,
+        -146.666666667
       ],
       "width_m": 16.0,
       "bank_deg": 0.0
@@ -27,264 +27,264 @@
       "anchor": [
         0.0,
         0.0,
-        -328.348047122
+        -440.0
       ],
       "handle_in": [
-        -22.226637036,
-        -0.277832963,
-        -200.544884165
+        0.0,
+        0.0,
+        -293.333333333
       ],
       "handle_out": [
-        22.226637036,
-        0.277832963,
-        -456.151210079
+        0.0,
+        0.0,
+        -583.594034956
       ],
       "width_m": 16.0,
-      "bank_deg": 0.0
+      "bank_deg": 0.423076923
     },
     {
       "anchor": [
-        101.030168345,
-        1.262877104,
-        -580.923467985
+        260.0,
+        0.0,
+        -700.0
       ],
       "handle_in": [
-        49.504782489,
-        0.833498889,
-        -520.81051782
+        116.405965044,
+        0.0,
+        -700.0
       ],
       "handle_out": [
-        152.555554201,
-        1.69225532,
-        -641.036418151
+        287.732490233,
+        0.0,
+        -700.0
       ],
       "width_m": 15.0,
-      "bank_deg": 3.0
+      "bank_deg": 1.71719457
     },
     {
       "anchor": [
-        303.090505036,
-        2.525754209,
-        -681.95363633
+        329.627923765,
+        0.407970713,
+        -663.75399709
       ],
       "handle_in": [
-        197.008828273,
-        1.616482694,
-        -669.830016129
+        313.721220846,
+        0.13064581,
+        -686.471123157
       ],
       "handle_out": [
-        409.172181798,
-        3.435025724,
-        -694.077256532
+        349.689798,
+        0.757738816,
+        -635.102671389
+      ],
+      "width_m": 15.0,
+      "bank_deg": 0.071895425
+    },
+    {
+      "anchor": [
+        418.979943741,
+        1.939497131,
+        -626.74317859
+      ],
+      "handle_in": [
+        384.534509732,
+        1.239960924,
+        -620.669519212
+      ],
+      "handle_out": [
+        446.291115132,
+        2.494146936,
+        -631.558874981
+      ],
+      "width_m": 12.0,
+      "bank_deg": 0.071895425
+    },
+    {
+      "anchor": [
+        493.844115243,
+        3.979350695,
+        -603.138595985
+      ],
+      "handle_in": [
+        474.23428334,
+        3.147375988,
+        -622.748427888
+      ],
+      "handle_out": [
+        597.553109817,
+        8.379350695,
+        -499.429601411
       ],
       "width_m": 14.0,
-      "bank_deg": 5.0
+      "bank_deg": 1.294117647
     },
     {
       "anchor": [
-        543.037154856,
-        5.051508417,
-        -631.438552158
+        804.971098965,
+        21.579350695,
+        -292.011612263
       ],
       "handle_in": [
-        462.21302018,
-        3.788631313,
-        -671.850619496
+        701.262104391,
+        14.246017361,
+        -395.720606837
       ],
       "handle_out": [
-        623.861289532,
-        6.314385522,
-        -591.02648482
+        837.969415421,
+        23.912684028,
+        -259.013295808
       ],
       "width_m": 13.0,
-      "bank_deg": 2.0
+      "bank_deg": 0.0
     },
     {
       "anchor": [
-        707.211178417,
-        8.84013973,
-        -479.89329964
+        903.966048331,
+        21.579350695,
+        -193.016662897
       ],
       "handle_in": [
-        654.422915456,
-        6.920566532,
-        -547.07836159
+        870.967731876,
+        23.912684028,
+        -226.014979352
       ],
       "handle_out": [
-        759.999441377,
-        10.759712929,
-        -412.70823769
-      ],
-      "width_m": 12.0,
-      "bank_deg": -4.0
-    },
-    {
-      "anchor": [
-        820.870117805,
-        15.154525252,
-        -277.832962949
-      ],
-      "handle_in": [
-        812.535128917,
-        14.598859326,
-        -372.296170352
-      ],
-      "handle_out": [
-        829.205106694,
-        15.710191178,
-        -183.369755547
-      ],
-      "width_m": 11.0,
-      "bank_deg": -3.0
-    },
-    {
-      "anchor": [
-        745.097491546,
-        11.365893939,
-        -50.515084173
-      ],
-      "handle_in": [
-        783.741530938,
-        13.298095908,
-        -114.921816493
-      ],
-      "handle_out": [
-        706.453452154,
-        9.433691969,
-        13.891648147
-      ],
-      "width_m": 11.0,
-      "bank_deg": 2.0
-    },
-    {
-      "anchor": [
-        593.552239028,
-        3.788631313,
-        101.030168345
-      ],
-      "handle_in": [
-        678.417580438,
-        6.516445858,
-        34.350257237
-      ],
-      "handle_out": [
-        508.686897618,
-        1.060816768,
-        167.710079453
-      ],
-      "width_m": 12.0,
-      "bank_deg": 5.0
-    },
-    {
-      "anchor": [
-        391.491902338,
-        0.0,
-        227.317878777
-      ],
-      "handle_in": [
-        474.841791223,
-        0.757726263,
-        181.854303021
-      ],
-      "handle_out": [
-        308.142013453,
-        -0.757726263,
-        272.781454532
+        929.893296975,
+        19.746017361,
+        -167.089414253
       ],
       "width_m": 13.0,
-      "bank_deg": 1.0
+      "bank_deg": 0.0
     },
     {
       "anchor": [
-        176.802794604,
-        0.0,
-        328.348047122
+        981.747794262,
+        19.929350695,
+        -115.234916966
       ],
       "handle_in": [
-        258.384655543,
-        -0.23994665,
-        299.554449144
+        955.820545618,
+        19.196017361,
+        -141.16216561
       ],
       "handle_out": [
-        95.220933665,
-        0.23994665,
-        357.1416451
+        1077.073774224,
+        22.625576569,
+        -19.908937004
+      ],
+      "width_m": 13.0,
+      "bank_deg": 0.423076923
+    },
+    {
+      "anchor": [
+        997.071586364,
+        23.786528341,
+        235.737624661
+      ],
+      "handle_in": [
+        1083.726615606,
+        23.786528341,
+        132.466182245
+      ],
+      "handle_out": [
+        934.155935397,
+        23.786528341,
+        310.717577731
+      ],
+      "width_m": 15.0,
+      "bank_deg": 0.78974359
+    },
+    {
+      "anchor": [
+        741.111530604,
+        20.906735076,
+        341.759751182
+      ],
+      "handle_in": [
+        838.618447315,
+        22.864322621,
+        350.29050101
+      ],
+      "handle_out": [
+        622.476403716,
+        18.5249692,
+        331.380522483
+      ],
+      "width_m": 15.0,
+      "bank_deg": 0.366666667
+    },
+    {
+      "anchor": [
+        385.20614994,
+        11.975113041,
+        310.622065086
+      ],
+      "handle_in": [
+        503.841276828,
+        15.547761855,
+        321.001293785
+      ],
+      "handle_out": [
+        318.793170067,
+        9.975113041,
+        304.811682236
       ],
       "width_m": 15.0,
       "bank_deg": 0.0
     },
     {
       "anchor": [
-        -37.886313129,
-        1.262877104,
-        378.863131295
+        185.967210321,
+        5.280776189,
+        293.190916537
       ],
       "handle_in": [
-        51.020235014,
-        0.707211178,
-        387.198120183
+        252.380190194,
+        7.743667423,
+        299.001299386
       ],
       "handle_out": [
-        -126.792861273,
-        1.81854303,
-        370.528142406
-      ],
-      "width_m": 16.0,
-      "bank_deg": -2.0
-    },
-    {
-      "anchor": [
-        -227.317878777,
-        2.525754209,
-        290.461733993
-      ],
-      "handle_in": [
-        -184.38005723,
-        2.525754209,
-        339.840228771
-      ],
-      "handle_out": [
-        -270.255700324,
-        2.525754209,
-        241.083239214
-      ],
-      "width_m": 14.0,
-      "bank_deg": -5.0
-    },
-    {
-      "anchor": [
-        -290.461733993,
-        1.262877104,
-        88.401397302
-      ],
-      "handle_in": [
-        -302.585354194,
-        1.869058114,
-        161.143118511
-      ],
-      "handle_out": [
-        -278.338113791,
-        0.656696094,
-        15.659676094
+        172.71614747,
+        4.789367332,
+        292.031598757
       ],
       "width_m": 13.0,
-      "bank_deg": -2.0
+      "bank_deg": -2.444444444
     },
     {
       "anchor": [
-        -176.802794604,
-        0.0,
-        -12.628771043
+        150.225396744,
+        3.8300135,
+        306.199872797
       ],
       "handle_in": [
-        -234.895141403,
-        0.252575421,
-        5.051508417
+        159.631104703,
+        4.321422357,
+        296.794164839
       ],
       "handle_out": [
-        -118.710447806,
-        -0.252575421,
-        -30.309050504
+        94.788488957,
+        0.933667193,
+        361.636780585
+      ],
+      "width_m": 13.0,
+      "bank_deg": -2.444444444
+    },
+    {
+      "anchor": [
+        0.0,
+        0.0,
+        243.974476053
+      ],
+      "handle_in": [
+        0.0,
+        0.0,
+        322.374102902
+      ],
+      "handle_out": [
+        0.0,
+        0.0,
+        162.649650702
       ],
       "width_m": 16.0,
       "bank_deg": 0.0
@@ -297,9 +297,12 @@
       "feature_tags": [
         "start_grid",
         "gate_start",
+        "racing_line",
         "speed_straight",
         "recovery",
+        "exclude_scenery_from_road",
         "exclude_scenery_from_grid",
+        "acceleration_straight",
         "forest"
       ]
     },
@@ -310,6 +313,7 @@
         "broad_sweeper",
         "forest",
         "scenery_forest",
+        "racing_line",
         "exclude_scenery_from_road"
       ]
     },
@@ -318,6 +322,7 @@
       "surface_id": "asphalt",
       "feature_tags": [
         "medium_corner",
+        "tight_medium_sequence",
         "forest",
         "scenery_forest",
         "exclude_scenery_from_road"
@@ -328,6 +333,8 @@
       "surface_id": "gravel",
       "feature_tags": [
         "gravel",
+        "medium_corner",
+        "tight_medium_sequence",
         "width_transition",
         "surface_warning",
         "forest",
@@ -340,6 +347,8 @@
       "surface_id": "gravel",
       "feature_tags": [
         "gravel",
+        "medium_corner",
+        "tight_medium_sequence",
         "surface_warning",
         "width_transition",
         "forest",
@@ -352,8 +361,9 @@
       "surface_id": "asphalt",
       "feature_tags": [
         "sustained_climb",
+        "climb",
         "lake_view",
-        "broad_sweeper",
+        "speed_straight",
         "scenery_lake",
         "exclude_scenery_from_road"
       ]
@@ -363,8 +373,8 @@
       "surface_id": "asphalt",
       "feature_tags": [
         "crest",
-        "compression",
         "lake_view",
+        "speed_straight",
         "scenery_lake",
         "exclude_scenery_from_road"
       ]
@@ -374,15 +384,27 @@
       "surface_id": "asphalt",
       "feature_tags": [
         "compression",
-        "medium_corner",
-        "width_transition",
+        "downhill",
         "lake_view",
+        "speed_straight",
         "scenery_lake",
         "exclude_scenery_from_road"
       ]
     },
     {
-      "section_id": "emerald_rally.09_cascade_approach",
+      "section_id": "emerald_rally.09_lake_sweeper",
+      "surface_id": "asphalt",
+      "feature_tags": [
+        "broad_sweeper",
+        "width_transition",
+        "lake_view",
+        "racing_line",
+        "scenery_lake",
+        "exclude_scenery_from_road"
+      ]
+    },
+    {
+      "section_id": "emerald_rally.10_cascade_approach",
       "surface_id": "asphalt",
       "feature_tags": [
         "broad_sweeper",
@@ -394,23 +416,14 @@
       ]
     },
     {
-      "section_id": "emerald_rally.10_timber_bridge_entry",
-      "surface_id": "asphalt",
-      "feature_tags": [
-        "bridge",
-        "timber_bridge",
-        "landmark_timber_bridge",
-        "scenery_lake",
-        "exclude_scenery_from_bridge_corridor"
-      ]
-    },
-    {
       "section_id": "emerald_rally.11_timber_bridge",
       "surface_id": "asphalt",
       "feature_tags": [
         "bridge",
         "timber_bridge",
         "landmark_timber_bridge",
+        "downhill",
+        "speed_straight",
         "scenery_lake",
         "exclude_scenery_from_bridge_corridor"
       ]
@@ -422,6 +435,8 @@
         "bridge",
         "timber_bridge",
         "downhill",
+        "speed_straight",
+        "width_transition",
         "scenery_lake",
         "exclude_scenery_from_bridge_corridor"
       ]
@@ -430,6 +445,7 @@
       "section_id": "emerald_rally.13_cascade_bend",
       "surface_id": "asphalt",
       "feature_tags": [
+        "tight_corner",
         "tight_medium_sequence",
         "cascade_view",
         "landmark_cascade",
@@ -441,7 +457,9 @@
       "section_id": "emerald_rally.14_forest_return",
       "surface_id": "asphalt",
       "feature_tags": [
+        "medium_corner",
         "tight_medium_sequence",
+        "width_transition",
         "forest",
         "scenery_forest",
         "exclude_scenery_from_road"
@@ -454,6 +472,7 @@
         "start_grid",
         "gate_finish",
         "start_approach",
+        "racing_line",
         "speed_straight",
         "recovery",
         "exclude_scenery_from_grid",

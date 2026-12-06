@@ -5,11 +5,11 @@
   "policy": "reference-lap-lab.route-local.v2",
   "drift_phase_revision": 1,
   "entries": [
-    {"course_id":"course.alpine_switchback","course_revision":"0.1.0","course_source_sha256":"8f98e704f0a2bc2b7b5871f30405fe71b954bb423d755f57e1b6a40139ea8616","flying_lap_median_us":125691575},
-    {"course_id":"course.canyon_voltage","course_revision":"0.1.0","course_source_sha256":"42fdbc7a6a8658095c80eb756a71156b4b3a919bdf0bbc4d8f6546a244526ff6","flying_lap_median_us":131479359},
-    {"course_id":"course.emerald_rally","course_revision":"0.1.0","course_source_sha256":"ac6c6087bc12fe5bd292659b043a3397925594d0b015c066a016f2f56af18cdc","flying_lap_median_us":97166620},
+    {"course_id":"course.alpine_switchback","course_revision":"0.2.0","course_source_sha256":"70c1e6f43e99a4c9025da20355c63364b635bcd5c63ca937aa52467bdd137dbd","flying_lap_median_us":133998331,"source_revision":"course-reshape-20261206","source_archive_sha256":"b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663"},
+    {"course_id":"course.canyon_voltage","course_revision":"0.2.0","course_source_sha256":"2d70609d0eea77aacdd7a6f05aae01fc4afd720684a62390dff30e579ee8e034","flying_lap_median_us":124643479,"source_revision":"course-reshape-20261206","source_archive_sha256":"b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663"},
+    {"course_id":"course.emerald_rally","course_revision":"0.2.0","course_source_sha256":"f7d3cb8b698b73ef9a09c27aeb843652764ff4d32bf8ee5db6212447444dd297","flying_lap_median_us":103787004,"source_revision":"course-reshape-20261206","source_archive_sha256":"b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663"},
     {"course_id":"course.metro_sunset","course_revision":"0.1.0","course_source_sha256":"ccf66ee3286da9f63791bda3380646dfccfe42fa77ed3e398bd87ae1c52d705f","flying_lap_median_us":118594777},
     {"course_id":"course.riviera_run","course_revision":"0.1.0","course_source_sha256":"036f23bf8ba8665fd812f7ecdcbc336a5c2206b0088f466c4abc3e7971cc89c3","flying_lap_median_us":115723963},
-    {"course_id":"course.stormpeak_finale","course_revision":"0.1.0","course_source_sha256":"ddb36a903e564592290abdde98aa5ad3de365e2805ce526f5ec01048bafa70ca","flying_lap_median_us":138678253}
+    {"course_id":"course.stormpeak_finale","course_revision":"0.2.0","course_source_sha256":"a523f8c0054de00056d8ebe83bf789a2c6a32c0eb231baf1c3767efcdca89710","flying_lap_median_us":128399928,"source_revision":"course-reshape-20261206","source_archive_sha256":"b0db0d66c7c0567f55a3ec0c3b6848a0569204fa6e5d4c332e7cd3a54b6dc663"}
   ]
 }

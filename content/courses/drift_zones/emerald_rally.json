@@ -1,7 +1,7 @@
 {
   "schema": "roadstorm.drift_zones.v1",
   "course_id": "course.emerald_rally",
-  "road_revision": "0.1.0",
+  "road_revision": "0.2.0",
   "zones": [
     {
       "turn_id": "emerald.forest_entry",
@@ -11,22 +11,22 @@
       "end_fraction": 1.0
     },
     {
-      "turn_id": "emerald.lake_crest",
-      "section_id": "emerald_rally.07_lake_crest",
+      "turn_id": "emerald.gravel_entry",
+      "section_id": "emerald_rally.04_gravel_entry",
+      "turn_sign": -1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    },
+    {
+      "turn_id": "emerald.lake_sweeper",
+      "section_id": "emerald_rally.09_lake_sweeper",
       "turn_sign": 1,
       "start_fraction": 0.0,
       "end_fraction": 1.0
     },
     {
-      "turn_id": "emerald.timber_bridge",
-      "section_id": "emerald_rally.11_timber_bridge",
-      "turn_sign": 1,
-      "start_fraction": 0.0,
-      "end_fraction": 1.0
-    },
-    {
-      "turn_id": "emerald.cascade_bend",
-      "section_id": "emerald_rally.13_cascade_bend",
+      "turn_id": "emerald.forest_return",
+      "section_id": "emerald_rally.14_forest_return",
       "turn_sign": 1,
       "start_fraction": 0.0,
       "end_fraction": 1.0

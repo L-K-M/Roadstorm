@@ -1,12 +1,12 @@
 {
   "schema": "roadstorm.course_scenery.v1",
   "course_id": "course.alpine_switchback",
-  "recipe_revision": "0.1.0",
+  "recipe_revision": "0.2.0",
   "status": "stub",
   "authored_against": {
-    "road_revision": "0.1.0"
+    "road_revision": "0.2.0"
   },
-  "notes": "Stub recipe. Declares the three GAME_DESIGN set pieces with placeholder placements keyed by section. The route is due for reshaping (J33); re-run the loader after the reshape and re-key any stale references.",
+  "notes": "Re-keyed to the reshaped 0.2.0 road (J33): waterfall beside the climb into the hairpin stack, cable cars over the narrow crest traverse, peaks framing the viaduct descent. Placements are provisional and have no human visual review.",
   "environment": {
     "palette_id": "alpine_switchback",
     "palette_keywords": [
@@ -38,11 +38,11 @@
       "generator": "bridge",
       "range": {
         "from": {
-          "section_id": "alpine_switchback.07_viaduct_descent",
+          "section_id": "alpine_switchback.19_viaduct_descent",
           "fraction": 0.0
         },
         "to": {
-          "section_id": "alpine_switchback.07_viaduct_descent",
+          "section_id": "alpine_switchback.19_viaduct_descent",
           "fraction": 1.0
         }
       },
@@ -55,9 +55,9 @@
     "chevron_spacing_m": 10.0,
     "decision_points": [
       {
-        "decision_id": "alpine_switchback.dp.switchback_hairpin",
+        "decision_id": "alpine_switchback.dp.switchback_hairpin_right",
         "at": {
-          "section_id": "alpine_switchback.04_switchback_hairpin",
+          "section_id": "alpine_switchback.04_switchback_hairpin_right",
           "fraction": 0.0
         },
         "direction": "right",
@@ -66,15 +66,26 @@
         "chevron_count": 4
       },
       {
-        "decision_id": "alpine_switchback.dp.forest_esses",
+        "decision_id": "alpine_switchback.dp.switchback_hairpin_left",
         "at": {
-          "section_id": "alpine_switchback.09_forest_esses",
+          "section_id": "alpine_switchback.07_switchback_hairpin_left",
           "fraction": 0.0
         },
-        "direction": "right",
-        "severity": "tight",
-        "braking_warning_m": 150.0,
+        "direction": "left",
+        "severity": "hairpin",
+        "braking_warning_m": 120.0,
         "chevron_count": 4
+      },
+      {
+        "decision_id": "alpine_switchback.dp.forest_esses",
+        "at": {
+          "section_id": "alpine_switchback.14_esses_left",
+          "fraction": 0.0
+        },
+        "direction": "left",
+        "severity": "medium",
+        "braking_warning_m": 150.0,
+        "chevron_count": 3
       }
     ]
   },
@@ -84,11 +95,11 @@
       "kind": "waterfall",
       "range": {
         "from": {
-          "section_id": "alpine_switchback.02_waterfall_climb",
+          "section_id": "alpine_switchback.03_waterfall_climb",
           "fraction": 0.3
         },
         "to": {
-          "section_id": "alpine_switchback.02_waterfall_climb",
+          "section_id": "alpine_switchback.03_waterfall_climb",
           "fraction": 0.7
         }
       },
@@ -110,11 +121,11 @@
       "kind": "cable_car_line",
       "range": {
         "from": {
-          "section_id": "alpine_switchback.06_traverse",
+          "section_id": "alpine_switchback.11_narrow_traverse",
           "fraction": 0.45
         },
         "to": {
-          "section_id": "alpine_switchback.06_traverse",
+          "section_id": "alpine_switchback.11_narrow_traverse",
           "fraction": 0.55
         }
       },
@@ -137,11 +148,11 @@
       "kind": "snow_peaks",
       "range": {
         "from": {
-          "section_id": "alpine_switchback.07_viaduct_descent",
+          "section_id": "alpine_switchback.19_viaduct_descent",
           "fraction": 0.2
         },
         "to": {
-          "section_id": "alpine_switchback.07_viaduct_descent",
+          "section_id": "alpine_switchback.19_viaduct_descent",
           "fraction": 0.8
         }
       },
@@ -166,11 +177,11 @@
       "mode": "continuous",
       "range": {
         "from": {
-          "section_id": "alpine_switchback.02_waterfall_climb",
+          "section_id": "alpine_switchback.03_waterfall_climb",
           "fraction": 0.3
         },
         "to": {
-          "section_id": "alpine_switchback.02_waterfall_climb",
+          "section_id": "alpine_switchback.03_waterfall_climb",
           "fraction": 0.7
         }
       },
@@ -186,11 +197,11 @@
       "mode": "continuous",
       "range": {
         "from": {
-          "section_id": "alpine_switchback.06_traverse",
+          "section_id": "alpine_switchback.11_narrow_traverse",
           "fraction": 0.3
         },
         "to": {
-          "section_id": "alpine_switchback.06_traverse",
+          "section_id": "alpine_switchback.11_narrow_traverse",
           "fraction": 0.7
         }
       },
@@ -237,11 +248,11 @@
       "zone_id": "alpine_switchback.az.waterfall",
       "range": {
         "from": {
-          "section_id": "alpine_switchback.02_waterfall_climb",
+          "section_id": "alpine_switchback.03_waterfall_climb",
           "fraction": 0.0
         },
         "to": {
-          "section_id": "alpine_switchback.02_waterfall_climb",
+          "section_id": "alpine_switchback.03_waterfall_climb",
           "fraction": 1.0
         }
       },
@@ -252,7 +263,7 @@
   "camera_hints": [],
   "race_layout": {
     "grid": {
-      "section_id": "alpine_switchback.12_finish_return",
+      "section_id": "alpine_switchback.23_finish_return",
       "columns": 2,
       "rows": 4,
       "column_spacing_m": 3.2,

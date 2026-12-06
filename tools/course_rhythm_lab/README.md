@@ -43,7 +43,7 @@ res://tools/course_rhythm_lab/validate_course_rhythm_lab.gd -- --summary-out=<js
 | --- | --- |
 | `course_rhythm_checks.gd` | cases, broken fixtures, six-course summary and the text report formatter |
 | `validate_course_rhythm_lab.gd` | headless entry point; exits 0 only when every check passes |
-| `failure_probe.gd` | asserts, falsely, that Alpine passes; exits 3 when the failure is detected |
+| `failure_probe.gd` | asserts, falsely, that Metro Sunset passes; exits 3 when the failure is detected |
 | `expectations.json` | recorded verdict and must-detect findings for each catalog course |
 | `run_validation.py` | staged, private, pinned-engine runner |
 

@@ -1,25 +1,32 @@
 {
   "schema": "roadstorm.drift_zones.v1",
   "course_id": "course.stormpeak_finale",
-  "road_revision": "0.1.0",
+  "road_revision": "0.2.0",
   "zones": [
     {
-      "turn_id": "stormpeak.dam_approach",
-      "section_id": "stormpeak_finale.02_dam_approach",
+      "turn_id": "stormpeak.tunnel_approach",
+      "section_id": "stormpeak_finale.10_tunnel_approach",
       "turn_sign": 1,
       "start_fraction": 0.0,
       "end_fraction": 1.0
     },
     {
-      "turn_id": "stormpeak.tunnel_crest",
-      "section_id": "stormpeak_finale.06_tunnel_crest",
+      "turn_id": "stormpeak.storm_left",
+      "section_id": "stormpeak_finale.14_storm_left",
+      "turn_sign": -1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    },
+    {
+      "turn_id": "stormpeak.storm_sweeper",
+      "section_id": "stormpeak_finale.15_storm_sweeper",
       "turn_sign": 1,
       "start_fraction": 0.0,
       "end_fraction": 1.0
     },
     {
-      "turn_id": "stormpeak.turbine_sweeper",
-      "section_id": "stormpeak_finale.08_turbine_sweeper",
+      "turn_id": "stormpeak.summit_return",
+      "section_id": "stormpeak_finale.26_summit_return",
       "turn_sign": 1,
       "start_fraction": 0.0,
       "end_fraction": 1.0

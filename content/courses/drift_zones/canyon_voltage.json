@@ -1,26 +1,33 @@
 {
   "schema": "roadstorm.drift_zones.v1",
   "course_id": "course.canyon_voltage",
-  "road_revision": "0.1.0",
+  "road_revision": "0.2.0",
   "zones": [
     {
-      "turn_id": "canyon.ridge_accelerator",
-      "section_id": "canyon_voltage.06_ridge_accelerator",
+      "turn_id": "canyon.wind_farm_sweeper",
+      "section_id": "canyon_voltage.02_wind_farm_sweeper",
       "turn_sign": 1,
       "start_fraction": 0.0,
       "end_fraction": 1.0
     },
     {
-      "turn_id": "canyon.bridge_descent",
-      "section_id": "canyon_voltage.08_bridge_descent",
+      "turn_id": "canyon.gorge_left",
+      "section_id": "canyon_voltage.05_gorge_left",
+      "turn_sign": -1,
+      "start_fraction": 0.0,
+      "end_fraction": 1.0
+    },
+    {
+      "turn_id": "canyon.overlook_sweeper",
+      "section_id": "canyon_voltage.14_overlook_sweeper",
       "turn_sign": 1,
       "start_fraction": 0.0,
       "end_fraction": 1.0
     },
     {
-      "turn_id": "canyon.rolling_ridge",
-      "section_id": "canyon_voltage.11_rolling_ridge",
-      "turn_sign": 1,
+      "turn_id": "canyon.wash_left",
+      "section_id": "canyon_voltage.21_wash_left",
+      "turn_sign": -1,
       "start_fraction": 0.0,
       "end_fraction": 1.0
     }

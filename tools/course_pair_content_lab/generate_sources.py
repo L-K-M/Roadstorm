@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Deterministically author the Emerald Rally and Metro Sunset recipes.
+"""Deterministically author the Metro Sunset recipe.
+
+Emerald Rally 0.1.0 was also authored here. Its 0.2.0 reshape is generated
+by tools/course_reshape_lab/generate_reshaped_courses.py, so this script no
+longer writes emerald_rally.json.
 
 The anchors are original asymmetric loops. Each is uniformly scaled to its
 length target after cubic arc-length integration. Handle lengths vary by knot
@@ -13,24 +17,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPACING = 0.5
-
-EMERALD = [
-    ((0, 0, 0), 16.0, 0.0),
-    ((0, 0, -260), 16.0, 0.0),
-    ((80, 1, -460), 15.0, 3.0),
-    ((240, 2, -540), 14.0, 5.0),
-    ((430, 4, -500), 13.0, 2.0),
-    ((560, 7, -380), 12.0, -4.0),
-    ((650, 12, -220), 11.0, -3.0),
-    ((590, 9, -40), 11.0, 2.0),
-    ((470, 3, 80), 12.0, 5.0),
-    ((310, 0, 180), 13.0, 1.0),
-    ((140, 0, 260), 15.0, 0.0),
-    ((-30, 1, 300), 16.0, -2.0),
-    ((-180, 2, 230), 14.0, -5.0),
-    ((-230, 1, 70), 13.0, -2.0),
-    ((-140, 0, -10), 16.0, 0.0),
-]
 
 METRO = [
     ((0, 15, 0), 20.0, 0.0),
@@ -52,24 +38,6 @@ METRO = [
     ((-280, 16, -60), 18.0, 0.0),
     ((-140, 15, 120), 19.0, 0.0),
     ((0, 15, 60), 20.0, 0.0),
-]
-
-EMERALD_SECTIONS = [
-    ("01_start_grid", "asphalt", ["start_grid", "gate_start", "speed_straight", "recovery", "exclude_scenery_from_grid", "forest"]),
-    ("02_forest_entry", "asphalt", ["broad_sweeper", "forest", "scenery_forest", "exclude_scenery_from_road"]),
-    ("03_forest_right", "asphalt", ["medium_corner", "forest", "scenery_forest", "exclude_scenery_from_road"]),
-    ("04_gravel_entry", "gravel", ["gravel", "width_transition", "surface_warning", "forest", "scenery_gravel", "exclude_scenery_from_road"]),
-    ("05_gravel_exit", "gravel", ["gravel", "surface_warning", "width_transition", "forest", "scenery_gravel", "exclude_scenery_from_road"]),
-    ("06_lake_climb", "asphalt", ["sustained_climb", "lake_view", "broad_sweeper", "scenery_lake", "exclude_scenery_from_road"]),
-    ("07_lake_crest", "asphalt", ["crest", "compression", "lake_view", "scenery_lake", "exclude_scenery_from_road"]),
-    ("08_lake_compression", "asphalt", ["compression", "medium_corner", "width_transition", "lake_view", "scenery_lake", "exclude_scenery_from_road"]),
-    ("09_cascade_approach", "asphalt", ["broad_sweeper", "downhill", "cascade_view", "landmark_cascade", "scenery_cascade", "exclude_scenery_from_road"]),
-    ("10_timber_bridge_entry", "asphalt", ["bridge", "timber_bridge", "landmark_timber_bridge", "scenery_lake", "exclude_scenery_from_bridge_corridor"]),
-    ("11_timber_bridge", "asphalt", ["bridge", "timber_bridge", "landmark_timber_bridge", "scenery_lake", "exclude_scenery_from_bridge_corridor"]),
-    ("12_bridge_exit", "asphalt", ["bridge", "timber_bridge", "downhill", "scenery_lake", "exclude_scenery_from_bridge_corridor"]),
-    ("13_cascade_bend", "asphalt", ["tight_medium_sequence", "cascade_view", "landmark_cascade", "scenery_cascade", "exclude_scenery_from_road"]),
-    ("14_forest_return", "asphalt", ["tight_medium_sequence", "forest", "scenery_forest", "exclude_scenery_from_road"]),
-    ("15_start_return", "asphalt", ["start_grid", "gate_finish", "start_approach", "speed_straight", "recovery", "exclude_scenery_from_grid", "forest"]),
 ]
 
 METRO_SECTIONS = [
@@ -202,7 +170,6 @@ def generate(course_id, target, authored, sections):
 def main():
     records = []
     for course_id, target, authored, sections in [
-        ("emerald_rally", 3500.0, EMERALD, EMERALD_SECTIONS),
         ("metro_sunset", 3800.0, METRO, METRO_SECTIONS),
     ]:
         document, length = generate(course_id, target, authored, sections)

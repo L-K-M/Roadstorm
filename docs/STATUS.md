@@ -2107,3 +2107,18 @@ important issues; StepFun's one finding (a refused profile switch left Quit
 armed) was fixed and rechecked. Closing the window still loses the result,
 which the memory-only design allows.
 [Evidence](evidence/pending-result-20261206.md#quit-guard-follow-up).
+
+Alpine Switchback, Canyon Voltage and Stormpeak Finale are no longer copies of
+the same one-direction oval: each is now a mixed-direction 0.2.0 circuit with
+hairpins, esses, crests and width changes, and Emerald Rally's grid moved from
+a 71-degree bend onto a straight. All four pass the rhythm and tag contract
+(before: 13 to 19 failures each). Drift zones, scenery recipes, Time Attack
+medal medians and 48 Arcade Rush references were regenerated from measured
+deterministic laps; Riviera and Metro reproduced exactly and are unchanged.
+Practice, Quick Race and Time Attack labs finish on all six courses, and
+`ci.sh all` passes. GLM found no important issues; StepFun's three valid
+findings (a self-referential medal hash check and two generator `--check`
+gaps) were fixed and rechecked, one was declined with reasons. Metro still
+fails the rhythm contract, Stormpeak is 3.96 km against a provisional 4.3 km
+and is not the slowest reference lap, and no rendered or human visual review
+exists. [Evidence](evidence/course-reshape-20261206.md).
