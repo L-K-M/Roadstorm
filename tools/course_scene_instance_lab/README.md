@@ -16,11 +16,17 @@ Description names are logical paths such as `Road/Chunk_000`. Because `/` is not
 a valid Godot node-name character, each node uses its final component under the
 explicitly described parent. The complete identifier remains in
 `course_description_name` metadata. Mesh nodes contain one render group per LOD,
-with one MeshInstance3D per described instance; only LOD 0 is visible. Instance
+with one MeshInstance3D per described instance. Compact repeated elements
+(trees, barrier posts) show every LOD. Each render node starts at its
+`CourseSceneInstance.lod_bands()` band, a nearer LOD hands over to the same
+instance at the next LOD through `visibility_parent`, and the last LOD culls at
+the element's last switch distance. Course-spanning elements keep only LOD 0
+visible, with no range, and so do bridge piers while the deck they hold up is
+unbanded (`LOD_HOLDS_UP`, `summary.lod_visibility`). Instance
 transforms and variation metadata are preserved on those children. Road and
 described concave shapes reuse the baker's resources. The
 barrier post mesh is converted to one shape shared by per-instance collision
-children. LOD selection and physics registration are not implemented.
+children. Physics registration is not implemented.
 
 `instantiate(description, look)` applies a `CourseLook` (see
 `tools/course_look_lab/README.md`): it sets `material_override` on every
@@ -57,5 +63,6 @@ is archived read-only. Exit 0 requires all cases/checks to pass, probe rc 3 with
 exit 2 is an input, engine, pin or archive failure.
 
 This slice does not claim M2.1 acceptance. Clearance validation, physics
-registration, LOD selection policy and canonical regeneration hashes remain
+registration and canonical regeneration hashes remain
 separate work; the real-renderer material gate lives in `tools/course_look_lab`.
+`tests/course/test_lod_visibility.gd` covers the LOD bands.

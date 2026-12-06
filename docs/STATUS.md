@@ -2198,3 +2198,18 @@ assumed finishing places, not playtest data. Owner decisions are listed in
 the evidence: first-cup length, the Thunderbrick unlock, Rookie Quick Race
 waiting for humans, and playtest data. StepFun, GLM and a GLM recheck found
 no remaining important issues, and both found none in the lobby follow-up. [Evidence](evidence/economy-pacing-20261206.md).
+
+J12 LOD and visibility: course scenery now switches LOD levels by distance
+instead of drawing only LOD 0. Trees, barrier posts and landmarks get
+non-overlapping bands derived from their authored distances, with a 5%
+hysteresis margin and one Godot `visibility_parent` handover per level, so
+two levels never draw together. Course-spanning pieces (terrain, walls,
+decks, cliffs, tunnels) still draw LOD 0 at any distance. So do bridge
+piers, which hold up a deck that is never culled. No pinned digest changed. Per four-view
+frame, triangles fall about 8-9% but draw calls only 1-4. Batching the
+piers is the follow-up that would recover the larger draw-call saving.
+Tests: a new LOD test (1023 checks, which fail on round-1 code), the scene
+instance lab and `ci.sh all`. StepFun requested changes for floating
+bridge decks in round 1, and approved round 2. GLM approved round 1. Frame
+times stay vsync-paced on this Mac and support no performance claim.
+[Evidence](evidence/lod-visibility-20261206.md).

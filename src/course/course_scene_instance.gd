@@ -16,11 +16,33 @@ extends RefCounted
 ## Every described node is represented once by a Node3D (MeshInstance3D and
 ## StaticBody3D are Node3D subclasses). Mesh nodes are Node3D containers with one
 ## child render group per LOD, containing one MeshInstance3D per described
-## instance. Only LOD 0 is visible; LOD switching is deliberately outside this
-## slice. Instance transforms and variation metadata are preserved on the child
-## nodes. Collision owners get a
-## StaticBody3D child with the described shape source. Instanced collision uses
-## one CollisionShape3D per instance, never a regenerated aggregate.
+## instance. Instance transforms and variation metadata are preserved on the
+## child nodes.
+##
+## LOD switching. Godot measures a visibility range from the camera to the
+## centre of each render node's AABB. When every instance of a generator
+## element is compact (see `LOD_REFERENCE_RADIUS_FRACTION`), every level is
+## visible and draws inside its `lod_bands()` band. The last level carries the
+## band's near limit and the cull distance; each nearer level keeps only its
+## near limit and names the same instance's next level as its Godot
+## `visibility_parent`, so it draws exactly while that node is hidden for
+## being too close. One node therefore decides each handover: two levels
+## never draw together, and no instance or MultiMesh cell nearer than the cull
+## distance minus its margin is left without a level, including on the first
+## frame after a camera cut. A cut must call `reset_physics_interpolation()` on
+## the camera; otherwise the interpolated camera passes through intermediate
+## distances and can show their levels for a frame.
+## Course-spanning single instances (terrain, walls,
+## decks, cliffs, tunnels, shoulders) are hundreds of metres across: their
+## centre distance does not describe the distance to their geometry, so they
+## keep only LOD 0 visible with no range, as before. So do compact elements
+## that hold up an unbanded one (`LOD_HOLDS_UP`: bridge piers under a
+## course-spanning deck), so they draw wherever it draws.
+## `summary.lod_visibility` records the decision per element.
+##
+## Collision owners get a StaticBody3D child with the described shape source.
+## Instanced collision uses one CollisionShape3D per instance, never a
+## regenerated aggregate.
 ##
 ## Materials. `instantiate(description)` assigns no material, exactly as
 ## before. `instantiate(description, look)` builds the identical tree and
@@ -46,6 +68,30 @@ const LOOK_PALETTE_META := &"course_look_palette_id"
 const LOOK_DIGEST_META := &"course_look_digest"
 const SCENERY_GENERATORS := ["tree", "barrier", "sign"]
 const SCENERY_CELL_SIZE_M := 64.0
+const LOD_VISIBILITY_SCHEMA := "roadstorm.course_lod_visibility.v1"
+## Hysteresis margin at each LOD boundary, as a fraction of its distance. GL
+## Compatibility cannot fade visibility ranges (Godot treats both fade modes
+## there as instant switching without hysteresis), so instant switching with
+## hysteresis is used: moving out, a boundary d switches at d + m; moving in,
+## at d - m.
+const LOD_HYSTERESIS_FRACTION := 0.05
+## A margin never exceeds this fraction of either adjacent band, so each band
+## keeps a nonempty interior under hysteresis.
+const LOD_MARGIN_BAND_FRACTION := 0.25
+## Distance bands apply only when every instance's bounding radius (over all
+## LOD meshes) is at most this fraction of the element's first switch
+## distance, so the AABB-centre distance differs from the distance to the
+## instance's geometry by at most half that switch distance. A MultiMesh cell
+## is measured from the cell centre instead; its radius is reported per group.
+const LOD_REFERENCE_RADIUS_FRACTION := 0.5
+## Elements that hold up another element. Such an element is banded only when
+## the element it holds up is banded too: bridge piers carry the deck, and a
+## course-spanning deck is unbanded, so culling the piers would leave the deck
+## floating. Barrier posts are not listed: the wall stands on the ground by
+## itself and the posts only stand out slightly above it.
+const LOD_HOLDS_UP := {
+	CourseSceneBaker.ELEMENT_KEY_BRIDGE_PIERS: CourseSceneBaker.ELEMENT_KEY_BRIDGE_DECK,
+}
 
 enum SceneryMode { INDIVIDUAL, MULTIMESH }
 
@@ -82,8 +128,8 @@ static func instantiate(p_description: Variant, p_look: Variant = null) -> Dicti
 
 ## Opt-in rendering path. `cell_size_m` spatially bounds deterministic
 ## MultiMeshes for repeated tree, barrier-post and sign generator elements.
-## Other nodes keep the exact individual-instance representation. This never
-## selects an LOD by camera distance: only descriptor LOD 0 is visible.
+## Other nodes keep the exact individual-instance representation. Cells use
+## the same LOD bands as individual instances, measured from the cell centre.
 static func instantiate_with_scenery_multimeshes(
 	p_description: Variant, p_look: Variant = null, p_options: Variant = {}
 ) -> Dictionary:
@@ -143,6 +189,7 @@ static func _instantiate(
 	var mesh_nodes := 0
 	var mesh_instances := 0
 	var scenery_report := {"enabled": p_scenery_multimeshes, "groups": [], "multimesh_count": 0, "instance_count": 0, "individual_fallback_count": 0}
+	var lod_elements: Array = []
 	var collision_shapes := 0
 	for described in description.nodes:
 		var node := _make_described_node(described)
@@ -159,7 +206,7 @@ static func _instantiate(
 		records.append(_node_record(described, node))
 		if described.node_kind == "mesh":
 			mesh_nodes += 1
-			var mesh_result := _attach_meshes(node, described, description, binding, p_scenery_multimeshes, p_options, scenery_report)
+			var mesh_result := _attach_meshes(node, described, description, binding, p_scenery_multimeshes, p_options, scenery_report, lod_elements)
 			if not bool(mesh_result["ok"]):
 				_free_nodes(allocated_nodes)
 				return mesh_result
@@ -214,6 +261,16 @@ static func _instantiate(
 		"bounds": CourseSceneBaker.bounds_to_dictionary(bounds),
 		"digest": digest,
 		"root_detached": root.get_parent() == null,
+		# Reported beside, not inside, the digest: the digest covers the
+		# description, and the bands are derived from it.
+		"lod_visibility": {
+			"schema": LOD_VISIBILITY_SCHEMA,
+			"fade_mode": "disabled",
+			"handover": "visibility_parent",
+			"hysteresis_fraction": LOD_HYSTERESIS_FRACTION,
+			"reference_radius_fraction": LOD_REFERENCE_RADIUS_FRACTION,
+			"elements": lod_elements,
+		},
 	}
 	if p_scenery_multimeshes:
 		summary["scenery_multimeshes"] = scenery_report
@@ -272,6 +329,79 @@ static func instantiate_with_look(
 	if not bool(built["ok"]):
 		return _with_environment(built, null)
 	return _with_environment(built, loaded["look"])
+
+
+## Pure LOD band rule, shared with the landmark builder. `p_distances_m[i]` is
+## the camera distance at which level i hands over to level i+1; the last entry
+## is the cull distance (the `CourseGeneratorElement.lod_switch_distances`
+## convention). Returns {ok, error, bands}. Band i is
+## {level, begin_m, end_m, begin_margin_m, end_margin_m}: level 0 begins at 0
+## (Godot's "no near limit"), each later level begins where the previous one
+## ends, and both sides of a shared boundary use the same margin. Distances must
+## be finite, positive and strictly increasing; a zero would read as "no
+## limit" to Godot, so it is refused rather than silently inverted.
+static func lod_bands(p_distances_m: Array) -> Dictionary:
+	if p_distances_m.is_empty():
+		return _bad_bands("LOD distances are empty")
+	var distances: Array[float] = []
+	var previous := 0.0
+	for value in p_distances_m:
+		if not (value is float or value is int):
+			return _bad_bands("LOD distance is not a number")
+		var distance := float(value)
+		if not is_finite(distance) or distance <= previous:
+			return _bad_bands("LOD distances must be finite, positive and strictly increasing")
+		distances.append(distance)
+		previous = distance
+	var margins: Array[float] = []
+	for index in distances.size():
+		var below := distances[index] - (distances[index - 1] if index > 0 else 0.0)
+		var margin := minf(distances[index] * LOD_HYSTERESIS_FRACTION, below * LOD_MARGIN_BAND_FRACTION)
+		if index + 1 < distances.size():
+			margin = minf(margin, (distances[index + 1] - distances[index]) * LOD_MARGIN_BAND_FRACTION)
+		margins.append(margin)
+	var bands: Array = []
+	for level in distances.size():
+		bands.append({
+			"level": level,
+			"begin_m": 0.0 if level == 0 else distances[level - 1],
+			"end_m": distances[level],
+			"begin_margin_m": 0.0 if level == 0 else margins[level - 1],
+			"end_margin_m": margins[level],
+		})
+	return {"ok": true, "error": "", "bands": bands}
+
+
+## Writes one `lod_bands()` band on a render node with fade disabled, so the
+## margins act as hysteresis on every renderer. A level below the last passes
+## `p_next_level`, the path from this node to the same instance's next level:
+## it then keeps only its near limit and draws while that node is hidden for
+## being too close. Two independent ranges sharing a boundary with margins
+## would both stay hidden while the camera stays inside the margin window
+## after appearing there (Godot starts every instance hidden), which this
+## avoids.
+static func apply_lod_band(
+	p_geometry: GeometryInstance3D, p_band: Dictionary, p_next_level: NodePath = NodePath()
+) -> void:
+	var handed_over := not p_next_level.is_empty()
+	p_geometry.visibility_range_begin = float(p_band["begin_m"])
+	p_geometry.visibility_range_begin_margin = float(p_band["begin_margin_m"])
+	p_geometry.visibility_range_end = 0.0 if handed_over else float(p_band["end_m"])
+	p_geometry.visibility_range_end_margin = 0.0 if handed_over else float(p_band["end_margin_m"])
+	p_geometry.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	p_geometry.visibility_parent = p_next_level
+
+
+## Path from a level's render node to the same instance or cell at the next
+## level; both are named alike under sibling `LOD_<n>` groups.
+static func _next_level_path(p_level: int, p_lod_count: int, p_name: String) -> NodePath:
+	if p_level + 1 >= p_lod_count:
+		return NodePath()
+	return NodePath("../../LOD_%d/%s" % [p_level + 1, p_name])
+
+
+static func _bad_bands(p_error: String) -> Dictionary:
+	return {"ok": false, "error": p_error, "bands": []}
 
 
 static func _with_environment(p_result: Dictionary, p_look: CourseLook.Look) -> Dictionary:
@@ -476,7 +606,8 @@ static func _attach_meshes(
 	p_binding: CourseLook.Binding,
 	p_scenery_multimeshes: bool = false,
 	p_options: Dictionary = {},
-	p_report: Dictionary = {}
+	p_report: Dictionary = {},
+	p_lod_report: Array = []
 ) -> Dictionary:
 	var mesh_ref: Dictionary = p_described.mesh_ref
 	if mesh_ref.get("kind") == CourseSceneBaker.OPEN_GRID_MESH_ID:
@@ -536,28 +667,67 @@ static func _attach_meshes(
 			return _collision_or_mesh_refusal(
 				Refusal.BAD_MESH_REFERENCE, p_described, "instance transform disagrees with element"
 			)
-	var multimeshes := p_scenery_multimeshes and _is_repeated_scenery(p_described) \
-		and _finite_transform(p_described.transform) and p_described.transform.is_equal_approx(Transform3D())
-	if p_scenery_multimeshes and _is_repeated_scenery(p_described) and not multimeshes:
-		p_report["individual_fallback_count"] = int(p_report.get("individual_fallback_count", 0)) + 1
+	if not _described_distances_match(p_described, element):
+		return _collision_or_mesh_refusal(
+			Refusal.BAD_MESH_REFERENCE, p_described, "element LOD distances disagree with description"
+		)
+	var planned := lod_bands(element.lod_switch_distances)
+	if not bool(planned["ok"]):
+		return _collision_or_mesh_refusal(
+			Refusal.BAD_MESH_REFERENCE, p_described, "invalid element LOD distances: " + str(planned["error"])
+		)
+	var element_key := str(mesh_ref["element_key"])
+	var meshes: Array[ArrayMesh] = []
+	var reference := AABB()
 	for level in range(lod_count):
 		var mesh_data: CourseGeneratorMesh = element.lod(level)
 		if mesh_data == null:
 			return _collision_or_mesh_refusal(
 				Refusal.BAD_MESH_REFERENCE, p_described, "element LOD is missing"
 			)
+		var colors := PackedColorArray()
+		if p_binding != null:
+			colors = p_binding.vertex_colors(element_key, level)
+		var level_mesh := _array_mesh(mesh_data, colors)
+		reference = level_mesh.get_aabb() if level == 0 else reference.merge(level_mesh.get_aabb())
+		meshes.append(level_mesh)
+	var material: Material = p_binding.element_material(element_key) if p_binding != null else null
+	var bands: Array = planned["bands"]
+	var radius := _max_instance_radius(p_described, reference)
+	var radius_limit := float(bands[0]["end_m"]) * LOD_REFERENCE_RADIUS_FRACTION
+	var compact := radius <= radius_limit
+	var holds_up := str(LOD_HOLDS_UP.get(element_key, ""))
+	var banded := compact and (holds_up.is_empty() or _element_compact(p_description, holds_up))
+	p_lod_report.append({
+		"description_name": p_described.name,
+		"element_key": element_key,
+		"lod_count": lod_count,
+		"lod_switch_distances_m": element.lod_switch_distances,
+		"instance_count": element.instance_count,
+		"max_instance_radius_m": radius,
+		"radius_limit_m": radius_limit,
+		"compact": compact,
+		"holds_up": holds_up,
+		"banded": banded,
+		"bands": bands if banded else [],
+	})
+	var multimeshes := p_scenery_multimeshes and _is_repeated_scenery(p_described) \
+		and _finite_transform(p_described.transform) and p_described.transform.is_equal_approx(Transform3D())
+	if p_scenery_multimeshes and _is_repeated_scenery(p_described) and not multimeshes:
+		p_report["individual_fallback_count"] = int(p_report.get("individual_fallback_count", 0)) + 1
+	var cells: Array = []
+	if multimeshes:
+		cells = _scenery_cells(p_described, reference, float(p_options.get("cell_size_m", SCENERY_CELL_SIZE_M)))
+	for level in range(lod_count):
 		var lod_node := Node3D.new()
 		lod_node.name = "LOD_%d" % level
-		lod_node.visible = level == 0
+		# Unbanded elements keep the original single visible LOD 0.
+		lod_node.visible = banded or level == 0
 		lod_node.set_meta(LOD_LEVEL_META, level)
-		var colors := PackedColorArray()
-		var material: Material = null
-		if p_binding != null:
-			colors = p_binding.vertex_colors(str(mesh_ref["element_key"]), level)
-			material = p_binding.element_material(str(mesh_ref["element_key"]))
-		var mesh := _array_mesh(mesh_data, colors)
+		var band: Dictionary = bands[level] if banded else {}
+		var mesh := meshes[level]
 		if multimeshes:
-			_attach_scenery_multimeshes(lod_node, level, mesh, material, p_described, p_description, p_options, p_report)
+			_attach_scenery_multimeshes(lod_node, level, mesh, material, band, cells, p_described, element, p_options, p_report)
 			p_node.add_child(lod_node)
 			continue
 		for index in range(element.instance_count):
@@ -570,9 +740,56 @@ static func _attach_meshes(
 			instance_node.set_meta(&"course_instance_variation", int(descriptor["variation"]))
 			if material != null:
 				instance_node.material_override = material
+			if banded:
+				apply_lod_band(instance_node, band, _next_level_path(level, lod_count, instance_node.name))
 			lod_node.add_child(instance_node)
 		p_node.add_child(lod_node)
 	return {"ok": true, "instances": element.instance_count}
+
+
+## The node's LOD dictionary is copied from the element by the baker. A
+## mismatch means the description was edited after baking.
+static func _described_distances_match(
+	p_described: CourseSceneBaker.SceneNode, p_element: CourseSceneBaker.CourseGeneratorElement
+) -> bool:
+	var described: Variant = p_described.lod.get("lod_switch_distances", null)
+	if not described is Array:
+		return false
+	var expected := p_element.lod_switch_distances
+	if (described as Array).size() != expected.size():
+		return false
+	for index in expected.size():
+		var value: Variant = described[index]
+		if not (value is float or value is int) or float(value) != expected[index]:
+			return false
+	return true
+
+
+## Compactness of the element `p_key` as described in `p_description`, from its
+## generator meshes' bounds; true when the description has no node for it. Used
+## for an element listed in `LOD_HOLDS_UP`, which itself holds nothing up.
+static func _element_compact(p_description: CourseSceneBaker.SceneDescription, p_key: String) -> bool:
+	var element: CourseSceneBaker.CourseGeneratorElement = p_description.elements.get(p_key)
+	for described in p_description.nodes:
+		if described.node_kind != "mesh" or str(described.mesh_ref.get("element_key", "")) != p_key:
+			continue
+		if element == null or element.lod_count < 1 or element.lod_switch_distances.is_empty():
+			return false
+		var reference: AABB = element.lod(0).bounds
+		for level in range(1, element.lod_count):
+			reference = reference.merge(element.lod(level).bounds)
+		var limit := element.lod_switch_distances[0] * LOD_REFERENCE_RADIUS_FRACTION
+		return _max_instance_radius(described, reference) <= limit
+	return true
+
+
+## Largest half-diagonal of an instance's world AABB over all LOD meshes.
+static func _max_instance_radius(p_described: CourseSceneBaker.SceneNode, p_reference: AABB) -> float:
+	var radius := 0.0
+	for instance in p_described.instances:
+		var bounds := p_described.transform * _read_transform(instance) * p_reference
+		radius = maxf(radius, bounds.size.length() * 0.5)
+	return radius
 
 
 static func _is_repeated_scenery(p_described: CourseSceneBaker.SceneNode) -> bool:
@@ -580,17 +797,12 @@ static func _is_repeated_scenery(p_described: CourseSceneBaker.SceneNode) -> boo
 		and SCENERY_GENERATORS.has(str(p_described.mesh_ref.get("generator", "")))
 
 
-static func _attach_scenery_multimeshes(
-	p_lod: Node3D,
-	p_level: int,
-	p_mesh: Mesh,
-	p_material: Material,
-	p_described: CourseSceneBaker.SceneNode,
-	p_description: CourseSceneBaker.SceneDescription,
-	p_options: Dictionary,
-	p_report: Dictionary
-) -> void:
-	var cell_size := float(p_options.get("cell_size_m", SCENERY_CELL_SIZE_M))
+## Deterministic spatial cells shared by every LOD of one element. Each cell's
+## bounds enclose all LOD meshes of its instances, so every level's MultiMesh
+## has the same AABB.
+static func _scenery_cells(
+	p_described: CourseSceneBaker.SceneNode, p_reference: AABB, p_cell_size: float
+) -> Array:
 	var buckets := {}
 	var transforms: Array[Transform3D] = []
 	var variations: Array[int] = []
@@ -599,9 +811,9 @@ static func _attach_scenery_multimeshes(
 		transforms.append(transform)
 		variations.append(int(p_described.instances[index].get("variation", 0)))
 		var cell := Vector3i(
-			floori(transform.origin.x / cell_size),
-			floori(transform.origin.y / cell_size),
-			floori(transform.origin.z / cell_size)
+			floori(transform.origin.x / p_cell_size),
+			floori(transform.origin.y / p_cell_size),
+			floori(transform.origin.z / p_cell_size)
 		)
 		var key := "%d,%d,%d" % [cell.x, cell.y, cell.z]
 		if not buckets.has(key):
@@ -609,33 +821,60 @@ static func _attach_scenery_multimeshes(
 		buckets[key]["indices"].append(index)
 	var keys: Array = buckets.keys()
 	keys.sort()
-	var element: CourseSceneBaker.CourseGeneratorElement = p_description.elements[str(p_described.mesh_ref["element_key"])]
+	var cells: Array = []
 	for key in keys:
 		var bucket: Dictionary = buckets[key]
 		var indices: Array = bucket["indices"]
-		var cell: Vector3i = bucket["cell"]
 		var bounds := AABB()
 		var first := true
-		for index in indices:
-			var transformed := transforms[index] * p_mesh.get_aabb()
-			bounds = transformed if first else bounds.merge(transformed)
-			first = false
 		var cell_variations: Array[int] = []
 		var cell_transforms: Array[Transform3D] = []
 		for index in indices:
+			var transformed := transforms[index] * p_reference
+			bounds = transformed if first else bounds.merge(transformed)
+			first = false
 			cell_variations.append(variations[index])
 			cell_transforms.append(transforms[index])
+		cells.append({
+			"cell": bucket["cell"], "indices": indices, "bounds": bounds,
+			"variations": cell_variations, "transforms": cell_transforms,
+		})
+	return cells
+
+
+## `p_band` is the level's `lod_bands()` band, or empty for an unbanded element.
+static func _attach_scenery_multimeshes(
+	p_lod: Node3D,
+	p_level: int,
+	p_mesh: Mesh,
+	p_material: Material,
+	p_band: Dictionary,
+	p_cells: Array,
+	p_described: CourseSceneBaker.SceneNode,
+	p_element: CourseSceneBaker.CourseGeneratorElement,
+	p_options: Dictionary,
+	p_report: Dictionary
+) -> void:
+	var cell_size := float(p_options.get("cell_size_m", SCENERY_CELL_SIZE_M))
+	for record in p_cells:
+		# Each level keeps its own copies, as before the cells were shared.
+		var indices: Array = (record["indices"] as Array).duplicate()
+		var cell: Vector3i = record["cell"]
+		var bounds: AABB = record["bounds"]
+		var cell_variations: Array[int] = (record["variations"] as Array[int]).duplicate()
+		var cell_transforms: Array[Transform3D] = (record["transforms"] as Array[Transform3D]).duplicate()
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
 		multi.mesh = p_mesh
 		multi.instance_count = indices.size()
 		multi.visible_instance_count = indices.size()
 		for local_index in range(indices.size()):
-			multi.set_instance_transform(local_index, transforms[indices[local_index]])
+			multi.set_instance_transform(local_index, cell_transforms[local_index])
 		multi.custom_aabb = bounds
 		var instance := MultiMeshInstance3D.new()
-		instance.visibility_range_end = element.max_draw_distance_m
 		instance.name = "SceneryCell_%d_%d_%d" % [cell.x, cell.y, cell.z]
+		if not p_band.is_empty():
+			apply_lod_band(instance, p_band, _next_level_path(p_level, p_element.lod_count, instance.name))
 		instance.multimesh = multi
 		if p_material != null:
 			instance.material_override = p_material
@@ -653,8 +892,10 @@ static func _attach_scenery_multimeshes(
 			"count": indices.size(), "indices": indices,
 			"variations": cell_variations,
 			"aabb": CourseSceneBaker.bounds_to_dictionary(bounds),
-			"max_draw_distance_m": element.max_draw_distance_m,
-			"lod_switch_distances_m": element.lod_switch_distances,
+			"reference_radius_m": bounds.size.length() * 0.5,
+			"max_draw_distance_m": p_element.max_draw_distance_m,
+			"lod_switch_distances_m": p_element.lod_switch_distances,
+			"visibility_band": p_band.duplicate(),
 		})
 
 

@@ -79,7 +79,8 @@ green, all else black, black background, no fog) to classify pixels.
 
 The run also fails unless the renderer is `gl_compatibility` with a real
 display server. A mean-image OKLab distance per course pair and draw calls per
-view are recorded but not gated.
+view are recorded but not gated. `shaded_render` records the shaded frame's
+draw calls, triangles and objects (`draw_calls` is read after the mask frame).
 
 `course_look_checks.gd` (headless) covers the builder and binding contracts:
 the 32-colour budget, all seven looks, determinism, environment nodes, 21
@@ -131,6 +132,8 @@ timeout failure. A full run takes about 4.5 minutes on the reference host.
 - Tunnel readability relies on the shoulder self-illumination; there are no
   tunnel lights.
 - The palettes are provisional art direction, not M5/M7 visual acceptance.
-  Courses still render 500-1500 draw calls per view; that is separate work.
+  With LOD visibility ranges the individual-instance path renders about
+  390-820 draw calls per view here (523-1590 before); see
+  `docs/evidence/lod-visibility-20261206.md`.
 - RaceWorld does not call the hook yet; until it does, the game still shows the
   graybox look.

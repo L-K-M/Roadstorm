@@ -166,7 +166,13 @@ func _riviera(p_scene: CourseSceneBaker.SceneDescription) -> Dictionary:
 						c.equal(render_node.get_meta(&"course_instance_index"), index, "instance index preserved")
 						c.equal(render_node.get_meta(&"course_instance_variation"), int(described.instances[index].get("variation", 0)), "variation preserved")
 						c.check(_transforms_close(render_node.transform, _descriptor_transform(described.instances[index])), "instance transform preserved")
-			c.equal(visible_count, 1, "only LOD 0 visible")
+			# Compact repeated elements draw every level inside its distance
+			# band; course-spanning elements keep only LOD 0.
+			var expected_visible := 1
+			for record in summary["lod_visibility"]["elements"]:
+				if record["description_name"] == described.name and bool(record["banded"]):
+					expected_visible = lod_count
+			c.equal(visible_count, expected_visible, "banded elements show every LOD, others only LOD 0")
 		if not described.collision.is_empty():
 			body_count += 1
 			var bodies := _children_of_type(actual, "StaticBody3D")
@@ -384,8 +390,17 @@ func _scenery_multimeshes(p_scene: CourseSceneBaker.SceneDescription) -> Diction
 		c.equal(multi.instance_count, group["count"], "spatial cell instance count")
 		c.check(multi.mesh != null and multi.mesh.get_surface_count() == 1, "one baked surface per MultiMesh")
 		c.check(found.get_meta(&"course_lod_level") == int(group["lod_level"]), "LOD level recorded on MultiMesh")
-		c.equal(found.get_parent().visible, int(group["lod_level"]) == 0, "only descriptor LOD 0 visible")
-		c.check(is_equal_approx(float(found.visibility_range_end), float(group["max_draw_distance_m"])), "baked draw distance reused, not invented")
+		var band: Dictionary = group["visibility_band"]
+		c.check(not band.is_empty(), "repeated scenery is distance-banded")
+		c.equal(found.get_parent().visible, not band.is_empty() or int(group["lod_level"]) == 0, "banded LOD groups visible")
+		if not band.is_empty():
+			c.check(is_equal_approx(float(found.visibility_range_begin), float(band["begin_m"])), "cell starts at its LOD band")
+			if int(group["lod_level"]) == int(described.lod["lod_count"]) - 1:
+				c.check(is_equal_approx(float(found.visibility_range_end), float(band["end_m"])), "last LOD cell culls at its band end")
+				c.check(is_equal_approx(float(band["end_m"]), float(group["max_draw_distance_m"])), "baked draw distance reused, not invented")
+			else:
+				var next := found.get_node_or_null(found.visibility_parent)
+				c.check(next is MultiMeshInstance3D and next.name == found.name and next.get_meta(&"course_lod_level") == int(group["lod_level"]) + 1, "nearer LOD cell hands over to the same cell at the next LOD")
 		var cell_size := float(group["cell_size_m"])
 		for local_index in range(multi.instance_count):
 			var descriptor_index: int = group["indices"][local_index]

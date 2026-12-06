@@ -8,6 +8,7 @@ var _frames := 120
 var _case := "four_view"
 var _expect_failure := false
 var _revision := "unknown"
+var _course := ""
 
 
 func _initialize() -> void:
@@ -24,6 +25,8 @@ func _initialize() -> void:
 			_expect_failure = true
 		elif argument.begins_with("--revision="):
 			_revision = argument.trim_prefix("--revision=")
+		elif argument.begins_with("--course="):
+			_course = argument.trim_prefix("--course=")
 	if _case not in ["four_view", "one_view"]:
 		push_error("unknown --case: " + _case)
 		quit(2)
@@ -36,7 +39,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	if not _lab.setup(_holder, _frames, _case, _expect_failure, _revision):
+	if not _lab.setup(_holder, _frames, _case, _expect_failure, _revision, _course):
 		print("FOUR_VIEW_BUDGET_RESULT " + JSON.stringify(_lab.result()))
 		quit(1)
 		return

@@ -3,8 +3,16 @@ extends RefCounted
 
 ## Builds visual landmarks and their animations from transported road frames.
 ## Landmarks add no collision.
+##
+## Each landmark is built at one level of detail. Its authored
+## `lod_distances_m` (LOD0 to LOD1, LOD1 to LOD2, cull) go through
+## `CourseSceneInstance.lod_bands()`; with only one level built, that level
+## spans every band up to the cull distance, so every mesh of the landmark,
+## animated parts included, gets the cull distance and its hysteresis margin.
+## The two switch distances are recorded for when reduced levels exist.
 
 const Scenery := preload("res://src/course/course_scenery_source.gd")
+const SceneInstance := preload("res://src/course/course_scene_instance.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
 const Sampler := preload("res://src/course/road_arc_sampler.gd")
 const AlpineGeometry := preload("res://src/course/alpine_landmark_geometry.gd")
@@ -13,6 +21,9 @@ const CanyonGeometry := preload("res://src/course/canyon_landmark_geometry.gd")
 const MetroGeometry := preload("res://src/course/metro_landmark_geometry.gd")
 const StormpeakGeometry := preload("res://src/course/stormpeak_landmark_geometry.gd")
 const BRIDGE_VERGE_ALLOWANCE_M := 2.5
+## `lod_distances_m` holds LOD0 to LOD1, LOD1 to LOD2 and the cull distance.
+const AUTHORED_LOD_DISTANCE_COUNT := 3
+const BUILT_LOD_LEVELS := 1
 const COURSE_ID := "course.riviera_run"
 const ROOT_NAME := "RivieraAuthoredLandmarks"
 const KINDS := ["marina", "village", "tunnel_portal"]
@@ -80,6 +91,10 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 			return _refuse("missing authored landmark " + str(landmark["landmark_id"]))
 		var placement := authored.duplicate()
 		placement.merge(landmark, true)
+		var cull := _cull_band(landmark.get("lod_distances_m"))
+		if not bool(cull["ok"]):
+			root.free()
+			return _refuse("landmark %s has invalid LOD distances: %s" % [str(landmark["landmark_id"]), str(cull["error"])])
 		if placement["kind"] == "tunnel_portal" and (float(placement["across_m"]) <= 7.0
 			or float(placement["height_m"]) - float(placement["clearance_m"]) <= 0.5):
 			root.free()
@@ -161,14 +176,18 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 				root.free()
 				return _refuse("cable car travel enters the road clearance envelope")
 			triangles += _triangle_count(cable_car)
+			_apply_cull_band(cable_car, cull["band"])
 		var mesh_triangles := _triangle_count(group)
 		var surface_count := _batch_by_material(group)
+		_apply_cull_band(group, cull["band"])
 		var record := {
 			"landmark_id": str(landmark["landmark_id"]), "kind": str(landmark["kind"]),
 			"anchor_s": float(landmark["anchor_s"]), "position": pose["position"],
 			"heading_deg": float(landmark["heading_deg"]), "mesh_instances": group.find_children("*", "MeshInstance3D", true, false).size(),
 			"primitive_count": primitive_count, "surfaces": surface_count,
 			"collision_bodies": 0, "triangles": mesh_triangles,
+			"lod_distances_m": (landmark["lod_distances_m"] as Array).duplicate(),
+			"lod_levels_built": BUILT_LOD_LEVELS, "visibility_range": cull["band"],
 		}
 		if kind == "turbine_ridge":
 			record["animated_surfaces"] = animation_owner.find_children("*", "MeshInstance3D", true, false).size()
@@ -181,6 +200,26 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 		"triangles": triangles, "landmarks": records,
 	})
 	return {"ok": true, "root": root, "summary": root.get_meta(&"course_landmark_summary"), "animation_owner": animation_owner}
+
+## The single built level spans every authored band up to the cull distance
+## and keeps the last boundary's hysteresis margin.
+static func _cull_band(p_distances: Variant) -> Dictionary:
+	if not p_distances is Array or (p_distances as Array).size() != AUTHORED_LOD_DISTANCE_COUNT:
+		return {"ok": false, "error": "expected [LOD0 to LOD1, LOD1 to LOD2, cull] distances"}
+	var planned := SceneInstance.lod_bands(p_distances)
+	if not bool(planned["ok"]):
+		return {"ok": false, "error": str(planned["error"])}
+	var last: Dictionary = (planned["bands"] as Array)[-1]
+	return {"ok": true, "band": {
+		"level": 0, "begin_m": 0.0, "begin_margin_m": 0.0,
+		"end_m": float(last["end_m"]), "end_margin_m": float(last["end_margin_m"]),
+	}}
+
+
+static func _apply_cull_band(p_node: Node, p_band: Dictionary) -> void:
+	for node in p_node.find_children("*", "GeometryInstance3D", true, false):
+		SceneInstance.apply_lod_band(node as GeometryInstance3D, p_band)
+
 
 static func _spectacle_period(spectacles: Array, id: String, fallback: float) -> float:
 	for record: Dictionary in spectacles:

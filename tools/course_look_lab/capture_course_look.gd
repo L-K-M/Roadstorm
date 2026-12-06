@@ -161,6 +161,7 @@ func _capture_course(p_course_id: String, p_instance_script: Variant) -> Diction
 	for station in Common.STATIONS:
 		_camera.global_transform = Common.camera_transform(table, station)
 		var shaded := await _grab()
+		var shaded_render := _render_info()
 		var overrides := _apply_mask(course_root)
 		var world_environment := environment.environment
 		environment.environment = _mask_environment
@@ -181,6 +182,7 @@ func _capture_course(p_course_id: String, p_instance_script: Variant) -> Diction
 		station_record["draw_calls"] = _viewport.get_render_info(
 			Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME
 		)
+		station_record["shaded_render"] = shaded_render
 		record["stations"].append(station_record)
 	_viewport.remove_child(course_root)
 	_viewport.remove_child(environment)
@@ -199,6 +201,17 @@ func _grab() -> Image:
 	if image == null or image.is_empty():
 		return null
 	return image
+
+
+## Visible-pass counters of the last rendered frame (the shaded capture when
+## read straight after it). Recorded, not gated.
+func _render_info() -> Dictionary:
+	var info := Viewport.RENDER_INFO_TYPE_VISIBLE
+	return {
+		"draw_calls": _viewport.get_render_info(info, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
+		"triangles": _viewport.get_render_info(info, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
+		"objects": _viewport.get_render_info(info, Viewport.RENDER_INFO_OBJECTS_IN_FRAME),
+	}
 
 
 ## Replaces every MeshInstance3D material with a flat unshaded class colour.

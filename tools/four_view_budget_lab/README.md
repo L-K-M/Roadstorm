@@ -25,6 +25,23 @@ tools/four_view_budget_lab/run_four_view_budget_lab.sh \
   --godot /opt/homebrew/bin/godot
 ```
 
+Course mode renders a catalogued course instead of the sweeper. Pass
+`--course=<course_id>` after `--` to the windowed entry point:
+
+```sh
+godot --path <project> --rendering-method gl_compatibility --resolution 1920x1080 \
+  --audio-driver Dummy --script res://tools/four_view_budget_lab/four_view_budget_entry.gd \
+  -- --frames=120 --case=four_view --course=course.riviera_run
+```
+
+The course is built as RaceWorld builds it (catalog source, 8 m sampling,
+RaceWorld gate stations, `instantiate_with_look(..., MULTIMESH)`, environment,
+sun and authored landmarks), with collision bodies removed. The four cameras
+chase car pairs at lap fractions 0, 1/4, 1/2 and 3/4; the one-view control
+uses lap fraction 0. The sweeper stays loaded but hidden because DriveLab reads
+its straight spec from it. The result's `course` record carries the course id,
+scene digest and camera stations. The shell runner does not pass this option.
+
 The runner pins the recorded engine version, creates a private source copy and
 HOME/TMPDIR/XDG cache, imports headlessly, and serializes bounded engine calls
 on the coordinator lock (or a private lock in an archive with no coordinator).
