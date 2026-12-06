@@ -71,6 +71,13 @@ const STATUS_FINISHED := "finished"
 const STATUS_DNF := "dnf"
 const STATUS_WITHDRAWN := "withdrawn"
 const GUEST_RESULT_MESSAGE := "Guest result: no credits, records or ghosts saved."
+## A failed profile publication is retained application-wide until it is saved
+## or explicitly discarded in the menu; these modes write the bound profile.
+const PendingResults := preload("res://src/save/pending_result_store.gd")
+const PROFILE_WRITING_MODES := ["quick_race", "career", "time_attack", "arcade_rush"]
+const RESULT_NOT_SAVED := "RESULT NOT SAVED"
+const PENDING_ACTIONS_TEXT := "Retry Save, or Export Result for a copy. Return to Menu keeps it pending; profile events stay blocked until it is saved or discarded."
+const PENDING_EVENT_REFUSAL := "An unsaved result is pending. Retry Save or Export Result; no profile event can start until it is saved or discarded in the menu."
 
 const COURSE_INSTANCE_META := &"race_world_course_instance"
 const COURSE_DESCRIPTION_META := &"course_description_name"
@@ -146,6 +153,13 @@ var _career_catalog: Dictionary = {}
 ## Set once the pending Career round has been committed to the saved profile,
 ## or left pending after a DNF/refusal; both are reported for the results view.
 var _career_last := {}
+## Candidate digest of the unsaved result this scene registered. Until it is
+## acknowledged, _pending_block stands in the results text where the saved
+## outcome (_pending_saved_block) appears after a successful retry.
+var _pending_digest := ""
+var _pending_block := ""
+var _pending_saved_block := ""
+var _pending_waiting := ""
 
 var _car_nodes: Dictionary = {}
 var _previous_poses: Dictionary = {}
@@ -1136,6 +1150,11 @@ func _begin_attempt() -> void:
 		_local_notice = last_step_error
 		_update_status()
 		return
+	# No profile event may start, by any path, while a result awaits saving.
+	if _blocks_profile_events():
+		last_step_error = PENDING_EVENT_REFUSAL
+		_local_notice = last_step_error
+		return
 	var next_event_id := _solo_event_id
 	if _solo_profile_session != null:
 		next_event_id = "event-%012d" % int(_solo_profile["next_event_sequence"])
@@ -2020,14 +2039,106 @@ func bind_guest_profile() -> bool:
 	return true
 
 
-func _publish_solo_profile(candidate: Dictionary) -> ProfileSession.Result:
+## Publishes one sealed candidate. Only an ok and writable save acknowledges
+## it. The exact publication is frozen first, so a failed save retains that
+## record (never a later re-derivation) application-wide for retry or export.
+func _publish_solo_profile(candidate: Dictionary, detail := "") -> ProfileSession.Result:
 	var next := candidate.duplicate(true)
 	next["generation"] = maxi(int(next["generation"]), _solo_profile_session.baseline_generation + 1)
+	var frozen := PendingResults.freeze(_active_event.mode, _solo_profile_session, next, _pending_event_identity(), _pending_summary(detail))
 	var saved := _solo_profile_session.save(next)
-	if saved.ok:
+	if saved.ok and saved.writable:
 		_solo_profile = saved.profile
 		Presentation.profile_snapshot = saved.profile.duplicate(true)
+		return saved
+	if saved.ok:
+		saved.ok = false
+		saved.code = ProfileSession.READ_ONLY
+		saved.message = "the profile write was not acknowledged as writable"
+	var retained := PendingResults.register(frozen.record, saved.code, saved.message) if frozen.ok else frozen
+	if retained.ok:
+		_pending_digest = str(retained.record["candidate_digest"])
+	else:
+		saved.message += " The result could not be kept for retry (%s): %s" % [retained.code, retained.message]
 	return saved
+
+
+func _pending_event_identity() -> Dictionary:
+	var identity := {"event_id": _solo_event_id, "course_id": _active_event.course_id, "car_id": _active_event.car_id}
+	if _active_event.mode == "career":
+		identity["cup_id"] = str(career_context.get("cup_id", ""))
+		identity["round_index"] = int(career_context.get("round_index", -1))
+		identity["pending_token"] = str(career_context.get("pending_token", ""))
+	return identity
+
+
+## Plain display and export data; the frozen candidate stays authoritative.
+func _pending_summary(detail: String) -> Dictionary:
+	return {"mode": _active_event.mode, "course_name": _course_display_name,
+		"car_name": str(_human_car.get("display_name", "")), "detail": detail, "result": flow.accepted_result()}
+
+
+func _writes_profile() -> bool:
+	return _solo_profile_session != null and _active_event != null and _active_event.mode in PROFILE_WRITING_MODES
+
+
+func _blocks_profile_events() -> bool:
+	return _writes_profile() and PendingResults.has_pending()
+
+
+func _owns_pending_result() -> bool:
+	return not _pending_digest.is_empty() and PendingResults.pending_digest() == _pending_digest
+
+
+## The results line for a failed publication. A retained result names the
+## error and its actions; saved_block replaces it once a retry succeeds.
+func _unsaved_result_text(saved: ProfileSession.Result, saved_block: String, waiting: String, unretained_prefix: String) -> String:
+	if not _owns_pending_result():
+		return unretained_prefix + saved.message
+	_pending_saved_block = saved_block
+	_pending_waiting = waiting
+	_pending_block = _pending_block_text(saved.code, saved.message)
+	return _pending_block
+
+
+func _pending_block_text(code: String, message: String) -> String:
+	return "%s (%s): %s\n%s\n%s" % [RESULT_NOT_SAVED, code, message, _pending_waiting, PENDING_ACTIONS_TEXT]
+
+
+## Retry the result this scene retained. Success adopts the fresh session that
+## proved publication, so any later event starts from the acknowledged profile.
+func _retry_pending_save() -> bool:
+	if not _owns_pending_result():
+		return false
+	var retried := PendingResults.retry(_solo_profile_session.filesystem)
+	if retried.ok:
+		_pending_digest = ""
+		_solo_profile_session = retried.session
+		_solo_profile = retried.profile
+		Presentation.profile_snapshot = retried.profile.duplicate(true)
+		if not _pending_block.is_empty():
+			_results.text = _results.text.replace(_pending_block, _pending_saved_block)
+		_pending_block = ""
+		_local_notice = retried.message
+	else:
+		var block := _pending_block_text(retried.code, retried.message)
+		if not _pending_block.is_empty():
+			_results.text = _results.text.replace(_pending_block, block)
+			_pending_block = block
+		_local_notice = "Retry did not save the result (attempt %d)." % int(retried.record.get("attempts", 0))
+	_rebuild_buttons(ButtonSet.RESULTS)
+	_update_status()
+	return retried.ok
+
+
+## Export never acknowledges or clears the retained result.
+func _export_pending_result() -> bool:
+	if not _owns_pending_result():
+		return false
+	var exported := PendingResults.export_pending()
+	_local_notice = exported.message if exported.ok else "Export failed: " + exported.message
+	_update_status()
+	return exported.ok
 
 
 func _award_solo_finish(result: Dictionary) -> String:
@@ -2043,10 +2154,12 @@ func _award_solo_finish(result: Dictionary) -> String:
 		return str(payout["message"])
 	if not payout.has("profile"):
 		return "Race credits already saved."
-	var saved := _publish_solo_profile(payout["profile"])
+	var credits := int(payout["credits"])
+	var saved := _publish_solo_profile(payout["profile"], "%d credits" % credits)
 	if not saved.ok:
-		return "Credit save refused. " + saved.message
-	return "%d credits earned" % int(payout["credits"])
+		return _unsaved_result_text(saved, "%d credits earned" % credits,
+			"%d credits are waiting to be saved; the wallet is unchanged." % credits, "Credit save refused. ")
+	return "%d credits earned" % credits
 
 
 func _save_time_attack_record(timed: Dictionary) -> String:
@@ -2071,10 +2184,11 @@ func _save_time_attack_record(timed: Dictionary) -> String:
 				if sealed.ok:
 					candidate["profile"] = sealed.profile
 					ghost_saved = true
-	var saved := _publish_solo_profile(candidate["profile"])
+	var saved_line := "Personal best and ghost saved." if ghost_saved else str(candidate["message"])
+	var saved := _publish_solo_profile(candidate["profile"], "Flying lap " + _format_race_time(float(timed["lap_time_us"]) / 1000000.0))
 	if not saved.ok:
-		return "Record save refused. " + saved.message
-	return "Personal best and ghost saved." if ghost_saved else str(candidate["message"])
+		return _unsaved_result_text(saved, saved_line, "This lap record is waiting to be saved.", "Record save refused. ")
+	return saved_line
 
 
 func _submit_time_attack_result(timed: Dictionary, reason: String = "") -> bool:
@@ -2134,8 +2248,9 @@ func _submit_arcade_rush_result(reason := "time_limit") -> bool:
 		if _solo_profile_session != null:
 			var attempt := ArcadeRushRecords.record(_solo_profile, timer, _solo_event_id)
 			if attempt.get("ok", false) and attempt.has("profile"):
-				var saved := _publish_solo_profile(attempt["profile"])
-				lines.append(attempt["message"] if saved.ok else "Record save refused. " + saved.message)
+				var saved := _publish_solo_profile(attempt["profile"], "Finish " + _format_race_time(float(timer.clock_us) * 0.000001))
+				lines.append(attempt["message"] if saved.ok else _unsaved_result_text(saved, str(attempt["message"]),
+					"This run record is waiting to be saved.", "Record save refused. "))
 			else:
 				lines.append(attempt["message"])
 	else:
@@ -2217,16 +2332,14 @@ func _show_career_results(entries: Array, human: Dictionary) -> void:
 	if not attempt.ok:
 		_show_career_pending("Career result refused (%s): %s. The round stays pending." % [attempt.code, attempt.message])
 		return
-	if attempt.changed:
-		var saved := _publish_solo_profile(attempt.profile)
-		if not saved.ok:
-			_show_career_pending("Credit save refused. %s The round stays pending; reload the profile." % saved.message)
-			return
 	var cup := CupCatalog.cup_by_id(_career_catalog, str(career_context["cup_id"]))
 	var round_number := int(career_context["round_index"]) + 1
-	var lines: Array[String] = ["%s - ROUND %d/%d - RESULTS" % [str(career_context["cup_display_name"]).to_upper(), round_number, int(career_context["rounds_total"])]]
+	var rows: Array[String] = ["%s - ROUND %d/%d - RESULTS" % [str(career_context["cup_display_name"]).to_upper(), round_number, int(career_context["rounds_total"])]]
 	for entry in entries:
-		lines.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), _result_time_text(entry)])
+		rows.append("%d  %s  %s" % [int(entry["place"]), String(entry["display_name"]), _result_time_text(entry)])
+	# The outcome below describes the published candidate. It is built before
+	# publication and shown only once that publication is acknowledged.
+	var lines: Array[String] = []
 	if attempt.changed:
 		lines.append("Round complete: %d credits earned%s" % [int(attempt.credits), "" if lap_times.is_empty() else "; best lap %s" % _format_race_time(float(best_lap_us) / 1000000.0)])
 	else:
@@ -2234,7 +2347,8 @@ func _show_career_results(entries: Array, human: Dictionary) -> void:
 	var standings: Array = attempt.standings
 	if standings.is_empty():
 		# An already-applied event carries no fresh rows; derive them from the saved track.
-		var track: Dictionary = _solo_profile["cups"][str(career_context["cup_id"])]
+		var source: Dictionary = attempt.profile if attempt.changed else _solo_profile
+		var track: Dictionary = source["cups"][str(career_context["cup_id"])]
 		var ids: Array = []
 		for participant: Dictionary in track["roster"]:
 			ids.append(str(participant["participant_id"]))
@@ -2254,7 +2368,16 @@ func _show_career_results(entries: Array, human: Dictionary) -> void:
 			" Awarded: %s." % ", ".join(award_names) if not award_names.is_empty() else " No new cars awarded."])
 	else:
 		lines.append("Next: round %d/%d on %s. Return to the cup menu to choose your unlocked car." % [round_number + 1, int(career_context["rounds_total"]), _course_display_name_for(str(cup["course_ids"][round_number]))])
-	_results.text = "\n".join(lines)
+	var outcome := "\n".join(lines)
+	if attempt.changed:
+		var credits := int(attempt.credits)
+		var saved := _publish_solo_profile(attempt.profile, "Round %d/%d: %d credits" % [round_number, int(career_context["rounds_total"]), credits])
+		if not saved.ok:
+			if not _owns_pending_result():
+				_show_career_pending("Credit save refused. %s The round stays pending; reload the profile." % saved.message)
+				return
+			outcome = _unsaved_result_text(saved, outcome, "Round %d/%d with %d credits and its cup points is waiting to be saved." % [round_number, int(career_context["rounds_total"]), credits], "")
+	_results.text = "\n".join(rows) + "\n" + outcome
 	_results.visible = true
 	_rebuild_buttons(ButtonSet.RESULTS)
 
@@ -2358,7 +2481,11 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 		elif _active_event.mode == "practice":
 			_add_button("Reset / Restart (R)", "restart_practice")
 	elif button_set == ButtonSet.RESULTS:
-		if _cup_session == null and not _career_round_done():
+		if _owns_pending_result():
+			# An unsaved result offers no replay of any kind until it is resolved.
+			_add_button("Retry Save", "retry_save")
+			_add_button("Export Result", "export_result")
+		elif _cup_session == null and not _career_round_done() and not _blocks_profile_events():
 			var retry_label := "Rematch (R)"
 			if _active_event.mode == "career":
 				retry_label = "Retry Round (R)"
@@ -2722,6 +2849,11 @@ func rematch() -> bool:
 	if _career_round_done():
 		# A committed round is never re-driven; the next round is chosen in the cup menu.
 		return false
+	# Keyboard, gamepad and button replays all arrive here.
+	if _blocks_profile_events():
+		_local_notice = PENDING_EVENT_REFUSAL
+		_update_status()
+		return false
 	_begin_attempt()
 	return last_step_error.is_empty()
 
@@ -2986,6 +3118,8 @@ func _on_button(action: String) -> void:
 		"pause": toggle_pause()
 		"menu": request_menu()
 		"rematch": rematch()
+		"retry_save": _retry_pending_save()
+		"export_result": _export_pending_result()
 		"restart_time_attack": _restart_time_attack()
 		"restart_arcade_rush": _restart_arcade_rush()
 		"restart_practice": _restart_practice()
@@ -3055,6 +3189,7 @@ func ownership_report() -> Dictionary:
 		"participants": participants, "hud_present": speed_hud != null,
 		"event_config": _active_event.to_dictionary() if _active_event != null else {},
 		"career_context": career_context.duplicate(true), "career_result": _career_last.duplicate(true),
+		"result_save_pending": _owns_pending_result(),
 		"results_text": _results.text if _results != null else "",
 		"course_look_palette_id": str(course_root.get_meta(&"course_look_palette_id", "")) if course_root != null else "",
 		"deadline": simulation.deadline_status() if simulation != null else {},

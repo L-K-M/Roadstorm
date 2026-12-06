@@ -27,6 +27,14 @@ const DEFAULT_CAR_ID := "car.sparrow"
 const CareerLaunch := preload("res://src/progression/career_launch.gd")
 const CareerCup := preload("res://src/progression/career_cup.gd")
 const CupCatalog := preload("res://src/progression/cup_catalog.gd")
+## An unsaved race result blocks every saved-profile event and profile write
+## until it is saved or explicitly discarded here. Guest, Practice and local
+## play never write a profile and stay available.
+const PendingResults := preload("res://src/save/pending_result_store.gd")
+const PENDING_MODE_NAMES := {"quick_race": "Quick Race", "career": "Career", "time_attack": "Time Attack", "arcade_rush": "Arcade Rush"}
+const PENDING_DISCARD_TEXT := "Discard Result"
+const PENDING_DISCARD_CONFIRM_TEXT := "Confirm Discard (cannot be undone)"
+const PENDING_REFUSAL := "%s refused: an unsaved race result is pending. Retry Save, Export Result or Discard Result first."
 
 @onready var _profile_slot: OptionButton = %ProfileSlot
 @onready var _practice_button: Button = %PracticeButton
@@ -90,6 +98,13 @@ var _guest := false
 var _pending_slot := -1
 var _profile_paths_are_test_seam := false
 var _menu_music: AudioStreamPlayer
+var _pending_box: VBoxContainer
+var _pending_status: Label
+var _pending_retry: Button
+var _pending_export: Button
+var _pending_discard: Button
+## Candidate digest armed by the first Discard press; any other action disarms.
+var _pending_discard_armed := ""
 
 
 func _ready() -> void:
@@ -117,6 +132,7 @@ func _ready() -> void:
 	_apply_profile(_default_profile())
 	_publish_profile_snapshot(false)
 	_build_recovery_controls()
+	_build_pending_controls()
 	_build_career_controls()
 	_build_solo_configuration_controls()
 	_build_garage_controls()
@@ -272,6 +288,8 @@ func _slot_paths(slot: int) -> Array[String]:
 func _on_profile_slot_selected(index: int) -> void:
 	if index == _selected_slot and not _guest:
 		return
+	if _refuse_slot_change(index):
+		return
 	# A second explicit selection confirms discarding unsaved menu edits.
 	if _pending_slot == index:
 		_pending_slot = -1
@@ -289,7 +307,23 @@ func _has_unsaved_changes() -> bool:
 	var settings: Dictionary = _profile.get("settings", {})
 	return _name_edit.text != str(_profile.get("display_name", "")) or _music_slider.value != float(settings.get("music_volume", 0.75)) or _effects_slider.value != float(settings.get("effects_volume", 0.5)) or _units_option.selected != (0 if settings.get("units", "metric") == "metric" else 1)
 
+## While a result is pending only Guest (writes nothing) and the pending
+## result's own profile may be selected, so no other profile is loaded for
+## writing in the meantime.
+func _refuse_slot_change(slot: int) -> bool:
+	if slot == _selected_slot or slot == 0 or not PendingResults.has_pending():
+		return false
+	if PROFILE_SLOT_IDS[slot] == str(PendingResults.pending()["profile_id"]):
+		return false
+	_pending_slot = -1
+	_profile_slot.select(_selected_slot)
+	_profile_status.text = PENDING_REFUSAL % "Profile switch"
+	_refresh_pending_banner()
+	return true
+
 func _select_profile_slot(slot: int) -> void:
+	if _refuse_slot_change(slot):
+		return
 	if _solo_configuration != null:
 		_solo_configuration.select(0)
 	_selected_slot = slot
@@ -516,6 +550,10 @@ func _save_garage_candidate(candidate: Dictionary, success: String) -> void:
 	if not _has_valid_profile or _profile_write_refused or _profile_load_refused:
 		_garage_panel.set_status("Not saved: load a writable profile first.")
 		return
+	# A garage write would change the base the pending result was derived from.
+	if _refuse_while_pending("Garage save"):
+		_garage_panel.set_status("Not saved: " + _profile_status.text)
+		return
 	_session.filesystem = _filesystem if _filesystem != null else Recovery.FileSystem.new()
 	var saved := _session.save(candidate, _recovered_primary)
 	if not saved.ok:
@@ -663,6 +701,10 @@ func _on_career_pressed() -> void:
 		_career_refusal = "Career refused: load and save a writable profile first."
 		_refresh_career()
 		return
+	if _refuse_while_pending("Career"):
+		_career_refusal = _profile_status.text
+		_refresh_career()
+		return
 	var cup_id := _selected_cup_id()
 	var car_id := _selected_car_id()
 	if car_id.is_empty() or not _profile.get("unlocked_car_ids", []).has(car_id):
@@ -781,6 +823,106 @@ func _build_recovery_controls() -> void:
 	row.visible = false
 	_conflict_choices.set_meta(&"row", row)
 
+## Persistent banner for the unsaved result held by PendingResultStore. Built
+## here so main_menu.tscn stays unchanged.
+func _build_pending_controls() -> void:
+	_pending_box = VBoxContainer.new()
+	_pending_box.name = "PendingResult"
+	_pending_status = Label.new()
+	_pending_status.name = "PendingResultStatus"
+	_pending_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pending_status.custom_minimum_size.x = 640
+	_pending_status.add_theme_font_size_override("font_size", 12)
+	_pending_box.add_child(_pending_status)
+	var row := HBoxContainer.new()
+	_pending_box.add_child(row)
+	_pending_retry = _add_pending_button(row, "PendingRetry", "Retry Save", _on_pending_retry_pressed)
+	_pending_export = _add_pending_button(row, "PendingExport", "Export Result", _on_pending_export_pressed)
+	_pending_discard = _add_pending_button(row, "PendingDiscard", PENDING_DISCARD_TEXT, _on_pending_discard_pressed)
+	var panel := get_node("Center/Panel")
+	panel.add_child(_pending_box)
+	panel.move_child(_pending_box, 1)
+	_refresh_pending_banner()
+
+func _add_pending_button(row: HBoxContainer, button_name: String, text: String, handler: Callable) -> Button:
+	var button := Button.new()
+	button.name = button_name
+	button.text = text
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.pressed.connect(handler)
+	row.add_child(button)
+	return button
+
+func _refresh_pending_banner(note := "") -> void:
+	if _pending_box == null:
+		return
+	var record := PendingResults.pending()
+	_pending_box.visible = not record.is_empty()
+	if record.is_empty():
+		_pending_discard_armed = ""
+		return
+	var summary: Dictionary = record["summary"]
+	var event: Dictionary = record["event"]
+	var lines := PackedStringArray([
+		"UNSAVED RACE RESULT: %s on %s (%s), %s. %s" % [PENDING_MODE_NAMES.get(record["mode"], str(record["mode"])),
+			str(summary.get("course_name", "")), str(summary.get("car_name", "")), str(event.get("event_id", "")), str(summary.get("detail", ""))],
+		"Not saved (%s): %s Attempts: %d." % [record["last_error_code"], record["last_error_message"], int(record["attempts"])],
+		"Retry Save, Export Result or Discard Result. Saved-profile races and profile changes stay blocked until then; Guest, Practice and local play remain available.",
+	])
+	if not note.is_empty():
+		lines.append(note)
+	_pending_status.text = "\n".join(lines)
+	var armed := _pending_discard_armed == str(record["candidate_digest"])
+	_pending_discard.text = PENDING_DISCARD_CONFIRM_TEXT if armed else PENDING_DISCARD_TEXT
+
+## True, with a visible refusal, while an unsaved result blocks this action.
+## Guest writes nothing and is never blocked.
+func _refuse_while_pending(action: String) -> bool:
+	if _guest or not PendingResults.has_pending():
+		return false
+	_pending_discard_armed = ""
+	_profile_status.text = PENDING_REFUSAL % action
+	_refresh_pending_banner()
+	return true
+
+func _on_pending_retry_pressed() -> void:
+	_pending_discard_armed = ""
+	var retried := PendingResults.retry(_filesystem)
+	if not retried.ok:
+		_refresh_pending_banner("Retry did not save the result.")
+		return
+	# The acknowledged generation is on disk; reload so the menu shows it.
+	_career_refusal = ""
+	if not _guest:
+		_load_profile()
+	_profile_status.text = "%s %s" % [retried.message, _profile_status.text]
+	_refresh_pending_banner()
+
+func _on_pending_export_pressed() -> void:
+	_pending_discard_armed = ""
+	var exported := PendingResults.export_pending()
+	_refresh_pending_banner(exported.message if exported.ok else "Export failed: " + exported.message)
+
+## The only discard path: a first press arms, a second press on the same
+## result discards it.
+func _on_pending_discard_pressed() -> void:
+	var record := PendingResults.pending()
+	if record.is_empty():
+		_refresh_pending_banner()
+		return
+	var digest := str(record["candidate_digest"])
+	if _pending_discard_armed != digest:
+		_pending_discard_armed = digest
+		_refresh_pending_banner("Press %s to permanently discard this result. Export it first to keep a copy." % PENDING_DISCARD_CONFIRM_TEXT)
+		_pending_discard.grab_focus()
+		return
+	_pending_discard_armed = ""
+	var discarded := PendingResults.discard(digest)
+	_refresh_pending_banner()
+	_profile_status.text = discarded.message if discarded.ok else "Discard refused: " + discarded.message
+	_career_refusal = ""
+	_refresh_career()
+
 func _clear_recovery_controls() -> void:
 	if _conflict_choices != null:
 		(_conflict_choices.get_meta(&"row") as Control).visible = false
@@ -837,6 +979,9 @@ func _on_save_pressed() -> void:
 		return
 	if _profile_write_refused:
 		_profile_status.text = "Profile is read-only. Reload the latest snapshot or choose a conflicting snapshot explicitly; no progression was written."
+		return
+	# Any profile write would change the base the pending result was derived from.
+	if _refuse_while_pending("Profile save"):
 		return
 	if _profile_load_refused and _quarantine_offered:
 		_create_new_profile_after_quarantine()
@@ -928,6 +1073,8 @@ func _on_race_graybox_pressed() -> void:
 	if _profile_write_refused and not _guest:
 		_profile_status.text = "Quick Race refused: profile is read-only. Resolve or reload the profile first."
 		return
+	if _refuse_while_pending("Quick Race"):
+		return
 	if _solo_configuration.selected == 1 and not _garage_racing_available():
 		_car_status.visible = true
 		_car_status.text = "Quick Race Garage requires a saved profile."
@@ -964,6 +1111,8 @@ func _on_time_attack_pressed() -> void:
 	if _profile_write_refused and not _guest:
 		_profile_status.text = "Time Attack refused: profile is read-only. Resolve or reload the profile first."
 		return
+	if _refuse_while_pending("Time Attack"):
+		return
 	var course_id := _selected_course_id()
 	var car_id := _selected_car_id()
 	if course_id.is_empty() or car_id.is_empty():
@@ -994,6 +1143,8 @@ func _on_arcade_rush_pressed() -> void:
 		return
 	if _profile_write_refused and not _guest:
 		_profile_status.text = "Arcade Rush refused: profile is read-only. Resolve or reload the profile first."
+		return
+	if _refuse_while_pending("Arcade Rush"):
 		return
 	var course_id := _selected_course_id()
 	var car_id := _selected_car_id()

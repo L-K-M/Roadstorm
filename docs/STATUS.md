@@ -2089,3 +2089,13 @@ blocks saving. The updated slot guard test failed 8 of 111 checks on the old
 code and passes 113 of 113. StepFun and GLM reviewed it; StepFun's restore race
 finding was fixed and rechecked.
 [Evidence](evidence/backup-evidence-20261206.md).
+
+A failed race-result save is now kept for the rest of the session instead of
+being dropped. The results screen and the menu offer Retry Save, Export Result
+and a confirmed Discard, and saved-profile events stay blocked until the result
+is saved or discarded. Retry writes only the exact frozen result over an
+unchanged profile. A new CI test failed 78 of 111 checks on the old code and
+passes 126 of 126; related save, race, Career and record suites pass. GLM found
+no important issues; StepFun's two findings about recovery during retry were
+declined with reasons. Retention is memory-only and Quit does not yet warn.
+[Evidence](evidence/pending-result-20261206.md).
