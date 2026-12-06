@@ -132,7 +132,13 @@ class TickResult extends RefCounted:
 var _progress: CourseProgress.Progress
 var _config: Config
 var _samples: Array[CourseProgress.ProgressSample] = []
-# Progress samples expose read-only values; cache invariant segment geometry.
+# Progress samples expose read-only values through script getters. Packed
+# copies of the fields used per projection, and the invariant segment
+# geometry, keep each tick's projections free of getter calls.
+var _stations := PackedFloat64Array()
+var _positions := PackedVector3Array()
+var _rights := PackedVector3Array()
+var _ups := PackedVector3Array()
 var _segment_chords: Array[Vector3] = []
 var _segment_lengths_squared := PackedFloat64Array()
 var _gates: Array[CourseProgress.Gate] = []
@@ -150,6 +156,11 @@ func _init(p_progress: CourseProgress.Progress, p_config: Config) -> void:
 		_lap_length_m = _progress.lap_length_m
 		for sample in _progress.progress_samples:
 			_samples.append(sample as CourseProgress.ProgressSample)
+		for sample in _samples:
+			_stations.append(sample.station_s if sample != null else NAN)
+			_positions.append(sample.position if sample != null else Vector3.ZERO)
+			_rights.append(sample.right if sample != null else Vector3.ZERO)
+			_ups.append(sample.up if sample != null else Vector3.ZERO)
 		for index in range(maxi(0, _samples.size() - 1)):
 			var a := _samples[index]
 			var b := _samples[index + 1]
@@ -165,12 +176,23 @@ func _init(p_progress: CourseProgress.Progress, p_config: Config) -> void:
 ## p_previous_station_s. On a closed course station_s remains unwrapped across
 ## the seam; canonical_station_s is always in [0, lap_length_m).
 func project(p_previous_station_s: float, p_world_position: Vector3) -> RouteProjection:
-	var result := RouteProjection.new()
-	if not _input_valid() or not is_finite(p_previous_station_s) or not _finite_vector(p_world_position):
-		result.error = "invalid route-motion input"
-		return result
+	if not _input_valid():
+		var invalid := RouteProjection.new()
+		invalid.error = "invalid route-motion input"
+		return invalid
 	if _samples.size() < 2:
-		result.error = "route needs at least two cached progress samples"
+		var short := RouteProjection.new()
+		short.error = "route needs at least two cached progress samples"
+		return short
+	return _project_valid(p_previous_station_s, p_world_position)
+
+
+# project() after the caller has checked `_input_valid()`. sweep() checks it
+# once for all of its projections; nothing can change it in between.
+func _project_valid(p_previous_station_s: float, p_world_position: Vector3) -> RouteProjection:
+	var result := RouteProjection.new()
+	if not is_finite(p_previous_station_s) or not _finite_vector(p_world_position):
+		result.error = "invalid route-motion input"
 		return result
 	# A later open-course bend can lie behind the starting tangent. Only
 	# enforce the virtual segment's rear boundary while the previous cursor is
@@ -191,15 +213,29 @@ func project(p_previous_station_s: float, p_world_position: Vector3) -> RoutePro
 	var lookup_station := p_previous_station_s
 	if _closed:
 		lookup_station = fposmod(p_previous_station_s, _lap_length_m)
-	var minimum := lookup_station - _config.search_radius_m
-	var maximum := lookup_station + _config.search_radius_m
-	var candidate_indices: Array[int] = []
-	_append_segment_indices(candidate_indices, minimum, maximum)
+	var search_radius := _config.search_radius_m
+	var minimum := lookup_station - search_radius
+	var maximum := lookup_station + search_radius
+	# Candidates are the local window, then on a closed loop its wrapped
+	# tails, each contiguous and scanned in ascending order; an index already
+	# scanned is skipped. Ties keep the first candidate, so this order is part
+	# of the result.
+	var last_segment := _samples.size() - 2
+	var window_first := maxi(0, _lower_bound_station(minimum) - 1)
+	var window_last := mini(last_segment, _lower_bound_station(maximum))
+	var low_tail_first := 0
+	var low_tail_last := -1
+	var high_tail_first := 0
+	var high_tail_last := -1
 	if _closed:
 		if minimum < 0.0:
-			_append_segment_indices(candidate_indices, minimum + _lap_length_m, _lap_length_m)
+			low_tail_first = maxi(0, _lower_bound_station(minimum + _lap_length_m) - 1)
+			low_tail_last = mini(last_segment, _lower_bound_station(_lap_length_m))
 		if maximum > _lap_length_m:
-			_append_segment_indices(candidate_indices, 0.0, maximum - _lap_length_m)
+			high_tail_first = maxi(0, _lower_bound_station(0.0) - 1)
+			high_tail_last = mini(last_segment, _lower_bound_station(maximum - _lap_length_m))
+	var stations := _stations
+	var positions := _positions
 	var best_distance := INF
 	var best_station_delta := INF
 	var best_index := -1
@@ -208,44 +244,57 @@ func project(p_previous_station_s: float, p_world_position: Vector3) -> RoutePro
 	var best_station := p_previous_station_s
 	var best_found := false
 
-	for index in candidate_indices:
-		var a := _samples[index]
-		var b := _samples[index + 1]
-		var span := b.station_s - a.station_s
-		if span <= EPSILON:
-			continue
-		var start_station := a.station_s
-		if _closed:
-			start_station += roundf((p_previous_station_s - a.station_s) / _lap_length_m) * _lap_length_m
-		var end_station := start_station + span
-		if (
-			end_station < p_previous_station_s - _config.search_radius_m - EPSILON
-			or start_station > p_previous_station_s + _config.search_radius_m + EPSILON
-		):
-			continue
-		var chord := _segment_chords[index]
-		var length_squared := _segment_lengths_squared[index]
-		if length_squared <= EPSILON * EPSILON:
-			continue
-		var fraction := clampf((p_world_position - a.position).dot(chord) / length_squared, 0.0, 1.0)
-		var point := a.position + chord * fraction
-		var distance := point.distance_to(p_world_position)
-		var station := lerpf(start_station, end_station, fraction)
-		var station_delta := absf(station - p_previous_station_s)
-		if (
-			distance < best_distance - EPSILON
-			or (
-				absf(distance - best_distance) <= EPSILON
-				and station_delta < best_station_delta - EPSILON
-			)
-		):
-			best_distance = distance
-			best_station_delta = station_delta
-			best_index = index
-			best_fraction = fraction
-			best_point = point
-			best_station = station
-			best_found = true
+	for range_index in range(3):
+		var first := window_first
+		var last := window_last
+		if range_index == 1:
+			first = low_tail_first
+			last = low_tail_last
+		elif range_index == 2:
+			first = high_tail_first
+			last = high_tail_last
+		for index in range(first, last + 1):
+			if range_index > 0 and index >= window_first and index <= window_last:
+				continue
+			if range_index == 2 and index >= low_tail_first and index <= low_tail_last:
+				continue
+			var a_station: float = stations[index]
+			var span: float = stations[index + 1] - a_station
+			if span <= EPSILON:
+				continue
+			var start_station := a_station
+			if _closed:
+				start_station += roundf((p_previous_station_s - a_station) / _lap_length_m) * _lap_length_m
+			var end_station := start_station + span
+			if (
+				end_station < p_previous_station_s - search_radius - EPSILON
+				or start_station > p_previous_station_s + search_radius + EPSILON
+			):
+				continue
+			var chord := _segment_chords[index]
+			var length_squared := _segment_lengths_squared[index]
+			if length_squared <= EPSILON * EPSILON:
+				continue
+			var a_position: Vector3 = positions[index]
+			var fraction := clampf((p_world_position - a_position).dot(chord) / length_squared, 0.0, 1.0)
+			var point := a_position + chord * fraction
+			var distance := point.distance_to(p_world_position)
+			var station := lerpf(start_station, end_station, fraction)
+			var station_delta := absf(station - p_previous_station_s)
+			if (
+				distance < best_distance - EPSILON
+				or (
+					absf(distance - best_distance) <= EPSILON
+					and station_delta < best_station_delta - EPSILON
+				)
+			):
+				best_distance = distance
+				best_station_delta = station_delta
+				best_index = index
+				best_fraction = fraction
+				best_point = point
+				best_station = station
+				best_found = true
 
 	if _prestart_segment_in_search(minimum, maximum):
 		var first := _samples[0]
@@ -294,9 +343,16 @@ func project(p_previous_station_s: float, p_world_position: Vector3) -> RoutePro
 		result.status = Status.OUTSIDE_SEARCH_BOUNDS
 		result.error = "accepted position is outside the local projection bound"
 		return result
-	var frame := _frame_at(best_index, best_fraction)
-	result.lateral_m = (p_world_position - best_point).dot(frame["right"])
-	result.height_m = (p_world_position - best_point).dot(frame["up"])
+	var right: Vector3
+	var up: Vector3
+	if best_index < 0:
+		right = _rights[0].normalized()
+		up = _ups[0].normalized()
+	else:
+		right = _rights[best_index].lerp(_rights[best_index + 1], best_fraction).normalized()
+		up = _ups[best_index].lerp(_ups[best_index + 1], best_fraction).normalized()
+	result.lateral_m = (p_world_position - best_point).dot(right)
+	result.height_m = (p_world_position - best_point).dot(up)
 	result.status = Status.OK
 	return result
 
@@ -358,12 +414,12 @@ func sweep(
 			result.error = "accepted segment exceeds the reviewed 4 m tick envelope"
 			return result
 
-		var from_projection := project(station, segment.from_position)
+		var from_projection := _project_valid(station, segment.from_position)
 		if not from_projection.get_ok():
 			result.status = from_projection.status
 			result.error = "segment start: " + from_projection.error
 			return result
-		var to_projection := project(from_projection.station_s, segment.to_position)
+		var to_projection := _project_valid(from_projection.station_s, segment.to_position)
 		if not to_projection.get_ok():
 			result.status = to_projection.status
 			result.error = "segment end: " + to_projection.error
@@ -467,20 +523,12 @@ func _finite_vector(p_value: Vector3) -> bool:
 	return is_finite(p_value.x) and is_finite(p_value.y) and is_finite(p_value.z)
 
 
-func _append_segment_indices(indices: Array[int], minimum: float, maximum: float) -> void:
-	var first := maxi(0, _lower_bound_station(minimum) - 1)
-	var last := mini(_samples.size() - 2, _lower_bound_station(maximum))
-	for index in range(first, last + 1):
-		if not indices.has(index):
-			indices.append(index)
-
-
 func _lower_bound_station(p_station: float) -> int:
 	var lo := 0
-	var hi := _samples.size()
+	var hi := _stations.size()
 	while lo < hi:
 		var mid := (lo + hi) / 2
-		if _samples[mid].station_s < p_station:
+		if _stations[mid] < p_station:
 			lo = mid + 1
 		else:
 			hi = mid
@@ -492,14 +540,3 @@ func _continuous_gate_station(p_gate: CourseProgress.Gate, p_near_station: float
 		return p_gate.station_s
 	return p_gate.station_s + roundf((p_near_station - p_gate.station_s) / _lap_length_m) * _lap_length_m
 
-
-func _frame_at(p_index: int, p_fraction: float) -> Dictionary:
-	if p_index < 0:
-		var first := _samples[0]
-		return {"right": first.right.normalized(), "up": first.up.normalized()}
-	var a := _samples[p_index]
-	var b := _samples[p_index + 1]
-	return {
-		"right": a.right.lerp(b.right, p_fraction).normalized(),
-		"up": a.up.lerp(b.up, p_fraction).normalized(),
-	}

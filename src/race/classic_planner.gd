@@ -324,6 +324,7 @@ class ClassicObservation extends RefCounted:
 		return observation
 
 
+	# Called for every plan and follow; builtin is_finite matches _finite.
 	func is_valid() -> bool:
 		if observation_id.is_empty() or participant_id.is_empty():
 			return false
@@ -335,31 +336,31 @@ class ClassicObservation extends RefCounted:
 			return false
 		if traffic_age_ticks < 0 or traffic_age_ticks > 18:
 			return false
-		if not ClassicPlanner._finite(road_width_m) or road_width_m <= 0.0:
+		if not is_finite(road_width_m) or road_width_m <= 0.0:
 			return false
-		if not ClassicPlanner._finite(car_width_m) or car_width_m <= 0.0:
+		if not is_finite(car_width_m) or car_width_m <= 0.0:
 			return false
-		if not ClassicPlanner._finite(top_speed_m_s) or top_speed_m_s <= 0.0:
+		if not is_finite(top_speed_m_s) or top_speed_m_s <= 0.0:
 			return false
-		if not ClassicPlanner._finite(ego_speed_m_s):
+		if not is_finite(ego_speed_m_s):
 			return false
-		if not ClassicPlanner._finite(ego_lateral_speed_m_s):
+		if not is_finite(ego_lateral_speed_m_s):
 			return false
-		if not ClassicPlanner._finite(ego_heading_error_rad):
+		if not is_finite(ego_heading_error_rad):
 			return false
-		if not ClassicPlanner._finite(ego_slip_rad):
+		if not is_finite(ego_slip_rad):
 			return false
-		if not ClassicPlanner._finite(ego_lane_offset_m):
+		if not is_finite(ego_lane_offset_m):
 			return false
-		if not ClassicPlanner._finite(ego_yaw_rate_rad_s):
+		if not is_finite(ego_yaw_rate_rad_s):
 			return false
-		if not ClassicPlanner._finite(road_curvature_50m):
+		if not is_finite(road_curvature_50m):
 			return false
-		if not ClassicPlanner._finite(road_surface_grip_20m):
+		if not is_finite(road_surface_grip_20m):
 			return false
-		if not ClassicPlanner._finite(occupancy_left) or occupancy_left < 0.0 or occupancy_left > 1.0:
+		if not is_finite(occupancy_left) or occupancy_left < 0.0 or occupancy_left > 1.0:
 			return false
-		if not ClassicPlanner._finite(occupancy_right) or occupancy_right < 0.0 or occupancy_right > 1.0:
+		if not is_finite(occupancy_right) or occupancy_right < 0.0 or occupancy_right > 1.0:
 			return false
 		for neighbour in neighbors:
 			if not neighbour.is_finite():
@@ -594,6 +595,13 @@ var _follow_path: CalibrationDriverScript.CalibrationPath
 var _follow_tuning: CalibrationDriverScript.Tuning
 var _follow_offset := NAN
 var _follow_speed := NAN
+# Profiles are pure functions of their key and are only read while planning,
+# so each planner reuses one instance per key instead of rebuilding the
+# calibration records on every 5 Hz plan.
+var _difficulty_key := ""
+var _difficulty: DifficultyProfile = null
+var _personality_key := 0
+var _personality: PersonalityProfile = null
 
 
 ## Capture mutable planner data before a coordinated race tick. Only a plan
@@ -619,6 +627,20 @@ func restore_precommit(saved: PrecommitCheckpoint) -> void:
 	_follow_speed = saved.follow_speed
 
 
+func _difficulty_profile(p_label: String) -> DifficultyProfile:
+	if _difficulty == null or _difficulty_key != p_label:
+		_difficulty = DifficultyProfile.from_label(p_label)
+		_difficulty_key = p_label
+	return _difficulty
+
+
+func _personality_profile(p_personality: int) -> PersonalityProfile:
+	if _personality == null or _personality_key != p_personality:
+		_personality = PersonalityProfile.preset(p_personality)
+		_personality_key = p_personality
+	return _personality
+
+
 ## Clear all per-participant history and timers.
 func reset() -> void:
 	state = PlannerState.new()
@@ -639,8 +661,8 @@ func plan(observation: ClassicObservation, personality: int = Personality.BALANC
 		return _invalid_result(
 			Refusal.INVALID_OBSERVATION, "observation has nonfinite or out-of-range fields"
 		)
-	var diff := DifficultyProfile.from_label(observation.difficulty)
-	var pers := PersonalityProfile.preset(personality)
+	var diff := _difficulty_profile(observation.difficulty)
+	var pers := _personality_profile(personality)
 	return _execute_plan(observation, diff, pers, _decide(observation, diff, pers), false)
 
 
@@ -661,8 +683,8 @@ func plan_proposed(observation: ClassicObservation, action: Array) -> PlanResult
 	proposed.pace_norm = (float(action[1]) + 1.0) * 0.5
 	proposed.commitment_raw = float(action[2])
 	proposed.drift_raw = float(action[3])
-	var diff := DifficultyProfile.from_label(observation.difficulty)
-	return _execute_plan(observation, diff, PersonalityProfile.preset(Personality.BALANCED), proposed, true)
+	var diff := _difficulty_profile(observation.difficulty)
+	return _execute_plan(observation, diff, _personality_profile(Personality.BALANCED), proposed, true)
 
 
 static func _valid_intent_action(action: Array) -> bool:
@@ -736,8 +758,11 @@ func _execute_plan(
 		drift_label,
 		drift_executed,
 	)
-	var safety := apply_safety(intent, observation, diff)
-	var ordinary_intent := intent.duplicate(true)
+	# A learned decode reports the proposed intent beside the corrected one,
+	# so only it needs the copy apply_safety makes. A classic plan discards
+	# the proposed intent and corrects its own fresh record in place.
+	var ordinary_intent := intent
+	var safety := _apply_safety_to(intent.duplicate(true) if learned_decode else intent, observation, diff)
 	intent = safety.intent
 
 	var final_executed := String(intent.commitment.get("executed_label", executed_label))
@@ -1136,10 +1161,16 @@ func _build_intent(
 func apply_safety(
 	intent: Dictionary, obs: ClassicObservation, diff: DifficultyProfile
 ) -> SafetyResult:
+	return _apply_safety_to(intent.duplicate(true), obs, diff)
+
+
+# apply_safety() on a caller-owned intent record that it corrects in place.
+func _apply_safety_to(
+	corrected: Dictionary, obs: ClassicObservation, diff: DifficultyProfile
+) -> SafetyResult:
 	var result := SafetyResult.new()
-	var corrected: Dictionary = intent.duplicate(true)
 	var corridor := obs.corridor_half_width_m()
-	var generated_tick := int(intent.get("generated_tick", 0))
+	var generated_tick := int(corrected.get("generated_tick", 0))
 
 	if not obs.ego_valid_progress:
 		_apply_emergency(
@@ -1400,19 +1431,18 @@ func follow(
 	car_state.grounded = obs.ego_grounded
 
 	if _follow_path == null or _follow_offset != target_offset or _follow_speed != target_speed:
-		var s_values: Array[float] = []
-		var positions: Array[Vector2] = []
-		var speeds: Array[float] = []
+		# The samples from_arrays() would build from these finite values,
+		# without its per-element type checks.
+		var samples: Array[CalibrationDriverScript.PathSample] = []
 		var step_m := 10.0
 		var count := 12
 		for index in range(count + 1):
 			var station := step_m * float(index)
-			s_values.append(station)
-			positions.append(Vector2(target_offset, station))
-			speeds.append(target_speed)
-		_follow_path = CalibrationDriverScript.CalibrationPath.from_arrays(
-			s_values, positions, speeds, SEAM_PATH_VERSION
-		)
+			samples.append(CalibrationDriverScript.PathSample.make(
+				station, Vector2(target_offset, station), target_speed))
+		_follow_path = CalibrationDriverScript.CalibrationPath.new()
+		_follow_path.version = SEAM_PATH_VERSION
+		_follow_path.samples = samples
 		_follow_tuning = CalibrationDriverScript.Tuning.make()
 		_follow_offset = target_offset
 		_follow_speed = target_speed
@@ -1568,7 +1598,9 @@ func _telemetry(
 			"emergency_substituted": safety.emergency_substituted,
 			"emergency_kind": safety.emergency_kind,
 			"emergency_reason": safety.emergency_reason,
-			"corrections": safety.corrections.duplicate(),
+			# A deep copy keeps planner telemetry independent of the intent,
+			# which holds the same correction records.
+			"corrections": safety.corrections.duplicate(true),
 			"intervention_ticks": safety.intervention_ticks.duplicate(),
 		},
 		"executed": {

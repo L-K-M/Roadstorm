@@ -2122,3 +2122,13 @@ gaps) were fixed and rechecked, one was declined with reasons. Metro still
 fails the rhythm contract, Stormpeak is 3.96 km against a provisional 4.3 km
 and is not the slowest reference lap, and no rendered or human visual review
 exists. [Evidence](evidence/course-reshape-20261206.md).
+
+J24: the opt-in Jolt eight-car race tick is about 20 percent faster with
+bit-identical traces (packed route tables, no per-tick impact fingerprint,
+initial-plan reuse on retries, fewer copies, cached planner profiles), plus an
+off-by-default phase profiler and a budget lab. Whole-tick p99 is 4.3 to 5.1
+ms against the 4 ms target, so the budget is still not met and the default
+backend stays kinematic. Remaining cost is synchronized replanning, the pair
+resolver on contact ticks, retries and RaceWorld presentation work; staggered
+planning would change AI timing and needs a decision. Both reviewers found no
+important issues. [Evidence](evidence/jolt-budget-20261206.md).

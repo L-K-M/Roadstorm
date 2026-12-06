@@ -4,6 +4,13 @@ extends RefCounted
 const CORNER_BAND := 0.04
 const NORMAL_AXIS_MARGIN := 0.001
 
+## How accept() treats a second result for the most recently accepted tick.
+## FINGERPRINTED digests every accepted result so an identical retry
+## coalesces and a conflicting one refuses. MONOTONIC is for an owner whose
+## commit protocol never resubmits a tick, such as RaceJoltBackend: it skips
+## the per-tick digest and refuses any same-tick resubmission outright.
+enum RetryPolicy { FINGERPRINTED, MONOTONIC }
+
 class Report extends RefCounted:
 	var published: Array[ImpactEvent] = []
 	var refused: Array[String] = []
@@ -24,14 +31,17 @@ var _last_reason := ""
 var _last_fingerprint := ""
 var _last_refusals: Array[String] = []
 var _last_coalesced := 0
+var _retry_policy: RetryPolicy = RetryPolicy.FINGERPRINTED
 
 func _init(
 	per_tick_capacity: int = ImpactEvent.Ledger.DEFAULT_PER_TICK_CAPACITY,
 	max_retained_ticks: int = ImpactEvent.Ledger.DEFAULT_MAX_RETAINED_TICKS,
-	hull_size_m: Vector3 = Vector3(1.8, 1.0, 3.8)
+	hull_size_m: Vector3 = Vector3(1.8, 1.0, 3.8),
+	retry_policy: RetryPolicy = RetryPolicy.FINGERPRINTED
 ) -> void:
 	ledger = ImpactEvent.Ledger.new(per_tick_capacity, max_retained_ticks)
 	_hull_size = hull_size_m
+	_retry_policy = retry_policy
 
 func reset() -> void:
 	ledger.reset()
@@ -68,6 +78,8 @@ func accept(result: RaceMotionTick.Result, allocate_report := true) -> Report:
 	if result.tick_index < _last_tick:
 		return _refuse(report, "motion tick moved backwards")
 	if result.tick_index == _last_tick:
+		if _retry_policy == RetryPolicy.MONOTONIC:
+			return _refuse(report, "same-tick resubmission refused by a monotonic feed")
 		if report == null and not _last_refusals.is_empty():
 			report = Report.new()
 		return _retry(result, report)
@@ -88,7 +100,7 @@ func accept(result: RaceMotionTick.Result, allocate_report := true) -> Report:
 		_ordered_active.clear()
 		_ordered_active_tick = -1
 		_last_tick = result.tick_index
-		_last_fingerprint = _fingerprint(result)
+		_remember_fingerprint(result)
 		_last_refusals.clear()
 		_last_coalesced = 0
 		return report
@@ -128,7 +140,7 @@ func _accept_ordered_pairs(result: RaceMotionTick.Result, report: Report) -> Rep
 func _bind_refusal(result: RaceMotionTick.Result, report: Report) -> Report:
 	var refusal := _last_reason
 	_last_tick = result.tick_index
-	_last_fingerprint = _fingerprint(result)
+	_remember_fingerprint(result)
 	if report != null:
 		_last_refusals = report.refused.duplicate()
 		report.coalesced = 0
@@ -243,7 +255,7 @@ func _commit_ordered_candidates(
 	_ordered_active = next_active
 	_ordered_active_tick = result.tick_index
 	_last_tick = result.tick_index
-	_last_fingerprint = _fingerprint(result)
+	_remember_fingerprint(result)
 	_last_refusals.clear()
 	_last_coalesced = report.coalesced
 	_last_reason = ""
@@ -459,11 +471,16 @@ func _commit_candidates(
 	_ordered_active.clear()
 	_ordered_active_tick = -1
 	_last_tick = tick
-	_last_fingerprint = _fingerprint(result)
+	_remember_fingerprint(result)
 	_last_refusals = report.refused.duplicate()
 	_last_coalesced = report.coalesced
 	_last_reason = report.refused[0] if not report.refused.is_empty() else ""
 	return report
+
+# The digest walks every plan and segment of the result, which dominates a
+# clear tick. Only a FINGERPRINTED feed can later compare a same-tick retry.
+func _remember_fingerprint(result: RaceMotionTick.Result) -> void:
+	_last_fingerprint = _fingerprint(result) if _retry_policy == RetryPolicy.FINGERPRINTED else ""
 
 func _retry(result: RaceMotionTick.Result, report: Report) -> Report:
 	if _fingerprint(result) != _last_fingerprint:

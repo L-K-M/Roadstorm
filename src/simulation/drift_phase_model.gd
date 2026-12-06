@@ -207,23 +207,23 @@ class Tuning extends RefCounted:
 
 
 	static func _finite(value: float) -> bool:
-		return not is_nan(value) and not is_inf(value)
+		return is_finite(value)
 
 
 	static func _positive_finite(value: float) -> bool:
-		return _finite(value) and value > 0.0
+		return is_finite(value) and value > 0.0
 
 
 	static func _non_negative_finite(value: float) -> bool:
-		return _finite(value) and value >= 0.0
+		return is_finite(value) and value >= 0.0
 
 
 	static func _unit_interval(value: float) -> bool:
-		return _finite(value) and value >= 0.0 and value <= 1.0
+		return is_finite(value) and value >= 0.0 and value <= 1.0
 
 
 	static func _positive_unit_interval(value: float) -> bool:
-		return _finite(value) and value > 0.0 and value <= 1.0
+		return is_finite(value) and value > 0.0 and value <= 1.0
 
 
 ## Copyable drift-phase state. All timers are seconds; hold timers accumulate
@@ -626,4 +626,4 @@ static func _sign(value: float) -> int:
 
 
 static func _finite(value: float) -> bool:
-	return not is_nan(value) and not is_inf(value)
+	return is_finite(value)

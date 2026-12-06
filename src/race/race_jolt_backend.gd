@@ -19,6 +19,7 @@ const MotorBody := preload("res://src/simulation/motor_body_adapter.gd")
 const Motor := preload("res://src/simulation/arcade_motor.gd")
 const Command := preload("res://src/simulation/driver_command.gd")
 const ImpactFeed := preload("res://src/race/race_impact_feed.gd")
+const TickProfiler := preload("res://src/race/race_tick_profiler.gd")
 
 const BACKEND_ID := "roadstorm.race_jolt.v1"
 const STATIC_MASK := 1
@@ -115,6 +116,13 @@ var _tick_car_journal: Array[CarBody] = []
 var _tick_provisional := false
 var _rules_checkpoint := RaceRules.TickCheckpoint.new()
 var _rules_checkpoint_active := false
+# Development-only phase timing. Null in normal races; see set_tick_profiler().
+var _profiler: TickProfiler = null
+
+## Attach or detach (null) development phase timing for running ticks. The
+## profiler only reads the clock, so attaching it never changes race results.
+func set_tick_profiler(p_profiler: TickProfiler) -> void:
+	_profiler = p_profiler
 
 func owner_simulation():
 	return _simulation_ref.get_ref() if _simulation_ref != null else null
@@ -160,10 +168,13 @@ func setup(p_world: World3D) -> String:
 	var world_config := WorldPhysics.Config.new()
 	world_config.static_collision_mask = STATIC_MASK
 	motion = MotionTick.new(world_config)
+	# Every accepted result has a strictly larger race tick, so the feed does
+	# not need to digest results for same-tick retry comparison.
 	impact_feed = ImpactFeed.new(
 		ImpactEvent.Ledger.DEFAULT_PER_TICK_CAPACITY,
 		ImpactEvent.Ledger.DEFAULT_MAX_RETAINED_TICKS,
-		world_config.hull_size_m
+		world_config.hull_size_m,
+		ImpactFeed.RetryPolicy.MONOTONIC
 	)
 	last_impact_report = null
 	for raw in owner_simulation().cars:
@@ -334,7 +345,12 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	_tick_car_journal.clear()
 	_tick_provisional = true
 	_rules_checkpoint_active = false
+	if _profiler != null:
+		_profiler.begin_tick()
 	var result := _step_running(p_overrides)
+	# Plan reuse is scoped to this tick's submissions, including refusals.
+	if motion != null:
+		motion.set_initial_plan_reuse(false)
 	if not bool(result.get("ok", false)) and _tick_provisional:
 		if _rules_checkpoint_active:
 			owner_simulation().rules.restore_tick(_rules_checkpoint)
@@ -350,9 +366,13 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	_tick_car_journal.clear()
 	_tick_provisional = false
 	_rules_checkpoint_active = false
+	if _profiler != null:
+		_profiler.end_tick()
 	return result
 
 func _step_running(p_overrides: Dictionary) -> Dictionary:
+	# The caller holds the simulation for the whole step; resolve it once.
+	var sim = owner_simulation()
 	last_invalid_world_recoveries = []
 	var proposals: Array[MotionTick.CarInput] = []
 	var rules_input: Dictionary = {}
@@ -361,23 +381,25 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 	var drift_states: Dictionary = {}
 	var sensed_by_id: Dictionary = {}
 	var recovered: Dictionary = {}
-	var tick_duration_s: float = 1.0 / owner_simulation().state.tick_rate_hz
+	var tick_duration_s: float = 1.0 / sim.state.tick_rate_hz
 	# One pre-advance ranking is shared by the proposal loop and every
 	# observation in this loop. No participant status/lap/gate/progress field is
 	# written between this read and the last `_observation` call below;
 	# `_recover_invalid_world` only changes body/runtime/rules state. The first
 	# `state.advance_tick` of the tick is later, so the next step recomputes it.
-	var ranked_ids: Array = owner_simulation().state.ranking()
+	var ranked_ids: Array = sim.state.ranking()
+	if _profiler != null:
+		_profiler.lap(TickProfiler.Phase.RANKING)
 	for id in ranked_ids:
-		var participant = owner_simulation().state.participant(id)
+		var participant = sim.state.participant(id)
 		if participant.status != RaceState.ParticipantStatus.ACTIVE:
 			continue
-		var runtime = owner_simulation().cars[id]
+		var runtime = sim.cars[id]
 		var item := body_for(id)
 		if item == null:
 			return _refuse("missing Jolt body " + str(id))
 		var start := item.body.global_transform
-		var will_plan: bool = owner_simulation()._needs_replan(owner_simulation().state.race_ticks, runtime)
+		var will_plan: bool = sim._needs_replan(sim.state.race_ticks, runtime)
 		_capture_tick_car(str(id), item, runtime, will_plan)
 		if item.recovery_hold_ticks > 0:
 			_held_tick_journal[id] = item.recovery_hold_ticks
@@ -408,7 +430,12 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			start = item.body.global_transform
 			proposals.append(_zero_input(str(id), item, start))
 			continue
-		var route_heading := _route_heading(runtime.station_m)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.CAPTURE)
+		# One route pose supplies both the heading and the motor frame below;
+		# the car's station does not change before the frame is used.
+		var frame := _route_frame(runtime.station_m)
+		var route_heading: float = frame["heading"]
 		var start_heading := _body_heading(start)
 		# Planning and the motor must read the same committed body heading.
 		# Route tangent is subtracted only to present the existing local API.
@@ -420,18 +447,28 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		runtime.car.grounded = sensed.grounded
 		item.support.last_support_normal = sensed.support_normal if sensed.support_is_grounding_witness else item.support.last_support_normal
 		var command = runtime.command
-		var observation: ClassicPlanner.ClassicObservation = owner_simulation()._observation(
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.SUPPORT)
+		var observation: ClassicPlanner.ClassicObservation = sim._observation(
 			participant, runtime, ranked_ids)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.OBSERVATION)
 		var accepted_grounded_follow := false
 		if will_plan:
 			var plan = runtime.planner.plan(observation, runtime.personality)
 			if plan.command == null:
 				return _refuse("planner failed for " + str(id))
-			item.intent = plan.intent.duplicate(true)
-			runtime.last_planner_telemetry = plan.telemetry.duplicate(true)
+			# The plan result is discarded after this tick, the planner keeps no
+			# reference to its intent and its telemetry shares no records with
+			# the intent, so neither needs a copy.
+			item.intent = plan.intent
+			runtime.last_planner_telemetry = plan.telemetry
 			command = plan.command
 			# An accepted plan already followed this same intent and observation.
 			accepted_grounded_follow = plan.accepted and sensed.grounded
+			if _profiler != null:
+				_profiler.lap(TickProfiler.Phase.PLANNER)
+				_profiler.note_replan()
 		if not accepted_grounded_follow:
 			# Airborne AI uses the bounded emergency stop. Human overrides still
 			# take precedence over the follower's command.
@@ -440,6 +477,8 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 				return _refuse("follower failed for %s: %s" % [id, follower.refusal_detail])
 			if not participant.is_human:
 				command = follower.command
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.FOLLOWER)
 		if p_overrides.has(id):
 			var commanded: Variant = p_overrides[id]
 			if not commanded is Dictionary:
@@ -453,19 +492,20 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		runtime.executed_command = command
 		var drift: Dictionary = {}
 		var motor: ArcadeMotor.MotorProposal = null
-		if owner_simulation().drift_phase_revision != 0:
-			drift = owner_simulation()._propose_drift(runtime, command)
+		if sim.drift_phase_revision != 0:
+			drift = sim._propose_drift(runtime, command)
 			if not bool(drift.get("ok", false)):
 				return _refuse(str(drift.get("error", "drift phase refused")))
 			drift_states[id] = drift
-			motor = Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id],
+			motor = Motor.propose(runtime.car, command, sim.tuning_by_id[id],
 				tick_duration_s, drift["blend"], drift["stability"])
 		else:
-			motor = Motor.propose(runtime.car, command, owner_simulation().tuning_by_id[id], tick_duration_s)
+			motor = Motor.propose(runtime.car, command, sim.tuning_by_id[id], tick_duration_s)
 		if motor == null:
 			return _refuse("motor refused " + str(id))
 		motor_states[id] = motor.state
-		var frame := _frame_at_station(runtime.station_m)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.MOTOR)
 		var displacement = (frame["right"] * motor.displacement_m.x + frame["forward"] * motor.displacement_m.y)
 		if sensed.grounded:
 			var normal := sensed.support_normal
@@ -493,11 +533,23 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		input.mass_kg = 1200.0
 		input.start_heading_rad = start_heading
 		input.proposed_heading_rad = route_heading + motor.state.heading_rad
-		input.respawn_immune = owner_simulation().rules.is_immune(str(id))
+		input.respawn_immune = sim.rules.is_immune(str(id))
 		proposals.append(input)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.PROPOSAL)
+	# Static geometry does not change between this tick's submissions; only
+	# a retried or recovered car needs a new initial plan.
+	motion.set_initial_plan_reuse(true)
 	var probe := TrackedProbe.new()
 	probe.configure(proposals, motion.world_config)
-	last_result = motion.tick(proposals, owner_simulation().state.race_ticks, probe)
+	# Only the first submission is split into motion phases; resubmissions
+	# below are charged to RETRY as a whole.
+	if _profiler != null:
+		motion.set_tick_profiler(_profiler)
+	last_result = motion.tick(proposals, sim.state.race_ticks, probe)
+	if _profiler != null:
+		motion.set_tick_profiler(null)
+		_profiler.lap(TickProfiler.Phase.BODY_COMMIT)
 	# Each car may first retry a blocked yaw, then require safe recovery.
 	var yaw_retry_attempted := {}
 	var invalid_recovery_attempts := 0
@@ -526,18 +578,18 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			for input in proposals:
 				if input.id != failed_id or input.proposed_transform.basis == input.tick_start_transform.basis:
 					continue
-				var retry_runtime = owner_simulation().cars[failed_id]
+				var retry_runtime = sim.cars[failed_id]
 				var original_command = retry_runtime.executed_command
 				var neutral = Command.create(0.0, original_command.throttle, original_command.brake,
 					original_command.handbrake, original_command.reset_requested, original_command.reset_held)
 				var retry_motor: ArcadeMotor.MotorProposal = null
-				if owner_simulation().drift_phase_revision != 0:
+				if sim.drift_phase_revision != 0:
 					var drift: Dictionary = drift_states[failed_id]
-					retry_motor = Motor.propose(retry_runtime.car, neutral, owner_simulation().tuning_by_id[failed_id],
+					retry_motor = Motor.propose(retry_runtime.car, neutral, sim.tuning_by_id[failed_id],
 						tick_duration_s, drift["blend"], drift["stability"])
 				else:
 					retry_motor = Motor.propose(retry_runtime.car, neutral,
-						owner_simulation().tuning_by_id[failed_id], tick_duration_s)
+						sim.tuning_by_id[failed_id], tick_duration_s)
 				if retry_motor == null:
 					break
 				var retry_frame := _frame_at_station(retry_runtime.station_m)
@@ -581,7 +633,7 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			if retry_heading:
 				probe = TrackedProbe.new()
 				probe.configure(proposals, motion.world_config)
-				last_result = motion.tick(proposals, owner_simulation().state.race_ticks, probe)
+				last_result = motion.tick(proposals, sim.state.race_ticks, probe)
 				continue
 		if invalid_recovery_attempts >= MAX_INVALID_WORLD_RECOVERIES_PER_TICK:
 			break
@@ -605,21 +657,23 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			input.respawn_immune = true
 		probe = TrackedProbe.new()
 		probe.configure(proposals, motion.world_config)
-		last_result = motion.tick(proposals, owner_simulation().state.race_ticks, probe)
+		last_result = motion.tick(proposals, sim.state.race_ticks, probe)
+	if _profiler != null:
+		_profiler.lap(TickProfiler.Phase.RETRY)
 	if not last_result.ok:
 		return _refuse("Jolt tick refused: " + last_result.reason)
 	# Motion is provisional until rules and race-state advancement succeed.
 	# Rules can mutate respawn and per-car history before that boundary.
-	owner_simulation().rules.checkpoint_tick(_rules_checkpoint)
+	sim.rules.checkpoint_tick(_rules_checkpoint)
 	_rules_checkpoint_active = true
 	for id in _recovery_journal:
-		owner_simulation().cars[id].planner.reset()
-		owner_simulation().rules.note_respawn(str(id))
+		sim.cars[id].planner.reset()
+		sim.rules.note_respawn(str(id))
 	var tick_inputs: Dictionary = {}
 	for input in proposals:
 		var id := input.id
-		var participant = owner_simulation().state.participant(id)
-		var runtime = owner_simulation().cars[id]
+		var participant = sim.state.participant(id)
+		var runtime = sim.cars[id]
 		var item := body_for(id)
 		var result := last_result.car_for(id)
 		item.last_result = result
@@ -630,6 +684,8 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			segments.append(RouteMotion.AcceptedSegment.make(segment.from_transform.origin,
 				segment.to_transform.origin, RouteMotion.MotionKind.TRAVEL if segment.phase == MotionTick.PHASE_TRAVEL else RouteMotion.MotionKind.CORRECTION))
 		var swept := route.sweep(item.projection_station_s, segments, participant.lap_index, participant.next_gate_index)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.ROUTE_SWEEP)
 		item.projection_valid = not recovered.has(id) and swept.get_ok() and swept.projection != null
 		var next_distance: float = runtime.distance_m
 		var next_station: float = runtime.station_m
@@ -643,64 +699,82 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		elif swept.get_ok() and swept.projection != null:
 			item.projection_station_s = swept.projection.station_s
 			next_distance += swept.credited_station_delta_m
-			next_station = owner_simulation()._station_for(owner_simulation().progress, item.projection_station_s)
+			next_station = sim._station_for(sim.progress, item.projection_station_s)
 			next_lateral = swept.projection.lateral_m
-			frame = _frame_at_station(next_station)
+			frame = _route_frame(next_station)
 			crossings_by_id[id] = swept.crossings
 		else:
 			# Keep off-corridor cars available to RaceRules recovery. Their last
 			# valid station is retained and no crossing or forward gain is made.
-			frame = _frame_at_station(next_station)
+			frame = _route_frame(next_station)
 			crossings_by_id[id] = []
-			var pose_now = owner_simulation()._route_pose_at(runtime.station_m)
+			var pose_now = sim._route_pose_at(runtime.station_m)
 			var centre := Vector3(pose_now["position"].x, result.final_transform.origin.y, -pose_now["position"].y)
 			next_lateral = (result.final_transform.origin - centre).dot(frame["right"])
 		runtime.station_m = next_station
 		runtime.lateral_m = next_lateral
 		runtime.distance_m = next_distance
 		runtime.car.position_m = Vector2(next_lateral, next_station)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.COMMIT_STATE)
+		# Support sensing reads only the committed body and its support cache,
+		# none of the runtime car fields published below.
+		var grounded := _grounded(item)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.SUPPORT)
 		if result != null:
 			runtime.car = motor_states[id]
-			if owner_simulation().drift_phase_revision != 0:
-				owner_simulation()._commit_drift(runtime, drift_states[id])
+			if sim.drift_phase_revision != 0:
+				sim._commit_drift(runtime, drift_states[id])
 			runtime.car.position_m = Vector2(next_lateral, next_station)
 			var body_forward := -result.final_transform.basis.z
-			runtime.car.heading_rad = wrapf(atan2(body_forward.x, -body_forward.z) - _route_heading(next_station), -PI, PI)
+			runtime.car.heading_rad = wrapf(atan2(body_forward.x, -body_forward.z) - float(frame["heading"]), -PI, PI)
 			runtime.car.velocity_m_s = Vector2(result.final_velocity_m_s.dot(frame["right"]), result.final_velocity_m_s.dot(frame["forward"]))
-			runtime.car.grounded = _grounded(item)
+			runtime.car.grounded = grounded
 			runtime.last_rules["physics"] = _physics_telemetry(result, last_result)
 		else:
 			runtime.car.heading_rad = 0.0
 			runtime.car.velocity_m_s = Vector2.ZERO
-			runtime.car.grounded = _grounded(item)
+			runtime.car.grounded = grounded
 			runtime.last_rules["physics"] = {"safe_anchor_recovery": true}
-			if owner_simulation().drift_phase_revision != 0:
-				owner_simulation()._reset_drift(runtime)
+			if sim.drift_phase_revision != 0:
+				sim._reset_drift(runtime)
 		runtime.car.valid_progress_m = next_distance
 		rules_input[id] = _world_record(participant, runtime, result)
-	var rule_result = owner_simulation().rules.advance_tick(owner_simulation().state, rules_input)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.COMMIT_STATE)
+	var rule_result = sim.rules.advance_tick(sim.state, rules_input)
+	if _profiler != null:
+		_profiler.lap(TickProfiler.Phase.RULES)
 	if not bool(rule_result.get("ok", false)):
 		return rule_result
+	# RaceRules also returns each decision's dictionary. The result is
+	# discarded after this loop, so the dictionary is used without rebuilding.
+	var decision_dicts: Dictionary = rule_result.get("decision_dicts", {})
 	for id in rules_input:
-		var participant = owner_simulation().state.participant(id)
-		var runtime = owner_simulation().cars[id]
+		var participant = sim.state.participant(id)
+		var runtime = sim.cars[id]
 		var decision = rule_result["decisions"][id]
-		runtime.last_rules = decision.to_dictionary()
+		runtime.last_rules = decision_dicts[id] if decision_dicts.has(id) else decision.to_dictionary()
 		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck:
-			owner_simulation()._recover(participant, runtime, decision)
+			sim._recover(participant, runtime, decision)
 			var error := place_on_route(str(id), runtime.station_m, runtime.lateral_m)
 			if not error.is_empty():
 				return _refuse(error)
 			body_for(str(id)).recovery_hold_ticks = 12
-			tick_inputs[id] = {"progress_m": owner_simulation()._lap_progress(runtime.distance_m, participant.lap_index), "gate_indices": []}
+			tick_inputs[id] = {"progress_m": sim._lap_progress(runtime.distance_m, participant.lap_index), "gate_indices": []}
 		else:
 			var indices: Array = []
 			for crossing in crossings_by_id[id]:
 				indices.append(crossing.gate_index)
-			tick_inputs[id] = {"progress_m": owner_simulation()._lap_progress(runtime.distance_m, participant.lap_index), "gate_indices": indices}
+			tick_inputs[id] = {"progress_m": sim._lap_progress(runtime.distance_m, participant.lap_index), "gate_indices": indices}
+	if _profiler != null:
+		_profiler.lap(TickProfiler.Phase.RULE_DECISIONS)
 	# RaceState validates running-tick inputs before it mutates participants.
 	# A successful advancement is the logical commit point for this backend.
-	var advanced = owner_simulation().state.advance_tick(tick_inputs)
+	var advanced = sim.state.advance_tick(tick_inputs)
+	if _profiler != null:
+		_profiler.lap(TickProfiler.Phase.STATE_ADVANCE)
 	if not bool(advanced.get("ok", false)):
 		return advanced
 	_recovery_journal.clear()
@@ -1009,6 +1083,13 @@ func _frame_at_station(station: float) -> Dictionary:
 	var pose = owner_simulation()._route_pose_at(station)
 	var forward := Vector3(pose["forward"].x, 0.0, -pose["forward"].y)
 	return {"right": Vector3(-forward.z, 0.0, forward.x), "forward": forward}
+
+# _frame_at_station() plus _route_heading() from a single route pose lookup.
+func _route_frame(station: float) -> Dictionary:
+	var pose = owner_simulation()._route_pose_at(station)
+	var forward := Vector3(pose["forward"].x, 0.0, -pose["forward"].y)
+	return {"right": Vector3(-forward.z, 0.0, forward.x), "forward": forward,
+		"heading": atan2(pose["forward"].x, pose["forward"].y)}
 
 func _refuse(error: String) -> Dictionary:
 	return {"ok": false, "code": 5, "error": error}

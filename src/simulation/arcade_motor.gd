@@ -429,17 +429,17 @@ class MotorTuning extends RefCounted:
 
 
 	static func _finite(value: float) -> bool:
-		return not is_nan(value) and not is_inf(value)
+		return is_finite(value)
 
 
 	static func _non_negative_finite(value: float) -> bool:
-		return _finite(value) and value >= 0.0
+		return is_finite(value) and value >= 0.0
 
 
 	static func _positive_finite_or_inf(value: float) -> bool:
 		if is_inf(value):
 			return value > 0.0
-		return _finite(value) and value > 0.0
+		return is_finite(value) and value > 0.0
 
 
 ## Result of one pure motor evaluation. `state` is a new object; `state_in`,
@@ -866,12 +866,12 @@ static func _apply_opposing_delta(value: float, opposing_delta: float) -> float:
 
 
 static func _finite(value: float) -> bool:
-	return not is_nan(value) and not is_inf(value)
+	return is_finite(value)
 
 
 static func _unit_interval(value: float) -> bool:
-	return _finite(value) and value >= 0.0 and value <= 1.0
+	return is_finite(value) and value >= 0.0 and value <= 1.0
 
 
 static func _vector2_finite(value: Vector2) -> bool:
-	return _finite(value.x) and _finite(value.y)
+	return is_finite(value.x) and is_finite(value.y)

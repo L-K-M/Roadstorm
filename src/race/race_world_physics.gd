@@ -121,6 +121,10 @@ class Session extends RefCounted:
 	var start_transform := Transform3D()
 	var motion_plan: Plan
 	var commit_result: CommitResult
+	# One reusable static query; see _static_query().
+	var _query: PhysicsShapeQueryParameters3D = null
+	var _query_excludes_rid := false
+	var _query_rid := RID()
 
 	func _init(
 		body_in: CharacterBody3D,
@@ -503,27 +507,32 @@ class Session extends RefCounted:
 		return false
 
 	func _motion_query(from: Transform3D, motion: Vector3) -> PhysicsShapeQueryParameters3D:
-		var query := PhysicsShapeQueryParameters3D.new()
-		query.shape = hull_shape
-		query.transform = from
-		query.motion = motion
-		query.margin = 0.0
-		query.collision_mask = config.static_collision_mask
-		query.collide_with_bodies = true
-		query.collide_with_areas = false
-		query.exclude = [body.get_rid()]
-		return query
+		return _static_query(from, motion)
 
 	func _hull_overlaps(at: Transform3D) -> bool:
-		var query := PhysicsShapeQueryParameters3D.new()
-		query.shape = hull_shape
-		query.transform = at
-		query.margin = 0.0
-		query.collision_mask = config.static_collision_mask
-		query.collide_with_bodies = true
-		query.collide_with_areas = false
-		query.exclude = [body.get_rid()]
+		var query := _static_query(at, Vector3.ZERO)
 		return not body.get_world_3d().direct_space_state.intersect_shape(query, MAX_CONTACTS_PER_SEGMENT).is_empty()
+
+	# A tick issues several sweeps and overlap checks per session. Each one is
+	# consumed before the next, so one query object is reconfigured with the
+	# same field values a fresh query would carry. Only the exclusion list,
+	# an array copy, is kept while the body RID is unchanged.
+	func _static_query(at: Transform3D, motion: Vector3) -> PhysicsShapeQueryParameters3D:
+		if _query == null:
+			_query = PhysicsShapeQueryParameters3D.new()
+			_query.margin = 0.0
+			_query.collide_with_bodies = true
+			_query.collide_with_areas = false
+		var rid := body.get_rid()
+		if not _query_excludes_rid or rid != _query_rid:
+			_query.exclude = [rid]
+			_query_rid = rid
+			_query_excludes_rid = true
+		_query.shape = hull_shape
+		_query.collision_mask = config.static_collision_mask
+		_query.transform = at
+		_query.motion = motion
+		return _query
 
 	## cast_motion intentionally supplies no witness. Recover the blocking
 	## witness with a bounded nonmutating test_move at the accepted endpoint.

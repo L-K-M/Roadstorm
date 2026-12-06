@@ -17,6 +17,7 @@ extends RefCounted
 ## This is the J24 tick slice, not RaceSimulation/RaceWorld integration.
 
 const SCHEMA := "roadstorm.race_motion_tick.v1"
+const TickProfiler := preload("res://src/race/race_tick_profiler.gd")
 const PHASE_TRAVEL := 0
 const PHASE_CORRECTION := 1
 const MAX_SLIDE_LEGS := 2
@@ -140,6 +141,14 @@ class Result extends RefCounted:
 		if resolver_result != null:
 			resolver_result.discard_response_trace("motion tick refused: " + p_reason)
 
+# A PLANNED initial plan and the exact inputs it was computed from.
+class _CachedPlan extends RefCounted:
+	var body: CharacterBody3D
+	var hull_shape: BoxShape3D
+	var start_transform := Transform3D()
+	var proposed_transform := Transform3D()
+	var plan: RaceWorldPhysics.Plan
+
 class _Prepared extends RefCounted:
 	var input: CarInput
 	var initial_plan: RaceWorldPhysics.Plan
@@ -151,6 +160,10 @@ class _Prepared extends RefCounted:
 var world_config: RaceWorldPhysics.Config
 var resolver_config: CarCarResolver.Config
 var _last_plan_error := ""
+# Development-only phase timing; null outside an explicitly profiled tick.
+var _profiler: TickProfiler = null
+var _reuse_initial_plans := false
+var _initial_plan_cache := {}
 
 func _init(
 	p_world_config: RaceWorldPhysics.Config,
@@ -162,6 +175,21 @@ func _init(
 	resolver_config = p_resolver_config
 	if resolver_config == null:
 		resolver_config = CarCarResolver.Config.new()
+
+## Attach (or detach with null) development phase timing for later ticks.
+## Timing reads only the clock and never changes a tick result.
+func set_tick_profiler(p_profiler: TickProfiler) -> void:
+	_profiler = p_profiler
+
+## Reuse initial static plans across resubmissions of one race tick, such as
+## a yaw retry or an invalid-world recovery. While enabled, the caller
+## guarantees that static geometry and `world_config` do not change. A car
+## whose body, pose, hull or proposed transform differs is planned again, so
+## a reused plan is the plan the same query sequence would return. Plans are
+## not mutated after planning. Disabling clears the cache.
+func set_initial_plan_reuse(p_enabled: bool) -> void:
+	_reuse_initial_plans = p_enabled
+	_initial_plan_cache.clear()
 
 func validation_error() -> String:
 	if world_config == null or not world_config.is_valid():
@@ -215,8 +243,7 @@ func tick(
 	for car in active:
 		var item := _Prepared.new()
 		item.input = car
-		var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
-		item.initial_plan = session.plan(car.proposed_transform)
+		item.initial_plan = _initial_plan(car)
 		if item.initial_plan.status != RaceWorldPhysics.Status.PLANNED:
 			return _refuse(result, Status.REFUSED_STATIC_PLAN,
 				"%s: %s" % [car.id, item.initial_plan.reason])
@@ -235,6 +262,8 @@ func tick(
 		item.participant = participant
 		participants.append(participant)
 		prepared.append(item)
+	if _profiler != null:
+		_profiler.lap(TickProfiler.Phase.STATIC_PLAN)
 
 	# Exactly one coordinated solve per nonempty tick, from the shared snapshot.
 	if not prepared.is_empty():
@@ -252,10 +281,14 @@ func tick(
 		if result.resolver_result.probe_faults > 0:
 			return _refuse(result, Status.REFUSED_PROBE,
 				"static-world resolver probe failed %d time(s); solve failed closed" % result.resolver_result.probe_faults)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.PAIR_RESOLVER)
 		for item in prepared:
 			var final_error := _plan_final_phases(item, result.resolver_result)
 			if not final_error.is_empty():
 				return _refuse(result, Status.REFUSED_FINAL_PLAN, final_error)
+		if _profiler != null:
+			_profiler.lap(TickProfiler.Phase.FINAL_PLAN)
 	else:
 		result.status = Status.COMMITTED
 		result.ok = true
@@ -313,6 +346,25 @@ func tick(
 	result.status = Status.COMMITTED
 	result.ok = true
 	return result
+
+func _initial_plan(car: CarInput) -> RaceWorldPhysics.Plan:
+	var start := car.body.global_transform
+	if _reuse_initial_plans:
+		var cached := _initial_plan_cache.get(car.id) as _CachedPlan
+		if cached != null and cached.body == car.body and cached.hull_shape == car.hull_shape \
+				and cached.start_transform == start and cached.proposed_transform == car.proposed_transform:
+			return cached.plan
+	var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
+	var plan := session.plan(car.proposed_transform)
+	if _reuse_initial_plans and plan.status == RaceWorldPhysics.Status.PLANNED:
+		var entry := _CachedPlan.new()
+		entry.body = car.body
+		entry.hull_shape = car.hull_shape
+		entry.start_transform = start
+		entry.proposed_transform = car.proposed_transform
+		entry.plan = plan
+		_initial_plan_cache[car.id] = entry
+	return plan
 
 func _input_error(car: CarInput) -> String:
 	if car.id.is_empty():

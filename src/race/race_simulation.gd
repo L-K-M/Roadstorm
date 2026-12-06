@@ -45,6 +45,7 @@ const JoltBackend := preload("res://src/race/race_jolt_backend.gd")
 const DriftPhase := preload("res://src/race/race_drift_phase.gd")
 const CourseDriftZones := preload("res://src/course/course_drift_zones.gd")
 const DriftStyle := preload("res://src/simulation/drift_style_policy.gd")
+const RouteSamples := preload("res://src/race/race_route_samples.gd")
 
 const SCHEMA := "roadstorm.race_simulation.v1"
 const DEFAULT_MAX_TICKS := 36000
@@ -111,6 +112,9 @@ var jolt_backend: JoltBackend = null
 var drift_phase_revision := 0
 var _style_driver_id := ""
 var _drift_style_zones: CourseDriftZones
+# Packed copy of `progress` samples for per-tick route lookups; rebuilt if a
+# caller replaces `progress`.
+var _route_samples: RouteSamples = null
 
 func attach_jolt_backend(p_world: World3D) -> Dictionary:
 	if jolt_backend != null:
@@ -702,70 +706,61 @@ func _lookup_station(p_station: float) -> float:
 	return clampf(p_station, 0.0, progress.lap_length_m)
 
 
+func _samples() -> RouteSamples:
+	if _route_samples == null or _route_samples.source != progress:
+		_route_samples = RouteSamples.new(progress)
+	return _route_samples
+
+
+static func _table_lookup_station(p_table: RouteSamples, p_station: float) -> float:
+	if p_table.closed:
+		return fposmod(p_station, p_table.lap_length_m)
+	return clampf(p_station, 0.0, p_table.lap_length_m)
+
+
 ## Interpolated route pose from the committed progress samples. Position
 ## remains the horizontal `(x, -z)` point for existing consumers; absolute
 ## world height and bank are exposed separately for vertical placement.
 func _route_pose_at(p_station: float) -> Dictionary:
-	# Indexed access avoids copying the sample array once per car and tick.
-	var count := progress.progress_sample_count
-	var station := _lookup_station(p_station)
-	var lo := 0
-	var hi := count - 1
-	while lo < hi:
-		var mid := (lo + hi + 1) / 2
-		if progress.progress_sample(mid).station_s <= station:
-			lo = mid
-		else:
-			hi = mid - 1
-	var a: CourseProgress.ProgressSample = progress.progress_sample(lo)
-	var b: CourseProgress.ProgressSample = progress.progress_sample(mini(lo + 1, count - 1))
-	var span := b.station_s - a.station_s
-	var weight := clampf((station - a.station_s) / span, 0.0, 1.0) if span > 0.0 else 0.0
-	var tangent := a.forward.lerp(b.forward, weight)
+	# Packed sample access avoids a script getter call per sample field.
+	var table := _samples()
+	var station := _table_lookup_station(table, p_station)
+	var lo := table.floor_index(station)
+	var hi := mini(lo + 1, table.count - 1)
+	var a_station: float = table.stations[lo]
+	var span: float = table.stations[hi] - a_station
+	var weight := clampf((station - a_station) / span, 0.0, 1.0) if span > 0.0 else 0.0
+	var tangent := table.forwards[lo].lerp(table.forwards[hi], weight)
 	var forward := Vector2(tangent.x, -tangent.z)
 	forward = Vector2(0.0, 1.0) if forward.length() <= 1.0e-9 else forward.normalized()
-	var point := a.position.lerp(b.position, weight)
-	var banked_right_y := lerpf(a.right.y, b.right.y, weight)
+	var point := table.positions[lo].lerp(table.positions[hi], weight)
+	var banked_right_y := lerpf(table.rights[lo].y, table.rights[hi].y, weight)
 	return {"forward": forward, "position": Vector2(point.x, -point.z),
 		"height_m": point.y, "banked_right_y": banked_right_y}
 
 
 func _frame_at(p_station: float) -> Dictionary:
-	var station := _lookup_station(p_station)
-	var lo := 0
-	var hi := progress.progress_sample_count - 1
-	while lo < hi:
-		var mid := (lo + hi + 1) / 2
-		if progress.progress_sample(mid).station_s <= station:
-			lo = mid
-		else:
-			hi = mid - 1
-	var sample: CourseProgress.ProgressSample = progress.progress_sample(lo)
-	return {"width_m": sample.width_m, "forward": sample.forward, "right": sample.right}
+	var table := _samples()
+	var lo := table.floor_index(_table_lookup_station(table, p_station))
+	return {"width_m": table.widths[lo], "forward": table.forwards[lo], "right": table.rights[lo]}
 
 
 ## Signed curvature in percent, derived from neighbouring frame headings.
 ## Exact samples retain the centred neighbour-span estimate; arbitrary stations
 ## interpolate the two adjacent segment curvatures by station distance.
 func _curvature_at(p_station: float) -> float:
-	var count := progress.progress_sample_count
+	var table := _samples()
+	var count := table.count
 	if count < 2 or not is_finite(p_station):
 		return 0.0
-	var station := _lookup_station(p_station)
-	var lo := 0
-	var hi := count - 1
-	while lo < hi:
-		var mid := (lo + hi + 1) / 2
-		if progress.progress_sample(mid).station_s <= station:
-			lo = mid
-		else:
-			hi = mid - 1
-	if lo == count - 1 or absf(progress.progress_sample(lo).station_s - station) <= 1.0e-6:
-		return _segment_curvature(progress.progress_sample(maxi(0, lo - 1)), progress.progress_sample(lo))
-	var first := _segment_curvature(progress.progress_sample(lo), progress.progress_sample(lo + 1))
-	var second := _segment_curvature(progress.progress_sample(lo), progress.progress_sample(mini(count - 1, lo + 2)))
-	var start_station: float = progress.progress_sample(lo).station_s
-	var next_station: float = progress.progress_sample(lo + 1).station_s
+	var station := _table_lookup_station(table, p_station)
+	var lo := table.floor_index(station)
+	if lo == count - 1 or absf(table.stations[lo] - station) <= 1.0e-6:
+		return _table_segment_curvature(table, maxi(0, lo - 1), lo)
+	var first := _table_segment_curvature(table, lo, lo + 1)
+	var second := _table_segment_curvature(table, lo, mini(count - 1, lo + 2))
+	var start_station: float = table.stations[lo]
+	var next_station: float = table.stations[lo + 1]
 	var span: float = next_station - start_station
 	if span <= 0.0:
 		return first
@@ -773,11 +768,12 @@ func _curvature_at(p_station: float) -> float:
 	return lerpf(first, second, weight)
 
 
-func _segment_curvature(p_first: CourseProgress.ProgressSample, p_second: CourseProgress.ProgressSample) -> float:
-	var span := p_second.station_s - p_first.station_s
+# Signed segment curvature between two packed samples, in percent.
+static func _table_segment_curvature(p_table: RouteSamples, p_first: int, p_second: int) -> float:
+	var span: float = p_table.stations[p_second] - p_table.stations[p_first]
 	if span <= 0.0:
 		return 0.0
-	return clampf(p_first.forward.signed_angle_to(p_second.forward, Vector3.UP) / span * 100.0, -1.0, 1.0)
+	return clampf(p_table.forwards[p_first].signed_angle_to(p_table.forwards[p_second], Vector3.UP) / span * 100.0, -1.0, 1.0)
 
 
 func _tick_car_telemetry() -> Dictionary:

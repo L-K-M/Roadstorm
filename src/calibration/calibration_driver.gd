@@ -196,23 +196,28 @@ class CalibrationPath extends RefCounted:
 		if samples.size() < 2:
 			return "fewer than two samples"
 		var previous_s := -INF
+		# The follower validates its path on every decision. Builtin finiteness
+		# checks keep this per-tick loop free of script helper calls.
 		for index in samples.size():
 			var sample: PathSample = samples[index]
-			if not CalibrationDriver._finite(sample.s_m):
+			var s_m := sample.s_m
+			if not is_finite(s_m):
 				return "sample %d has nonfinite s" % index
-			if sample.s_m < 0.0:
+			if s_m < 0.0:
 				return "sample %d has negative s" % index
 			# Strictly increasing rejects duplicate stations as well as
 			# decreasing ones; the comparison is only reached for finite s.
-			if sample.s_m <= previous_s:
+			if s_m <= previous_s:
 				return "sample %d has non-monotonic or duplicate s" % index
-			if not CalibrationDriver._vector2_finite(sample.position_m):
+			var position := sample.position_m
+			if not is_finite(position.x) or not is_finite(position.y):
 				return "sample %d has nonfinite position" % index
-			if not CalibrationDriver._finite(sample.target_speed_m_s):
+			var target_speed := sample.target_speed_m_s
+			if not is_finite(target_speed):
 				return "sample %d has nonfinite target speed" % index
-			if sample.target_speed_m_s < 0.0:
+			if target_speed < 0.0:
 				return "sample %d has negative target speed" % index
-			previous_s = sample.s_m
+			previous_s = s_m
 		return ""
 
 
@@ -478,12 +483,12 @@ static func _is_number(value) -> bool:
 
 
 static func _finite(value: float) -> bool:
-	return not is_nan(value) and not is_inf(value)
+	return is_finite(value)
 
 
 static func _positive_finite(value: float) -> bool:
-	return _finite(value) and value > 0.0
+	return is_finite(value) and value > 0.0
 
 
 static func _vector2_finite(value: Vector2) -> bool:
-	return _finite(value.x) and _finite(value.y)
+	return is_finite(value.x) and is_finite(value.y)

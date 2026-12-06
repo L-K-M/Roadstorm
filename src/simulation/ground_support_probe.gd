@@ -110,6 +110,14 @@ const ABOVE_START_TOLERANCE_M := 1e-6
 const DISTANCE_TOLERANCE_M := 1e-6
 ## Below this length a returned normal is treated as degenerate.
 const NORMAL_MIN_LENGTH := 1e-6
+## Probe labels in fixed probe order.
+const PROBE_LABELS: Array[String] = [
+	"center",
+	"rear_right",
+	"rear_left",
+	"front_right",
+	"front_left",
+]
 
 
 ## Explicit, caller-supplied sensing envelope.
@@ -320,93 +328,92 @@ static func probe(
 	var down := -world_transform.basis.y
 	var up := Vector3.UP
 	var offsets := config.footprint_offsets()
-	var labels := [
-		"center",
-		"rear_right",
-		"rear_left",
-		"front_right",
-		"front_left",
-	]
 	var probes: Array[Dictionary] = []
 	var valid_distances: Array[float] = []
 	var valid_normals: Array[Vector3] = []
 	var valid_indices: Array[int] = []
 	var queries := 0
+	# Every ray shares mask, exclusion and face options; only its endpoints
+	# change, so one query object serves all five intersect_ray calls.
+	var query := PhysicsRayQueryParameters3D.new()
+	query.collision_mask = body.collision_mask
+	query.exclude = [body.get_rid()]
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	query.hit_from_inside = config.hit_from_inside_origin
 
 	for index in range(PROBE_COUNT):
 		var local_offset: Vector3 = offsets[index]
 		var start := world_transform * local_offset
 		var end := start + down * config.ray_length_m
-		var detail := {
+		query.from = start
+		query.to = end
+
+		var hit: Dictionary = space.intersect_ray(query)
+		queries += 1
+		var hit_found := not hit.is_empty()
+		var collider_id := -1
+		var rid := RID()
+		var shape_index := -1
+		var valid := false
+		var position := Vector3.ZERO
+		var normal := Vector3.ZERO
+		var distance := 0.0
+		var up_dot := 0.0
+		var reason := "no_hit"
+		if hit_found:
+			# Stable identity is read from the query result and kept as IDs
+			# only. The collider Object itself is deliberately not retained, so
+			# a result cannot keep a dying collider alive.
+			collider_id = int(hit["collider_id"])
+			rid = hit["rid"]
+			shape_index = int(hit["shape"])
+			var hit_position: Vector3 = hit["position"]
+			var hit_normal: Vector3 = hit["normal"]
+			if not _vector3_is_finite(hit_position) or not _vector3_is_finite(hit_normal):
+				reason = "nonfinite_hit"
+			else:
+				var along := (hit_position - start).dot(down)
+				position = hit_position
+				normal = hit_normal
+				distance = maxf(0.0, along)
+				up_dot = hit_normal.normalized().dot(up)
+				if along < -ABOVE_START_TOLERANCE_M:
+					reason = "above_start"
+				elif along > config.ray_length_m + DISTANCE_TOLERANCE_M:
+					reason = "beyond_ray"
+				elif hit_normal.length_squared() < NORMAL_MIN_LENGTH * NORMAL_MIN_LENGTH:
+					reason = "degenerate_normal"
+				elif up_dot < config.min_up_dot:
+					reason = "steep_normal"
+				elif along > config.max_support_distance_m + DISTANCE_TOLERANCE_M:
+					reason = "beyond_max_support"
+				else:
+					valid = true
+					reason = "ok"
+					valid_distances.append(clampf(along, 0.0, config.max_support_distance_m))
+					valid_normals.append(hit_normal.normalized())
+					valid_indices.append(index)
+		# Each per-probe record is built once from its final values, with the
+		# documented keys in their fixed order.
+		probes.append({
 			"index": index,
-			"label": labels[index],
+			"label": PROBE_LABELS[index],
 			"offset_local": local_offset,
 			"start": start,
 			"end": end,
 			"direction": down,
-			"hit": false,
-			"collider_id": -1,
-			"rid": RID(),
-			"shape_index": -1,
-			"valid": false,
-			"position": Vector3.ZERO,
-			"normal": Vector3.ZERO,
-			"distance_m": 0.0,
-			"up_dot": 0.0,
-			"reason": "no_hit",
-		}
-
-		var query := PhysicsRayQueryParameters3D.new()
-		query.from = start
-		query.to = end
-		query.collision_mask = body.collision_mask
-		query.exclude = [body.get_rid()]
-		query.collide_with_bodies = true
-		query.collide_with_areas = false
-		query.hit_from_inside = config.hit_from_inside_origin
-
-		var hit: Dictionary = space.intersect_ray(query)
-		queries += 1
-		if hit.is_empty():
-			probes.append(detail)
-			continue
-
-		detail["hit"] = true
-		# Stable identity is read from the query result and kept as IDs only.
-		# The collider Object itself is deliberately not retained, so a result
-		# cannot keep a dying collider alive.
-		detail["collider_id"] = int(hit["collider_id"])
-		detail["rid"] = hit["rid"]
-		detail["shape_index"] = int(hit["shape"])
-		var position: Vector3 = hit["position"]
-		var normal: Vector3 = hit["normal"]
-		if not _vector3_is_finite(position) or not _vector3_is_finite(normal):
-			detail["reason"] = "nonfinite_hit"
-			probes.append(detail)
-			continue
-
-		var along := (position - start).dot(down)
-		detail["position"] = position
-		detail["normal"] = normal
-		detail["distance_m"] = maxf(0.0, along)
-		detail["up_dot"] = normal.normalized().dot(up)
-		if along < -ABOVE_START_TOLERANCE_M:
-			detail["reason"] = "above_start"
-		elif along > config.ray_length_m + DISTANCE_TOLERANCE_M:
-			detail["reason"] = "beyond_ray"
-		elif normal.length_squared() < NORMAL_MIN_LENGTH * NORMAL_MIN_LENGTH:
-			detail["reason"] = "degenerate_normal"
-		elif detail["up_dot"] < config.min_up_dot:
-			detail["reason"] = "steep_normal"
-		elif along > config.max_support_distance_m + DISTANCE_TOLERANCE_M:
-			detail["reason"] = "beyond_max_support"
-		else:
-			detail["valid"] = true
-			detail["reason"] = "ok"
-			valid_distances.append(clampf(along, 0.0, config.max_support_distance_m))
-			valid_normals.append(normal.normalized())
-			valid_indices.append(index)
-		probes.append(detail)
+			"hit": hit_found,
+			"collider_id": collider_id,
+			"rid": rid,
+			"shape_index": shape_index,
+			"valid": valid,
+			"position": position,
+			"normal": normal,
+			"distance_m": distance,
+			"up_dot": up_dot,
+			"reason": reason,
+		})
 
 	# Internal work-cap invariant: the loop above is the entire query budget.
 	assert(queries == PROBE_COUNT)
@@ -610,7 +617,7 @@ static func _transform_is_usable(value: Transform3D) -> bool:
 
 
 static func _finite(value: float) -> bool:
-	return not is_nan(value) and not is_inf(value)
+	return is_finite(value)
 
 
 static func _finite_positive_vector3(value: Vector3) -> bool:
@@ -623,4 +630,4 @@ static func _finite_positive_vector3(value: Vector3) -> bool:
 
 
 static func _vector3_is_finite(value: Vector3) -> bool:
-	return _finite(value.x) and _finite(value.y) and _finite(value.z)
+	return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
