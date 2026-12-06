@@ -114,6 +114,12 @@ var paused := false:
 		if _scenic_animation_owner != null:
 			_scenic_animation_owner.call("set_scenic_paused", value)
 var _scenic_animation_owner: Node3D
+## Shared spectacle state, advanced only by committed simulation ticks, and the
+## one per-world view that renders it for every camera (Riviera only so far).
+## Nothing flows back into the simulation.
+var _spectacle_state: CourseSpectacleState = null
+var _spectacle_view: RivieraSpectacles = null
+var _spectacle_samples: Array[CourseSpectacleState.CarSample] = []
 var lab_driver_enabled := false
 var setup_error := ""
 var last_step_error := ""
@@ -427,19 +433,26 @@ func _initialize() -> bool:
 	if landmark_paths.has(course_id):
 		var scenery := FileAccess.get_file_as_string(landmark_paths[course_id])
 		var landmarks := CourseLandmarks.build_for_course(scenery, document)
-		if not landmarks["ok"]:
+		var landmark_error: String = "" if landmarks["ok"] else "Course landmarks: " + str(landmarks["error"])
+		if landmark_error.is_empty():
+			landmark_error = _build_spectacles(course_id, landmarks, RivieraSpectacles.tree_obstacles(baked["scene"]))
+		if not landmark_error.is_empty():
+			if landmarks["root"] != null:
+				landmarks["root"].free()
 			instantiated["root"].free()
 			if instantiated["environment"] != null:
 				instantiated["environment"].free()
 			if instantiated["sun"] != null:
 				instantiated["sun"].free()
-			setup_error = "Course landmarks: " + landmarks["error"]
+			setup_error = landmark_error
 			return false
 		if landmarks["root"] != null:
 			instantiated["root"].add_child(landmarks["root"])
 			_scenic_animation_owner = landmarks.get("animation_owner")
 			if _scenic_animation_owner != null:
 				_scenic_animation_owner.call("set_scenic_paused", paused)
+		if _spectacle_view != null:
+			instantiated["root"].add_child(_spectacle_view)
 	_course = instantiated["root"]
 	_course.name = _course_display_name
 	_course_scene_digest = str(instantiated["summary"]["digest"])
@@ -558,6 +571,11 @@ func _initialize() -> bool:
 		return false
 	simulation = built_sim["simulation"]
 	_scenario_initial = simulation.initial_state()
+	_spectacle_samples.clear()
+	var spectacle_ids: Array = simulation.cars.keys()
+	spectacle_ids.sort()
+	for id: String in spectacle_ids:
+		_spectacle_samples.append(CourseSpectacleState.CarSample.make(id, simulation.state.participant(id).is_human, false, 0, 0.0))
 	if not _initialize_hud():
 		return false
 	if local_config == null:
@@ -1303,6 +1321,10 @@ func _begin_attempt() -> void:
 	_current_poses = _snapshot_poses()
 	_pose_recovery_counts.clear()
 	_ticks_advanced = 0
+	if _spectacle_state != null:
+		_spectacle_state.reset()
+		if _spectacle_view != null:
+			_spectacle_view.present(0.0)
 	_results.visible = false
 	_rebuild_buttons(ButtonSet.RACING)
 	_update_minimap()
@@ -1366,6 +1388,7 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 	_previous_poses = _current_poses.duplicate(true)
 	_current_poses = _snapshot_poses()
 	_snap_recovered_poses()
+	_advance_spectacles()
 	_refresh_cosmetic_event_view()
 	_sync_cosmetic_event_poses()
 	_consume_committed_cosmetic_impacts()
@@ -1452,6 +1475,8 @@ func _command_record(command: DriverCommand) -> Dictionary:
 
 func _process(delta: float) -> void:
 	_update_presentation(delta)
+	if _spectacle_view != null and _initialized:
+		_spectacle_view.present(_spectacle_render_offset())
 
 
 func _host_participant() -> String:
@@ -1820,6 +1845,66 @@ func _update_audio_from_simulation() -> void:
 	_sync_audio_state()
 
 
+## Builds the shared spectacle state from the course's resolved scenery and,
+## on Riviera, the one per-world view that renders it. Returns an error or "".
+func _build_spectacles(p_course_id: String, p_landmarks: Dictionary, p_trees: Array[Vector4]) -> String:
+	var resolution: Variant = p_landmarks.get("resolution")
+	if not resolution is CourseScenerySource.Resolution:
+		return "Course spectacles: missing scenery resolution"
+	var built := CourseSpectacleState.build(
+		(resolution as CourseScenerySource.Resolution).to_dictionary()["spectacles"], roundf(1.0 / FIXED_DT))
+	if not bool(built["ok"]):
+		return "Course spectacles: " + str(built["error"])
+	_spectacle_state = built["state"]
+	if p_course_id != RivieraSpectacles.COURSE_ID:
+		return ""
+	var view := RivieraSpectacles.build(resolution, p_landmarks["frame_table"], p_landmarks["recipe_spectacles"], p_trees)
+	if not bool(view["ok"]):
+		return "Riviera spectacles: " + str(view["error"])
+	var bound := (view["root"] as RivieraSpectacles).bind(_spectacle_state)
+	if not bool(bound["ok"]):
+		(view["root"] as RivieraSpectacles).free()
+		return "Riviera spectacles: " + str(bound["error"])
+	_spectacle_view = view["root"]
+	return ""
+
+
+## Feeds one committed tick to the shared spectacle state: for every car,
+## human or AI, racing, lap, valid in-lap progress and the recovery counter
+## that marks a reset. Called once per committed tick, never per camera.
+func _advance_spectacles() -> void:
+	if _spectacle_state == null:
+		return
+	var running := simulation.state.phase == Simulation.RaceState.Phase.RUNNING
+	for sample in _spectacle_samples:
+		var participant: Simulation.RaceState.RaceParticipant = simulation.state.participant(sample.participant_id)
+		var runtime: Simulation.CarRuntime = simulation.cars[sample.participant_id]
+		sample.racing = running and participant.status == Simulation.RaceState.ParticipantStatus.ACTIVE
+		sample.lap = participant.lap_index
+		sample.progress_m = participant.progress_m
+		sample.recovery_generation = runtime.recovery_count
+	var advanced := _spectacle_state.advance_tick(_spectacle_samples)
+	if not bool(advanced["ok"]):
+		# Samples come from committed race state, so this is a programming
+		# error. Report it once and stop the spectacles; the race continues.
+		push_error("Course spectacles stopped: " + str(advanced["error"]))
+		_spectacle_state = null
+		if _spectacle_view != null:
+			_spectacle_view.visible = false
+		return
+	if _spectacle_view != null:
+		_spectacle_view.present(0.0)
+
+
+## Like the car poses, the spectacle view lags the committed tick by the
+## physics interpolation fraction while the race runs; a frozen race presents
+## the committed tick so nothing jitters in place.
+func _spectacle_render_offset() -> float:
+	if paused or flow == null or flow.snapshot()["state"] != Flow.State.RACING or simulation.state.is_finished:
+		return 0.0
+	return (clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0) - 1.0) * FIXED_DT
+
+
 ## A recovery moves a car within one tick. Interpolating across that move
 ## would draw the car, and the chase camera that follows it exactly, part-way
 ## along the jump until the next tick, so a recovered car starts its
@@ -1847,6 +1932,8 @@ func snap_presentation() -> void:
 	for id in _car_nodes:
 		(_car_nodes[id] as Node3D).global_transform = _current_poses[id]
 	_sync_cosmetic_damage_transforms()
+	if _spectacle_view != null:
+		_spectacle_view.present(0.0)
 	if _local_view == null:
 		camera_rig.snap_to_target()
 	else:

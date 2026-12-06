@@ -67,7 +67,12 @@ static func build_for_course(p_scenery_text: String, p_road: RoadSourceDocument)
 	if not transported["ok"]:
 		return _refuse("canonical frame transport failed")
 	var recipe: Dictionary = parsed["recipe"].to_dictionary()
-	return build(resolved["resolution"], transported["frame_table"], recipe["landmarks"], recipe["spectacles"])
+	var built := build(resolved["resolution"], transported["frame_table"], recipe["landmarks"], recipe["spectacles"])
+	# RaceWorld stages spectacles from this same resolution and frame table.
+	built["resolution"] = resolved["resolution"]
+	built["frame_table"] = transported["frame_table"]
+	built["recipe_spectacles"] = recipe["spectacles"]
+	return built
 
 static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks: Array, p_spectacles: Array = []) -> Dictionary:
 	if typeof(p_resolution) != TYPE_OBJECT or not p_resolution is Scenery.Resolution:

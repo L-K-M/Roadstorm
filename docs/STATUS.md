@@ -2283,3 +2283,23 @@ the runtime-error gate now runs only the boot smoke check in each of its six
 cases (`1a547df`), after the test job hit its 60-minute limit at `fa16ebb`;
 `1a547df` then passed hosted CI with the job at 15 minutes.
 [Evidence](evidence/ci-lab-registry-20261206.md).
+
+J59 part 1, spectacles: a shared spectacle state now runs inside the race,
+advanced once per committed tick, so every split-screen view sees the same
+event and gameplay is untouched (race trace hashes unchanged on kinematic
+and Jolt). It implements the GAME_DESIGN rules for continuous animation,
+zone events and tracking subjects:
+- only a valid human entry triggers, once per lap;
+- entries within two seconds coalesce, with at most one queued replay for
+  trailing humans;
+- AI and resets never trigger;
+- nothing is tied to player 1.
+
+Riviera renders its four spectacles: an aircraft crossing the acceleration
+straight, marina flags, offshore sailboats and finish spectators. The
+aircraft and flags read clearly in captures. The boats are small, and the
+spectators are mostly hidden by trees from the chase camera, which is a
+follow-up. Other courses' spectacles are modelled by the state but not
+rendered yet, and tracking has no renderer. StepFun and GLM found no
+important issues. No human has reviewed or played it.
+[Evidence](evidence/spectacles-riviera-20261206.md).
