@@ -84,9 +84,32 @@ cover a Time Attack failure or the garage-save block. Reports are in
 
 ## Limits
 
-- The record is memory-only. Quitting or a crash before acknowledgement loses
-  it, which the design allows; Quit does not yet warn.
+- The record is memory-only. A crash, or closing the window, before
+  acknowledgement loses it, which the design allows. The menu's Quit button
+  warns first (see Quit guard below); the window close request is not
+  intercepted.
 - No cross-instance event lease. Another game instance saving first makes the
   retry hold rather than apply.
 - A save whose lock release failed may leave the profile contested; without a
   stale-lock verifier only discard clears the record.
+
+## Quit guard follow-up
+
+The menu's Quit button used to quit at once, silently dropping a pending
+result. While a result is pending, the first press now changes the button to
+"Quit and Lose Unsaved Result" and adds a banner note pointing to Export
+Result; a second press on the same result quits. Retry, Export, Discard,
+blocked actions and a refused profile switch disarm it, and the button returns
+to "Quit" once nothing is pending.
+
+`tests/save/test_pending_quit_guard.gd` (CI) failed 2 of 4 checks on the old
+menu and exited 1; on the fix it passes 10 of 10, and the deliberate-failure
+flag exits 1. The second, quitting press is not exercised because it ends the
+process. Pending result 126/0, slot guard 113/0, menu profile 44/0, local
+profiles 51/0 and J40 runtime 110/0 pass. The menu anchor warning and the
+intermittent audio ObjectDB exit warning also appear on unmodified `13aba98`.
+
+GLM 5.3 Flash found no important issues. StepFun Step 5 found that a refused
+profile switch left Quit armed; that was fixed, covered by the test and
+rechecked with no remaining findings. Reports:
+`review/implementation/quit-guard-*-20261206.md`.

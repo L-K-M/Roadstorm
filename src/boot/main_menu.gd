@@ -34,6 +34,8 @@ const PendingResults := preload("res://src/save/pending_result_store.gd")
 const PENDING_MODE_NAMES := {"quick_race": "Quick Race", "career": "Career", "time_attack": "Time Attack", "arcade_rush": "Arcade Rush"}
 const PENDING_DISCARD_TEXT := "Discard Result"
 const PENDING_DISCARD_CONFIRM_TEXT := "Confirm Discard (cannot be undone)"
+const QUIT_TEXT := "Quit"
+const PENDING_QUIT_CONFIRM_TEXT := "Quit and Lose Unsaved Result"
 const PENDING_REFUSAL := "%s refused: an unsaved race result is pending. Retry Save, Export Result or Discard Result first."
 
 @onready var _profile_slot: OptionButton = %ProfileSlot
@@ -105,6 +107,9 @@ var _pending_export: Button
 var _pending_discard: Button
 ## Candidate digest armed by the first Discard press; any other action disarms.
 var _pending_discard_armed := ""
+## Digest of the pending result a first Quit press warned about; a second
+## press on the same result quits.
+var _quit_armed_digest := ""
 
 
 func _ready() -> void:
@@ -316,6 +321,7 @@ func _refuse_slot_change(slot: int) -> bool:
 	if PROFILE_SLOT_IDS[slot] == str(PendingResults.pending()["profile_id"]):
 		return false
 	_pending_slot = -1
+	_quit_armed_digest = ""
 	_profile_slot.select(_selected_slot)
 	_profile_status.text = PENDING_REFUSAL % "Profile switch"
 	_refresh_pending_banner()
@@ -860,6 +866,8 @@ func _refresh_pending_banner(note := "") -> void:
 	_pending_box.visible = not record.is_empty()
 	if record.is_empty():
 		_pending_discard_armed = ""
+		_quit_armed_digest = ""
+		_quit_button.text = QUIT_TEXT
 		return
 	var summary: Dictionary = record["summary"]
 	var event: Dictionary = record["event"]
@@ -874,6 +882,8 @@ func _refresh_pending_banner(note := "") -> void:
 	_pending_status.text = "\n".join(lines)
 	var armed := _pending_discard_armed == str(record["candidate_digest"])
 	_pending_discard.text = PENDING_DISCARD_CONFIRM_TEXT if armed else PENDING_DISCARD_TEXT
+	var quit_armed := _quit_armed_digest == str(record["candidate_digest"])
+	_quit_button.text = PENDING_QUIT_CONFIRM_TEXT if quit_armed else QUIT_TEXT
 
 ## True, with a visible refusal, while an unsaved result blocks this action.
 ## Guest writes nothing and is never blocked.
@@ -881,12 +891,14 @@ func _refuse_while_pending(action: String) -> bool:
 	if _guest or not PendingResults.has_pending():
 		return false
 	_pending_discard_armed = ""
+	_quit_armed_digest = ""
 	_profile_status.text = PENDING_REFUSAL % action
 	_refresh_pending_banner()
 	return true
 
 func _on_pending_retry_pressed() -> void:
 	_pending_discard_armed = ""
+	_quit_armed_digest = ""
 	var retried := PendingResults.retry(_filesystem)
 	if not retried.ok:
 		_refresh_pending_banner("Retry did not save the result.")
@@ -900,6 +912,7 @@ func _on_pending_retry_pressed() -> void:
 
 func _on_pending_export_pressed() -> void:
 	_pending_discard_armed = ""
+	_quit_armed_digest = ""
 	var exported := PendingResults.export_pending()
 	_refresh_pending_banner(exported.message if exported.ok else "Export failed: " + exported.message)
 
@@ -911,6 +924,7 @@ func _on_pending_discard_pressed() -> void:
 		_refresh_pending_banner()
 		return
 	var digest := str(record["candidate_digest"])
+	_quit_armed_digest = ""
 	if _pending_discard_armed != digest:
 		_pending_discard_armed = digest
 		_refresh_pending_banner("Press %s to permanently discard this result. Export it first to keep a copy." % PENDING_DISCARD_CONFIRM_TEXT)
@@ -1221,5 +1235,15 @@ func _on_licenses_pressed() -> void:
 	get_tree().change_scene_to_file(LICENSES_SCENE_PATH)
 
 
+## A pending result lives only in memory, so quitting would lose it. The
+## first press warns; a second press on the same result quits. Closing the
+## window is not intercepted.
 func _on_quit_pressed() -> void:
+	var digest := PendingResults.pending_digest()
+	if not digest.is_empty() and _quit_armed_digest != digest:
+		_quit_armed_digest = digest
+		_pending_discard_armed = ""
+		_refresh_pending_banner("Quitting now loses this unsaved result. Export Result keeps a copy; press %s to quit anyway." % PENDING_QUIT_CONFIRM_TEXT)
+		_quit_button.grab_focus()
+		return
 	get_tree().quit()

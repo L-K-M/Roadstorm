@@ -2099,3 +2099,11 @@ passes 126 of 126; related save, race, Career and record suites pass. GLM found
 no important issues; StepFun's two findings about recovery during retry were
 declined with reasons. Retention is memory-only and Quit does not yet warn.
 [Evidence](evidence/pending-result-20261206.md).
+
+While a race result is pending, the menu's Quit button now asks for a second
+press and points to Export Result before quitting. A new CI test failed on the
+old menu and passes 10 of 10; related save and menu suites pass. GLM found no
+important issues; StepFun's one finding (a refused profile switch left Quit
+armed) was fixed and rechecked. Closing the window still loses the result,
+which the memory-only design allows.
+[Evidence](evidence/pending-result-20261206.md#quit-guard-follow-up).
