@@ -78,9 +78,9 @@ no important issues. StepFun reported two, both declined:
 Deferred minor findings: discard is not disarmed by every unrelated menu
 action; an unsealable candidate (not reachable from current callers) would not
 be retained; a Time Attack ghost blob written before a failed save stays on
-disk; quarantine is blocked until the pending result is resolved; tests do not
-cover a Time Attack failure or the garage-save block. Reports are in
-`review/implementation/`.
+disk; quarantine is blocked until the pending result is resolved; tests did not
+cover a Time Attack failure or the garage-save block (closed below). Reports
+are in `review/implementation/`.
 
 ## Limits
 
@@ -113,3 +113,23 @@ GLM 5.3 Flash found no important issues. StepFun Step 5 found that a refused
 profile switch left Quit armed; that was fixed, covered by the test and
 rechecked with no remaining findings. Reports:
 `review/implementation/quit-guard-*-20261206.md`.
+
+## Coverage follow-up
+
+`tests/save/test_pending_result.gd` now also covers the two gaps above. A
+Time Attack flying lap whose save fails registers a pending result whose
+frozen candidate holds the record and its ghost under one key; the ghost blob
+stays on disk, replays are refused, the old generation stays on disk, and
+Retry Save publishes exactly the frozen candidate with a ghost that verifies.
+A real paint change in the garage is refused while a result is pending and
+writes nothing. The case removes only ghost files it created, because
+`user://ghosts/` is the real player directory when the canonical project runs
+the test.
+
+The suite passes 145 of 145 (73 s locally against a 300 s CI limit) and the
+deliberate-failure flag exits 1. A mutant without the garage gate, whose Time
+Attack save skips pending registration, fails 16 checks. GLM 5.3 Flash found
+no important issues. StepFun Step 5 found that the case could return silently
+after a failed pre-run save and that ghost cleanup could leak or delete
+blobs; both were fixed and rechecked with no remaining findings. Reports:
+`review/implementation/pending-tests-*-20261206.md`.

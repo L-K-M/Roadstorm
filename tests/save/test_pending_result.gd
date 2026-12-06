@@ -29,6 +29,9 @@ const SCENE_WAIT_FRAMES := 240
 const EMPTY_TICKS_PER_LAP := 30
 const RUSH_CAR_ID := "car.balanced_starter"
 const RUSH_MAX_TICKS := 25000
+const TIME_ATTACK_CAR_ID := "car.balanced_starter"
+const TIME_ATTACK_MAX_TICKS := 39000
+const GHOST_ROOT := "user://ghosts"
 
 
 ## Real filesystem whose publication can be switched to a reported failure.
@@ -79,6 +82,14 @@ func _run() -> void:
 	await _held_by_another_writer_then_discard()
 	await _career_failure_and_retry()
 	await _arcade_rush_failure_and_retry()
+	# Ghost blobs live under the fixed user://ghosts/ root, which is the real
+	# player directory when the canonical project runs this test. Remove only
+	# files this case created, whether or not it returned early.
+	var ghosts_before := _ghost_files()
+	await _time_attack_failure_and_retry()
+	for file in _ghost_files():
+		if not ghosts_before.has(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(GHOST_ROOT.path_join(file)))
 	_store_contract()
 	if _intentional_failure:
 		_check(false, "deliberate failure probe")
@@ -334,6 +345,7 @@ func _arcade_rush_failure_and_retry() -> void:
 	var menu := await _open_menu(primary)
 	menu._on_save_pressed()
 	var base := _load(primary)
+	_check(base.ok, "rush: profile saved before the run")
 	for index in menu._car_option.item_count:
 		if menu._car_option.get_item_metadata(index) == RUSH_CAR_ID:
 			menu._car_option.select(index)
@@ -368,6 +380,73 @@ func _arcade_rush_failure_and_retry() -> void:
 	_check(world._flow_button_texts().has("Retry (R)") and world.rematch(), "rush: a fresh run starts after acknowledgement")
 	_check(world._solo_event_id == "event-%012d" % (int(base.profile["next_event_sequence"]) + 1), "rush: the next run uses the acknowledged profile's next event")
 	await _close_scene()
+
+
+func _time_attack_failure_and_retry() -> void:
+	# A record mode that also writes a content-addressed ghost blob before the
+	# profile publication. The blob is kept; the profile must not reference it
+	# until the retried publication is acknowledged.
+	var primary := _profile_path("time-attack")
+	_seam = FaultSeam.new()
+	var menu := await _open_menu(primary)
+	menu._on_save_pressed()
+	var base := _load(primary)
+	_check(base.ok, "time attack: profile saved before the run")
+	for index in menu._car_option.item_count:
+		if menu._car_option.get_item_metadata(index) == TIME_ATTACK_CAR_ID:
+			menu._car_option.select(index)
+	menu._on_time_attack_pressed()
+	var world := await _await_world()
+	_check(world != null and world._initialized and world._time_attack != null, "time attack: Time Attack starts from the menu")
+	if world == null or not world._initialized or world._time_attack == null or not base.ok:
+		await _close_scene()
+		return
+	world.set_physics_process(false)
+	_seam.fail_writes = true
+	for _tick in TIME_ATTACK_MAX_TICKS:
+		if world.flow.snapshot()["state"] == GameFlow.State.RESULTS or not world.last_step_error.is_empty():
+			break
+		world.advance_fixed_tick(world._lab_command())
+	var timed := world._time_attack.session.snapshot()
+	_check(timed["state"] == "completed", "time attack: the lab driver completes a flying lap")
+	var record := _pending()
+	var event_id := "event-%012d" % int(base.profile["next_event_sequence"])
+	_check(record.get("mode") == "time_attack" and record.get("event", {}).get("event_id") == event_id, "time attack: failed record save registers a pending result")
+	var candidate: Dictionary = record.get("candidate", {})
+	var ghost_entries: Array = candidate.get("ghost_index", {}).values()
+	_check(candidate.get("records", {}).size() == 1 and ghost_entries.size() == 1
+		and candidate["records"].keys() == candidate["ghost_index"].keys(), "time attack: the frozen candidate carries the record and its ghost under one key")
+	var ghost_path := ""
+	if ghost_entries.size() == 1 and ghost_entries[0] is Dictionary:
+		ghost_path = str(ghost_entries[0].get("path", ""))
+	_check(not ghost_path.is_empty() and FileAccess.file_exists(ghost_path), "time attack: the ghost blob is on disk for the retry")
+	_check(world._results.text.contains(NOT_SAVED) and not world._results.text.contains("Personal best and ghost saved"), "time attack: results claim no saved record")
+	_check(world._flow_button_texts() == PENDING_BUTTONS, "time attack: no Retry while the save is pending")
+	var attempt := world.attempt_id
+	_check(not world.rematch(), "time attack: rematch() refuses while pending")
+	_press_rematch_inputs(world)
+	_check(world.flow.snapshot()["state"] == GameFlow.State.RESULTS and world.attempt_id == attempt, "time attack: R and pad Y cannot start another run")
+	var held := _load(primary)
+	_check(held.generation == base.generation and held.profile["records"].is_empty() and held.profile["ghost_index"].is_empty(), "time attack: disk keeps the old generation without the record")
+	_seam.fail_writes = false
+	world._on_button("retry_save")
+	var disk := _load(primary)
+	_check(not _has_pending() and world._results.text.contains("Personal best and ghost saved") and not world._results.text.contains(NOT_SAVED), "time attack: retry acknowledges the record")
+	_check(disk.ok and disk.generation == base.generation + 1 and disk.profile["records"].size() == 1 and int(disk.profile["credits"]) == int(base.profile["credits"]), "time attack: one record and no credits on disk")
+	_check(disk.ok and Store.serialize_profile(disk.profile).message == Store.serialize_profile(candidate).message, "time attack: disk holds exactly the frozen candidate")
+	if disk.ok and disk.profile["ghost_index"].size() == 1:
+		var loaded := TimeAttackGhostStore.new().load(disk.profile["ghost_index"].values()[0], timed["identity"])
+		_check(loaded.ok, "time attack: the published ghost verifies after retry")
+	else:
+		_check(false, "time attack: the published profile indexes one ghost")
+	_check(world._flow_button_texts().has("Retry (R)") and world.rematch(), "time attack: a fresh run starts after acknowledgement")
+	await _close_scene()
+
+
+func _ghost_files() -> PackedStringArray:
+	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(GHOST_ROOT)):
+		return PackedStringArray()
+	return DirAccess.get_files_at(ProjectSettings.globalize_path(GHOST_ROOT))
 
 
 func _store_contract() -> void:
@@ -422,6 +501,10 @@ func _expect_starts_blocked(menu: MainMenuPlaceholder, primary: String, label: S
 	menu._name_edit.text = "Blocked Edit"
 	menu._on_save_pressed()
 	_check(menu._profile_status.text.begins_with("Profile save refused"), "%s: profile save blocked" % label)
+	# A real paint change, which would otherwise be a valid garage save.
+	menu._on_garage_paint(1)
+	_check(menu._profile_status.text.begins_with("Garage save refused") and menu._garage_panel._status.text.begins_with("Not saved: Garage save refused"),
+		"%s: garage save blocked" % label)
 	_check(FileAccess.get_sha256(primary) == before, "%s: blocked actions write nothing" % label)
 	menu._name_edit.text = str(menu._profile["display_name"])
 	return menu
