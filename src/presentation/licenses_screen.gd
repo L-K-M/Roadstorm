@@ -22,11 +22,20 @@ const EXPECTED_GODOT_SHA256 := "b0435e3b3e4e55238f05f4b306f30524a1b2e20147810d43
 const EXPECTED_CC0_SHA256 := "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
 const CC0_NOTICE := "Original Roadstorm Racer! game art, audio, learned model weights, and authored datasets: To the extent that applicable rights exist and can be waived, the contributor(s) who control them dedicate the original game art, audio, learned model artifacts, and authored datasets to the public domain under the Creative Commons CC0 1.0 Universal Public Domain Dedication, https://creativecommons.org/publicdomain/zero/1.0/. This dedication covers only rights the dedicator controls. It is not a warranty of originality or freedom from third-party claims, and it does not resolve trademark, privacy, or publicity rights."
 const KIND_LABELS := {"component": "Component", "font-mark": "Font / mark"}
+## Build identity: the project version plus the exact source commit that
+## `git archive` substitutes into the stamp (assets/branding/.gitattributes).
+## A working-tree run keeps the placeholder and is shown as unstamped.
+const BUILD_STAMP_PATH := "res://assets/branding/build_stamp.json"
+const BUILD_STAMP_SCHEMA := "roadstorm.build_stamp.v1"
+const VERSION_SETTING := "application/config/version"
+const MAX_BUILD_STAMP_BYTES := 4096
+const SHORT_COMMIT_LENGTH := 12
 
 @onready var _back_button: Button = %BackButton
 @onready var _status: Label = %Status
 @onready var _scroll: ScrollContainer = %Scroll
 @onready var _entries: VBoxContainer = %Entries
+@onready var _build_identity: Label = %BuildIdentity
 
 ## Test seams are assigned before add_child; production uses committed resources.
 var _resource_loader: Callable
@@ -36,6 +45,7 @@ var _visible_entry_count := 0
 
 
 func _ready() -> void:
+	_build_identity.text = describe_build(str(ProjectSettings.get_setting(VERSION_SETTING, "")), _read_build_stamp())["text"]
 	var font := load(FONT_PATH) as FontFile
 	if font == null:
 		_status.text = "ERROR: committed UI font is missing. No system fallback is permitted."
@@ -45,6 +55,55 @@ func _ready() -> void:
 	_back_button.pressed.connect(_on_back_pressed)
 	back_requested.connect(_return_to_menu)
 	_load_documents()
+
+
+static func _read_build_stamp() -> String:
+	var file := FileAccess.open(BUILD_STAMP_PATH, FileAccess.READ)
+	if file == null:
+		return ""
+	var bytes := file.get_buffer(MAX_BUILD_STAMP_BYTES + 1)
+	file.close()
+	if bytes.size() > MAX_BUILD_STAMP_BYTES:
+		return ""
+	return bytes.get_string_from_utf8()
+
+
+## Pure formatter for the footer. Returns {"state", "version", "commit",
+## "build_id", "text"}; state is "stamped", "unstamped" or "invalid". Only
+## glyphs present in the committed UI font are used.
+static func describe_build(version: String, stamp_text: String) -> Dictionary:
+	var shown_version := version.strip_edges()
+	if shown_version.is_empty():
+		shown_version = "unversioned"
+	var result := {"state": "invalid", "version": shown_version, "commit": "", "build_id": shown_version, "text": ""}
+	var parser := JSON.new()
+	if stamp_text.is_empty() or parser.parse(stamp_text) != OK or not parser.data is Dictionary:
+		result["text"] = "Build %s (build stamp missing or invalid: no source commit)" % shown_version
+		return result
+	var stamp: Dictionary = parser.data
+	if str(stamp.get("schema", "")) != BUILD_STAMP_SCHEMA:
+		result["text"] = "Build %s (build stamp missing or invalid: no source commit)" % shown_version
+		return result
+	var commit := str(stamp.get("source_commit", ""))
+	if commit.begins_with("$Format:"):
+		result["state"] = "unstamped"
+		result["text"] = "Build %s (unstamped source build: no source commit)" % shown_version
+		return result
+	if commit.length() != 40 or not _is_lower_hex(commit):
+		result["text"] = "Build %s (build stamp missing or invalid: no source commit)" % shown_version
+		return result
+	result["state"] = "stamped"
+	result["commit"] = commit
+	result["build_id"] = "%s+%s" % [shown_version, commit.substr(0, SHORT_COMMIT_LENGTH)]
+	result["text"] = "Build %s | source commit %s" % [result["build_id"], commit]
+	return result
+
+
+static func _is_lower_hex(value: String) -> bool:
+	for index in value.length():
+		if not "0123456789abcdef".contains(value[index]):
+			return false
+	return true
 
 
 static func _read_committed(path: String) -> Dictionary:

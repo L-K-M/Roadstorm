@@ -4800,6 +4800,83 @@
         "mesh_count": 114,
         "registered_output_count": 139
       }
+    },
+    {
+      "id": "branding.app_icon",
+      "display_name": "Roadstorm Racer! application icon",
+      "category": "application_icon",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "J43 release packaging: original application icon",
+        "prompt_ref": "docs/evidence/release-package-20261206.md",
+        "agent": "J43 release-package worker (Claude Agent SDK subagent a2d0978d219d79a4d)",
+        "provider": "claude-code-owner-personal",
+        "model": "claude-opus-5-5",
+        "date": "2026-12-06",
+        "route": "claude-code-owner-personal"
+      },
+      "identity": {
+        "source_paths": [
+          "tools/release_package/icon.py"
+        ],
+        "output_paths": [
+          "assets/branding/roadstorm_icon.svg"
+        ],
+        "schema": "SVG 1.1",
+        "revision": "1"
+      },
+      "hashes": {
+        "assets/branding/roadstorm_icon.svg": "sha256:909857305d9bc33770aebd074af61172533699e97778d0416476813aa2759b95"
+      },
+      "generation": {
+        "generator": "tools/release_package/icon.py",
+        "generator_version": "1",
+        "recipe_path": "tools/release_package/icon.py",
+        "seed": null,
+        "input_asset_ids": [],
+        "regeneration_command": "python3 -I tools/release_package/icon.py --write assets/branding/roadstorm_icon.svg\npython3 -I tools/release_package/icon.py --check assets/branding/roadstorm_icon.svg",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "format": "SVG 1.1, flat polygons in a rounded-square clip path; no text, images, gradients or external references",
+        "view_box": "0 0 1024 1024",
+        "svg_bytes": 1926,
+        "generator_sha256": "9ca54a383e484f4f6c5ab0ed91da2b27ef6cd77f7ec6a8328b2171f9bc390c23",
+        "project_setting": "project.godot application/config/icon; the export presets leave application/icon empty, so the macOS .icns and the Windows .exe icon are converted from it at export",
+        "evidence": "docs/evidence/release-package-20261206.md",
+        "measured_checks": "icon.py --check byte match; tools/release_package/test_assemble.py IconTests (deterministic render, allowed SVG elements only, project wiring); smoke export showed the macOS icon.icns differing from the template default and the Windows .exe carrying the converted icon"
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored geometry: storm sky, ridge, road and lightning-bolt polygons computed by the committed generator. No font, image, icon set, logo or other external creative input was used. Intended CC0-1.0 dedication; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "not_applicable"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "pass: generator check, release-package suite and smoke-export icon conversion (docs/evidence/release-package-20261206.md)",
+        "perceptual_review": "rendered previews checked by the authoring agent only; owner visual approval remains open",
+        "limitations": [
+          "Candidate icon only; no owner visual approval, trademark or distinctiveness review, or release inclusion is claimed.",
+          "The product title (PLAN M9.6) is still open; the icon carries no text and may change with the final branding.",
+          "The claude-code-owner-personal route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; attribution comes from the session configuration and confirmation is left to the provenance owner. OI-01 retains unverified account/legal evidence; OI-02 and OI-03 cover the LongCat and StepFun routes, not this one.",
+          "Small-size legibility (16 and 32 px) was inspected only in the converted Windows and macOS icon images, not on target desktops."
+        ],
+        "release_inclusion": false
+      },
+      "lineage": {
+        "upstream_inputs": [],
+        "modifications": [],
+        "superseded_outputs": [
+          "The Godot engine default icon used by earlier exports (no project icon was set)."
+        ],
+        "depends_on": []
+      }
     }
   ],
   "notes": [

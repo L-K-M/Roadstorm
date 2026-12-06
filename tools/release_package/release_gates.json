@@ -1,0 +1,70 @@
+{
+  "schema": "roadstorm.release_gates.v1",
+  "note": "Committed record of release gates that tools/release_package/assemble.py cannot decide itself. A gate may be closed only together with a docs/evidence/ record that exists at the same commit. While any gate is open, every assembled archive is labelled NOT_FOR_DISTRIBUTION.",
+  "gates": [
+    {
+      "id": "m9_6_title",
+      "milestone": "M9.6",
+      "owner": "project owner",
+      "status": "open",
+      "description": "Confirm the final product title. The working title is Roadstorm Racer!; public-domain dedication is not trademark clearance.",
+      "evidence": null
+    },
+    {
+      "id": "m9_6_destination",
+      "milestone": "M9.6",
+      "owner": "project owner",
+      "status": "open",
+      "description": "Confirm the release destination.",
+      "evidence": null
+    },
+    {
+      "id": "m9_7_publication",
+      "milestone": "M9.7",
+      "owner": "project owner",
+      "status": "open",
+      "description": "Authorize publication of the release artifact.",
+      "evidence": null
+    },
+    {
+      "id": "m9_2_macos",
+      "milestone": "M9.2",
+      "owner": "platform verification",
+      "status": "open",
+      "description": "Verify the macOS Apple Silicon package on macOS 14 or later: download, launch, join, race, save, relaunch and open Licenses offline.",
+      "evidence": null
+    },
+    {
+      "id": "m9_2_windows",
+      "milestone": "M9.2",
+      "owner": "platform verification",
+      "status": "open",
+      "description": "Verify the Windows x86-64 package on Windows 11: download, launch, join, race, save, relaunch and open Licenses offline.",
+      "evidence": null
+    },
+    {
+      "id": "m9_2_linux",
+      "milestone": "M9.2",
+      "owner": "platform verification",
+      "status": "open",
+      "description": "Verify the Linux x86-64 package on Ubuntu 24.04: download, launch, join, race, save, relaunch and open Licenses offline.",
+      "evidence": null
+    },
+    {
+      "id": "m9_3_quarantine",
+      "milestone": "M9.3",
+      "owner": "platform verification",
+      "status": "open",
+      "description": "Test an actually downloaded, quarantined ad-hoc signed and unnotarized macOS package and confirm the documented launch steps.",
+      "evidence": null
+    },
+    {
+      "id": "m8_6_rights_audit",
+      "milestone": "M8.6",
+      "owner": "rights and provenance",
+      "status": "open",
+      "description": "Audit every shipped project asset for its source record and every third-party component for applicable notices (T15), including the OI-04/OI-10 notice residue.",
+      "evidence": null
+    }
+  ]
+}

@@ -2148,3 +2148,19 @@ band, and no rendered or human visual review exists.
 Development Linux builds now export to the git-ignored
 `build/linux/roadstorm.x86_64` for the owner's local Steam Deck install
 tooling. These copies are not platform verification.
+
+J43 release packaging: the project now has a pre-release version
+(`0.1.0-dev`), a build stamp filled in by `git archive` (shown in the Licenses
+screen footer as the exact source commit, or as an unstamped source build), an
+original generated application icon, and `tools/release_package/assemble.py`,
+which assembles archives from a frozen smoke candidate. The assembler binds
+every gate, evidence and tooling file it reads to the candidate archive and,
+with `--repo`, to the commit. It labels every archive NOT_FOR_DISTRIBUTION
+while any of the 13 current blockers is open and refuses a distributable
+intent. Its 52 tests and three mutation probes pass, as does `ci.sh all`. GLM
+confirmed all seven StepFun round-1 findings fixed. The StepFun recheck did
+not complete (one harness refusal, one timeout). Two minor path-reopen
+hardening items are deferred. Nothing is distributable: Windows and Linux were
+never launched, the macOS archive is ad-hoc signed, unnotarized and was only
+launched headless, and the icon awaits review.
+[Evidence](evidence/release-package-20261206.md).

@@ -391,7 +391,7 @@
         "provenance/provider_terms/claude-code-owner-personal/INTAKE.md"
       ],
       "identifiers": [],
-      "manifest_keys": [],
+      "manifest_keys": [{"provider": "claude-code-owner-personal", "model": "claude-opus-5-5"}],
       "header_patterns": [
         "Claude Code workflow subagents"
       ]

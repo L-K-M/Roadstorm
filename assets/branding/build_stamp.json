@@ -1,0 +1,5 @@
+{
+  "schema": "roadstorm.build_stamp.v1",
+  "source_commit": "$Format:%H$",
+  "source_commit_date": "$Format:%cI$"
+}

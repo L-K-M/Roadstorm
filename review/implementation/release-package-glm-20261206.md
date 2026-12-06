@@ -1,0 +1,42 @@
+# Independent review: release packaging assembler (J43, fix.diff on 759ff26)
+
+Reviewed `work/agents/release-package/fix.diff` (15 files) and verified the patched snapshot in `work/agents/release-package/source/` matches it (line counts of every added file identical to the diff; `assemble.py:1021`, the `describe_build` hunk and `.tscn` hunks spot-checked verbatim). Read-only: no Godot, no builds, no network. The sandbox's approval callback refused every `python3` invocation, so I could not execute the stdlib suite myself; its passing is asserted by the evidence and confirmed by static reading (34 `def test_` methods, matching the claimed 34).
+
+## Verdict
+
+**No important findings.** No path where the assembler marks or produces something distributable while a gate or blocker is open, skips a required gate, or reports success on a failed or partial step; no path traversal, symlink, archive-member or manifest integrity hole that matters under the tool's documented trust model. Minor findings below.
+
+### Why (1) is clean
+
+- `compute_blockers` (assemble.py:592) covers purpose, platform completeness, release-excluded candidates, unregistered assets, all 8 required gates (closed gates need an existing `docs/evidence/` file, assemble.py:325-371), version metadata, product title, project icon, macOS icon/launch, template pin, assembler-not-from-candidate. Missing report fields fail closed (`diagnostic_enable_etc2_astc`, `head_commit`, `engine_version`, assemble.py:952-963). `--intent distributable` refuses before any write (assemble.py:1022-1027); `--out` must not exist; a Refusal after writing starts drops `ASSEMBLY_FAILED.txt` (assemble.py:1032-1034) and no manifest/SUMS. A `--platform` subset always trips `platforms_incomplete`.
+- Zips use `O_EXCL`, sorted unique members, fixed commit-time timestamps; each archive is read back against the written bytes; notices are re-verified after extraction with the candidate's own `select.py`; macOS `codesign --verify --deep --strict` failure is fatal.
+- Claims never strengthen: Windows/Linux are "cross-exported and NEVER launched" unless the M9.2 gate closes; macOS is always "ad-hoc ... NOT notarized", Intel slice untested (assemble.py:670-688, 713-733). Confirmed in the real manifest (13 blockers, `notarized: false`).
+
+### Why (2) is clean
+
+`safe_relative` (assemble.py:117) rejects absolute paths, backslashes, `:`, `.`, `..`, empty parts; the report's `out=` field, zip member names, SHA256SUMS names and manifest archive names all pass through it. Extraction uses read+`write_bytes`, never `extractall`; package dirs are walked with a symlink refusal (assemble.py:465); macOS zip members must sit inside the app bundle and match inventory hashes with an exact count check (assemble.py:410-440). Traversal via a crafted `out=` is tested.
+
+## Minor findings
+
+1. **Inventory authenticity rests on an unanchored file** — assemble.py:442-487. Package files are checked against `package-inventory-<P>.json`, but nothing binds that file to the smoke run: the report header has no inventory digest, and `last_field` (assemble.py:245) keeps only `PASS` from `package_inventory=PASS components=NN`, discarding the count that would cross-check it. Editing the inventory and adding a matching file would get it into every archive and the manifest. Within the documented model (the tool wraps the operator's own smoke output, and the report header itself is equally unauthenticated) this is hardening, not a broken guarantee — but recording inventory digests (or the component counts) in the report header would close it cheaply.
+2. **TOCTOU window for Windows/Linux packages** — non-macOS `package.files` hold `Path`s read only at write time (assemble.py:1058, `read_source` at 962); the preflight hash check ran earlier. macOS bundle bytes are pinned in memory at preflight, so only the two sidecar platforms have the narrow race. Storing bytes (like the macOS path) would make the "differs from what pack_inventory.py verified" claim exact.
+3. **Non-Refusal failures mid-write leave an unmarked partial output** — assemble.py:1030-1035 marks `ASSEMBLY_FAILED.txt` only on `Refusal`; an `OSError` during `_write_outputs` exits 2 and leaves a partial directory with no marker. `verify` on it fails, so this is cosmetic.
+4. **`derive_identity` placeholder marker is a substring check** — assemble.py:303-312: `"0.0.0"` in `PLACEHOLDER_MARKERS` would refuse a future legitimate version like `10.0.0`. Fails safe.
+5. **`accept-unstamped` mutant is caught, but partly by accident** — run_tests.sh:58-70 disables the `$Format:` and FULL_SHA checks, yet the placeholder *date* still fails `fromisoformat` (assemble.py:289-297), so detection partly comes from the changed refusal message (test_refuses_unstamped_working_tree_build asserts the needle "unstamped"). Detection is real; the probe would be stronger if it also neutralised the date check.
+6. **`cmd_verify` error semantics** — assemble.py:1123-1130: a malformed SHA256SUMS line raises `ValueError` (uncaught, exit 1 with traceback) and a missing manifest exits 2 "environment error"; neither prints the documented `verify ... FAIL` line. Exit codes stay non-zero.
+7. **Closed-gate evidence is existence-checked only** — assemble.py:349-356; any file under `docs/evidence/` closes a gate. By design and documented in release_gates.json, but gate strength equals the honesty of the evidence file.
+8. **Test-coverage gaps**: no test for `--platform` subsetting, none for finding 1 (an added inventory component). Otherwise refusal modes are well covered: per-gate blocking, packed-stamp mismatch, archive tampering, byte-reproducibility, codesign failure marking.
+
+## (3) Build identity
+
+`identity` refuses a dirty tracked tree (assemble.py:915-930); `assemble` binds the snapshot via `project_godot_sha256`/`presets_sha256` in the report header, refuses an unstamped or mismatched stamp, and re-reads the same stamp from inside every platform's packed `.pck` (assemble.py:992-993). The UI formatter (licenses_screen.gd:74-102) is length/lowercase-hex strict, treats `$Format:` as unstamped, and is pure; build_identity_checks.gd covers 15+ formatter cases plus glyph coverage. The script's `statuses == indexed + 5` matches the five fixed cards in `_load_documents` (licenses_screen.gd:202-206) and `record_count: 69`; my count of its `_check` calls gives 37 (stamped with `--expect-commit`) and 36 (unstamped), matching the evidence's "37/37" and "36/36". The committed icon matches its generator: I recomputed several polygons by hand (sky, sky_storm, bolt_light seam) and they agree with `icon.py`'s coordinate math; `icon.py --check` and the suite enforce it.
+
+## (4), (5), (6)
+
+- Tests prove their claims: both mutation probes target the two refusal modes that matter, the probe runner fails when a mutant passes, and the deliberate-failure probe asserts a specific FAIL line, so it cannot pass vacuously.
+- The evidence draft is accurate and restrained: every figure I could check matches reality (34 tests; 13 blockers matching release-manifest.json in detail, including the honest `product_title` blocker for the private `config/name`; archive and manifest SHA-256s match `release/final/SHA256SUMS`; icns `80c2104c...` vs template `779ff524...` both in the manifest; the claim that licenses_lab overrides HOME is true, run_validation.sh:235). The "Not verified" section plainly lists Windows/Linux never launched, headless-only macOS, untested Intel slice, unexercised exported Licenses screen. No overstatement found.
+- `project.godot` and the Licenses screen regress cleanly: additive keys; the footer label is the last child of `Margin/Column`, below the expanding Scroll, and inherits the scene theme's committed font (licenses.tscn:13-17); the lab's `_entry_statuses.size() == 74` counts notice cards only, so the new node cannot shift it. The unchanged presets still carry placeholders, honestly reported as the `package_version_metadata` blocker.
+
+## Assumptions I could not verify
+
+I could not execute the Python suite, the icon check or any Godot check in this sandbox (tool approval refused `python3`; Godot is prohibited by the brief), so their passing rests on the evidence record plus static reading. Archive SHA-256s were not recomputed for the same reason (only `grep`/`git`/`sed`/`ls` were permitted); they are internally consistent between SHA256SUMS and the evidence table.

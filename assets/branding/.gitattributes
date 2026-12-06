@@ -1,0 +1,5 @@
+# `git archive` (used by tools/export_smoke/run_export_smoke.sh to freeze the
+# export candidate) substitutes the commit SHA and date into the build stamp.
+# A working-tree copy keeps the literal placeholders, which the game shows as
+# an unstamped source build and tools/release_package refuses to package.
+build_stamp.json export-subst
