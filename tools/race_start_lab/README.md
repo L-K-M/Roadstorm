@@ -42,8 +42,11 @@ Per course (six catalog courses and the open slice):
   behind the start line; the countdown leaves them in place; the first tick
   after GO moves no car more than 2 m and keeps cars distinct; zero recoveries
   in 600 running ticks; route position continuous every tick (recoveries
-  excepted); the race runs to its end, all eight cars finish, and no two AI
-  share a finish tick.
+  excepted); the race runs to its end and all eight cars finish. Cars that
+  share a finish tick are recorded under `shared_finish_ticks`, not failed:
+  RaceState ranks them (laps, next gate, progress, participant ID) and
+  `tools/race_state_lab` checks those tie groups, while which cars tie
+  differs between hosts.
 - `idle_recovery_*`: all eight cars idle from GO. Every car must be recovered
   (stuck) within 600 ticks while its next gate is gate 1 (segment 0); every
   recovery ends at or behind the car's route position and keeps the route gap

@@ -85,9 +85,15 @@ func _case_start(p_case: Dictionary, p_course_id: String, p_progress: CourseProg
 		_check(p_case, int(report["running_ticks"]) >= Lab.RUNNING_TICKS, "%s ran at least %d ticks after GO" % [label, Lab.RUNNING_TICKS])
 		_check(p_case, bool(report.get("finished_race", false)), "%s race reaches its end" % label)
 		_check(p_case, int(report["finish_count"]) == Lab.FIELD_SIZE, "%s all eight cars finish (got %d)" % [label, report["finish_count"]])
+		# A shared finish tick is legal: RaceState ranks same-tick finishers by
+		# laps, next gate, progress and participant ID, never as a shared place,
+		# and tools/race_state_lab checks those exact tie groups. Which cars tie
+		# depends on floating-point detail that differs between hosts (hosted
+		# Linux x86-64 tied two Canyon AI at tick 6491 where macOS arm64 did
+		# not), so shared ticks are recorded, not failed.
 		var shared := Lab.unique_finish_violations(report["finish_ticks"])
-		_check(p_case, shared.is_empty(), "%s no two AI share a finish tick: %s" % [label, shared])
 		course_measure[name] = {
+			"shared_finish_ticks": shared,
 			"recoveries_in_window": report["recoveries_in_window"],
 			"recoveries_total": report["recovery_events"].size(),
 			"running_ticks": report["running_ticks"], "finish_count": report["finish_count"],

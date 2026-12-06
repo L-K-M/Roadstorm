@@ -142,9 +142,9 @@ course_reshape_scenery|fast|120|0|tools/course_reshape_lab/resolve_scenery.gd|ri
 
 # Race flow, input and presentation (under 3 s each locally, except
 # race_replay 7 s, race_entry 8 s, quick_race 11 s and race_start 52 s).
-# race_start failed 1 of 427 checks on d85e97e ("course.metro_sunset classic
-# no two AI share a finish tick"); since the Metro Sunset reshape it passed
-# twice on 9c85066 with byte-identical summaries.
+# race_start used to fail on a shared AI finish tick (Metro on d85e97e, Canyon
+# on hosted Linux at 1f449f2). Ties are legal and ranked by RaceState, so since
+# 1f449f2 the lab records shared finish ticks instead of failing on them.
 race_start|fast|300|0|tools/race_start_lab/validate_race_start_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 race_entry|fast|180|0|tools/race_entry_lab/race_entry_lab.gd||^RACE_ENTRY_RESULT \{"checks":[1-9][0-9]*,"checks_failed":0,
 quick_race|fast|180|0|tools/quick_race_lab/quick_race_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
