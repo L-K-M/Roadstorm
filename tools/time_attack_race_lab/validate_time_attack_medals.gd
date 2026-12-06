@@ -2,7 +2,16 @@ extends SceneTree
 
 const Catalog = preload("res://src/modes/time_attack_medal_catalog.gd")
 const Session = preload("res://src/modes/time_attack_session.gd")
-const RESHAPED := ["course.alpine_switchback", "course.canyon_voltage", "course.emerald_rally", "course.stormpeak_finale"]
+## Expected measurement source per course; an unlisted course inherits the
+## catalog's exact-drift source. Each source pins its provenance prefix.
+const SOURCES := {
+	"course.alpine_switchback": "course-reshape-20261206", "course.canyon_voltage": "course-reshape-20261206",
+	"course.emerald_rally": "course-reshape-20261206", "course.stormpeak_finale": "course-reshape-20261206",
+	"course.metro_sunset": "metro-reshape-20261206",
+}
+const PROVENANCE_PREFIX := {
+	"course-reshape-20261206": "Course reshape 0.2.0", "metro-reshape-20261206": "Metro reshape 0.2.0",
+}
 var failures: Array[String] = []
 
 func _initialize() -> void:
@@ -10,7 +19,7 @@ func _initialize() -> void:
 	_check(data is Dictionary and data["entries"].size() == 6, "six sourced entries")
 	var expected := {
 		"course.alpine_switchback": 133998331, "course.canyon_voltage": 124643479,
-		"course.emerald_rally": 103787004, "course.metro_sunset": 118594777,
+		"course.emerald_rally": 103787004, "course.metro_sunset": 119790632,
 		"course.riviera_run": 115723963, "course.stormpeak_finale": 128399928,
 	}
 	for entry: Dictionary in data["entries"]:
@@ -19,9 +28,9 @@ func _initialize() -> void:
 		# own: a stale entry hash must fail here as it would at runtime.
 		var reference := Catalog.for_identity(identity, str(_course_entry(entry["course_id"]).get("file_sha256", "")), Catalog.RECIPE_SHA256)
 		_check(reference.get("flying_lap_median_us", 0) == expected[entry["course_id"]], entry["course_id"] + " median")
-		var reshaped: bool = entry["course_id"] in RESHAPED
-		_check(entry.get("source_revision", Catalog.CATALOG_SOURCE_REVISION) == ("course-reshape-20261206" if reshaped else Catalog.CATALOG_SOURCE_REVISION)
-			and str(reference.get("provenance", "")).begins_with("Course reshape 0.2.0" if reshaped else "Exact-drift source"),
+		var source: String = SOURCES.get(entry["course_id"], Catalog.CATALOG_SOURCE_REVISION)
+		_check(entry.get("source_revision", Catalog.CATALOG_SOURCE_REVISION) == source
+			and str(reference.get("provenance", "")).begins_with(PROVENANCE_PREFIX.get(source, "Exact-drift source")),
 			entry["course_id"] + " measurement source")
 		if reference.is_empty():
 			# Already failed above; the session checks need a reference.

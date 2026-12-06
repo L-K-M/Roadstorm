@@ -168,7 +168,7 @@ def main():
                 if result["godot_rc"] == 0:
                     rc = 0
     inputs = [ROOT / "tools/course_pair_content_lab" / name for name in
-              ("courses.json", "generate_sources.py", "validate_source.py", "run_validation.py",
+              ("courses.json", "validate_source.py", "run_validation.py",
                "validate_course_pair_content_lab.gd", "README.md")]
     inputs += [ROOT / "content/courses" / f"{course_id}.json" for course_id in COURSES]
     for path in inputs:

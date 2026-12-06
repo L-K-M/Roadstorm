@@ -13,11 +13,13 @@ const RECIPE_SHA256 := "246e4e654dff288b1d6ffb23862c559d55262e8e8db09cb152037ce8
 const CATALOG_SOURCE_REVISION := "94158595081fa1d861c4242cb535c9fe4dfbf393"
 ## Known measurement sources. An entry may name its own `source_revision`;
 ## otherwise it inherits the catalog's. An unknown source refuses the entry,
-## so catalog data alone cannot claim new provenance. The reshape overlay is
-## an uncommitted snapshot; its entries record the measured archive SHA-256.
+## so catalog data alone cannot claim new provenance. The two reshape
+## overlays are uncommitted snapshots; their entries record the measured
+## archive SHA-256.
 const PROVENANCE_BY_SOURCE := {
 	CATALOG_SOURCE_REVISION: "Exact-drift source 94158595081fa1d861c4242cb535c9fe4dfbf393; reference-lap-lab.route-local.v2; five clean deterministic stock Comet laps",
 	"course-reshape-20261206": "Course reshape 0.2.0 overlay on d85e97ef2ff9e82b57e6f47b07495d89105e66be; reference-lap-lab.route-local.v2; five clean deterministic stock Comet laps",
+	"metro-reshape-20261206": "Metro reshape 0.2.0 overlay on 85a65bec38703bcf29ae51218535cd1fe2b249c1; reference-lap-lab.route-local.v2; five clean deterministic stock Comet laps",
 }
 
 

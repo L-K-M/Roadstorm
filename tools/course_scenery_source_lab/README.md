@@ -50,9 +50,11 @@ exits 1. A missing input or engine exits 2.
 ## Validator cases
 
 - **`six_course_cohort`:** each recipe parses and resolves, lists three set
-  pieces and uses only section-keyed stations. It emits the expected warnings;
-  Metro Sunset's tight `07_docks_right` turns only about 5 degrees and is
-  reported as weak geometry. Its sign placements are complete. The resolved
+  pieces and uses only section-keyed stations. No committed recipe emits a
+  warning since the Metro Sunset 0.2.0 reshape, whose tight `07_docks_right`
+  now turns about 86 degrees. A control adds a decision point on Metro's
+  straight expressway and requires exactly one `decision_geometry_weak`
+  warning naming that section. Sign placements are complete. The resolved
   gates and grid are accepted by `CourseProgress.build_progress` on the
   closed frame table.
 - **`determinism`:** canonical text and hashes are stable, independent of key

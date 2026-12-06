@@ -15,7 +15,7 @@ const EXPECTED_WARNINGS := {
 	"alpine_switchback": [],
 	"emerald_rally": [],
 	"canyon_voltage": [],
-	"metro_sunset": [Scenery.WARNING_DECISION_GEOMETRY_WEAK],
+	"metro_sunset": [],
 	"stormpeak_finale": [],
 }
 
@@ -143,7 +143,37 @@ func _case_cohort() -> Dictionary:
 			"warnings": warning_codes,
 			"set_pieces": recipe.set_piece_design_texts(),
 		}
+	_check_weak_decision_geometry(case)
 	return case.result()
+
+
+## No committed recipe emits decision_geometry_weak since the Metro 0.2.0
+## reshape (its docks right now turns about 86 degrees). Keep the warning path
+## covered: a decision point authored on Metro's straight expressway must still
+## resolve and must be reported as weak geometry.
+func _check_weak_decision_geometry(p_case: Support.Case) -> void:
+	var road := _road("metro_sunset")
+	if not bool(road["ok"]):
+		p_case.check(false, "metro_sunset road source samples for the weak-geometry control")
+		return
+	var document := Support.decode(Support.recipe_text("metro_sunset"))
+	(document["sign_policy"]["decision_points"] as Array).push_front({
+		"decision_id": "metro_sunset.dp.expressway_control",
+		"at": {"section_id": "metro_sunset.02_expressway", "fraction": 0.0},
+		"direction": "right", "severity": "medium", "braking_warning_m": 120.0, "chevron_count": 2,
+	})
+	var result := Support.run_document(document, road)
+	p_case.check(bool(result.get("ok", false)), "weak-geometry control resolves: %s" % str(result.get("error", "")))
+	if not bool(result.get("ok", false)):
+		return
+	var warnings: Array = (result["resolution"] as Scenery.Resolution).warnings()
+	var codes: Array = []
+	for warning in warnings:
+		codes.append(warning["code"])
+	p_case.equal(codes, [Scenery.WARNING_DECISION_GEOMETRY_WEAK], "a decision point on a straight is reported as weak geometry")
+	if warnings.size() == 1:
+		p_case.check(str(warnings[0]["message"]).contains("metro_sunset.02_expressway"), "the weak-geometry warning names the straight section")
+	p_case.measurements["weak_decision_geometry_control"] = codes
 
 
 # --- Determinism ---------------------------------------------------------------------

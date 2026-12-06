@@ -15,7 +15,7 @@ const TURNS := {
 	"course.alpine_switchback": ["alpine.valley_sweeper", 2900.0],
 	"course.emerald_rally": ["emerald.forest_return", 3110.0],
 	"course.canyon_voltage": ["canyon.gorge_left", 1085.0],
-	"course.metro_sunset": ["metro.expressway", 698.0],
+	"course.metro_sunset": ["metro.bridge_return", 2965.0],
 	"course.stormpeak_finale": ["stormpeak.storm_sweeper", 2100.0],
 }
 var _checks := 0

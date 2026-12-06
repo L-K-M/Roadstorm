@@ -6,12 +6,12 @@ var checks := 0
 func _initialize() -> void:
 	# Riviera (adjacent, preserved)
 	_validate_course("riviera_run", "0.1.0", 18, "res://content/courses/drift_zones/riviera_run.json")
-	# Five other courses. Alpine, Emerald, Canyon and Stormpeak are the 0.2.0
-	# reshapes (J33/J34); Metro keeps its 0.1.0 source.
+	# Five other courses, all 0.2.0 reshapes: Alpine, Emerald, Canyon and
+	# Stormpeak (J33/J34) and Metro (2026-12-06).
 	_validate_course("alpine_switchback", "0.2.0", 23, "res://content/courses/drift_zones/alpine_switchback.json")
 	_validate_course("emerald_rally", "0.2.0", 15, "res://content/courses/drift_zones/emerald_rally.json")
 	_validate_course("canyon_voltage", "0.2.0", 23, "res://content/courses/drift_zones/canyon_voltage.json")
-	_validate_course("metro_sunset", "0.1.0", 19, "res://content/courses/drift_zones/metro_sunset.json")
+	_validate_course("metro_sunset", "0.2.0", 19, "res://content/courses/drift_zones/metro_sunset.json")
 	_validate_course("stormpeak_finale", "0.2.0", 27, "res://content/courses/drift_zones/stormpeak_finale.json")
 	print("DRIFT_ZONES_FIVE_SUMMARY checks=", checks, " failures=", failures)
 	quit(0 if failures == 0 else 1)

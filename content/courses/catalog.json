@@ -41,8 +41,8 @@
       "course_id": "course.metro_sunset",
       "display_name": "Metro Sunset",
       "source_path": "content/courses/metro_sunset.json",
-      "revision": "0.1.0",
-      "file_sha256": "ccf66ee3286da9f63791bda3380646dfccfe42fa77ed3e398bd87ae1c52d705f",
+      "revision": "0.2.0",
+      "file_sha256": "c6d8de2f16613677e8f29fe3e522ce7e66a59be7aa69d1019ecac7933dcad9b3",
       "status": "provisional",
       "release_included": false
     },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the reshaped Alpine, Canyon, Stormpeak and Emerald road sources.
+"""Generate the reshaped Alpine, Canyon, Stormpeak, Emerald and Metro road sources.
 
 Provenance generator for J33/J34 (2026-12-06).  Each course is an original
 closed circuit authored from straight and circular-arc primitives with
@@ -15,6 +15,10 @@ plan, length, corner mix and elevation profile:
   storm-light descent, turbine esses and a double-apex final complex.
   The hardest course keeps wide corner exits for recovery.
 * Emerald Rally: flowing forest bends with the start grid on a straight.
+* Metro Sunset (2026-12-06, after J33/J34): elevated expressway into two
+  broad skyline/crane sweepers, a descending ship approach, tighter docks
+  esses, the interchange climb and cresting sweep, the suspension bridge and
+  a right-left-right-left return to the grid. It keeps its 0.1.0 section IDs.
 
 Run from the repository root:
 
@@ -281,7 +285,72 @@ EMERALD = Course(
     ],
 )
 
-COURSES = [ALPINE, CANYON, STORMPEAK, EMERALD]
+# Metro keeps its 0.1.0 section IDs and grid/gate tags so its scenery recipe
+# keys stay stable; the geometry and the false rhythm tags changed.
+METRO_START_TAGS = ["start_grid", "gate_start", "elevated_expressway", "speed_straight", "recovery",
+                    "exclude_scenery_from_grid", "skyline_view", "landmark_skyline"]
+METRO_FINISH_TAGS = ["start_grid", "gate_finish", "elevated_expressway", "speed_straight", "recovery",
+                     "exclude_scenery_from_grid", "skyline_view", "landmark_skyline"]
+
+METRO = Course(
+    slug="metro_sunset",
+    course_id="course.metro_sunset",
+    revision=REVISION,
+    turn_total_deg=360.0,
+    segments=[
+        straight("elevated_start", 180.0, 20.0, 0.0, "concrete", METRO_START_TAGS),
+        straight("expressway", 280.0, 20.0, 0.0, "concrete",
+                 ["elevated_expressway", "speed_straight", "acceleration_straight", "skyline_view",
+                  "exclude_scenery_from_road"]),
+        arc("skyline_sweep", 280.0, 90.0, 20.0, 0.0, "concrete",
+            ["broad_sweeper", "elevated_expressway", "skyline_view", "landmark_skyline",
+             "exclude_scenery_from_road"]),
+        arc("crane_sweep", 300.0, 90.0, 19.0, 0.0, "concrete",
+            ["broad_sweeper", "elevated_expressway", "downhill", "crane_view", "landmark_cranes",
+             "exclude_scenery_from_road"]),
+        straight("ship_approach", 300.0, 19.0, -0.04, "concrete",
+                 ["sustained_descent", "downhill", "speed_straight", "width_transition", "ship_view",
+                  "landmark_ship", "exclude_scenery_from_road"]),
+        arc("docks_entry", 70.0, -50.0, 16.0, -0.04, "concrete",
+            ["medium_corner", "tight_medium_sequence", "width_transition", "docks", "scenery_containers",
+             "exclude_scenery_from_road"]),
+        arc("docks_right", 40.0, 90.0, 12.0, 0.0, "asphalt",
+            ["tight_corner", "tight_medium_sequence", "squeeze", "docks", "scenery_containers",
+             "exclude_scenery_from_road"]),
+        arc("docks_left", 60.0, -60.0, 11.0, 0.0, "asphalt",
+            ["medium_corner", "tight_medium_sequence", "docks", "width_transition", "scenery_containers",
+             "exclude_scenery_from_road"]),
+        arc("docks_exit", 85.0, 40.0, 14.0, 0.0, "concrete",
+            ["medium_corner", "tight_medium_sequence", "docks", "crane_view", "landmark_cranes",
+             "exclude_scenery_from_road"]),
+        straight("interchange_climb", 440.0, 14.0, 0.04, "concrete",
+                 ["sustained_climb", "climb", "speed_straight", "interchange", "exclude_scenery_from_road"]),
+        arc("interchange_sweep", 150.0, 70.0, 15.0, 0.06, "concrete",
+            ["long_interchange_sweep", "broad_sweeper", "interchange", "crest", "exclude_scenery_from_road"]),
+        straight("bridge_approach", 140.0, 15.0, -0.04, "concrete",
+                 ["bridge", "suspension_bridge", "landmark_suspension_bridge", "speed_straight",
+                  "exclude_scenery_from_bridge_corridor"]),
+        straight("suspension_bridge", 260.0, 15.0, 0.0, "concrete",
+                 ["bridge", "suspension_bridge", "landmark_suspension_bridge", "skyline_view", "speed_straight",
+                  "exclude_scenery_from_bridge_corridor"]),
+        arc("bridge_return", 130.0, None, 16.0, 0.0, "concrete",
+            ["bridge", "suspension_bridge", "broad_sweeper", "downhill", "exclude_scenery_from_bridge_corridor"]),
+        arc("harbor_sweeper", 200.0, -40.0, 16.0, -0.03, "concrete",
+            ["broad_sweeper", "ship_view", "landmark_ship", "exclude_scenery_from_road"]),
+        arc("crane_return", 60.0, 120.0, 16.0, Y, "concrete",
+            ["medium_corner", "tight_medium_sequence", "crane_view", "landmark_cranes", "exclude_scenery_from_road"]),
+        straight("skyline_return", None, 17.0, Y, "concrete",
+                 ["tight_medium_sequence", "speed_straight", "elevated_expressway", "skyline_view",
+                  "exclude_scenery_from_road"]),
+        # Unbanked so the seam knots match in bank as well as width.
+        arc("start_approach", 70.0, -90.0, 18.0, Y, "concrete",
+            ["medium_corner", "tight_medium_sequence", "start_approach", "elevated_expressway", "recovery",
+             "exclude_scenery_from_grid", "skyline_view"], bank=0.0),
+        straight("finish_return", None, 20.0, 0.0, "concrete", METRO_FINISH_TAGS),
+    ],
+)
+
+COURSES = [ALPINE, CANYON, STORMPEAK, EMERALD, METRO]
 
 
 def main() -> int:

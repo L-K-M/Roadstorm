@@ -2132,3 +2132,19 @@ backend stays kinematic. Remaining cost is synchronized replanning, the pair
 resolver on contact ticks, retries and RaceWorld presentation work; staggered
 planning would change AI timing and needs a decision. Both reviewers found no
 important issues. [Evidence](evidence/jolt-budget-20261206.md).
+
+Metro Sunset is reshaped to a 0.2.0 circuit with the same 19 sections and now
+passes the rhythm and tag contract (before: 11 failures, 6 advisories), so all
+six courses pass. Its drift zones, scenery recipe, Time Attack medal median
+(118.6 to 119.8 s) and 12 Arcade Rush references were regenerated from
+measured deterministic laps; the other five courses are byte-identical. Metro's
+generator moved into `tools/course_reshape_lab`. The pre-existing
+`race_start_lab` Metro finish-tie check now passes; that tie was a lab
+assumption, since exact ties are ranked by entrant ID. Both reviewers found no
+important issues. Metro's reference lap is still above the 80 to 100 s design
+band, and no rendered or human visual review exists.
+[Evidence](evidence/metro-reshape-20261206.md).
+
+Development Linux builds now export to the git-ignored
+`build/linux/roadstorm.x86_64` for the owner's local Steam Deck install
+tooling. These copies are not platform verification.

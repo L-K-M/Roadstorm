@@ -1,12 +1,12 @@
 {
   "schema": "roadstorm.course_scenery.v1",
   "course_id": "course.metro_sunset",
-  "recipe_revision": "0.1.0",
+  "recipe_revision": "0.2.0",
   "status": "stub",
   "authored_against": {
-    "road_revision": "0.1.0"
+    "road_revision": "0.2.0"
   },
-  "notes": "Stub recipe. Declares the three GAME_DESIGN set pieces with placeholder placements keyed by section. Spectacle paths and the sign art are later jobs.",
+  "notes": "Re-keyed to the reshaped 0.2.0 road (metro reshape, 2026-12-06): section IDs are unchanged; the skyline sits outside the north expressway sweep, the moving ship off the descending ship approach, the cranes outside the tight docks right and the towers over the suspension bridge. Placements are provisional and have no human visual review.",
   "environment": {
     "palette_id": "metro_sunset",
     "palette_keywords": [
@@ -45,6 +45,17 @@
         "direction": "right",
         "severity": "tight",
         "braking_warning_m": 120.0,
+        "chevron_count": 4
+      },
+      {
+        "decision_id": "metro_sunset.dp.crane_return",
+        "at": {
+          "section_id": "metro_sunset.16_crane_return",
+          "fraction": 0.0
+        },
+        "direction": "right",
+        "severity": "medium",
+        "braking_warning_m": 150.0,
         "chevron_count": 4
       }
     ]
