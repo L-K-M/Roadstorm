@@ -2,5 +2,6 @@
 assets/**/*.json text eol=lf
 assets/**/*.obj text eol=lf
 assets/**/*.mtl text eol=lf
+assets/**/*.svg text eol=lf
 tools/learning_pilot/artifacts/**/*.json text eol=lf
 tools/learning_pilot/styles.json text eol=lf
