@@ -1,6 +1,7 @@
 extends SceneTree
 ## Actual Metro Sunset Practice checks with pinned Godot. Numeric framing only;
-## capture rendering and GUI remain with the coordinator.
+## capture rendering and GUI remain with the coordinator. The sign gantry also
+## gets vertex-level clearance, cull, refusal and rebuild-determinism checks.
 
 const RaceScene := preload("res://scenes/race.tscn")
 const Scenery := preload("res://src/course/course_scenery_source.gd")
@@ -9,17 +10,23 @@ const Sampler := preload("res://src/course/road_arc_sampler.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
 const EventConfig := preload("res://src/modes/event_config.gd")
 const RoadSource := preload("res://src/course/road_source.gd")
+const Geometry := preload("res://tools/course_landmarks_common/landmark_geometry_checks.gd")
+const MetroGeometry := preload("res://src/course/metro_landmark_geometry.gd")
 const COURSE_ID := "course.metro_sunset"
 const ROOT_NAME := "MetroAuthoredLandmarks"
 const EXPECTED_IDS := [
 	"metro_sunset.lm.container_cranes",
 	"metro_sunset.lm.suspension_towers",
 	"metro_sunset.lm.skyline",
+	"metro_sunset.lm.sign_gantry",
 ]
+## The gantry follows a corner, so it is framed from nearer stations.
+const FRAMING_DISTANCES := {"metro_sunset.lm.sign_gantry": [60.0, 90.0, 120.0, 180.0]}
 const CAPTURE_OFFSETS := {
 	"metro_sunset.lm.container_cranes": [-420.0, -180.0],
 	"metro_sunset.lm.suspension_towers": [-600.0, -180.0],
 	"metro_sunset.lm.skyline": [-840.0, -420.0],
+	"metro_sunset.lm.sign_gantry": [-150.0, -60.0],
 }
 
 var failures: Array[String] = []
@@ -76,6 +83,8 @@ func _target(node: Node3D, landmark_id: String) -> Vector3:
 		return node.to_global(Vector3(8.0, 18.0, 0.0))
 	if landmark_id == EXPECTED_IDS[1]:
 		return node.to_global(Vector3(0.0, 28.0, 0.0))
+	if landmark_id == EXPECTED_IDS[3]:
+		return node.to_global(Vector3(0.0, 1.65, 0.9))
 	return node.to_global(Vector3(150.0, 100.0, 0.0))
 
 func _run() -> void:
@@ -105,7 +114,7 @@ func _run() -> void:
 				check(int(record["mesh_instances"]) == 1, "one merged scene mesh: " + str(record["landmark_id"]))
 				check(int(record["surfaces"]) > 0 and int(record["surfaces"]) < int(record["primitive_count"]), "material batching: " + str(record["landmark_id"]))
 				check(int(record["collision_bodies"]) == 0, "no landmark collision: " + str(record["landmark_id"]))
-			check(ids == EXPECTED_IDS, "exactly the three intended static authored landmarks")
+			check(ids == EXPECTED_IDS, "exactly the four intended static authored landmarks")
 			check(group.find_children("*", "CollisionShape3D", true, false).is_empty(), "no collision shapes")
 			check(group.find_children("*", "StaticBody3D", true, false).is_empty(), "no physics bodies")
 			check(group.find_children("*", "AnimationPlayer", true, false).is_empty(), "no runtime animation owner")
@@ -155,6 +164,9 @@ func _run() -> void:
 						check(height - float(node.get_meta(&"support_bottom_y_m", 0.0)) <= float(placement["height_m"]) + 0.001, "ground-to-crown height respects authored 80 m")
 					if landmark_id == EXPECTED_IDS[2]:
 						check(box.position.y >= -2.001, "skyline ground slab is grounded with a buried base")
+					if landmark_id == EXPECTED_IDS[3]:
+						_check_gantry(group, node, placement, _authored(resolved["recipe"].to_dictionary()["landmarks"], landmark_id),
+							transported["frame_table"], resolved["resolution"], resolved["recipe"].to_dictionary()["landmarks"])
 				var camera := world.get_viewport().get_camera_3d()
 				check(camera != null, "actual Practice chase camera available")
 				if camera != null:
@@ -165,7 +177,7 @@ func _run() -> void:
 						var target := _target(node, landmark_id)
 						var visible := false
 						var view_offset := INF
-						for distance in [180.0, 300.0, 420.0, 600.0, 900.0, 1200.0]:
+						for distance: float in FRAMING_DISTANCES.get(landmark_id, [180.0, 300.0, 420.0, 600.0, 900.0, 1200.0]):
 							var frame := _frame_at(transported["frame_table"], anchor - distance)
 							var eye: Vector3 = frame["position"] + frame["up"] * 1.7
 							var tangent: Vector3 = frame["forward"]
@@ -214,3 +226,74 @@ func _run() -> void:
 	await create_timer(0.12).timeout
 	print("CHECKS_TOTAL=", checks, " CHECKS_FAILED=", failures.size())
 	quit(0 if failures.is_empty() else 1)
+
+func _authored(p_records: Array, p_id: String) -> Dictionary:
+	for record: Dictionary in p_records:
+		if str(record["landmark_id"]) == p_id:
+			return record
+	return {}
+
+## The gantry spans the road at its anchor, keeps every vertex over the
+## driving corridor (road plus 3 m margin) at least the authored clearance
+## above that sample's road plane, stands its posts outside the corridor on
+## both sides, culls at its authored distance, rebuilds identically, and is
+## refused when its posts would stand in the road envelope.
+func _check_gantry(group: Node3D, node: Node3D, placement: Dictionary, authored: Dictionary,
+	table: Frames.FrameTable, resolution: Scenery.Resolution, recipe_landmarks: Array) -> void:
+	var landmark_id := str(placement["landmark_id"])
+	var clearance := float(authored["clearance_m"])
+	var anchor := float(placement["anchor_s"])
+	check(str(placement["side"]) == "overhead" and anchor >= float(placement["from_s"]) and anchor <= float(placement["to_s"]),
+		"gantry anchor is overhead inside its authored station range")
+	var frame: Dictionary = table.frame(int(round(anchor / table.sample_spacing_m)))
+	var parent := group.global_transform
+	var origin := parent * node.position
+	var offset := origin - (frame["position"] as Vector3)
+	check(absf(offset.dot(frame["right"])) < 0.01 and absf(offset.dot(frame["up"]) - clearance) < 0.01,
+		"gantry clearance plane is centred %.1f m above the anchor road" % clearance)
+	var measured: float = node.get_meta(&"bridge_corridor_clearance_m", -1.0)
+	check(measured >= clearance - 0.001, "builder measures every gantry piece over the road and verge at least %.1f m up (%.3f m)" % [clearance, measured])
+	check(is_equal_approx(float(node.get_meta(&"traffic_underside_y_m", -1.0)), MetroGeometry.GANTRY_UNDERSIDE_Y_M),
+		"lowest panel edge keeps its local margin above the clearance plane")
+	check(is_equal_approx(float(node.get_meta(&"support_bottom_y_m", 0.0)), -clearance - MetroGeometry.GANTRY_POST_BURY_M),
+		"gantry posts terminate below the road datum")
+	var vertices := Geometry.world_vertices(node, parent)
+	var bounds := Geometry.pose_bounds(node, vertices, parent)
+	check(bounds.position.x >= -float(placement["across_m"]) * 0.5 - 0.001 and bounds.end.x <= float(placement["across_m"]) * 0.5 + 0.001
+		and bounds.position.z >= -float(placement["along_m"]) * 0.5 - 0.001 and bounds.end.z <= float(placement["along_m"]) * 0.5 + 0.001
+		and bounds.end.y <= float(placement["height_m"]) + 0.001
+		and bounds.position.y >= -clearance - MetroGeometry.GANTRY_POST_BURY_M - 0.001,
+		"every gantry vertex inside the footprint, its height above the clearance plane and its post feet")
+	var frames: Array = table.frames
+	var corridor := Geometry.corridor_report(vertices, frames, table.sample_spacing_m)
+	var lowest := float(corridor["lowest_inside_above_road_m"])
+	check(int(corridor["inside"]) > 0 and lowest >= clearance - 0.001,
+		"every gantry vertex over the driving corridor is at least %.1f m above the road (%.3f m)" % [clearance, lowest])
+	var corridor_half := float(frame["width_m"]) * 0.5 + Scenery.CORRIDOR_MARGIN_M
+	check(bounds.position.x < -corridor_half and bounds.end.x > corridor_half, "posts stand outside the corridor on both sides")
+	var distances: Array = placement["lod_distances_m"]
+	check(Geometry.cull_applied(node, distances), "every gantry mesh culls at the authored %.0f m" % float(distances[2]))
+	var rebuilt := Landmarks.build(resolution, table, recipe_landmarks)
+	var digest := Geometry.geometry_digest(node)
+	var rebuilt_digest := ""
+	if bool(rebuilt["ok"]):
+		rebuilt_digest = Geometry.geometry_digest(rebuilt["root"].get_node(landmark_id.replace(".", "_")))
+		rebuilt["root"].free()
+	check(digest == rebuilt_digest, "two independent gantry builds are identical")
+	# Narrowing the resolved footprint moves the posts into the road envelope.
+	var data := resolution.to_dictionary()
+	for landmark: Dictionary in data["landmarks"]:
+		if str(landmark["landmark_id"]) == landmark_id:
+			landmark["across_m"] = 20.0
+	var narrowed := Landmarks.build(Scenery.Resolution.make(data, resolution.canonical_sha256), table, recipe_landmarks)
+	check(not bool(narrowed["ok"]) and narrowed["root"] == null
+		and str(narrowed.get("error", "")) == "sign gantry geometry enters the road clearance envelope",
+		"a gantry with posts in the road envelope is refused: " + str(narrowed.get("error", "")))
+	if bool(narrowed["ok"]) and narrowed["root"] != null:
+		narrowed["root"].free()
+	print("METRO_GANTRY " + JSON.stringify({"id": landmark_id, "anchor_s": anchor, "builder_clearance_m": snappedf(measured, 0.001),
+		"vertices": corridor["vertices"], "vertices_over_corridor": corridor["inside"],
+		"lowest_over_corridor_above_road_m": snappedf(lowest, 0.001), "corridor_half_width_m": snappedf(corridor_half, 0.001),
+		"pose_bounds": [snappedf(bounds.position.x, 0.001), snappedf(bounds.position.y, 0.001), snappedf(bounds.position.z, 0.001),
+			snappedf(bounds.end.x, 0.001), snappedf(bounds.end.y, 0.001), snappedf(bounds.end.z, 0.001)],
+		"cull_m": float(distances[2]), "geometry_sha256": digest}))

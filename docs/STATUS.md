@@ -2213,3 +2213,17 @@ instance lab and `ci.sh all`. StepFun requested changes for floating
 bridge decks in round 1, and approved round 2. GLM approved round 1. Frame
 times stay vsync-paced on this Mac and support no performance claim.
 [Evidence](evidence/lod-visibility-20261206.md).
+
+Remaining authored landmarks: Riviera's beach and sea vista and Metro's
+overhead sign gantry are now built, so all 23 authored landmarks appear in
+races (20 before). The beach has a promenade, cabanas, umbrellas and
+lifeguard huts. The sea is plain water strips with islets and a breakwater
+light. The gantry carries arrow and chequered-flag panels with no text, and
+the builder refuses it if any piece enters the 7.5 m road clearance. No
+gameplay digest or existing landmark digest changed. The LOD test now
+requires every authored landmark to be built and failed on the old tree.
+GLM approved. StepFun found no safety, digest or test issue, and flagged the
+plain ground strip still visible between the grass and the sea from one
+bend. That void predates the change, and a follow-up is queued. Only the
+job's agent has looked at the captures, not a human.
+[Evidence](evidence/landmarks-remaining-20261206.md).

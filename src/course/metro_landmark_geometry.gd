@@ -13,6 +13,12 @@ const CYAN := Color("#36c6cf")
 const WATER := Color("#294d68")
 const STEEL := Color("#78899c")
 const CONCRETE := Color("#b5a7b5")
+## Sign gantry: the lowest panel edge sits this far above the authored
+## clearance plane (local Y=0), the posts stand this far in from the footprint
+## ends, and the post feet go this far below the road datum.
+const GANTRY_UNDERSIDE_Y_M := 0.45
+const GANTRY_POST_INSET_M := 1.5
+const GANTRY_POST_BURY_M := 0.6
 
 static func generate(parent: Node3D, kind: String, placement: Dictionary) -> void:
 	match kind:
@@ -24,6 +30,10 @@ static func generate(parent: Node3D, kind: String, placement: Dictionary) -> voi
 			_bridge(parent, placement)
 		"skyline":
 			_skyline(parent, placement)
+		"sign_gantry":
+			parent.set_meta(&"support_bottom_y_m", -float(placement["clearance_m"]) - GANTRY_POST_BURY_M)
+			parent.set_meta(&"traffic_underside_y_m", GANTRY_UNDERSIDE_Y_M)
+			_sign_gantry(parent, placement)
 
 static func _material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -168,3 +178,69 @@ static func _skyline(parent: Node3D, placement: Dictionary) -> void:
 		_box(parent, Vector3(across * 0.09, height * 0.055, along * 0.085),
 			Vector3(across * 0.34, height * 0.0275, z), CONCRETE if i % 2 == 0 else VIOLET)
 		_box(parent, Vector3(across * 0.095, 1.0, along * 0.09), Vector3(across * 0.34, height * 0.058, z), ORANGE)
+
+## An overhead direction-sign truss. Local Y=0 is the authored clearance plane
+## and +Z faces approaching traffic. Over the road and verge nothing hangs
+## below GANTRY_UNDERSIDE_Y_M; only the two posts, inset from the footprint
+## ends, reach the ground. The panels carry arrows and a chequered flag, with
+## no lettering, names or marks.
+static func _sign_gantry(parent: Node3D, placement: Dictionary) -> void:
+	var across := float(placement["across_m"])
+	var clearance := float(placement["clearance_m"])
+	var top := float(placement["height_m"])
+	var post_x := across * 0.5 - GANTRY_POST_INSET_M
+	var foot := -clearance - GANTRY_POST_BURY_M
+	var chord_low := top - 1.3
+	var chord_high := top - 0.3
+	for side in [-1.0, 1.0]:
+		var x: float = side * post_x
+		_box(parent, Vector3(0.8, top - 0.1 - foot, 0.8), Vector3(x, (top - 0.1 + foot) * 0.5, 0), STEEL)
+		_box(parent, Vector3(1.8, 1.0, 1.8), Vector3(x, -clearance, 0), CONCRETE)
+		_box(parent, Vector3(0.5, 0.1, 0.5), Vector3(x, top - 0.05, 0), PALE_ORANGE)
+	# Four chords and zigzag diagonals on both faces, with top cross ties.
+	var bays := 12
+	var bay := post_x * 2.0 / float(bays)
+	for z in [-0.55, 0.55]:
+		for y in [chord_low, chord_high]:
+			_box(parent, Vector3(post_x * 2.0 + 0.8, 0.22, 0.22), Vector3(0, y, z), VIOLET)
+		for index in range(bays):
+			var x0 := -post_x + float(index) * bay
+			var low := Vector3(x0 if index % 2 == 0 else x0 + bay, chord_low, z)
+			var high := Vector3(x0 + bay if index % 2 == 0 else x0, chord_high, z)
+			_beam(parent, low, high, 0.12, VIOLET)
+	for index in range(0, bays + 1, 3):
+		_box(parent, Vector3(0.14, 0.14, 1.1), Vector3(-post_x + float(index) * bay, chord_high, 0), VIOLET)
+	# Three panels hang from the front chords over the carriageway.
+	var panel_height := chord_low - GANTRY_UNDERSIDE_Y_M + 0.15
+	var panel_y := GANTRY_UNDERSIDE_Y_M + panel_height * 0.5
+	for index in range(3):
+		var x := (float(index) - 1.0) * 5.6
+		_box(parent, Vector3(5.0, panel_height, 0.1), Vector3(x, panel_y, 0.8), DEEP_VIOLET)
+		for edge in [-1.0, 1.0]:
+			_box(parent, Vector3(5.0, 0.1, 0.04), Vector3(x, panel_y + edge * (panel_height * 0.5 - 0.05), 0.87), CYAN)
+			_box(parent, Vector3(0.1, panel_height, 0.04), Vector3(x + edge * 2.45, panel_y, 0.87), CYAN)
+			_box(parent, Vector3(0.12, 0.45, 0.2), Vector3(x + edge * 1.6, chord_low - 0.2, 0.68), STEEL)
+	_arrow(parent, Vector3(-5.6, panel_y - 0.1, 0.89), 0.0, PALE_ORANGE)
+	_chequered_flag(parent, Vector3(0.0, panel_y, 0.89))
+	_arrow(parent, Vector3(5.6, panel_y - 0.1, 0.89), -PI * 0.25, CYAN)
+
+## A shaft and triangular head, turned about Z by `turn` (0 points up).
+static func _arrow(parent: Node3D, center: Vector3, turn: float, color: Color) -> void:
+	var direction := Vector3(-sin(turn), cos(turn), 0.0)
+	var shaft := _box(parent, Vector3(0.32, 1.1, 0.04), center - direction * 0.2, color)
+	shaft.rotation.z = turn
+	var head_mesh := PrismMesh.new()
+	head_mesh.size = Vector3(1.1, 0.7, 0.04)
+	var head := _mesh(parent, head_mesh, center + direction * 0.7, color)
+	head.rotation.z = turn
+
+## A four by three chequered flag on a short staff: the finish is ahead.
+static func _chequered_flag(parent: Node3D, center: Vector3) -> void:
+	var square := 0.36
+	_box(parent, Vector3(0.08, square * 4.2, 0.04), center + Vector3(-square * 2.25, -square * 0.4, 0), PALE_ORANGE)
+	for row in range(3):
+		for column in range(4):
+			if (row + column) % 2 != 0:
+				continue
+			_box(parent, Vector3(square, square, 0.04),
+				center + Vector3((float(column) - 1.5) * square, (1.0 - float(row)) * square + square * 0.2, 0), PALE_ORANGE)

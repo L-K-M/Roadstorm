@@ -20,13 +20,14 @@ const EmeraldGeometry := preload("res://src/course/emerald_landmark_geometry.gd"
 const CanyonGeometry := preload("res://src/course/canyon_landmark_geometry.gd")
 const MetroGeometry := preload("res://src/course/metro_landmark_geometry.gd")
 const StormpeakGeometry := preload("res://src/course/stormpeak_landmark_geometry.gd")
+const RivieraGeometry := preload("res://src/course/riviera_landmark_geometry.gd")
 const BRIDGE_VERGE_ALLOWANCE_M := 2.5
 ## `lod_distances_m` holds LOD0 to LOD1, LOD1 to LOD2 and the cull distance.
 const AUTHORED_LOD_DISTANCE_COUNT := 3
 const BUILT_LOD_LEVELS := 1
 const COURSE_ID := "course.riviera_run"
 const ROOT_NAME := "RivieraAuthoredLandmarks"
-const KINDS := ["marina", "village", "tunnel_portal"]
+const KINDS := ["beach", "marina", "village", "tunnel_portal", "sea_vista"]
 const PROFILES := {
 	COURSE_ID: {"root": ROOT_NAME, "kinds": KINDS},
 	"course.alpine_switchback": {
@@ -43,7 +44,7 @@ const PROFILES := {
 	},
 	"course.metro_sunset": {
 		"root": "MetroAuthoredLandmarks",
-		"kinds": ["container_cranes", "suspension_bridge", "skyline"],
+		"kinds": ["container_cranes", "suspension_bridge", "skyline", "sign_gantry"],
 	},
 	"course.stormpeak_finale": {
 		"root": "StormpeakAuthoredLandmarks",
@@ -113,6 +114,8 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 		var kind := str(landmark["kind"])
 		var stormpeak_portal := kind == "tunnel_portal" and str(p_resolution.course_id) == "course.stormpeak_finale"
 		match kind:
+			"beach", "sea_vista":
+				RivieraGeometry.generate(group, kind, placement)
 			"marina":
 				_marina(group)
 			"village":
@@ -136,7 +139,7 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 				EmeraldGeometry.generate(group, "cascade", placement)
 			"wind_farm", "rail_bridge", "canyon_overlook":
 				CanyonGeometry.generate(group, str(landmark["kind"]), placement)
-			"container_cranes", "suspension_bridge", "skyline":
+			"container_cranes", "suspension_bridge", "skyline", "sign_gantry":
 				MetroGeometry.generate(group, str(landmark["kind"]), placement)
 			"dam", "storm_vista", "summit":
 				StormpeakGeometry.generate(group, kind, placement)
@@ -148,7 +151,7 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 		var primitive_count := group.find_children("*", "MeshInstance3D", true, false).size()
 		if placement["side"] != "overhead":
 			_fit_side_footprint(group, float(landmark["across_m"]), float(landmark["along_m"]), float(landmark["height_m"]))
-		elif stormpeak_portal or kind in ["timber_bridge", "rail_bridge", "suspension_bridge"]:
+		elif stormpeak_portal or kind in ["timber_bridge", "rail_bridge", "suspension_bridge", "sign_gantry"]:
 			var required_clearance := 6.0 if placement["kind"] == "timber_bridge" else float(placement["clearance_m"])
 			if not _check_bridge_clearance(group, p_frames, placement, required_clearance):
 				root.free()
@@ -386,11 +389,13 @@ static func _bounds(parent: Node3D) -> AABB:
 static func _fit_side_footprint(parent: Node3D, across: float, along: float, height: float) -> void:
 	var bounds := _bounds(parent)
 	# Keep generated corners inside the already validated oriented footprint.
+	# Only geometry rising above the authored height is squashed; a landmark
+	# that lies mostly below the road datum (the sea vista) is never flipped.
 	var extent_x := maxf(absf(bounds.position.x), absf(bounds.end.x))
 	var extent_z := maxf(absf(bounds.position.z), absf(bounds.end.z))
 	parent.scale = Vector3(
 		minf(1.0, across * 0.5 / extent_x),
-		minf(1.0, height / bounds.end.y),
+		height / bounds.end.y if bounds.end.y > height else 1.0,
 		minf(1.0, along * 0.5 / extent_z)
 	)
 

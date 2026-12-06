@@ -44,6 +44,8 @@ var _instance_script: Script = load("res://src/course/course_scene_instance.gd")
 var _checks := 0
 var _failures: Array[String] = []
 var _inject_failure := false
+var _landmarks_authored := 0
+var _landmarks_built := 0
 
 
 func _initialize() -> void:
@@ -77,6 +79,7 @@ func _run() -> void:
 		distinct.append(failure if int(counts[failure]) == 1 else "%s (x%d)" % [failure, counts[failure]])
 	print("COURSE_LOD_VISIBILITY ", JSON.stringify({
 		"pass": passed, "checks": _checks, "failed": _failures.size(),
+		"landmarks_authored": _landmarks_authored, "landmarks_built": _landmarks_built,
 		"failures": distinct.slice(0, 120),
 	}))
 	quit(0 if passed else 1)
@@ -521,17 +524,24 @@ func _check_landmarks() -> void:
 		if document == null:
 			continue
 		var text := FileAccess.get_file_as_string(path)
+		var authored := {}
+		for record in (Scenery.parse_json(text)["recipe"].to_dictionary() as Dictionary)["landmarks"]:
+			authored[str(record["landmark_id"])] = record["lod_distances_m"]
+		_landmarks_authored += authored.size()
 		var built := Landmarks.build_for_course(text, document)
 		_check(bool(built["ok"]), "%s landmarks build: %s" % [course_id, str(built.get("error", ""))])
 		if not bool(built["ok"]) or built["root"] == null:
 			continue
 		courses += 1
-		var authored := {}
-		for record in (Scenery.parse_json(text)["recipe"].to_dictionary() as Dictionary)["landmarks"]:
-			authored[str(record["landmark_id"])] = record["lod_distances_m"]
 		var root: Node3D = built["root"]
 		var records: Array = built["summary"]["landmarks"]
 		_check(not records.is_empty(), "%s has built landmarks" % course_id)
+		# Every authored landmark is built, in recipe order; none is skipped
+		# for want of geometry, so every one of them gets its cull distance.
+		var built_ids: Array = records.map(func(record: Dictionary) -> String: return str(record["landmark_id"]))
+		_landmarks_built += built_ids.size()
+		_check(built_ids == authored.keys(), "%s builds every authored landmark: built %s, authored %s"
+			% [course_id, str(built_ids), str(authored.keys())])
 		for record in records:
 			var id := str(record["landmark_id"])
 			var distances: Array = authored.get(id, [])
@@ -567,6 +577,8 @@ func _check_landmarks() -> void:
 				"%s: summary records the applied cull band" % id)
 		root.free()
 	_check(courses >= 5, "landmarks checked on at least five courses (%d)" % courses)
+	_check(_landmarks_authored > 0 and _landmarks_built == _landmarks_authored,
+		"all authored landmarks are built (%d authored, %d built)" % [_landmarks_authored, _landmarks_built])
 
 
 ## Hand-edited resolutions bypass the recipe parser; the builder must refuse
