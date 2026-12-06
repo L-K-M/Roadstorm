@@ -2071,3 +2071,13 @@ semantics and 440 focused checks registered with CI. Its decisions are
 advisory only; it neither owns a lease nor saves, retries, acknowledges or
 retains a result across restart. Live pending-result handling remains open.
 [Evidence](evidence/pending-result-reconcile-20261206.md).
+
+Profile saves no longer replace or delete bytes they could not inspect. An
+unreadable profile slot, or an oversized backup, now makes the profile
+read-only. Saves also refuse to replace a newer or conflicting snapshot or
+another profile's data, and path pairs whose working files alias are refused.
+This closes a reproduced loss of a newer backup. A new CI test failed 82 of 104
+checks on the old code and passes on the fix; existing save, recovery and menu
+suites pass. StepFun and GLM reviewed it, and StepFun rechecked the revision.
+Invalid readable backups are still rotated over without retained evidence.
+[Evidence](evidence/profile-slot-guard-20261206.md).

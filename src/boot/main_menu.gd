@@ -367,7 +367,7 @@ func _load_profile() -> void:
 		_apply_profile(_default_profile())
 		_publish_profile_snapshot(false)
 		_profile_status.text = "No saved profile yet. Defaults shown; Save to create one."
-	elif result.code in [ProfileSession.CONTESTED, ProfileSession.READ_ONLY, ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, "identity_mismatch"]:
+	elif result.code in [ProfileSession.CONTESTED, ProfileSession.READ_ONLY, ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, "identity_mismatch", Recovery.SLOT_UNREADABLE]:
 		_refuse_writes(result)
 	elif result.code == "no_valid_snapshot":
 		_profile_load_refused = true

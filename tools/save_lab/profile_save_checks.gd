@@ -453,6 +453,8 @@ func _v2_bounds_and_consistency() -> Dictionary:
 		return c.result()
 	var next_generation := sealed.profile.duplicate(true)
 	next_generation["generation"] = 8
+	# A path pair holds one profile identity; this one replaces nothing.
+	_clear()
 	var real_fs := Store.FileSystem.new()
 	var saved := store.save(next_generation, primary, backup, real_fs)
 	c.check(saved.ok, "worst-case real filesystem save: " + saved.message)

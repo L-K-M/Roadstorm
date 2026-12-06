@@ -340,7 +340,7 @@ func _promotion_preservation_failures() -> void:
 	_write(backup, _profile(1))
 	var unreadable := _UnreadableBackup.new()
 	result = Recovery.new().recover(primary, ID, lease, backup, unreadable)
-	current.check(not result.ok and result.code == Recovery.QUARANTINE_FAILED, "unreadable displaced backup fails closed")
+	current.check(not result.ok and result.code == Recovery.SLOT_UNREADABLE and result.read_only, "unreadable displaced backup fails closed")
 	current.check(_read(primary) == "{bad" and _read(backup) == _profile(1), "unreadable backup evidence is not replaced")
 	lease.release()
 

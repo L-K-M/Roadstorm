@@ -26,6 +26,11 @@ const QUARANTINE_FAILED := "quarantine_failed"
 const WRITE_FAILED := "write_failed"
 const READ_FAILED := "read_failed"
 const FILE_TOO_LARGE := "file_too_large"
+const CONFLICT := "conflict"
+const IDENTITY_MISMATCH := "identity_mismatch"
+## Same-directory working name that write_bundle() creates and deletes beside
+## both the primary and the backup.
+const STAGING_SUFFIX := ".tmp"
 
 
 class Result extends RefCounted:
@@ -207,8 +212,9 @@ func create_new_profile_after_quarantine(new_profile: Variant, primary_path: Str
 	var checked := serialize_profile(new_profile)
 	if not checked.ok:
 		return checked
-	if primary_path.is_empty() or backup_path.is_empty() or primary_path == backup_path:
-		return _failure(Result.new(), INVALID_SCHEMA, "primary and backup paths must be nonempty and distinct")
+	var path_error := path_pair_error(primary_path, backup_path)
+	if not path_error.is_empty():
+		return _failure(Result.new(), INVALID_SCHEMA, path_error)
 	var fs: Variant = filesystem if filesystem != null else FileSystem.new()
 	if not _valid_seam(fs):
 		return _failure(Result.new(), INVALID_SCHEMA, "filesystem seam must provide read_file() and write_bundle()")
@@ -224,6 +230,9 @@ func create_new_profile_after_quarantine(new_profile: Variant, primary_path: Str
 			return _failure(Result.new(), PRIMARY_CORRUPT, "refusing to quarantine a valid backup; use normal recovery")
 	if backup["code"] not in [NOT_FOUND, OK, FILE_TOO_LARGE]:
 		return _failure(Result.new(), READ_FAILED, "cannot safely inspect backup")
+	var staging_refusal := _staging_refusal(fs, primary_path, backup_path, checked.profile, {})
+	if staging_refusal != null:
+		return staging_refusal
 	var paths := [primary_path, backup_path]
 	var moved: Array[Dictionary] = []
 	for index in range(paths.size()):
@@ -280,13 +289,16 @@ func save(profile: Variant, primary_path: String, backup_path: String, filesyste
 	var checked := serialize_profile(profile)
 	if not checked.ok:
 		return checked
-	if primary_path.is_empty() or backup_path.is_empty() or primary_path == backup_path:
-		return _failure(Result.new(), INVALID_SCHEMA, "primary and backup paths must be nonempty and distinct")
+	var path_error := path_pair_error(primary_path, backup_path)
+	if not path_error.is_empty():
+		return _failure(Result.new(), INVALID_SCHEMA, path_error)
 	var fs: Variant = filesystem if filesystem != null else FileSystem.new()
 	if not _valid_seam(fs):
 		return _failure(Result.new(), INVALID_SCHEMA, "filesystem seam must provide read_file() and write_bundle()")
 	var primary: Dictionary = fs.read_file(primary_path)
 	var old_text := ""
+	# The valid profile this candidate supersedes; empty for a first save.
+	var superseded: Dictionary = {}
 	if primary["code"] == OK or primary["code"] == FILE_TOO_LARGE:
 		var existing := _parse_read(primary)
 		if not existing.ok:
@@ -300,10 +312,18 @@ func save(profile: Variant, primary_path: String, backup_path: String, filesyste
 				return _failure(Result.new(), RECOVERY_FAILED, "explicit recovery backup invalid (%s)" % recovered.message)
 			if int(checked.profile["generation"]) <= int(recovered.profile["generation"]):
 				return _failure(Result.new(), GENERATION_REGRESSION, "generation %d must exceed recovered backup generation %d" % [checked.profile["generation"], recovered.profile["generation"]])
+			superseded = recovered.profile
 		if existing.ok:
+			if existing.profile["profile_id"] != checked.profile["profile_id"]:
+				return _failure(Result.new(), IDENTITY_MISMATCH, "saved primary belongs to profile %s; save refused" % existing.profile["profile_id"])
 			if int(checked.profile["generation"]) <= int(existing.profile["generation"]):
 				return _failure(Result.new(), GENERATION_REGRESSION, "generation %d must exceed saved generation %d" % [checked.profile["generation"], existing.profile["generation"]])
+			# Rotation replaces the backup with this primary. Inspect it first.
+			var backup_refusal := _replaceable_slot_refusal(fs.read_file(backup_path), "backup", checked.profile, existing.profile)
+			if backup_refusal != null:
+				return backup_refusal
 			old_text = primary["text"]
+			superseded = existing.profile
 	elif primary["code"] == NOT_FOUND:
 		var backup: Dictionary = fs.read_file(backup_path)
 		if backup["code"] == OK:
@@ -312,15 +332,78 @@ func save(profile: Variant, primary_path: String, backup_path: String, filesyste
 				return _failure(Result.new(), PRIMARY_CORRUPT, "refusing save with invalid backup and absent primary; use quarantine fallback")
 			if int(checked.profile["generation"]) <= int(existing.profile["generation"]):
 				return _failure(Result.new(), GENERATION_REGRESSION, "generation %d must exceed backup generation %d" % [checked.profile["generation"], existing.profile["generation"]])
+			superseded = existing.profile
 		elif backup["code"] != NOT_FOUND:
 			return _failure(Result.new(), READ_FAILED, "backup read failed")
 	else:
 		return _failure(Result.new(), READ_FAILED, "primary read failed")
+	# Callers that hold a lease still re-read the staging files here, because
+	# their state can change after the caller's own recovery pass.
+	var staging_refusal := _staging_refusal(fs, primary_path, backup_path, checked.profile, superseded)
+	if staging_refusal != null:
+		return staging_refusal
 	var write_error: int = fs.write_bundle(primary_path, backup_path, checked.message, old_text)
 	if write_error != 0:
 		return _failure(Result.new(), WRITE_FAILED, "atomic write failed (%s); previous primary preserved" % error_string(write_error))
 	checked.message = "saved generation %d" % checked.profile["generation"]
 	return checked
+
+
+## Empty when the pair is usable. Each path plus each reserved suffix must name
+## a distinct file, or one slot's staging could replace or delete another slot.
+## Names are compared after simplify_path() and lowercasing, since the default
+## macOS and Windows filesystems ignore case. Links and different spellings of
+## one directory (for example user:// and its global path) are not detected.
+static func path_pair_error(primary_path: String, backup_path: String, reserved_suffixes: Array = [STAGING_SUFFIX]) -> String:
+	if primary_path.is_empty() or backup_path.is_empty():
+		return "primary and backup paths must be nonempty"
+	var suffixes: Array = [""]
+	suffixes.append_array(reserved_suffixes)
+	var seen := {}
+	for path in [primary_path, backup_path]:
+		for suffix in suffixes:
+			var key: String = (path + suffix).simplify_path().to_lower()
+			if seen.has(key):
+				return "primary, backup and their working files must use distinct paths"
+			seen[key] = true
+	return ""
+
+
+## write_bundle() deletes both staging files. The primary one may hold a complete
+## interrupted save; an interrupted rotation leaves a copy of the primary in the
+## backup one, which the superseded profile already contains.
+static func _staging_refusal(fs: Variant, primary_path: String, backup_path: String, candidate: Dictionary, superseded: Dictionary) -> Result:
+	for path in [primary_path + STAGING_SUFFIX, backup_path + STAGING_SUFFIX]:
+		var refusal := _replaceable_slot_refusal(fs.read_file(path), "staging file " + path.get_file(), candidate, superseded)
+		if refusal != null:
+			return refusal
+	return null
+
+
+## Null when publication may replace or delete the slot: it is absent, an
+## invalid leftover, or a valid copy of this identity that the superseded
+## profile already contains. Unreadable or oversized bytes cannot be judged and
+## a newer or different same-generation snapshot is not ours to discard.
+static func _replaceable_slot_refusal(read_result: Dictionary, label: String, candidate: Dictionary, superseded: Dictionary) -> Result:
+	var code: String = read_result.get("code", "")
+	if code == NOT_FOUND:
+		return null
+	if code == FILE_TOO_LARGE:
+		return _failure(Result.new(), FILE_TOO_LARGE, "%s exceeds %d bytes; save refused and its bytes kept" % [label, MAX_TEXT_LENGTH])
+	if code != OK:
+		return _failure(Result.new(), READ_FAILED, "%s could not be read (%s); save refused and its bytes kept" % [label, code])
+	var retained := parse_profile(read_result["text"])
+	if not retained.ok:
+		return null
+	if retained.profile["profile_id"] != candidate["profile_id"]:
+		return _failure(Result.new(), IDENTITY_MISMATCH, "%s belongs to profile %s; save refused" % [label, retained.profile["profile_id"]])
+	var generation := int(retained.profile["generation"])
+	var baseline := int(superseded.get("generation", 0))
+	if generation > baseline:
+		return _failure(Result.new(), GENERATION_REGRESSION, "%s holds generation %d, newer than saved generation %d; recover it before saving" % [label, generation, baseline])
+	if generation == baseline and serialize_profile(retained.profile).message != serialize_profile(superseded).message:
+		return _failure(Result.new(), CONFLICT, "%s holds different data at generation %d; resolve the conflict before saving" % [label, generation])
+	return null
 
 
 static func _valid_seam(fs: Variant) -> bool:

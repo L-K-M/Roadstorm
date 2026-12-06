@@ -26,7 +26,8 @@ if lock_result.code != ProfileLock.OK:
 var recovery := SnapshotRecovery.new()
 var result := recovery.recover(primary_path, profile_id, lock_result.lease)
 # Keep this same lease through any promotion and later ProfileStore mutation/save.
-# result.writable == false means explicit resolve_conflict() is required.
+# result.writable == false means writes stay off: conflicts need an explicit
+# resolve_conflict(); slot_unreadable needs the named file to read normally.
 lock_result.lease.release()
 ```
 

@@ -4,6 +4,8 @@ class_name SnapshotRecovery
 ## The caller must hold ProfileLock's lease for primary_path across recover(),
 ## promotion and subsequent ProfileStore writes. This component does not create
 ## or implicitly acquire that lease. No progression is merged or repaired.
+## A slot that cannot be read may hold the newest generation, so any such slot
+## blocks selection, promotion and writes until it reads or is moved by hand.
 
 const Store = preload("res://src/save/profile_store.gd")
 const Lock = preload("res://src/save/profile_lock.gd")
@@ -22,7 +24,12 @@ const PROMOTION_FAILED := "promotion_failed"
 const QUARANTINE_FAILED := "quarantine_failed"
 const INVALID_ARGUMENT := "invalid_argument"
 const LEASE_REQUIRED := "lease_required"
+const SLOT_UNREADABLE := "slot_unreadable"
 const MARKER_SUFFIX := ".recovery-conflict.json"
+## Working names created, renamed over or deleted beside a profile path:
+## ProfileStore staging, promotion staging, the conflict marker and its staging,
+## and ProfileLock's lock directory. A backup must not alias any of them.
+const RESERVED_SUFFIXES: Array[String] = [Store.STAGING_SUFFIX, ".publish.tmp", MARKER_SUFFIX, MARKER_SUFFIX + ".tmp", ".lock"]
 const MAX_MARKER_BYTES := 16384
 
 class Result extends RefCounted:
@@ -119,6 +126,11 @@ func recover(primary_path: String, expected_profile_id: String, lease: ProfileLo
 		return result
 	if backup_path.is_empty():
 		backup_path = primary_path + ".bak"
+	var path_error := Store.path_pair_error(primary_path, backup_path, RESERVED_SUFFIXES)
+	if not path_error.is_empty():
+		result.code = INVALID_ARGUMENT
+		result.message = path_error
+		return result
 	if not lease.is_valid() or lease.identity != expected_profile_id or lease.path != Lock.lock_path_for(primary_path):
 		result.code = LEASE_REQUIRED
 		result.message = "matching live per-profile lease required"
@@ -157,6 +169,11 @@ func recover(primary_path: String, expected_profile_id: String, lease: ProfileLo
 						by_generation[entry["generation"]] = []
 					by_generation[entry["generation"]].append(entry)
 		result.slots.append(entry)
+	# Oversized bytes are judged invalid within the store bound; any other
+	# non-OK read leaves the slot's content unknown.
+	var unreadable := _named_slots(result.slots, func(_slot: String, code: String) -> bool: return code not in [Store.OK, Store.NOT_FOUND, Store.FILE_TOO_LARGE])
+	if not unreadable.is_empty():
+		return _unreadable(result, unreadable)
 	if mismatches > 0:
 		result.code = IDENTITY_MISMATCH
 		result.message = "valid snapshot profile identity differs from expected %s; all slots retained" % expected_profile_id
@@ -216,6 +233,11 @@ func recover(primary_path: String, expected_profile_id: String, lease: ProfileLo
 		result.read_only = true
 		result.message = "Unresolved conflict marker retained. Explicit resolution is required."
 		return result
+	# Every write rotates over the backup. Oversized backup bytes cannot be
+	# copied within the bound, so keep them and stay read-only.
+	var oversized_backup := _named_slots(result.slots, func(slot: String, code: String) -> bool: return slot == BACKUP and code == Store.FILE_TOO_LARGE)
+	if not oversized_backup.is_empty():
+		return _unreadable(result, oversized_backup)
 	var selected: Dictionary = _preferred(by_generation[generations[0]])
 	if selected["slot"] == PRIMARY:
 		return _usable(result, selected, false)
@@ -253,13 +275,20 @@ func resolve_conflict(primary_path: String, expected_profile_id: String, generat
 	if not (fs is Store.FileSystem):
 		result.code = INVALID_ARGUMENT
 		return result
+	if backup_path.is_empty():
+		backup_path = primary_path + ".bak"
+	var path_error := Store.path_pair_error(primary_path, backup_path, RESERVED_SUFFIXES)
+	if not path_error.is_empty():
+		result.code = INVALID_ARGUMENT
+		result.message = path_error
+		return result
 	var marker_path := primary_path + MARKER_SUFFIX
 	var marker := _read_marker(marker_path)
 	if marker.is_empty() or marker.get("profile_id") != expected_profile_id or marker.get("generation") != generation:
 		result.code = CONFLICT
 		result.message = "no matching conflict marker"
 		return result
-	var paths := {PRIMARY: primary_path, TEMP: primary_path + ".tmp", BACKUP: primary_path + ".bak" if backup_path.is_empty() else backup_path}
+	var paths := {PRIMARY: primary_path, TEMP: primary_path + ".tmp", BACKUP: backup_path}
 	var expected: Dictionary = {}
 	for conflict in marker.get("conflicts", []):
 		if int(conflict.get("generation", -1)) == generation:
@@ -371,6 +400,20 @@ static func _usable(result: Result, selected: Dictionary, promoted: bool) -> Res
 	result.promoted = promoted
 	result.writable = true
 	result.message = "selected %s generation %d" % [selected["slot"], selected["generation"]]
+	return result
+
+## Names the slots for which matches(slot, read_code) holds.
+static func _named_slots(slots: Array, matches: Callable) -> Array[String]:
+	var named: Array[String] = []
+	for entry in slots:
+		if matches.call(str(entry["slot"]), str(entry["read_code"])):
+			named.append("%s file (%s)" % [entry["slot"], entry["read_code"]])
+	return named
+
+static func _unreadable(result: Result, named: Array[String]) -> Result:
+	result.code = SLOT_UNREADABLE
+	result.read_only = true
+	result.message = "Could not read the profile %s. Nothing was changed; saving stays off until the file reads normally or is moved aside" % ", ".join(named)
 	return result
 
 static func _valid_arguments(primary: String, identity: String, lease: ProfileLock.Lease) -> bool:

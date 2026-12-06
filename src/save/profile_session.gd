@@ -207,10 +207,11 @@ func _acquire() -> ProfileLock.Result:
 		result.code = Store.INVALID_SCHEMA
 		result.message = "profile session filesystem must extend SnapshotRecovery.FileSystem"
 		return result
-	if primary_path.is_empty() or backup_path.is_empty() or primary_path == backup_path:
+	var path_error := Store.path_pair_error(primary_path, backup_path, Recovery.RESERVED_SUFFIXES)
+	if not path_error.is_empty():
 		var result := ProfileLock.Result.new()
 		result.code = Store.INVALID_SCHEMA
-		result.message = "primary and backup paths must be nonempty and distinct"
+		result.message = path_error
 		return result
 	return Lock.acquire(primary_path, profile_id, session_id, verifier)
 
@@ -284,5 +285,5 @@ func _result(ok: bool, code: String, message: String) -> Result:
 
 func _failure(code: String, message: String) -> Result:
 	var result := _result(false, code, message)
-	result.read_only = code in [CONTESTED, READ_ONLY, STALE_WRITER, CONFLICT, Recovery.IDENTITY_MISMATCH, Recovery.NO_VALID_SNAPSHOT]
+	result.read_only = code in [CONTESTED, READ_ONLY, STALE_WRITER, CONFLICT, Recovery.IDENTITY_MISMATCH, Recovery.NO_VALID_SNAPSHOT, Recovery.SLOT_UNREADABLE]
 	return result
