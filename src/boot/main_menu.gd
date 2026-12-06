@@ -756,6 +756,7 @@ func _on_career_pressed() -> void:
 	configuration.finish_policy = "wait_for_humans" if configuration.difficulty == "rookie" else "standard"
 	configuration.participant_count = EventConfig.FIELD_SIZE
 	configuration.seeded_grid = false
+	_apply_reference_duration(configuration)
 	var packed := load(RACE_SCENE_PATH) as PackedScene
 	var world := packed.instantiate() as RaceWorld
 	world.event_config = configuration
@@ -1115,7 +1116,19 @@ func _on_race_graybox_pressed() -> void:
 	configuration.laps = _quick_race_laps.get_selected_id()
 	configuration.difficulty = EventConfig.DIFFICULTIES[_quick_race_difficulty.selected]
 	configuration.configuration = "garage" if _solo_configuration.selected == 1 else "stock"
+	_apply_reference_duration(configuration)
 	_open_solo_race(configuration)
+
+
+## Circuit races get the GAME_DESIGN safety cap max(600 s, 3 x reference).
+## Time Attack and Arcade Rush are one lap, where the 600 s floor already
+## dominates, and Practice has no cap. Without a current measurement the race
+## still starts on the 600 s floor, and the warning says why.
+func _apply_reference_duration(configuration: EventConfig.Config) -> void:
+	var reference := EventConfig.apply_reference_duration(configuration)
+	if not bool(reference["ok"]):
+		push_warning("%s on %s keeps the 600 s safety cap floor: %s (%s)" % [
+			configuration.mode, configuration.course_id, reference["message"], reference["code"]])
 
 
 func _on_time_attack_pressed() -> void:

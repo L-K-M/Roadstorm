@@ -4,6 +4,8 @@ extends RefCounted
 ## by validate_catalog(); RaceWorld performs that check before scene creation.
 
 const RaceState := preload("res://src/race/race_state.gd")
+const CourseCatalogScript := preload("res://src/course/course_catalog.gd")
+const MedalCatalog := preload("res://src/modes/time_attack_medal_catalog.gd")
 const SCHEMA := "roadstorm.event_config.v1"
 const MODES := ["quick_race", "local_exhibition", "time_attack", "practice", "arcade_rush", "career"]
 const CAREER_LAPS := 3
@@ -12,6 +14,21 @@ const CONFIGURATIONS := ["stock", "garage"]
 const FINISH_POLICIES := ["standard", "wait_for_humans", "free_run"]
 const LAP_OPTIONS := [1, 3, 5]
 const FIELD_SIZE := 8
+const COURSE_CATALOG_PATH := "res://content/courses/catalog.json"
+## Measured cost of the standing start over a flying lap, for the authored
+## reference event duration. The stock Comet Arcade Rush standing lap minus the
+## Time Attack flying-lap median is 3.08-3.32 s on all six courses (data
+## committed at 1b4fbf3, same driver and car); 3.5 s covers it. The design cap is three
+## times the reference, so this changes a cap by about 10 s at most.
+const STANDING_START_ALLOWANCE_SECONDS := 3.5
+const REFERENCE_OK := "ok"
+const REFERENCE_UNKNOWN_COURSE := "unknown-course"
+const REFERENCE_CATALOG_INVALID := "catalog-invalid"
+const REFERENCE_UNMEASURED := "unmeasured-course"
+const REFERENCE_STALE := "stale-measurement"
+const REFERENCE_ENGINE_MISMATCH := "engine-mismatch"
+const REFERENCE_BAD_LAPS := "bad-laps"
+const REFERENCE_NOT_CAPPED := "not-capped"
 
 class Config extends RefCounted:
 	var mode := "quick_race"
@@ -41,6 +58,90 @@ class Config extends RefCounted:
 
 static func default_config() -> Config:
 	return Config.new()
+
+
+## Authored reference event duration for the GO-based safety cap in
+## docs/GAME_DESIGN.md: max(600 s, 3 x reference). The reference is `laps` x
+## the committed stock Comet Time Attack flying-lap median for the course plus
+## STANDING_START_ALLOWANCE_SECONDS. The measurement must name the course's
+## current source SHA-256 and revision as verified by CourseCatalog and a known
+## measurement source, and both the catalog and the running engine must be
+## the engine the medians were measured on; anything else is refused, never
+## guessed.
+##
+## Returns `{ok, code, message, seconds, laps, flying_lap_us, course_id,
+## course_sha256, course_revision, provenance}`. On refusal `seconds` is 0.0,
+## so a config keeps the explicit 600 s floor.
+static func reference_event_duration(course_id: String, laps: int) -> Dictionary:
+	var courses := CourseCatalogScript.load_catalog(FileAccess.get_file_as_string(COURSE_CATALOG_PATH), "res://")
+	if not bool(courses.get("ok", false)):
+		return _no_reference(REFERENCE_CATALOG_INVALID, "course catalog refused: %s" % str(courses.get("error", "")), course_id, laps)
+	var entry := CourseCatalogScript.entry_by_id(courses["entries"], course_id)
+	if entry.is_empty():
+		return _no_reference(REFERENCE_UNKNOWN_COURSE, "no catalog course " + course_id, course_id, laps)
+	var medals: Variant = JSON.parse_string(FileAccess.get_file_as_string(MedalCatalog.PATH))
+	return reference_event_duration_from(entry, medals, laps, str(Engine.get_version_info()["string"]))
+
+
+## Pure derivation from a verified CourseCatalog entry, the parsed medal
+## catalog and the running engine's version string;
+## reference_event_duration() supplies all three.
+static func reference_event_duration_from(course_entry: Dictionary, medal_catalog: Variant, laps: int,
+		running_engine_revision: String) -> Dictionary:
+	var course_id := str(course_entry.get("course_id", ""))
+	if laps < 1:
+		return _no_reference(REFERENCE_BAD_LAPS, "laps must be positive", course_id, laps)
+	# The catalog-level rules of TimeAttackMedalCatalog.for_identity(): schema,
+	# source revision, engine revision and drift phase revision. Its car
+	# identity rules (standard assists, stock configuration, recipe, handling
+	# revision) describe a racing car, not this stock Comet reference, so a
+	# handling change without re-measurement is not detected here.
+	if not medal_catalog is Dictionary or medal_catalog.get("schema") != MedalCatalog.SCHEMA \
+			or medal_catalog.get("source_revision") != MedalCatalog.CATALOG_SOURCE_REVISION \
+			or medal_catalog.get("drift_phase_revision") != MedalCatalog.Drift.RULE_REVISION \
+			or not medal_catalog.get("entries") is Array:
+		return _no_reference(REFERENCE_CATALOG_INVALID, "medal catalog is missing or malformed", course_id, laps)
+	if medal_catalog.get("engine_revision") != MedalCatalog.ENGINE_REVISION or running_engine_revision != MedalCatalog.ENGINE_REVISION:
+		return _no_reference(REFERENCE_ENGINE_MISMATCH, "medal catalog names engine %s and the game runs %s; the reference requires %s (remeasure)" % [
+			str(medal_catalog.get("engine_revision", "none")), running_engine_revision, MedalCatalog.ENGINE_REVISION], course_id, laps)
+	var found_other := false
+	for item: Variant in medal_catalog["entries"]:
+		if not item is Dictionary or item.get("course_id") != course_id:
+			continue
+		if item.get("course_source_sha256") != course_entry.get("file_sha256") or item.get("course_revision") != course_entry.get("revision"):
+			found_other = true
+			continue
+		var source: Variant = item.get("source_revision", medal_catalog["source_revision"])
+		var median: Variant = item.get("flying_lap_median_us")
+		if not source is String or not MedalCatalog.PROVENANCE_BY_SOURCE.has(source) \
+				or not (median is int or median is float) or not is_finite(float(median)) \
+				or float(median) <= 0.0 or float(median) > MedalCatalog.SessionCode.MAX_DURATION_US \
+				or float(median) != floorf(float(median)):
+			return _no_reference(REFERENCE_CATALOG_INVALID, "medal entry for %s has no valid median or known source" % course_id, course_id, laps)
+		var seconds := float(laps) * float(median) / 1_000_000.0 + STANDING_START_ALLOWANCE_SECONDS
+		return {"ok": true, "code": REFERENCE_OK, "message": "", "seconds": seconds, "laps": laps,
+			"flying_lap_us": int(median), "course_id": course_id,
+			"course_sha256": str(course_entry.get("file_sha256", "")), "course_revision": str(course_entry.get("revision", "")),
+			"provenance": str(MedalCatalog.PROVENANCE_BY_SOURCE[source])}
+	if found_other:
+		return _no_reference(REFERENCE_STALE, "the flying-lap measurement for %s names another course source; remeasure" % course_id, course_id, laps)
+	return _no_reference(REFERENCE_UNMEASURED, "no flying-lap measurement for " + course_id, course_id, laps)
+
+
+## Sets `config.reference_event_seconds` for its course and laps, or 0.0 with
+## the refusal returned so the caller can report the 600 s floor. Practice
+## (free run, no cap) is left unchanged.
+static func apply_reference_duration(config: Config) -> Dictionary:
+	if config == null or config.finish_policy == "free_run":
+		return _no_reference(REFERENCE_NOT_CAPPED, "free-run events have no safety cap", "" if config == null else config.course_id, 0)
+	var reference := reference_event_duration(config.course_id, config.laps)
+	config.reference_event_seconds = float(reference["seconds"]) if bool(reference["ok"]) else 0.0
+	return reference
+
+
+static func _no_reference(code: String, message: String, course_id: String, laps: int) -> Dictionary:
+	return {"ok": false, "code": code, "message": message, "seconds": 0.0, "laps": laps, "flying_lap_us": 0,
+		"course_id": course_id, "course_sha256": "", "course_revision": "", "provenance": ""}
 
 
 static func from_dictionary(p_value: Variant) -> Dictionary:

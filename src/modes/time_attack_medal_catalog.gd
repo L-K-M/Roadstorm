@@ -11,6 +11,10 @@ const STOCK_CONFIGURATION_HASH := "bf11299ed6cfcaffbc7c5c7bfbc2b62741a66613414d1
 const HANDLING_REVISION := "0.2.0-drift.1"
 const RECIPE_SHA256 := "246e4e654dff288b1d6ffb23862c559d55262e8e8db09cb152037ce8b571c6ec"
 const CATALOG_SOURCE_REVISION := "94158595081fa1d861c4242cb535c9fe4dfbf393"
+## Engine identity (`Engine.get_version_info()["string"]`) the medians were
+## measured on. for_identity() requires it of the racing identity and the
+## catalog; EventConfig's reference event duration requires the same.
+const ENGINE_REVISION := "4.7.2-stable (official)"
 ## Known measurement sources. An entry may name its own `source_revision`;
 ## otherwise it inherits the catalog's. An unknown source refuses the entry,
 ## so catalog data alone cannot claim new provenance. The two reshape
@@ -25,7 +29,7 @@ const PROVENANCE_BY_SOURCE := {
 
 static func for_identity(identity: Dictionary, course_source_sha256: String, recipe_sha256: String) -> Dictionary:
 	if not SessionCode._is_standard(identity) or identity.get("configuration_hash", "") != STOCK_CONFIGURATION_HASH \
-			or identity.get("engine_revision", "") != "4.7.2-stable (official)" \
+			or identity.get("engine_revision", "") != ENGINE_REVISION \
 			or recipe_sha256 != RECIPE_SHA256 or identity.get("handling_revision", "") != HANDLING_REVISION:
 		return {}
 	var catalog: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))

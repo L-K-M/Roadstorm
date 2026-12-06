@@ -24,6 +24,15 @@ const MAX_GHOSTS := 32
 const MAX_CUPS := 4
 const MAX_CUP_EVENTS := 6
 const MAX_CUP_PARTICIPANTS := 8
+## Bound for a Career track's `schedule_revision`
+## ("roadstorm.career.schedule.v1:<catalog revision>:<course IDs joined by :>").
+## Storm Tour names all six courses and is 165 characters today. Every current
+## course in one schedule under a catalog revision of up to 11 characters
+## (for example 999.999.999) is 171. CupCatalog accepts longer numeric
+## revision components, so 171 is not a format maximum: 192 is headroom for
+## today's catalog, and a longer revision is refused here, never truncated.
+## Saves written under the previous 96-character bound stay valid.
+const MAX_SCHEDULE_REVISION_LENGTH := 192
 const UPGRADE_CATEGORIES: Array[String] = ["engine", "tires", "chassis"]
 const STARTER_CAR_IDS: Array[String] = ["car.sparrow", "car.balanced_starter", "car.slidewinder"]
 const CAR_IDS: Array[String] = [
@@ -402,7 +411,7 @@ static func _valid_track_metadata(entry: Dictionary, cup_id: String) -> bool:
 		return false
 	if not _is_int(entry["seed"]) or entry["seed"] < 0 or entry["seed"] > MAX_SAFE_INT:
 		return false
-	if not _bounded_text(entry["schedule_revision"], 96):
+	if not _bounded_text(entry["schedule_revision"], MAX_SCHEDULE_REVISION_LENGTH):
 		return false
 	if not _is_int(entry["award_place"]) or entry["award_place"] < 1 or entry["award_place"] > MAX_CUP_PARTICIPANTS:
 		return false
