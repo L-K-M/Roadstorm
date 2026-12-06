@@ -68,6 +68,18 @@
 #   GATE_TIMEOUT        per-engine-invocation limit passed to ci.sh (default 120)
 #   GATE_CASE_TIMEOUT   per-case wall-clock limit for the whole ci.sh run
 #                       (default 900)
+#   GATE_TEST_FILTER    `ci.sh test --filter` substring selecting the checks
+#                       each case runs (default tools/smoke/boot_smoke.gd)
+#
+# Scope: every case runs `ci.sh test --filter "$GATE_TEST_FILTER"
+# --require-tests`, not the whole suite. The defects are injected into the
+# boot script, so the boot smoke check is the one that exercises them, and
+# `ci_run_one_test` judges every check the same way. The exit-code proof
+# still runs in each case. Running all discovered checks six times made this
+# step grow by six check runs per new test, and hosted CI hit the job
+# timeout at fa16ebb. The main Test step still runs the whole suite once.
+# A filter that selects a check which never loads the target fails loudly:
+# cases 2, 3, 5 and 6 require the injected engine line in the output.
 #
 # Exit codes: 0 = every case behaved as expected, 1 = a case misbehaved,
 # 2 = the harness could not run.
@@ -84,6 +96,7 @@ GODOT_BIN="${GODOT_BIN:-}"
 GATE_TIMEOUT="${GATE_TIMEOUT:-120}"
 GATE_CASE_TIMEOUT="${GATE_CASE_TIMEOUT:-900}"
 GATE_TARGET_SCRIPT="${GATE_TARGET_SCRIPT:-}"
+GATE_TEST_FILTER="${GATE_TEST_FILTER:-tools/smoke/boot_smoke.gd}"
 
 CASES_RUN=0
 CASES_OK=0
@@ -355,6 +368,7 @@ esac
 log "project: $PROJECT_DIR"
 log "tooling: $TOOLS_CI_DIR"
 log "target:  $GATE_TARGET_SCRIPT"
+log "filter:  $GATE_TEST_FILTER"
 log "godot:   $GODOT_BIN ($("$GODOT_BIN" --version 2>/dev/null || echo 'version unknown'))"
 log "bounds:  ${GATE_TIMEOUT}s per engine invocation, ${GATE_CASE_TIMEOUT}s per case"
 
@@ -374,7 +388,7 @@ make_snapshot || die 2 "could not prepare a snapshot of $PROJECT_DIR"
 run_gate_case "clean snapshot passes ci.sh test" pass \
 	"test: PASS;exit-code proof: a deliberately failing check exited" \
 	"test result=pass" \
-	test
+	test --filter "$GATE_TEST_FILTER" --require-tests
 
 # 2. The N1 repro: a missing dictionary key at the top of _ready(). The script
 #    parses, the scene loads, the boot handoff completes, the engine exits 0.
@@ -389,7 +403,7 @@ inject_statement 'print(get_node_or_null("NoSuchNode")["missing_key"])' ||
 run_gate_case "missing dictionary key in _ready fails ci.sh test" fail \
 	"test: FAIL;SCRIPT ERROR: Invalid access to property or key 'missing_key'" \
 	"result=fail" \
-	test
+	test --filter "$GATE_TEST_FILTER" --require-tests
 
 # 3. push_error(): the same hole through a different engine message. The exit
 #    status is still 0, so only the log gate can catch it.
@@ -399,7 +413,7 @@ inject_statement 'push_error("injected runtime error for the CI gate")' ||
 run_gate_case "push_error() in _ready fails ci.sh test" fail \
 	"test: FAIL;ERROR: injected runtime error for the CI gate" \
 	"result=fail" \
-	test
+	test --filter "$GATE_TEST_FILTER" --require-tests
 
 # 4. Negative control: a warning is not an error. The run must still pass, and
 #    the warning must be visible in the output -- a gate that failed here would
@@ -411,7 +425,7 @@ inject_statement 'push_warning("injected warning for the CI gate control")' ||
 run_gate_case "push_warning() in _ready passes but is surfaced" pass \
 	"test: PASS;WARNING: injected warning for the CI gate control" \
 	"result=pass" \
-	test
+	test --filter "$GATE_TEST_FILTER" --require-tests
 
 # 5. The same warning with --strict-warnings: an unaccepted warning must not be
 #    silently passed. tools/ci/warnings.allow records the warnings the project
@@ -422,7 +436,7 @@ inject_statement 'push_warning("injected warning for the CI gate control")' ||
 run_gate_case "push_warning() with --strict-warnings fails" fail \
 	"test: FAIL;WARNING: injected warning for the CI gate control" \
 	"result=fail" \
-	--strict-warnings test
+	--strict-warnings test --filter "$GATE_TEST_FILTER" --require-tests
 
 # 6. A warning that names the physics backend is a physics result, not noise: the
 #    pinned engine emits exactly five Jolt warnings and every one means contacts
@@ -435,7 +449,7 @@ inject_statement 'push_warning("Jolt Physics job system exceeded the maximum num
 run_gate_case "a Jolt physics warning fails ci.sh test" fail \
 	"test: FAIL;Jolt Physics job system exceeded the maximum number of jobs" \
 	"result=fail" \
-	test
+	test --filter "$GATE_TEST_FILTER" --require-tests
 
 # --- isolation verification ---------------------------------------------------
 

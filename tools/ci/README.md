@@ -272,7 +272,11 @@ copies of the checkout (no `.git`, no `.godot`, no `work/`, no previous
 `tools/ci/out`) in a private temporary directory with its own `HOME`, `TMPDIR`
 and XDG tree. Every case checks the **actual exit status** of `ci.sh test`, and
 the failure reason is asserted too, so a case cannot pass for an unrelated
-reason:
+reason. Each case runs `ci.sh test --filter "$GATE_TEST_FILTER"
+--require-tests` (default `tools/smoke/boot_smoke.gd`, the check that boots
+the injected script), so the step's cost does not grow with every new test;
+the Test step runs the whole suite once. A filter that misses the injected
+script fails the gate, because the engine lines are required:
 
 | case | injected defect | expected `ci.sh test` exit |
 | --- | --- | --- |
