@@ -96,6 +96,8 @@ review the revision. The reports are in `review/implementation/`.
   backup.
 - An oversized backup now leaves the profile read-only until the file is moved.
   Only foreign data can produce one; the store never writes over the bound.
+- Both items above were addressed later the same day; see
+  [backup evidence](backup-evidence-20261206.md).
 - Checks and writes are separate steps. The lease excludes cooperating game
   sessions only; another program can still change files in between.
 - A direct first save beside a complete valid `primary.tmp` is refused even

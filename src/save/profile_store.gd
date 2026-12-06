@@ -299,6 +299,8 @@ func save(profile: Variant, primary_path: String, backup_path: String, filesyste
 	var old_text := ""
 	# The valid profile this candidate supersedes; empty for a first save.
 	var superseded: Dictionary = {}
+	# Invalid or oversized backup bytes that rotation would otherwise destroy.
+	var displace_backup := false
 	if primary["code"] == OK or primary["code"] == FILE_TOO_LARGE:
 		var existing := _parse_read(primary)
 		if not existing.ok:
@@ -319,9 +321,12 @@ func save(profile: Variant, primary_path: String, backup_path: String, filesyste
 			if int(checked.profile["generation"]) <= int(existing.profile["generation"]):
 				return _failure(Result.new(), GENERATION_REGRESSION, "generation %d must exceed saved generation %d" % [checked.profile["generation"], existing.profile["generation"]])
 			# Rotation replaces the backup with this primary. Inspect it first.
-			var backup_refusal := _replaceable_slot_refusal(fs.read_file(backup_path), "backup", checked.profile, existing.profile)
-			if backup_refusal != null:
-				return backup_refusal
+			var backup_read: Dictionary = fs.read_file(backup_path)
+			displace_backup = _is_invalid_evidence(backup_read)
+			if not displace_backup:
+				var backup_refusal := _replaceable_slot_refusal(backup_read, "backup", checked.profile, existing.profile)
+				if backup_refusal != null:
+					return backup_refusal
 			old_text = primary["text"]
 			superseded = existing.profile
 	elif primary["code"] == NOT_FOUND:
@@ -342,9 +347,22 @@ func save(profile: Variant, primary_path: String, backup_path: String, filesyste
 	var staging_refusal := _staging_refusal(fs, primary_path, backup_path, checked.profile, superseded)
 	if staging_refusal != null:
 		return staging_refusal
+	var displaced := ""
+	if displace_backup:
+		displaced = _move_aside(backup_path)
+		if displaced.is_empty():
+			return _failure(Result.new(), QUARANTINE_FAILED, "could not move the invalid backup aside; save refused and its bytes kept")
 	var write_error: int = fs.write_bundle(primary_path, backup_path, checked.message, old_text)
 	if write_error != 0:
-		return _failure(Result.new(), WRITE_FAILED, "atomic write failed (%s); previous primary preserved" % error_string(write_error))
+		# The moved bytes stay where they are. Renaming them back could replace
+		# a backup that another program created meanwhile.
+		var failed := _failure(Result.new(), WRITE_FAILED, "atomic write failed (%s); previous primary preserved" % error_string(write_error))
+		if not displaced.is_empty():
+			failed.message += "; invalid backup kept at " + displaced
+			failed.quarantined_paths.append(displaced)
+		return failed
+	if not displaced.is_empty():
+		checked.quarantined_paths.append(displaced)
 	checked.message = "saved generation %d" % checked.profile["generation"]
 	return checked
 
@@ -378,6 +396,26 @@ static func _staging_refusal(fs: Variant, primary_path: String, backup_path: Str
 		if refusal != null:
 			return refusal
 	return null
+
+
+## True for a readable slot that is not a valid profile, or one over the size
+## bound. Such bytes cannot be a newer generation, but they are still evidence.
+## A failed read is not included: its content is unknown.
+static func _is_invalid_evidence(read_result: Dictionary) -> bool:
+	var code: String = read_result.get("code", "")
+	if code == FILE_TOO_LARGE:
+		return true
+	return code == OK and not parse_profile(read_result["text"]).ok
+
+
+## Renames path to a new unique sibling without reading it. Empty on failure.
+static func _move_aside(path: String) -> String:
+	for _attempt in range(8):
+		var destination := path + ".corrupt-" + Crypto.new().generate_random_bytes(8).hex_encode()
+		if FileAccess.file_exists(destination) or DirAccess.dir_exists_absolute(destination):
+			continue
+		return destination if DirAccess.rename_absolute(path, destination) == 0 else ""
+	return ""
 
 
 ## Null when publication may replace or delete the slot: it is absent, an

@@ -2081,3 +2081,11 @@ checks on the old code and passes on the fix; existing save, recovery and menu
 suites pass. StepFun and GLM reviewed it, and StepFun rechecked the revision.
 Invalid readable backups are still rotated over without retained evidence.
 [Evidence](evidence/profile-slot-guard-20261206.md).
+
+A save now moves an invalid or oversized backup aside before rotating over it,
+instead of overwriting it or leaving the profile read-only; the bytes stay
+beside the profile under a reported name. A backup that cannot be read still
+blocks saving. The updated slot guard test failed 8 of 111 checks on the old
+code and passes 113 of 113. StepFun and GLM reviewed it; StepFun's restore race
+finding was fixed and rechecked.
+[Evidence](evidence/backup-evidence-20261206.md).

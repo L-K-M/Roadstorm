@@ -20,6 +20,7 @@ class Seam extends Recovery.FileSystem:
 	var fail_from: Dictionary = {}
 	var reads: Dictionary = {}
 	var writes := 0
+	var fail_writes := false
 
 	func read_file(path: String) -> Dictionary:
 		reads[path] = int(reads.get(path, 0)) + 1
@@ -29,6 +30,8 @@ class Seam extends Recovery.FileSystem:
 
 	func write_bundle(primary_path: String, backup_path: String, new_text: String, old_text: String, stage := "") -> Error:
 		writes += 1
+		if fail_writes:
+			return ERR_CANT_CREATE
 		return super.write_bundle(primary_path, backup_path, new_text, old_text, stage)
 
 	func publish_recovered(primary_path: String, backup_path: String, temp_path: String, new_text: String, old_text: String, stage := "") -> Error:
@@ -61,17 +64,18 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_session_unreadable_backup()
-	_session_oversized_backup()
+	_session_displaced_backup()
 	_session_unreadable_temp()
 	_session_read_fails_after_recovery()
 	_store_newer_or_conflicting_backup()
-	_store_uninspectable_backup()
+	_store_unreadable_backup()
+	_store_displaced_backup()
 	_store_unpublished_temp()
 	_store_backup_staging()
 	_store_foreign_primary()
 	_path_aliases()
 	_controls()
-	await _menu_oversized_backup()
+	await _menu_unreadable_backup()
 	if _intentional_failure:
 		_check(false, "deliberate failure probe")
 	_remove_tree(_root)
@@ -100,20 +104,23 @@ func _session_unreadable_backup() -> void:
 	_check(_siblings(primary) == ["profile.json", "profile.json.bak"], "unreadable backup: no side files created")
 
 
-func _session_oversized_backup() -> void:
-	var primary := _folder("session-oversized-backup")
-	var backup := primary + ".bak"
-	_write(primary, _text(1, 10))
-	_write(backup, "x".repeat(Store.MAX_TEXT_LENGTH + 1))
-	var before := _snapshot([primary, backup])
-	var seam := Seam.new()
-	var session := Session.new(primary, backup, ID, "slot-guard", seam)
-	var loaded := session.load()
-	_check(not loaded.ok and loaded.code == Recovery.SLOT_UNREADABLE and loaded.read_only, "oversized backup: load refused as unreadable")
-	var saved := session.save(_profile(2, 20))
-	_check(not saved.ok and saved.code == Recovery.SLOT_UNREADABLE, "oversized backup: save refused as unreadable")
-	_check(seam.writes == 0, "oversized backup: no publication attempted")
-	_check(_snapshot([primary, backup]) == before, "oversized backup: bytes unchanged")
+func _session_displaced_backup() -> void:
+	# Oversized or invalid backup bytes are not a usable profile, but they are
+	# evidence: the save moves them aside before rotation replaces the backup.
+	for mode in ["oversized", "invalid"]:
+		var primary := _folder("session-%s-backup" % mode)
+		var backup := primary + ".bak"
+		var junk := "x".repeat(Store.MAX_TEXT_LENGTH + 1) if mode == "oversized" else "{\"generation\": 9, broken"
+		_write(primary, _text(1, 10))
+		_write(backup, junk)
+		var seam := Seam.new()
+		var session := Session.new(primary, backup, ID, "slot-guard", seam)
+		var loaded := session.load()
+		_check(loaded.ok and loaded.writable and loaded.generation == 1, "%s backup: valid primary loads writable" % mode)
+		var saved := session.save(_profile(2, 20))
+		_check(saved.ok and saved.generation == 2, "%s backup: save succeeds" % mode)
+		_check(_read(primary) == _text(2, 20) and _read(backup) == _text(1, 10), "%s backup: rotation keeps the previous primary" % mode)
+		_check(saved.quarantined_paths.size() == 1 and _read(saved.quarantined_paths[0]) == junk, "%s backup: old bytes kept beside the profile" % mode)
 
 
 func _session_unreadable_temp() -> void:
@@ -181,21 +188,45 @@ func _store_newer_or_conflicting_backup() -> void:
 		_check(_snapshot([primary, backup]) == before, "direct %s backup: bytes unchanged" % entry[0])
 
 
-func _store_uninspectable_backup() -> void:
-	for mode in ["unreadable", "oversized"]:
-		var primary := _folder("store-backup-%s" % mode)
+func _store_unreadable_backup() -> void:
+	var primary := _folder("store-backup-unreadable")
+	var backup := primary + ".bak"
+	_write(primary, _text(1, 10))
+	_write(backup, _text(2, 200))
+	var before := _snapshot([primary, backup])
+	var seam := Seam.new()
+	seam.blocked[backup] = true
+	var saved := Store.new().save(_profile(2, 20), primary, backup, seam)
+	_check(not saved.ok and saved.code == Store.READ_FAILED, "direct unreadable backup: refused with %s" % Store.READ_FAILED)
+	_check(seam.writes == 0, "direct unreadable backup: no write attempted")
+	_check(_snapshot([primary, backup]) == before and _siblings(primary) == ["profile.json", "profile.json.bak"], "direct unreadable backup: bytes unchanged and nothing moved")
+
+
+func _store_displaced_backup() -> void:
+	for mode in ["oversized", "invalid"]:
+		var primary := _folder("store-%s-backup" % mode)
 		var backup := primary + ".bak"
+		var junk := "x".repeat(Store.MAX_TEXT_LENGTH + 1) if mode == "oversized" else "not json"
 		_write(primary, _text(1, 10))
-		_write(backup, _text(2, 200) if mode == "unreadable" else "x".repeat(Store.MAX_TEXT_LENGTH + 1))
-		var before := _snapshot([primary, backup])
-		var seam := Seam.new()
-		if mode == "unreadable":
-			seam.blocked[backup] = true
-		var saved := Store.new().save(_profile(2, 20), primary, backup, seam)
-		var expected := Store.READ_FAILED if mode == "unreadable" else Store.FILE_TOO_LARGE
-		_check(not saved.ok and saved.code == expected, "direct %s backup: refused with %s" % [mode, expected])
-		_check(seam.writes == 0, "direct %s backup: no write attempted" % mode)
-		_check(_snapshot([primary, backup]) == before, "direct %s backup: bytes unchanged" % mode)
+		_write(backup, junk)
+		var saved := Store.new().save(_profile(2, 20), primary, backup, Seam.new())
+		_check(saved.ok and _read(backup) == _text(1, 10), "direct %s backup: rotation succeeds" % mode)
+		_check(saved.quarantined_paths.size() == 1 and _read(saved.quarantined_paths[0]) == junk, "direct %s backup: old bytes kept" % mode)
+	# A failed publication leaves the moved bytes in place and reports them;
+	# moving them back could replace a backup someone else created meanwhile.
+	var primary := _folder("store-displaced-backup-write-failure")
+	var backup := primary + ".bak"
+	_write(primary, _text(1, 10))
+	_write(backup, "not json")
+	var primary_before := _snapshot([primary])
+	var seam := Seam.new()
+	seam.fail_writes = true
+	var failed := Store.new().save(_profile(2, 20), primary, backup, seam)
+	_check(not failed.ok and failed.code == Store.WRITE_FAILED and seam.writes == 1, "displaced backup: write failure reported")
+	_check(failed.quarantined_paths.size() == 1 and _read(failed.quarantined_paths[0]) == "not json" and failed.message.contains(failed.quarantined_paths[0].get_file()), "displaced backup: kept bytes reported after write failure")
+	_check(_snapshot([primary]) == primary_before and not FileAccess.file_exists(backup), "displaced backup: primary unchanged and nothing recreated")
+	var reloaded := Session.new(primary, backup, ID, "slot-guard", Seam.new()).load()
+	_check(reloaded.ok and reloaded.writable and reloaded.generation == 1, "displaced backup: profile still loads writable after the failure")
 
 
 func _store_unpublished_temp() -> void:
@@ -370,28 +401,31 @@ func _controls() -> void:
 	_check(direct.ok and _read(backup) == _text(5, 50) and not FileAccess.file_exists(backup + ".tmp"), "control: interrupted rotation copy of the primary is replaced")
 
 
-func _menu_oversized_backup() -> void:
+func _menu_unreadable_backup() -> void:
 	# End to end through the menu: read-only with the unreadable-slot code, the
-	# backup untouched, and writable again after the file is moved and reloaded.
-	var primary := _folder("menu-oversized-backup")
+	# backup untouched, and writable again once the backup reads and is reloaded.
+	var primary := _folder("menu-unreadable-backup")
 	var backup := primary + ".bak"
 	_write(primary, _text(1, 10))
-	_write(backup, "x".repeat(Store.MAX_TEXT_LENGTH + 1))
+	_write(backup, _text(2, 200))
 	var before := _snapshot([primary, backup])
+	var seam := Seam.new()
+	seam.blocked[backup] = true
 	FlowScene.selected_profile_slot = 1
 	var menu := MENU.instantiate() as MainMenuPlaceholder
 	menu._primary_path = primary
 	menu._backup_path = backup
+	menu._filesystem = seam
 	root.add_child(menu)
 	current_scene = menu
 	await process_frame
-	_check(menu._profile_write_refused and menu._save_button.disabled, "menu: oversized backup leaves the profile read-only")
+	_check(menu._profile_write_refused and menu._save_button.disabled, "menu: unreadable backup leaves the profile read-only")
 	_check(menu._profile_status.text.begins_with("Profile read-only (%s)" % Recovery.SLOT_UNREADABLE), "menu: status names the unreadable slot")
 	menu._on_save_pressed()
-	_check(_snapshot([primary, backup]) == before, "menu: save press changes no bytes")
-	DirAccess.rename_absolute(backup, primary + ".moved-aside")
+	_check(_snapshot([primary, backup]) == before and seam.writes == 0, "menu: save press changes no bytes")
+	seam.blocked.clear()
 	menu._load_profile()
-	_check(not menu._profile_write_refused and not menu._save_button.disabled and menu._has_valid_profile, "menu: reload after moving the file is writable")
+	_check(not menu._profile_write_refused and not menu._save_button.disabled and menu._has_valid_profile, "menu: reload after the backup reads is writable")
 	current_scene = null
 	menu.queue_free()
 	await process_frame

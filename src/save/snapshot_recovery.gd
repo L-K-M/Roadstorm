@@ -6,6 +6,8 @@ class_name SnapshotRecovery
 ## or implicitly acquire that lease. No progression is merged or repaired.
 ## A slot that cannot be read may hold the newest generation, so any such slot
 ## blocks selection, promotion and writes until it reads or is moved by hand.
+## Oversized slots are invalid within the store bound; ProfileStore.save moves
+## an oversized or invalid backup aside before rotating over it.
 
 const Store = preload("res://src/save/profile_store.gd")
 const Lock = preload("res://src/save/profile_lock.gd")
@@ -233,11 +235,6 @@ func recover(primary_path: String, expected_profile_id: String, lease: ProfileLo
 		result.read_only = true
 		result.message = "Unresolved conflict marker retained. Explicit resolution is required."
 		return result
-	# Every write rotates over the backup. Oversized backup bytes cannot be
-	# copied within the bound, so keep them and stay read-only.
-	var oversized_backup := _named_slots(result.slots, func(slot: String, code: String) -> bool: return slot == BACKUP and code == Store.FILE_TOO_LARGE)
-	if not oversized_backup.is_empty():
-		return _unreadable(result, oversized_backup)
 	var selected: Dictionary = _preferred(by_generation[generations[0]])
 	if selected["slot"] == PRIMARY:
 		return _usable(result, selected, false)
