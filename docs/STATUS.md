@@ -2257,3 +2257,26 @@ qualified for surge (a regression test failed first). StepFun requested
 changes in round 1 and approved round 2; GLM approved round 1. This is not
 M1 acceptance; any drift retune belongs to M8.1.
 [Evidence](evidence/grip-drift-comparison-20261206.md).
+
+J14 CI lab registry: `ci.sh labs` now runs the gameplay and tooling
+laboratories that `ci.sh test` never discovered. The registry has 219
+entries:
+- 111 fast labs run on every push;
+- 84 extended labs run nightly or on demand;
+- 11 known failures run in a non-blocking quarantine leg;
+- 13 desktop labs are listed only.
+
+A lab passes only with its registered exit code, its summary line, no
+engine errors and no Jolt warning, and a timeout never counts as a pass.
+Each lab gets its own `user://` folder, so a local run can no longer touch
+a real saved profile. HOME is untouched. Locally, fast passed 111/111 and
+the whole extended tier 83/83. Linux behaviour and hosted timing are
+unverified until the first hosted run.
+
+StepFun requested changes twice (profile safety, timeout handling, a
+skipped export job and an in-place override file), then approved round 3.
+GLM passed round 1 but missed those issues. Separately,
+the runtime-error gate now runs only the boot smoke check in each of its six
+cases (`1a547df`), after the test job hit its 60-minute limit at `fa16ebb`;
+`1a547df` then passed hosted CI with the job at 15 minutes.
+[Evidence](evidence/ci-lab-registry-20261206.md).

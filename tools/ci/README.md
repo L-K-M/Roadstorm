@@ -113,6 +113,7 @@ path there still fails.
 | `import [--in-place]` | Headless `--import` of the scratch copy (T01). | the engine exits nonzero, the log contains engine errors, or no `.godot/` cache is produced. |
 | `validate` | Engine pin, project settings, resource/script scan, tooling self-check, tooling self-test, content-contract inventory (T01). | any of those fail. |
 | `test [--list] [--filter S] [--require-tests]` | Runs the discovered headless checks and the exit-code proof (M0.4). | a check exits nonzero, no checks are discovered with `--require-tests`, or the exit-code proof fails. |
+| `labs --tier T[,T] [--list] [--filter S] [--registry F]` | Runs the registered labs of the given tiers (`labs.list`; see [Lab registry](#lab-registry)) and the runner proof. `desktop` is `--list` only. | the registry is malformed, nothing is selected, a lab misses its exit status, log gate or marker, or the runner proof fails. |
 | `capture --check` | Capture readiness report: display availability, the project viewport size, `ffprobe` availability and available scenes. | the engine does not match the pin. |
 | `capture --list` | Lists scenes usable as capture targets. | — |
 | `capture --probe` | Runs a short deterministic capture of the first available scene to prove the pipeline. | the capture fails, produces no file, or records a resolution other than the requested one. |
@@ -317,6 +318,106 @@ status. It also runs `tools/smoke/boot_smoke.gd -- --expect-failure` when that
 file still advertises the flag. If a failing check ever exits `0`, `test` fails
 with an explicit message instead of reporting success.
 
+## Lab registry
+
+`test` sees only `tests/` and `tools/smoke/`. Most gameplay rules, saves,
+progression and course contracts are guarded by the labs under `tools/`, whose
+own wrappers stage git archives, wait on the coordinator lock and set a private
+`HOME`, so hosted CI never ran them and a drifted lab went unnoticed
+(`docs/evidence/classic-calibration-golden-20261205.md`). `labs.list` registers
+each lab's headless entry script so `ci.sh labs` can run it through the same
+engine runner and log gate as `test`:
+
+```text
+id|tier|timeout_s|expected_exit|script|args|marker
+race_rules|fast|120|0|tools/race_rules_lab/validate_race_rules_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+local_exhibition|extended|600|0|tools/local_exhibition_lab/validate_local_exhibition.gd|--capture-dir={out}|^LOCAL_EXHIBITION_RESULT \{"checks":[1-9][0-9]*,"failures":\[\]\}$
+```
+
+| tier | where it runs | blocking |
+| --- | --- | --- |
+| `fast` | `checks` job on every push and pull request | yes |
+| `extended` | `labs-extended` job, `extended` leg: nightly, or a manual dispatch with `extended_labs` | its own job only |
+| `desktop` | never by `ci.sh` (needs a window, GPU, audio device or hardware); `--list` only, run the lab's own wrapper on a desktop session | no |
+| `quarantine` | `labs-extended` job, `quarantine` leg with `continue-on-error`, or on request; labs that failed on the classified revision | no |
+
+A lab passes only when it exits with its registered status, its log has no
+engine error lines (checked when the expected exit is `0`; an entry that
+expects a nonzero exit may report its deliberate failure as an error), no
+Jolt physics warning (and no unaccepted warning with `--strict-warnings`), and
+a log line matches its marker. A timeout or signal status (`124`, or above
+`128`) always fails, and the registry refuses such expected exits. The marker
+is an extended regular expression and should prove a positive check count
+with zero failures, so a lab that exits `0` after running nothing fails.
+
+**Private state per lab.** Every invocation gets its own run directory,
+`tools/ci/out/labs-run-XXXXXX/` (selection, seen ids and lab outputs; kept
+only when the run fails), so two runs sharing `tools/ci/out` do not collide.
+`{out}` in `args` becomes the lab's private output directory,
+`<run directory>/labs/<id>/`, which also holds its private `TMPDIR` and
+`XDG_*` tree. Each lab also gets its own `user://`: many labs read, replace or
+delete the profile there, and Godot 4.7.2 on macOS ignores the XDG variables
+for `user://`, so without this a local run would use (and has overwritten) the
+developer's real profile. Before each lab the runner writes an `override.cfg`
+into the scratch copy that sets `application/config/use_custom_user_dir` and
+`custom_user_dir_name=roadstorm-ci-labs/<run id>/<lab id>`; the engine then
+puts `user://` under its data path: `~/Library/Application Support/` on
+macOS (measured with Godot 4.7.2), and, as expected from the engine source,
+the lab's private `XDG_DATA_HOME` on Linux, which is unverified until a hosted
+run. The override and the directory are removed after the lab. Before any lab
+runs, a check runs `scripts/labs_judge_probe.gd --mode=user-dir` once without
+the override and as two isolated labs: each isolated lab must see exactly the
+directory the runner computed for it, the two must differ from each other and
+from the default `user://`, and both must be gone afterwards; otherwise no lab
+runs, so a wrong Linux assumption fails closed. The control run sends its
+engine file log to the run directory (`--log-file`), so it writes nothing into
+the default `user://`, but the engine still creates that directory if it does
+not exist yet. `HOME` is never changed. A run that is killed can leave its
+directory under `roadstorm-ci-labs/`; the next run removes the stale
+`override.cfg` from the scratch copy and refuses to replace an `override.cfg`
+it did not write. `labs` refuses `--in-place`, so the override is never
+written into the checkout itself.
+
+Every line of the registry is validated on every run (unique id, known tier,
+positive timeout, an expected exit from `0` to `255` that is not a timeout or
+signal status, existing project-relative `.gd` entry script or `.tscn` probe
+scene, compilable marker), whatever tier was requested, and an empty
+selection fails, with `--list` too. After the labs, the **runner proof** runs
+probe labs through the same isolated runner and judge:
+`scripts/labs_zero_checks_probe.gd` (exits `0`, prints `CHECKS_TOTAL=0`) must
+fail for its missing marker; `scripts/expect_failure_probe.gd` (exits `3`)
+must fail for its exit status; each must pass as a positive control when its
+own line or status is registered. `scripts/labs_judge_probe.gd --mode=hang`
+prints a passing summary and never quits: the watchdog stops it after 5 s and
+it must fail as a timeout, also when its kill status is passed as the
+expected exit. `--mode=engine-error` prints a passing summary next to an
+engine error and exits `0`; it must fail for the error line. A misjudgement
+fails the command.
+
+```sh
+tools/ci/ci.sh labs --tier fast --list                 # what CI runs
+tools/ci/ci.sh labs --tier fast                        # run it locally
+tools/ci/ci.sh labs --tier fast,extended --filter save # a subset by id
+tools/ci/ci.sh labs --tier quarantine                  # recheck known failures
+```
+
+Logs go to `tools/ci/out/logs/labs-<tiers>/`, with a `summary.tsv` of verdicts
+and run times; the workflow's warning watch and log artifact include them.
+
+**Adding a lab.** Give its validator a `SceneTree` entry script (or a probe
+scene that judges itself; `.tscn` entries run with `--scene`) that prints a
+summary line with its check count and failure count and exits nonzero on a
+failure. Run it headless against an imported copy, sequentially, and note its
+time. Add one line to `labs.list`: `fast` only if it is headless, deterministic,
+passes and fits the hosted budget (keep the fast tier near 15 minutes on
+`ubuntu-latest`; local Apple silicon times are lower), `extended` if it is
+slower, `desktop` if it needs a window, GPU, audio device or hardware. A lab
+that fails on the revision you measured goes to `quarantine` with a comment
+naming the failing checks and the log, never to a blocking tier. Check the
+line with `ci.sh labs --tier <tier> --filter <id>`. Labs that are not
+registered (Python-driven, coupled to a staging wrapper, or tools rather than
+checks) are listed with their reasons in a comment at the end of `labs.list`.
+
 ## Capture
 
 `capture` drives Godot's movie writer deterministically:
@@ -392,8 +493,10 @@ Stated plainly, so nothing here is mistaken for a completed gate:
 - **No content validation.** Course geometry, asset provenance, license notices
   and manifest completeness (T09/T15) are not implemented. `validate` reports an
   inventory of planned paths only.
-- **No gameplay, race, AI or performance testing.** There is no motor, track, AI
-  or race content to test yet (M1+).
+- **No gameplay acceptance or performance testing.** `labs` runs the registered
+  lab validators headlessly with dummy display and audio drivers; a passing
+  tier says those validators passed, not that feel, frame rate or release
+  readiness were established.
 - **No release export verification.** Templates and presets can be checked and a
   package can be built; nothing here launches a package on Windows or Linux.
 - **No headless rendering, audio or input verification.** Headless runs use the
@@ -424,19 +527,25 @@ Stated plainly, so nothing here is mistaken for a completed gate:
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual
-dispatches, from a clean checkout with no editor interaction and no
+`.github/workflows/ci.yml` runs on pushes to `main`, pull requests, manual
+dispatches and a nightly schedule (every job, plus the extended and
+quarantine lab tiers), from a clean checkout with no editor interaction and no
 generation-service account:
 
 - **checks** — resolve the pinned engine (`GODOT_BIN` when the runner has one,
   otherwise the official release asset for the pinned tag, **verified against the
   pinned publisher digest before extraction and before execution**), then
   `doctor`, `import`, `validate` (which includes the tooling self-test), `test`
-  (exit-code proof **and** the engine-error gate), the runtime-error gate
+  (exit-code proof **and** the engine-error gate), `labs --tier fast` (the
+  blocking lab tier and its runner proof), the runtime-error gate
   regression, a warning watch that surfaces every `WARNING:` line in the run
   summary and fails on a Jolt physics warning, asset manifest validation, and a
   report-only `capture --check` (a GitHub-hosted runner has no display). Logs and
   reports are uploaded as an artifact.
+- **labs-extended** — the `extended` lab tier and, in a second matrix leg
+  that cannot fail the workflow, the `quarantine` tier; nightly (`schedule`)
+  or on a manual dispatch with `extended_labs` checked. It is the only job
+  with a job-level condition, and a red nightly never blocks a pull request.
 - **content-contracts** — non-blocking inventory of planned content paths, with
   the strict result written to the run summary. It is not a validation and is
   labelled as such in the job name and output.
@@ -450,11 +559,14 @@ generation-service account:
   failed or inventory-rejected build cannot be published as a successful set.
 - **contract-suites** — a separate headless job that runs the standard-library
   contract suites on the exact checked-out candidate: `schemas/handling`,
-  `fixtures/{observation,intent,scenario}` and `tools/python_pin/tests`. It
-  needs no Godot editor, templates or generation-service accounts; `bash`
-  and `python3` are prerequisites with explicit failures if absent. Each suite
-  runs with private `TMPDIR`/`HOME`/`XDG_*` roots and bytecode writing off, a
-  missing suite is an error rather than a skip, and any nonzero suite status
+  `fixtures/{observation,intent,scenario}`, `tools/python_pin/tests` and the
+  release assembler suite `tools/release_package/run_tests.sh` (52 tests and
+  three mutation probes, about a minute locally). It needs no Godot editor,
+  templates or generation-service accounts; `bash`, `python3` and `git` are
+  prerequisites with explicit failures if absent. Each suite runs with
+  private `TMPDIR`/`HOME`/`XDG_*` roots and bytecode writing off (the release
+  suite runs `python3 -I -B`, because `-I` ignores `PYTHONDONTWRITEBYTECODE`),
+  a missing suite is an error rather than a skip, and any nonzero suite status
   fails the job (all suites still run, with per-suite PASS/FAIL labels in the
   step summary).
 
@@ -487,6 +599,7 @@ tools/ci/
   pin/engine.txt        fallback engine pin (the M0.1 record wins when present)
   warnings.allow        engine warnings the project has accepted (still printed)
   contracts.list        planned content paths for the inventory
+  labs.list             lab registry: entry script, tier, timeout, exit, marker
   tests/
     run_tests.sh          hermetic self-test for the tooling's shell layer
   scripts/
@@ -494,6 +607,8 @@ tools/ci/
     scan_project.gd       resource/script scan
     environment_report.gd machine/engine/device report
     expect_failure_probe.gd  deliberate failure for the exit-code proof
+    labs_zero_checks_probe.gd  vacuous lab for the `labs` runner proof
+    labs_judge_probe.gd    `labs` user-data check and hang/engine-error proof cases
     runtime_error_gate.sh runtime-error and warning regression for `ci.sh test`
   out/                  gitignored local scratch (logs, reports, copies, output)
 ```

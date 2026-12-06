@@ -720,6 +720,21 @@ for _bad in "" "0" "00" "-1" "1.5" "6x" "abc"; do
 	log "case $CASES_RUN: ci_is_positive_int rejects '$_bad' -> $_ok"
 done
 
+# `labs` writes a per-lab override.cfg into the project it runs, so it must
+# refuse --in-place before writing anything (an interrupted run would leave
+# the file in the real checkout). The refusal needs no engine.
+_labs_had_override=0
+[ -e "$PROJECT_DIR/override.cfg" ] && _labs_had_override=1
+expect_contains "labs refuses --in-place" 2 "--in-place is refused" ci --in-place labs --tier fast --list
+CASES_RUN=$((CASES_RUN + 1))
+if [ "$_labs_had_override" -eq 1 ] || [ ! -e "$PROJECT_DIR/override.cfg" ]; then
+	_ok=yes
+	CASES_OK=$((CASES_OK + 1))
+else
+	_ok=no
+fi
+log "case $CASES_RUN: a refused labs --in-place leaves no override.cfg in the project -> $_ok"
+
 # ---------------------------------------------------------------------------
 # 9. The engine log gates. Opus recheck finding N1 is that `ci.sh test` judged
 #    a check only on its exit status, so a runtime error (missing dictionary
@@ -2185,7 +2200,7 @@ log "case $CASES_RUN: no job-level if: uses the step-level hashFiles function ->
 CASES_RUN=$((CASES_RUN + 1))
 if [ -f "$WORKFLOW" ] &&
 	grep -q 'name: export preparation' "$WORKFLOW" &&
-	! awk '/^  export-preparation:/{f=1} f && /^    if:/{print; exit}' "$WORKFLOW" | grep -q .; then
+	! awk '/^  export-preparation:/{f=1; next} f && /^  [A-Za-z0-9_-]+:/{exit} f && /^    if:/{print; exit}' "$WORKFLOW" | grep -q .; then
 	_ok=yes
 	CASES_OK=$((CASES_OK + 1))
 else

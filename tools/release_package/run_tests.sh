@@ -3,7 +3,7 @@
 #
 # Ownership: tools/release_package/**.
 #
-# 1. Runs the standard-library suite (python3 -I) against the real assembler.
+# 1. Runs the standard-library suite (python3 -I -B) against the real assembler.
 # 2. Checks the committed icon against its generator.
 # 3. Deliberate-failure probes: runs the same suite against mutated copies of
 #    assemble.py that (a) mark every archive distributable, (b) accept any
@@ -20,12 +20,14 @@ set -u
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
 PY=${PYTHON:-python3}
+# -I isolates the interpreter (and so ignores PYTHONDONTWRITEBYTECODE); -B
+# keeps it from writing __pycache__ into the checkout it imports from.
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/release-package-probe.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 result=0
 
-printf '[release-package] suite: %s -I tools/release_package/test_assemble.py\n' "$PY"
-if (cd "$ROOT" && "$PY" -I tools/release_package/test_assemble.py) >"$WORK/suite.log" 2>&1; then
+printf '[release-package] suite: %s -I -B tools/release_package/test_assemble.py\n' "$PY"
+if (cd "$ROOT" && "$PY" -I -B tools/release_package/test_assemble.py) >"$WORK/suite.log" 2>&1; then
 	printf '[release-package] suite PASS (%s)\n' "$(grep -E '^Ran [0-9]+ tests' "$WORK/suite.log")"
 else
 	cat "$WORK/suite.log"
@@ -33,7 +35,7 @@ else
 	result=1
 fi
 
-if (cd "$ROOT" && "$PY" -I tools/release_package/icon.py --check assets/branding/roadstorm_icon.svg); then
+if (cd "$ROOT" && "$PY" -I -B tools/release_package/icon.py --check assets/branding/roadstorm_icon.svg); then
 	:
 else
 	result=1
@@ -44,12 +46,12 @@ probe() {
 	_name=$1
 	_expect=$2
 	_mutant="$WORK/assemble-$_name.py"
-	if ! "$PY" -I -c "$3" "$HERE/assemble.py" "$_mutant"; then
+	if ! "$PY" -I -B -c "$3" "$HERE/assemble.py" "$_mutant"; then
 		printf '[release-package] probe %s: could not build the mutant (pattern missing)\n' "$_name"
 		result=1
 		return
 	fi
-	if (cd "$ROOT" && RELEASE_PACKAGE_ASSEMBLE="$_mutant" "$PY" -I tools/release_package/test_assemble.py) >"$WORK/probe-$_name.log" 2>&1; then
+	if (cd "$ROOT" && RELEASE_PACKAGE_ASSEMBLE="$_mutant" "$PY" -I -B tools/release_package/test_assemble.py) >"$WORK/probe-$_name.log" 2>&1; then
 		printf '[release-package] probe %s NOT DETECTED: the suite passed a broken assembler\n' "$_name"
 		result=1
 	elif ! grep -Eq "^(FAIL|ERROR): $_expect " "$WORK/probe-$_name.log"; then

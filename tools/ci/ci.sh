@@ -10,6 +10,7 @@
 #   import                 headless import of a scratch copy (T01)
 #   validate               engine pin, project settings, resource/script scan (T01)
 #   test                   run the discovered headless checks + exit-code proof (M0.4)
+#   labs                   run tiers of the lab registry (labs.list) + runner proof
 #   capture                deterministic movie capture driver
 #   export                 export preparation (templates + presets + optional build)
 #   verify-engine          verify a downloaded release artifact against the
@@ -99,6 +100,18 @@ Commands:
                           captured engine log: a runtime error that leaves the
                           engine running (exit 0) fails the check, exactly as
                           tools/smoke/run_boot_smoke.sh does.
+  labs --tier <tier[,tier]> [--list] [--filter <substr>] [--registry <file>]
+                          Run registered labs (tools/ci/labs.list) of the given
+                          tiers: fast, extended, quarantine (desktop: --list
+                          only). Each lab runs with its own user:// directory
+                          and must exit with its registered status and print
+                          its summary marker; an entry expecting exit 0 must
+                          also leave no engine error lines (the gate is
+                          skipped for a nonzero expected exit). A timeout or
+                          signal always fails. A runner proof then shows that
+                          vacuous, failing, hung and erroring labs fail.
+                          --in-place is refused: labs only run on a scratch
+                          copy.
   capture --check | --list | --probe | --target <res://path>
                           Deterministic movie capture (AVI) driver. The requested
                           resolution is applied to the scratch copy's viewport
@@ -155,6 +168,7 @@ doctor      environment and engine-pin report
 import      headless import of a scratch project copy
 validate    static checks: pin, settings, resource/script scan, tooling
 test        run discovered headless checks and the exit-code proof
+labs        run tiers of the lab registry and the runner proof
 capture     deterministic AVI capture driver
 export      export preparation and optional native export
 verify-engine  verify a downloaded release archive against the pinned digest
@@ -531,6 +545,14 @@ CI_RUN_NAME="$CI_COMMAND"
 # Refuse a reserved .ci-lock destination before the engine version probe. This
 # must run before ci_find_godot, which invokes the engine.
 ci_early_namespace_guard "$CI_COMMAND" "$@" || exit "$?"
+
+# `labs` writes a per-lab override.cfg into the project it runs, so on the
+# real checkout an interrupted run could leave one behind. Refuse --in-place
+# before the runner writes into any project or probes the engine (the --out
+# directory may already exist by then).
+if [ "$CI_COMMAND" = labs ] && [ "$CI_IN_PLACE" -eq 1 ]; then
+	ci_die "labs: --in-place is refused: the lab runner writes a per-lab override.cfg into the project it runs, so it only runs on a scratch copy"
+fi
 
 # Engine discovery is lazy. `verify-engine` and `pin` only read pinned data and
 # hash local files, so they must work on a host with no Godot installed at all --
@@ -1168,7 +1190,7 @@ ci_tooling_selfcheck() {
 		fi
 	done
 	for _f in "$CI_TOOLS_DIR/scripts/"*.gd "$CI_TOOLS_DIR/pin/engine.txt" "$CI_TOOLS_DIR/contracts.list" \
-		"$CI_TOOLS_DIR/warnings.allow" "$CI_TOOLS_DIR/tests/run_tests.sh"; do
+		"$CI_TOOLS_DIR/labs.list" "$CI_TOOLS_DIR/warnings.allow" "$CI_TOOLS_DIR/tests/run_tests.sh"; do
 		if [ -f "$_f" ]; then
 			ci_ok "present: $(ci_relpath "$_f")"
 		else
@@ -1553,6 +1575,756 @@ ci_exit_code_proof() {
 		ci_note "exit-code proof: tools/smoke/boot_smoke.gd does not advertise --expect-failure; using the tooling probe only"
 	fi
 	return "$CI_OK"
+}
+
+# ---------------------------------------------------------------------------
+# labs : run tiers of the lab registry (tools/ci/labs.list)
+#
+# `test` discovers only tests/ and tools/smoke/, while most gameplay rules,
+# saves, progression and course contracts are guarded by labs under tools/.
+# Their wrappers stage git archives, wait on a coordinator lock and set a
+# private HOME, so hosted CI never ran them and a drifted lab went unnoticed
+# (docs/evidence/classic-calibration-golden-20261205.md). The registry names
+# each lab's headless entry script and arguments, its tier, time limit,
+# expected exit status and the summary marker proving it ran checks. This
+# command runs the selected tiers through the same engine runner and log gate
+# as `test`, so a lab that exits 0 after zero checks, or after an engine error,
+# fails.
+#
+# Tiers: fast (hosted CI on every push), extended (on demand or nightly),
+# desktop (needs a window, GPU, audio device or hardware: listed, never run
+# here) and quarantine (fails on the recorded revision: listed with its
+# evidence, run nightly in a leg that cannot fail the workflow and on demand
+# to check a fix, never in a blocking job).
+# ---------------------------------------------------------------------------
+CI_LABS_TIERS="fast extended desktop quarantine"
+# The summary line most labs print; also what the proof's vacuous lab misses.
+CI_LABS_STANDARD_MARKER='^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$'
+CI_LABS_RUN=0
+CI_LABS_PASS=0
+CI_LABS_FAIL=0
+CI_LABS_WARN=0
+CI_LABS_REASON=""
+CI_LABS_SELECTED=""
+CI_LABS_SUMMARY=""
+# Private per-invocation directory under CI_OUT (selection, seen ids, lab
+# output directories), so two runs sharing CI_OUT never collide.
+CI_LABS_RUN_DIR=""
+CI_LABS_RUN_ID=""
+
+cmd_labs() {
+	_labs_tiers=""
+	_labs_list_only=0
+	_labs_filter=""
+	_labs_registry="$CI_TOOLS_DIR/labs.list"
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--tier)
+				[ $# -ge 2 ] || ci_die "labs: --tier needs a tier name"
+				_labs_tiers="$_labs_tiers $2"
+				shift
+				;;
+			--tier=*) _labs_tiers="$_labs_tiers ${1#--tier=}" ;;
+			--list) _labs_list_only=1 ;;
+			--filter)
+				[ $# -ge 2 ] || ci_die "labs: --filter needs a substring"
+				_labs_filter="$2"
+				shift
+				;;
+			--filter=*) _labs_filter="${1#--filter=}" ;;
+			--registry)
+				[ $# -ge 2 ] || ci_die "labs: --registry needs a file"
+				_labs_registry="$2"
+				shift
+				;;
+			--registry=*) _labs_registry="${1#--registry=}" ;;
+			*) ci_die "labs: unknown option $1" ;;
+		esac
+		shift
+	done
+
+	_labs_requested="$(printf '%s\n' "$_labs_tiers" | tr ',' ' ')"
+	_labs_tiers=""
+	_labs_tag=""
+	for _t in $_labs_requested; do
+		case " $CI_LABS_TIERS " in
+			*" $_t "*) : ;;
+			*) ci_die "labs: unknown tier '$_t' (expected one or more of: $CI_LABS_TIERS)" ;;
+		esac
+		_labs_tiers="${_labs_tiers:+$_labs_tiers }$_t"
+		_labs_tag="${_labs_tag:+$_labs_tag-}$_t"
+	done
+	[ -n "$_labs_tag" ] || ci_die "labs: --tier is required (one or more of: $CI_LABS_TIERS)"
+	if [ "$_labs_list_only" -eq 0 ]; then
+		case " $_labs_tiers " in
+			*" desktop "*) ci_die "labs: desktop labs need a window, GPU, audio device or hardware; this runner only runs headless labs. List them with --tier desktop --list and run each lab's own wrapper on a desktop session." ;;
+		esac
+	fi
+	[ -f "$_labs_registry" ] || ci_die "labs: registry not found: $_labs_registry"
+	CI_LABS_RUN_DIR="$(mktemp -d "$CI_OUT/labs-run-XXXXXX")" || ci_die "labs: cannot create a run directory under $CI_OUT"
+	CI_LABS_RUN_ID="${CI_LABS_RUN_DIR##*/}"
+
+	ci_step "lab registry: $(ci_relpath "$_labs_registry") (tiers: $_labs_tiers)"
+	if ! ci_labs_select "$_labs_registry" "$_labs_tiers" "$_labs_filter"; then
+		ci_report "labs result=fail reason=registry registry=$(ci_relpath "$_labs_registry")"
+		rm -rf "$CI_LABS_RUN_DIR"
+		return "$CI_FAIL"
+	fi
+
+	if ! grep -q . "$CI_LABS_SELECTED" 2>/dev/null; then
+		ci_fail "labs: no registered lab matches tiers '$_labs_tiers'${_labs_filter:+ and filter '$_labs_filter'}; an empty selection is not a pass"
+		ci_report "labs result=fail reason=no-labs tiers=$_labs_tag"
+		rm -rf "$CI_LABS_RUN_DIR"
+		return "$CI_FAIL"
+	fi
+
+	if [ "$_labs_list_only" -eq 1 ]; then
+		ci_labs_list
+		rm -rf "$CI_LABS_RUN_DIR"
+		return "$CI_OK"
+	fi
+
+	if ! ci_prepared_copy || ! ci_labs_override_reset; then
+		rm -rf "$CI_LABS_RUN_DIR"
+		return "$CI_FAIL"
+	fi
+	if [ "$CI_PROJECT_COPY" = "$CI_PROJECT" ]; then
+		ci_fail "labs: refusing to write override.cfg into the project itself; labs run only on a scratch copy"
+		rm -rf "$CI_LABS_RUN_DIR"
+		return "$CI_FAIL"
+	fi
+
+	# Lab logs get their own directory per tier selection: the end-of-command
+	# log pruning keeps only the newest top-level logs, and the workflow uploads
+	# and warning-watches this subdirectory with the rest.
+	_labs_saved_log_dir="$CI_LOG_DIR"
+	CI_LOG_DIR="$_labs_saved_log_dir/labs-$_labs_tag"
+	rm -rf "$CI_LOG_DIR" 2>/dev/null
+	mkdir -p "$CI_LOG_DIR" || ci_die "cannot create lab log directory: $CI_LOG_DIR"
+	CI_LABS_SUMMARY="$CI_LOG_DIR/summary.tsv"
+	: >"$CI_LABS_SUMMARY"
+
+	_labs_t0="$(date +%s)"
+	ci_step "lab user data: every lab gets its own user:// directory"
+	if ! ci_labs_userdir_check; then
+		ci_fail "labs: refusing to run labs without private user data (they read, replace and delete profiles in user://); run directory kept: $CI_LABS_RUN_DIR"
+		ci_report "labs result=fail reason=user-data-isolation tiers=$_labs_tag"
+		ci_labs_userdir_finish
+		CI_LOG_DIR="$_labs_saved_log_dir"
+		return "$CI_FAIL"
+	fi
+
+	ci_step "running labs ($_labs_tiers)"
+	while IFS='|' read -r _l_id _l_tier _l_timeout _l_expect _l_script _l_args _l_marker; do
+		[ -n "$_l_id" ] || continue
+		ci_labs_run_one "$_l_id" "$_l_tier" "$_l_timeout" "$_l_expect" "$_l_script" "$_l_args" "$_l_marker"
+	done <"$CI_LABS_SELECTED"
+
+	ci_step "lab runner proof: vacuous, failing, hung and erroring labs must fail"
+	_labs_proof="pass"
+	ci_labs_proof || _labs_proof="fail"
+	ci_labs_userdir_finish
+	_labs_secs=$(($(date +%s) - _labs_t0))
+
+	ci_step "lab summary ($_labs_tiers): $CI_LABS_PASS passed, $CI_LABS_FAIL failed, runner proof $_labs_proof, ${_labs_secs}s"
+	while IFS="$(printf '\t')" read -r _s_result _s_id _s_tier _s_secs _s_reason; do
+		printf '    %-4s %5ss  %-44s %s%s\n' "$_s_result" "$_s_secs" "$_s_id" "$_s_tier" "${_s_reason:+  ($_s_reason)}"
+	done <"$CI_LABS_SUMMARY"
+	ci_info "lab logs: $CI_LOG_DIR"
+	CI_LOG_DIR="$_labs_saved_log_dir"
+
+	_labs_result=pass
+	{ [ "$CI_LABS_FAIL" -eq 0 ] && [ "$_labs_proof" = pass ]; } || _labs_result=fail
+	# Lab outputs ({out}) are kept for a failed run only.
+	if [ "$_labs_result" = pass ]; then
+		rm -rf "$CI_LABS_RUN_DIR"
+	else
+		ci_info "lab outputs kept: $CI_LABS_RUN_DIR/labs"
+	fi
+	ci_report "labs result=$_labs_result tiers=$_labs_tag run=$CI_LABS_RUN pass=$CI_LABS_PASS fail=$CI_LABS_FAIL proof=$_labs_proof warnings=$CI_LABS_WARN seconds=$_labs_secs"
+	if [ "$_labs_result" = fail ]; then
+		ci_fail "labs: FAIL ($CI_LABS_FAIL of $CI_LABS_RUN lab(s) failed; runner proof $_labs_proof)"
+		return "$CI_FAIL"
+	fi
+	ci_ok "labs: PASS ($CI_LABS_RUN lab(s), tiers: $_labs_tiers; runner proof passed)"
+	return "$CI_OK"
+}
+
+# ci_labs_select <registry> <tiers> <filter> : validate EVERY registry line,
+# then write the lines of the requested tiers (and id filter) to
+# $CI_LABS_SELECTED. A malformed line anywhere fails the selection, so an
+# entry cannot rot unnoticed just because its tier was not requested.
+#
+# Line format (`|`-separated; `#` comments and blank lines ignored):
+#   id|tier|timeout_s|expected_exit|script|args|marker
+# The marker is an extended regular expression and is the last field, so it
+# may itself contain `|`. args are whitespace-separated tokens; `{out}` is
+# replaced by the lab's private output directory, and an `ENV:NAME=value`
+# token sets an environment variable for that lab instead of an argument.
+# script is a project-relative SceneTree entry (.gd, run with --script) or a
+# self-judging probe scene (.tscn, run with --scene).
+ci_labs_select() {
+	_ls_registry="$1"
+	_ls_tiers="$2"
+	_ls_filter="$3"
+	_ls_rc="$CI_OK"
+	CI_LABS_SELECTED="$CI_LABS_RUN_DIR/selected.txt"
+	_ls_seen="$CI_LABS_RUN_DIR/seen.txt"
+	: >"$CI_LABS_SELECTED"
+	: >"$_ls_seen"
+	_ls_line=0
+	while IFS='|' read -r _ls_id _ls_tier _ls_timeout _ls_expect _ls_script _ls_args _ls_marker || [ -n "$_ls_id" ]; do
+		_ls_line=$((_ls_line + 1))
+		case "$_ls_id" in
+			'' | \#*) continue ;;
+		esac
+		_ls_where="$(ci_relpath "$_ls_registry"):$_ls_line ($_ls_id)"
+		_ls_bad=""
+		case "$_ls_id" in
+			*[!a-z0-9_]*) _ls_bad="id must use only a-z, 0-9 and _" ;;
+		esac
+		if [ -z "$_ls_bad" ] && grep -qxF "$_ls_id" "$_ls_seen" 2>/dev/null; then
+			_ls_bad="duplicate id"
+		fi
+		case " $CI_LABS_TIERS " in
+			*" $_ls_tier "*) : ;;
+			*) _ls_bad="${_ls_bad:+$_ls_bad; }unknown tier '$_ls_tier'" ;;
+		esac
+		ci_is_positive_int "$_ls_timeout" || _ls_bad="${_ls_bad:+$_ls_bad; }timeout '$_ls_timeout' is not a positive integer"
+		case "$_ls_expect" in
+			'' | *[!0-9]*) _ls_bad="${_ls_bad:+$_ls_bad; }expected exit '$_ls_expect' is not an integer" ;;
+			*)
+				if [ "$_ls_expect" -gt 255 ]; then
+					_ls_bad="${_ls_bad:+$_ls_bad; }expected exit '$_ls_expect' is above 255"
+				elif [ "$_ls_expect" -eq 124 ] || [ "$_ls_expect" -gt 128 ]; then
+					_ls_bad="${_ls_bad:+$_ls_bad; }expected exit '$_ls_expect' is a timeout or signal status, which always fails"
+				fi
+				;;
+		esac
+		case "$_ls_script" in
+			*.gd | *.tscn) : ;;
+			*) _ls_bad="${_ls_bad:+$_ls_bad; }script '$_ls_script' is neither a .gd entry script nor a .tscn probe scene" ;;
+		esac
+		case "$_ls_script" in
+			/* | *..* | res://*) _ls_bad="${_ls_bad:+$_ls_bad; }script '$_ls_script' must be a project-relative path" ;;
+			*) [ -f "$CI_PROJECT/$_ls_script" ] || _ls_bad="${_ls_bad:+$_ls_bad; }script '$_ls_script' does not exist" ;;
+		esac
+		set -f
+		for _ls_tok in $_ls_args; do
+			case "$_ls_tok" in
+				ENV:*=*)
+					_ls_name="${_ls_tok#ENV:}"
+					_ls_name="${_ls_name%%=*}"
+					case "$_ls_name" in
+						'' | [0-9]* | *[!A-Za-z0-9_]*) _ls_bad="${_ls_bad:+$_ls_bad; }'$_ls_tok' does not name a valid environment variable" ;;
+						*)
+							case " $CI_LABS_RUNNER_ENV " in
+								*" $_ls_name "*) _ls_bad="${_ls_bad:+$_ls_bad; }'$_ls_tok' would override $_ls_name, which the runner owns (HOME is never changed)" ;;
+							esac
+							;;
+					esac
+					;;
+				ENV:*) _ls_bad="${_ls_bad:+$_ls_bad; }'$_ls_tok' must have the form ENV:NAME=value" ;;
+			esac
+		done
+		set +f
+		if [ -z "$_ls_marker" ]; then
+			_ls_bad="${_ls_bad:+$_ls_bad; }no summary marker (every lab must name the line that proves it ran checks)"
+		else
+			# grep exits 2 for an invalid expression and 1 for no match.
+			printf '\n' | grep -Eq -- "$_ls_marker" 2>/dev/null
+			[ "$?" -le 1 ] || _ls_bad="${_ls_bad:+$_ls_bad; }marker is not a valid extended regular expression"
+		fi
+		printf '%s\n' "$_ls_id" >>"$_ls_seen"
+		if [ -n "$_ls_bad" ]; then
+			ci_fail "registry $_ls_where: $_ls_bad"
+			_ls_rc="$CI_FAIL"
+			continue
+		fi
+		case " $_ls_tiers " in
+			*" $_ls_tier "*) : ;;
+			*) continue ;;
+		esac
+		case "$_ls_id" in
+			*"$_ls_filter"*) : ;;
+			*) continue ;;
+		esac
+		printf '%s|%s|%s|%s|%s|%s|%s\n' "$_ls_id" "$_ls_tier" "$_ls_timeout" "$_ls_expect" "$_ls_script" "$_ls_args" "$_ls_marker" >>"$CI_LABS_SELECTED"
+	done <"$_ls_registry"
+	rm -f "$_ls_seen" 2>/dev/null
+	if [ "$_ls_rc" -ne 0 ]; then
+		ci_fail "the lab registry is malformed; fix the lines above"
+		return "$CI_FAIL"
+	fi
+	ci_ok "registry: every line is well formed; $(ci_count_lines <"$CI_LABS_SELECTED") lab(s) selected"
+	return "$CI_OK"
+}
+
+ci_labs_list() {
+	while IFS='|' read -r _ll_id _ll_tier _ll_timeout _ll_expect _ll_script _ll_args _ll_marker; do
+		ci_note "$_ll_tier  $_ll_id  (timeout ${_ll_timeout}s, exit $_ll_expect)"
+		ci_note "    res://$_ll_script${_ll_args:+ -- $_ll_args}"
+		ci_note "    marker: $_ll_marker"
+	done <"$CI_LABS_SELECTED"
+}
+
+# ci_labs_expand <token> <dir> : the token with every `{out}` replaced by <dir>.
+ci_labs_expand() {
+	_le_tok="$1"
+	_le_res=""
+	while :; do
+		case "$_le_tok" in
+			*"{out}"*)
+				_le_res="$_le_res${_le_tok%%"{out}"*}$2"
+				_le_tok="${_le_tok#*"{out}"}"
+				;;
+			*) break ;;
+		esac
+	done
+	printf '%s\n' "$_le_res$_le_tok"
+}
+
+# Each lab runs in a private output directory, $CI_LABS_RUN_DIR/labs/<id>/
+# (`{out}` in its args), with a private TMPDIR and XDG tree inside it, and with
+# its own user:// directory. Many labs boot the menu and read, replace or
+# delete the profile in user://, and some expect a fresh one; the lab wrappers
+# isolate them with a private HOME, which this runner never sets. Godot 4.7.2
+# on macOS also ignores the XDG variables for user:// (measured), so the
+# runner writes an override.cfg into the scratch copy for each lab that sets
+# application/config/use_custom_user_dir and points
+# application/config/custom_user_dir_name at roadstorm-ci-labs/<run id>/<id>.
+# The engine then resolves user:// under its data path:
+# ~/Library/Application Support on macOS (measured), XDG_DATA_HOME (the lab's
+# private tree) on Linux (from the engine source; unverified until a hosted
+# run). The override and that directory are removed after the lab.
+# ci_labs_userdir_check proves the mechanism against the engine before any
+# lab runs and refuses to run labs if it does not hold.
+#
+# Some labs take an isolation hook from the environment instead (for example
+# PRACTICE_TMP, which points the menu's profile at an absolute path); an
+# `ENV:NAME=value` token in the registry args sets one for that lab's engine
+# run only.
+CI_LABS_RUNNER_ENV="HOME TMPDIR XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME"
+CI_LABS_USERDIR_PREFIX="roadstorm-ci-labs"
+# First line of every override.cfg the runner writes, so a leftover from an
+# interrupted run can be told apart from a project's own override.cfg.
+CI_LABS_OVERRIDE_TAG="; written by tools/ci/ci.sh labs: per-lab user data directory"
+# User data modes for ci_labs_exec.
+CI_LABS_USERDIR_ISOLATED="isolated"
+CI_LABS_USERDIR_DEFAULT="default"
+CI_LABS_SECS=0
+CI_LABS_USERDIR=""
+
+# ci_labs_env_push <newline-separated NAME=value list> : export each one and
+# remember its previous state for ci_labs_env_pop. The evals only build
+# variable names: every name is an identifier (validated by ci_labs_select, or
+# set by the runner itself), and the saved and restored values pass through
+# plain parameter expansion, which is not evaluated again. An inherited value
+# such as `$(cmd)` or a backquoted command is kept byte for byte and never run
+# (checked with sh, dash and bash).
+ci_labs_env_push() {
+	_lep_names=""
+	while IFS= read -r _lep_a; do
+		[ -n "$_lep_a" ] || continue
+		_lep_n="${_lep_a%%=*}"
+		case " $_lep_names " in
+			*" $_lep_n "*) : ;;
+			*)
+				eval "_lep_set_$_lep_n=\${$_lep_n+set}; _lep_old_$_lep_n=\${$_lep_n-}"
+				_lep_names="$_lep_names $_lep_n"
+				;;
+		esac
+		export "$_lep_a"
+	done <<LABS_ENV
+$1
+LABS_ENV
+}
+
+ci_labs_env_pop() {
+	for _lep_n in $_lep_names; do
+		eval "_lep_s=\${_lep_set_$_lep_n}; _lep_v=\${_lep_old_$_lep_n}"
+		if [ -n "$_lep_s" ]; then
+			export "$_lep_n=$_lep_v"
+		else
+			unset "$_lep_n"
+		fi
+	done
+	_lep_names=""
+}
+
+# ci_labs_userdir <lab output dir> <lab id> : the user:// directory the engine
+# uses for that lab under the runner's override. HOME is only read.
+ci_labs_userdir() {
+	case "$(uname -s)" in
+		Darwin)
+			[ -n "${HOME:-}" ] || return "$CI_FAIL"
+			printf '%s/Library/Application Support/%s/%s/%s\n' "$HOME" "$CI_LABS_USERDIR_PREFIX" "$CI_LABS_RUN_ID" "$2"
+			;;
+		*) printf '%s/xdg-data/%s/%s/%s\n' "$1" "$CI_LABS_USERDIR_PREFIX" "$CI_LABS_RUN_ID" "$2" ;;
+	esac
+}
+
+# ci_labs_userdir_remove <dir> : delete one lab's user:// directory. Only a
+# real directory inside this run's roadstorm-ci-labs/<run id>/ is touched.
+ci_labs_userdir_remove() {
+	case "$1" in
+		*/"$CI_LABS_USERDIR_PREFIX/$CI_LABS_RUN_ID/"?*) : ;;
+		*) return "$CI_FAIL" ;;
+	esac
+	[ ! -L "$1" ] || return "$CI_FAIL"
+	rm -rf "$1" 2>/dev/null
+	[ ! -e "$1" ]
+}
+
+# ci_labs_userdir_finish : remove this run's now-empty roadstorm-ci-labs/<run
+# id>/ directory (and the prefix directory when no other run uses it).
+ci_labs_userdir_finish() {
+	_lf_dir="$(ci_labs_userdir "$CI_LABS_RUN_DIR/labs/_" _)" || return "$CI_OK"
+	_lf_dir="${_lf_dir%/_}"
+	rmdir "$_lf_dir" 2>/dev/null && rmdir "${_lf_dir%/*}" 2>/dev/null
+	return "$CI_OK"
+}
+
+ci_labs_override_write() {
+	_lo_file="$CI_PROJECT_COPY/override.cfg"
+	if [ -e "$_lo_file" ] || [ -L "$_lo_file" ]; then
+		ci_fail "labs: $_lo_file already exists; refusing to replace it"
+		return "$CI_FAIL"
+	fi
+	printf '%s\n[application]\n\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="%s/%s/%s"\n' \
+		"$CI_LABS_OVERRIDE_TAG" "$CI_LABS_USERDIR_PREFIX" "$CI_LABS_RUN_ID" "$1" >"$_lo_file"
+}
+
+ci_labs_override_remove() {
+	rm -f "$CI_PROJECT_COPY/override.cfg"
+}
+
+# ci_labs_override_reset : before a run, drop an override.cfg that an
+# interrupted run left in the scratch copy; refuse one the runner did not
+# write (a project's own override.cfg would be replaced by the per-lab one).
+ci_labs_override_reset() {
+	_lo_file="$CI_PROJECT_COPY/override.cfg"
+	[ -e "$_lo_file" ] || [ -L "$_lo_file" ] || return "$CI_OK"
+	if [ -f "$_lo_file" ] && [ ! -L "$_lo_file" ] && [ "$(head -n 1 "$_lo_file")" = "$CI_LABS_OVERRIDE_TAG" ]; then
+		ci_note "labs: removing an override.cfg left in the scratch copy by an interrupted lab run"
+		rm -f "$_lo_file"
+		return "$CI_OK"
+	fi
+	ci_fail "labs: the scratch copy has its own override.cfg; the lab runner needs that file for per-lab user data and will not replace it"
+	return "$CI_FAIL"
+}
+
+# ci_labs_exec <id> <timeout> <script> <args> <user data mode> : run one lab
+# entry headless in its private output directory. <script> is project-relative
+# (or already res:// or absolute, for the tooling's own probes). In the
+# isolated mode the lab gets its own user:// directory (see above); the
+# default mode leaves the project's user data in place and exists only for
+# ci_labs_userdir_check's control run. Sets CI_LAST_EXIT, CI_LAST_LOG,
+# CI_LABS_SECS and CI_LABS_USERDIR. Returns 1 with CI_LABS_REASON set when the
+# lab could not be prepared or its user data could not be removed afterwards.
+ci_labs_exec() {
+	_lx_id="$1"
+	_lx_timeout="$2"
+	_lx_script="$3"
+	_lx_args="$4"
+	_lx_mode="$5"
+	_lx_out="$CI_LABS_RUN_DIR/labs/$_lx_id"
+	CI_LABS_SECS=0
+	CI_LABS_USERDIR=""
+	CI_LABS_REASON=""
+	CI_LAST_LOG=""
+	CI_LAST_EXIT=""
+	if ! mkdir -p "$_lx_out/tmp" "$_lx_out/xdg-data" "$_lx_out/xdg-config" "$_lx_out/xdg-cache"; then
+		CI_LABS_REASON="output-dir"
+		return "$CI_FAIL"
+	fi
+	if [ "$_lx_mode" = "$CI_LABS_USERDIR_ISOLATED" ]; then
+		if ! CI_LABS_USERDIR="$(ci_labs_userdir "$_lx_out" "$_lx_id")" || ! ci_labs_override_write "$_lx_id"; then
+			CI_LABS_REASON="user-dir"
+			return "$CI_FAIL"
+		fi
+	fi
+
+	# A .tscn entry is a probe scene that judges itself; run it as the scene.
+	_lx_flag="--script"
+	case "$_lx_script" in
+		*.tscn) _lx_flag="--scene" ;;
+	esac
+	case "$_lx_script" in
+		res://* | /*) _lx_res="$_lx_script" ;;
+		*) _lx_res="res://$_lx_script" ;;
+	esac
+
+	# Engine argument vector, built in the positional parameters. Registry
+	# args are whitespace-separated tokens with globbing off, so a token is
+	# never expanded against the working directory; ENV:NAME=value tokens
+	# become environment for this run instead of arguments. The control run
+	# keeps the default user:// (see ci_labs_userdir_check), so its engine
+	# file log goes to the run directory instead of into that user://.
+	_lx_env="TMPDIR=$_lx_out/tmp
+XDG_DATA_HOME=$_lx_out/xdg-data
+XDG_CONFIG_HOME=$_lx_out/xdg-config
+XDG_CACHE_HOME=$_lx_out/xdg-cache"
+	set -f
+	set -- --headless --fixed-fps 60 --path "$CI_PROJECT_COPY"
+	[ "$_lx_mode" = "$CI_LABS_USERDIR_DEFAULT" ] && set -- "$@" --log-file "$_lx_out/engine-file.log"
+	set -- "$@" "$_lx_flag" "$_lx_res"
+	_lx_sep=0
+	for _lx_tok in $_lx_args; do
+		_lx_tok="$(ci_labs_expand "$_lx_tok" "$_lx_out")"
+		case "$_lx_tok" in
+			ENV:*)
+				_lx_env="$_lx_env
+${_lx_tok#ENV:}"
+				;;
+			*)
+				[ "$_lx_sep" -eq 1 ] || set -- "$@" --
+				_lx_sep=1
+				set -- "$@" "$_lx_tok"
+				;;
+		esac
+	done
+	set +f
+
+	ci_labs_env_push "$_lx_env"
+	CI_RUN_TIMEOUT="$_lx_timeout"
+	_lx_t0="$(date +%s)"
+	ci_run_godot "lab-$_lx_id" "$@"
+	CI_LABS_SECS=$(($(date +%s) - _lx_t0))
+	CI_RUN_TIMEOUT=""
+	ci_labs_env_pop
+
+	if [ "$_lx_mode" = "$CI_LABS_USERDIR_ISOLATED" ]; then
+		ci_labs_override_remove
+		if ! ci_labs_userdir_remove "$CI_LABS_USERDIR"; then
+			CI_LABS_REASON="user-dir-cleanup"
+			return "$CI_FAIL"
+		fi
+	fi
+	return "$CI_OK"
+}
+
+# ci_labs_userdir_check : before any lab runs, prove per-lab user data
+# isolation against the engine. The judge probe prints OS.get_user_data_dir()
+# once without the override (the project's default user data, the directory
+# a real profile lives in) and as two isolated labs. Each isolated lab must
+# see exactly the directory the runner computed for it, the two must differ
+# from each other and from the default, and each must be gone afterwards.
+ci_labs_userdir_check() {
+	_lu_probe="$CI_TOOLS_DIR/scripts/labs_judge_probe.gd"
+	if [ ! -f "$_lu_probe" ]; then
+		ci_fail "labs user data check: missing probe $_lu_probe"
+		return "$CI_FAIL"
+	fi
+	_lu_script="$(ci_res_path "$_lu_probe")"
+	_lu_default=""
+	_lu_a=""
+	_lu_b=""
+	for _lu_case in "labsproof_userdir_default:$CI_LABS_USERDIR_DEFAULT" \
+		"labsproof_userdir_a:$CI_LABS_USERDIR_ISOLATED" "labsproof_userdir_b:$CI_LABS_USERDIR_ISOLATED"; do
+		_lu_id="${_lu_case%%:*}"
+		if ! ci_labs_exec "$_lu_id" 120 "$_lu_script" "--mode=user-dir" "${_lu_case#*:}"; then
+			ci_fail "labs user data check: $_lu_id: $CI_LABS_REASON${CI_LAST_LOG:+ (log $CI_LAST_LOG)}"
+			return "$CI_FAIL"
+		fi
+		_lu_seen="$(sed -n 's/^LABS_USER_DIR //p' "$CI_LAST_LOG" | tail -n 1)"
+		if [ "$CI_LAST_EXIT" -ne 0 ] || [ -z "$_lu_seen" ]; then
+			ci_fail "labs user data check: $_lu_id printed no user data directory (exit $CI_LAST_EXIT; log $CI_LAST_LOG)"
+			return "$CI_FAIL"
+		fi
+		if [ -n "$CI_LABS_USERDIR" ] && [ "$_lu_seen" != "$CI_LABS_USERDIR" ]; then
+			ci_fail "labs user data check: $_lu_id used $_lu_seen, not its private $CI_LABS_USERDIR (log $CI_LAST_LOG)"
+			return "$CI_FAIL"
+		fi
+		case "$_lu_id" in
+			*_default) _lu_default="$_lu_seen" ;;
+			*_a) _lu_a="$_lu_seen" ;;
+			*) _lu_b="$_lu_seen" ;;
+		esac
+	done
+	if [ "$_lu_a" = "$_lu_b" ] || [ "$_lu_a" = "$_lu_default" ] || [ "$_lu_b" = "$_lu_default" ]; then
+		ci_fail "labs user data check: labs share user data (a=$_lu_a b=$_lu_b default=$_lu_default)"
+		return "$CI_FAIL"
+	fi
+	ci_ok "labs user data: two labs saw $_lu_a and $_lu_b, each removed afterwards; neither is the default $_lu_default"
+	ci_report "labs-userdir result=pass default=$_lu_default"
+	return "$CI_OK"
+}
+
+# ci_labs_run_one <id> <tier> <timeout> <expected exit> <script> <args> <marker>
+ci_labs_run_one() {
+	_lr_id="$1"
+	_lr_tier="$2"
+	_lr_expect="$4"
+	_lr_marker="$7"
+	CI_LABS_RUN=$((CI_LABS_RUN + 1))
+	ci_step "lab: $_lr_id [$_lr_tier] res://$5${6:+ -- $6}"
+
+	if ! ci_labs_exec "$_lr_id" "$3" "$5" "$6" "$CI_LABS_USERDIR_ISOLATED"; then
+		ci_fail "FAIL: lab $_lr_id: $CI_LABS_REASON${CI_LAST_LOG:+ (log $CI_LAST_LOG)}"
+		[ "$CI_LABS_REASON" = "user-dir-cleanup" ] && ci_note "its user data directory $CI_LABS_USERDIR could not be removed"
+		CI_LABS_FAIL=$((CI_LABS_FAIL + 1))
+		printf 'FAIL\t%s\t%s\t%s\t%s\n' "$_lr_id" "$_lr_tier" "$CI_LABS_SECS" "$CI_LABS_REASON" >>"$CI_LABS_SUMMARY"
+		ci_report "lab=$_lr_id tier=$_lr_tier result=fail reason=$CI_LABS_REASON log=${CI_LAST_LOG:-none}"
+		return "$CI_OK"
+	fi
+
+	_lr_warn="$(ci_log_warning_count "$CI_LAST_LOG")"
+	CI_LABS_WARN=$((CI_LABS_WARN + _lr_warn))
+	if ci_labs_judge "$CI_LAST_LOG" "$CI_LAST_EXIT" "$_lr_expect" "$_lr_marker"; then
+		ci_ok "PASS: lab $_lr_id (${CI_LABS_SECS}s)"
+		CI_LABS_PASS=$((CI_LABS_PASS + 1))
+		_lr_result=pass
+		[ "$_lr_tier" = quarantine ] && ci_note "quarantined lab $_lr_id passed: if it passes reliably, move it to a blocking tier and drop its known-failure note"
+	else
+		ci_fail "FAIL: lab $_lr_id: $CI_LABS_REASON (exit $CI_LAST_EXIT, expected $_lr_expect; ${CI_LABS_SECS}s; log $CI_LAST_LOG)"
+		ci_log_error_lines "$CI_LAST_LOG" | tail -n 20 | sed 's/^/    /'
+		case "$CI_LABS_REASON" in
+			no-marker | exit | signal-or-timeout)
+				ci_note "required marker: $_lr_marker"
+				ci_note "last log lines:"
+				tail -n 8 "$CI_LAST_LOG" 2>/dev/null | cut -c1-300 | sed 's/^/        /'
+				;;
+			jolt-warning) ci_log_jolt_warning_lines "$CI_LAST_LOG" | sed 's/^/    /' ;;
+		esac
+		CI_LABS_FAIL=$((CI_LABS_FAIL + 1))
+		_lr_result=fail
+	fi
+	# Surface every warning line, as `test` does; the verdict above already
+	# applied the strict-warnings rule, so the gate's status is not reused.
+	ci_log_warning_gate "$CI_LAST_LOG" "lab $_lr_id" || :
+	printf '%s\t%s\t%s\t%s\t%s\n' "$(printf '%s' "$_lr_result" | tr '[:lower:]' '[:upper:]')" "$_lr_id" "$_lr_tier" "$CI_LABS_SECS" "${CI_LABS_REASON}" >>"$CI_LABS_SUMMARY"
+	ci_report "lab=$_lr_id tier=$_lr_tier result=$_lr_result reason=${CI_LABS_REASON:-none} exit=$CI_LAST_EXIT expected_exit=$_lr_expect seconds=$CI_LABS_SECS errors=$(ci_log_error_count "$CI_LAST_LOG") warnings=$_lr_warn log=$CI_LAST_LOG"
+	return "$CI_OK"
+}
+
+# ci_labs_judge <log> <exit> <expected exit> <marker> : 0 when the run meets
+# its registry contract, else 1 with CI_LABS_REASON naming the first broken
+# signal. A timeout or signal status (124 from timeout(1), above 128 for
+# 128+signal, including the TERM 143 the engine watchdog sends) always fails,
+# whatever the entry expects: a lab can print its summary and then hang, and
+# registry validation refuses such expected statuses. Engine error lines fail
+# an entry that expects exit 0 (the pinned engine exits 0 after a script
+# error); an entry registered with a nonzero exit may report its deliberate
+# failure through push_error(), so for it the exit status and the marker
+# decide. Jolt physics warnings always fail, and unaccepted warnings fail with
+# --strict-warnings, exactly as in `test`.
+ci_labs_judge() {
+	CI_LABS_REASON=""
+	if [ "$2" -eq 124 ] || [ "$2" -gt 128 ]; then
+		CI_LABS_REASON="signal-or-timeout"
+		return "$CI_FAIL"
+	fi
+	if [ "$2" -ne "$3" ]; then
+		CI_LABS_REASON="exit"
+		return "$CI_FAIL"
+	fi
+	if [ "$3" -eq 0 ] && [ "$(ci_log_error_count "$1")" != "0" ]; then
+		CI_LABS_REASON="engine-errors"
+		return "$CI_FAIL"
+	fi
+	if [ "$(ci_log_jolt_warning_count "$1")" != "0" ]; then
+		CI_LABS_REASON="jolt-warning"
+		return "$CI_FAIL"
+	fi
+	if [ "${CI_STRICT_WARNINGS:-0}" -eq 1 ] && [ "$(ci_log_unexpected_warning_count "$1")" != "0" ]; then
+		CI_LABS_REASON="strict-warnings"
+		return "$CI_FAIL"
+	fi
+	if ! grep -Eq -- "$4" "$1" 2>/dev/null; then
+		CI_LABS_REASON="no-marker"
+		return "$CI_FAIL"
+	fi
+	return "$CI_OK"
+}
+
+# ci_labs_proof_case <description> <expected reason> <log> <exit> <expected
+# exit> <marker> : one judged case of the proof. An empty expected reason is a
+# positive control that must pass; otherwise the run must fail for exactly
+# that reason.
+ci_labs_proof_case() {
+	if ci_labs_judge "$3" "$4" "$5" "$6"; then
+		if [ -z "$2" ]; then
+			ci_ok "labs proof: $1 is judged PASS"
+			return "$CI_OK"
+		fi
+		ci_fail "labs proof: $1 was judged a PASS (exit $4; log $3)"
+		return "$CI_FAIL"
+	fi
+	if [ "$CI_LABS_REASON" = "$2" ]; then
+		ci_ok "labs proof: $1 is judged FAIL ($2)"
+		return "$CI_OK"
+	fi
+	ci_fail "labs proof: $1 was judged '${CI_LABS_REASON}' instead of '${2:-PASS}' (exit $4; log $3)"
+	return "$CI_FAIL"
+}
+
+# ci_labs_proof : the registry runner's deliberate-failure proof, run after
+# every tier. Probe labs go through the same isolated runner and judge as a
+# registered lab:
+#   1. a vacuous lab that exits 0 after zero checks must FAIL for its missing
+#      marker, and must PASS when its own zero-count line is the marker
+#      (positive control: the judge does not simply fail everything);
+#   2. the tooling's exit-3 probe registered as expecting exit 0 must FAIL on
+#      its exit status, and must PASS when registered as expecting 3;
+#   3. a lab that prints a passing summary and then hangs is stopped by the
+#      watchdog and must FAIL as a timeout, also when an entry names the
+#      killed status as its expected exit;
+#   4. a lab that prints a passing summary next to an engine error line and
+#      exits 0 must FAIL for the error line.
+# Any misjudgement fails the command, so a runner that reports every lab as a
+# pass cannot itself pass.
+ci_labs_proof() {
+	_lp_zero="$CI_TOOLS_DIR/scripts/labs_zero_checks_probe.gd"
+	_lp_fail="$CI_TOOLS_DIR/scripts/expect_failure_probe.gd"
+	_lp_judge="$CI_TOOLS_DIR/scripts/labs_judge_probe.gd"
+	_lp_rc="$CI_OK"
+	for _lp_f in "$_lp_zero" "$_lp_fail" "$_lp_judge"; do
+		if [ ! -f "$_lp_f" ]; then
+			ci_fail "labs proof: missing probe $_lp_f"
+			_lp_rc="$CI_FAIL"
+		fi
+	done
+	if [ "$_lp_rc" -eq 0 ]; then
+		_lp_iso="$CI_LABS_USERDIR_ISOLATED"
+		if ci_labs_exec labsproof_zero 120 "$(ci_res_path "$_lp_zero")" "" "$_lp_iso"; then
+			ci_labs_proof_case "a lab that exits 0 after zero checks" no-marker "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 "$CI_LABS_STANDARD_MARKER" || _lp_rc="$CI_FAIL"
+			ci_labs_proof_case "positive control: the same run with its own line as the marker" "" "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 '^CHECKS_TOTAL=0 CHECKS_FAILED=0$' || _lp_rc="$CI_FAIL"
+		else
+			ci_fail "labs proof: zero-check probe: $CI_LABS_REASON"
+			_lp_rc="$CI_FAIL"
+		fi
+
+		if ci_labs_exec labsproof_exit 120 "$(ci_res_path "$_lp_fail")" "" "$_lp_iso"; then
+			ci_labs_proof_case "a lab exiting $CI_LAST_EXIT where 0 is registered" exit "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 '\[ci-expect-failure\]' || _lp_rc="$CI_FAIL"
+			ci_labs_proof_case "positive control: the same run with exit 3 registered" "" "$CI_LAST_LOG" "$CI_LAST_EXIT" 3 '\[ci-expect-failure\]' || _lp_rc="$CI_FAIL"
+		else
+			ci_fail "labs proof: exit-3 probe: $CI_LABS_REASON"
+			_lp_rc="$CI_FAIL"
+		fi
+
+		if ci_labs_exec labsproof_hang 5 "$(ci_res_path "$_lp_judge")" "--mode=hang" "$_lp_iso"; then
+			if [ "$CI_LAST_EXIT" -ne 124 ] && [ "$CI_LAST_EXIT" -le 128 ]; then
+				ci_fail "labs proof: the hanging probe was not stopped by the watchdog (exit $CI_LAST_EXIT; log $CI_LAST_LOG)"
+				_lp_rc="$CI_FAIL"
+			fi
+			ci_labs_proof_case "a lab stopped at its 5 s limit after printing a passing summary" signal-or-timeout "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 "$CI_LABS_STANDARD_MARKER" || _lp_rc="$CI_FAIL"
+			ci_labs_proof_case "the same run with its kill status $CI_LAST_EXIT registered" signal-or-timeout "$CI_LAST_LOG" "$CI_LAST_EXIT" "$CI_LAST_EXIT" "$CI_LABS_STANDARD_MARKER" || _lp_rc="$CI_FAIL"
+		else
+			ci_fail "labs proof: hang probe: $CI_LABS_REASON"
+			_lp_rc="$CI_FAIL"
+		fi
+
+		if ci_labs_exec labsproof_error 120 "$(ci_res_path "$_lp_judge")" "--mode=engine-error" "$_lp_iso"; then
+			ci_labs_proof_case "a lab exiting 0 with a passing summary and an engine error line" engine-errors "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 "$CI_LABS_STANDARD_MARKER" || _lp_rc="$CI_FAIL"
+		else
+			ci_fail "labs proof: engine-error probe: $CI_LABS_REASON"
+			_lp_rc="$CI_FAIL"
+		fi
+	fi
+	[ "$_lp_rc" -eq 0 ] || CI_LABS_FAIL=$((CI_LABS_FAIL + 1))
+	ci_report "labs-proof result=$([ "$_lp_rc" -eq 0 ] && printf pass || printf fail)"
+	return "$_lp_rc"
 }
 
 # ---------------------------------------------------------------------------
@@ -2621,6 +3393,7 @@ case "$CI_COMMAND" in
 	import) cmd_import "$@" ;;
 	validate) cmd_validate "$@" ;;
 	test) cmd_test "$@" ;;
+	labs) cmd_labs "$@" ;;
 	capture) cmd_capture "$@" ;;
 	export) cmd_export "$@" ;;
 	__export-inner) ci_export_build_inner "$@" ;;
