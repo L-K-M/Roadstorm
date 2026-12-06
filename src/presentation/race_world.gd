@@ -41,6 +41,7 @@ const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 const Director := preload("res://src/audio/audio_director.gd")
 const MixPlayer := preload("res://src/audio/audio_mix_player.gd")
+const EngineFamilies := preload("res://src/audio/engine_family_bank.gd")
 const MusicLoop := preload("res://src/audio/music_loop.gd")
 const RESULTS_THEME_PATH := "res://assets/audio/results_candidate.wav"
 const COURSE_THEME_PATHS := {
@@ -84,6 +85,8 @@ const COURSE_DESCRIPTION_META := &"course_description_name"
 const CATALOG_PATH := "res://content/courses/catalog.json"
 const CAR_CATALOG_PATH := "res://content/cars/catalog.json"
 const STARTER_MANIFEST_PATH := "res://assets/cars/starter/manifest.json"
+## Catalog car each AI starter recipe drives, for its visual and engine voice.
+const STARTER_CATALOG_IDS := {"sparrow": "car.sparrow", "comet": "car.balanced_starter", "slidewinder": "car.slidewinder"}
 
 const HUMAN_ID := "sparrow.human"
 const RECIPES := ["sparrow", "comet", "slidewinder"]
@@ -199,7 +202,14 @@ var _course_source_sha256 := ""
 var car_catalog_path := CAR_CATALOG_PATH
 var car_source_root := "res://"
 var _human_car: Dictionary = {}
+## Engine-family map for per-car engine voices. Overridden only before setup
+## by labs and tests; a missing or broken map leaves procedural engines.
+var engine_family_map_path := EngineFamilies.MAP_PATH
 var _audio_ids: Array[String] = []
+## Catalog car behind each audio ID, in the same order, for engine families.
+var _audio_car_ids: Array[String] = []
+## Director stream request of each audio ID's engine, in the same order.
+var _audio_engine_streams: Array[int] = []
 var _audio_director: Director = null
 var _audio_mix: MixPlayer = null
 var _music_player: AudioStreamPlayer = null
@@ -520,6 +530,7 @@ func _initialize() -> bool:
 				tuning_by_id[id] = recipes["tuning"][recipe_name]
 		_recipe_for_id[id] = recipe_name
 		_audio_ids.append(id)
+		_audio_car_ids.append(_audio_catalog_car(recipe_name, selected_car))
 		var visual := _make_visual(id, is_human, selected_car, manifest_by_id, used_paints)
 		if visual == null:
 			return false
@@ -753,6 +764,7 @@ func _initialize_audio() -> bool:
 	var music := _profile_volume("music_volume", DEFAULT_MUSIC_VOLUME)
 	if is_nan(effects) or is_nan(music):
 		return _audio_reject("profile volumes must be finite numbers in [0, 1]")
+	var engine_voices := _engine_family_voices()
 	_audio_director = Director.new()
 	var initial := _committed_audio_mix(effects)
 	var audio_ready := _audio_director.setup(initial.listener, initial.cars) if _local_view == null \
@@ -763,7 +775,7 @@ func _initialize_audio() -> bool:
 	_audio_mix.name = "RaceAudioMix"
 	add_child(_audio_mix)
 	var assignments := MixPlayer.create_reference_streams()
-	if assignments.size() != MixPlayer.VOICE_COUNT or not _audio_mix.setup(_audio_director, assignments):
+	if assignments.size() != MixPlayer.VOICE_COUNT or not _audio_mix.setup(_audio_director, assignments, engine_voices):
 		return _audio_reject(_audio_mix.get_last_error())
 	var theme_path: String = COURSE_THEME_PATHS.get(_active_event.course_id, "")
 	if theme_path.is_empty():
@@ -781,6 +793,33 @@ func _initialize_audio() -> bool:
 	if flow != null:
 		_sync_audio_state()
 	return true
+
+
+## One engine voice per audio ID from its catalog car. A car whose family is
+## unavailable gets a voice without one and keeps the procedural engine; the
+## mix player's voice report carries the reason. Unused slots stay null.
+## Also records each engine's stream request: a local player's family engine
+## may crossfade two layers, every other engine plays one stream, matching the
+## vehicle allocation in docs/TECHNICAL_DESIGN.md (two per human, one per rival).
+func _engine_family_voices() -> Array:
+	var bank := EngineFamilies.load_from(engine_family_map_path)
+	var voices: Array = []
+	voices.resize(Director.MAX_CARS)
+	_audio_engine_streams.clear()
+	for car_id in range(_audio_car_ids.size()):
+		var voice := bank.resolve(_audio_car_ids[car_id])
+		voices[car_id] = voice
+		var local_family := voice.uses_family() and _slot_for_participant.has(_audio_ids[car_id])
+		_audio_engine_streams.append(Director.MAX_ENGINE_STREAMS if local_family else 1)
+	return voices
+
+
+## Catalog car behind a participant, mirroring _make_visual: humans and Local
+## Cup rows carry their loaded car, other AI rows name a starter recipe.
+static func _audio_catalog_car(recipe_name: String, selected_car: Dictionary) -> String:
+	if not selected_car.is_empty():
+		return str(selected_car.get("car_id", ""))
+	return str(STARTER_CATALOG_IDS.get(recipe_name, recipe_name))
 
 
 func _committed_audio_mix(effects_volume: float) -> Dictionary:
@@ -803,6 +842,9 @@ func _committed_audio_mix(effects_volume: float) -> Dictionary:
 		record.grounded = runtime.car.grounded
 		record.engine_input_gain = effects_volume
 		record.tire_input_gain = effects_volume
+		record.engine_streams = _audio_engine_streams[car_id] if car_id < _audio_engine_streams.size() else 1
+		# Local players' cars get the design's engine and tire reservations.
+		record.audio_role = Director.AudioRole.LOCAL if _slot_for_participant.has(id) else Director.AudioRole.RIVAL
 		cars.append(record)
 	# The playback pool has fixed slots. A solo trial leaves the rest silent.
 	for car_id in range(cars.size(), Director.MAX_CARS):
@@ -810,6 +852,7 @@ func _committed_audio_mix(effects_volume: float) -> Dictionary:
 		unused.car_id = car_id
 		unused.engine_requested = false
 		unused.tire_requested = false
+		unused.audio_role = Director.AudioRole.RIVAL
 		cars.append(unused)
 	return {"listener": listener, "cars": cars}
 
@@ -927,8 +970,7 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 	visual.name = "Car_" + id
 	visual.set_meta("participant_id", id)
 	var recipe_name: String = _recipe_for_id[id]
-	var ai_ids := {"sparrow": "car.sparrow", "comet": "car.balanced_starter", "slidewinder": "car.slidewinder"}
-	var car_id: String = str(human_car["car_id"]) if is_human else str(ai_ids.get(recipe_name, recipe_name))
+	var car_id: String = str(human_car["car_id"]) if is_human else str(STARTER_CATALOG_IDS.get(recipe_name, recipe_name))
 	var dimensions: Dictionary = human_car["source"]["dimensions"] if not human_car.is_empty() else {}
 	var record: Dictionary = manifest_by_id.get(car_id, {})
 	if not record.is_empty():
@@ -3202,12 +3244,15 @@ func ownership_report() -> Dictionary:
 			"voice_budget": _audio_director.get_voice_budget() if _audio_director != null else 0,
 			"active_voices": _audio_director.get_active_voice_count() if _audio_director != null else 0,
 			"total_headroom": _audio_director.get_total_voice_headroom() if _audio_director != null else 0,
+			"reserved_streams": _audio_director.get_reserved_stream_count() if _audio_director != null else 0,
+			"live_streams": _audio_director.get_live_stream_count() if _audio_director != null else 0,
 			"revision": _audio_director.get_revision() if _audio_director != null else 0,
 			"accepted_updates": _audio_revisions,
 			"focused": _audio_focused, "mix_paused": _audio_mix != null and _audio_mix.get_director().is_paused(),
 			"mix_muted": _audio_mix != null and _audio_mix.get_director().is_muted(),
 			"music_paused": _music_player != null and _music_player.stream_paused,
 			"music_loop_mode": _music_player.stream.loop_mode if _music_player != null and _music_player.stream is AudioStreamWAV else -1,
+			"engine_voices": _audio_mix.get_engine_voice_report() if _audio_mix != null else [],
 			"error": _audio_error,
 		},
 	}

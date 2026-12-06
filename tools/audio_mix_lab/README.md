@@ -38,7 +38,8 @@ removed unless `KEEP_SCRATCH=1`. The deliberate probe exits 3 after a distinctiv
   never admits more than 16, retaining the documented global 32-voice ceiling
   and 16 voices for other audio. `get_total_voice_headroom()` is 16 at full
   participation; `get_reserved_other_headroom()` includes any unused configured
-  audio pool. `get_unused_slot_count()` reports unused audio slots.
+  audio pool. `get_unused_slot_count()` reports vehicle-budget streams not yet
+  reserved.
 - Optional setup `voice_budget` in [1,16] permits deterministic eviction tests.
   Admission sorts by descending priority, descending attenuated source gain,
   ascending car ID, then engine before tire. Lower-ranked requests are evicted

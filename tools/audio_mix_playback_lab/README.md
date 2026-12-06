@@ -57,11 +57,21 @@ case observes 16 real children and then asserts zero, exiting 3.
 - `teardown()` stops and frees exactly this adapter's players and drops its stream
   references. It does not tear down the caller's director. Repeated teardown and
   re-setup are supported.
+- J22: `setup(director, assignments, engine_voices)` optionally takes one
+  `EngineFamilyBank.CarVoice` (or null) per car. A car with a family gets an
+  `AudioStreamPolyphonic` engine player that plays at most the target's
+  `streams` allowance (one or two) of its idle, load and coast loops, chosen and
+  crossfaded from the committed speed and throttle; others keep the assigned
+  stream. After each commit the adapter reports the streams it holds to the
+  director (`set_live_stream_count`), whose headroom figures use that count.
+  This lab exercises only the two-argument form;
+  `tests/audio/test_engine_families.gd` covers the layered form.
 
 The adapter consumes 16 of the documented global 32 voices at full participation,
-leaving 16 for other audio. It does not allocate or enforce that external
-reservation, route buses, pan, crossfade, compress, virtualize or manage
-playheads across stream-token changes.
+leaving 16 for other audio. The director's 16-voice vehicle budget counts
+streams, so a layered engine's second layer is part of it, not extra. The
+adapter does not allocate or enforce the external reservation, route buses,
+pan, compress, virtualize or manage playheads across stream-token changes.
 
 ## Validation cases
 

@@ -2164,3 +2164,18 @@ hardening items are deferred. Nothing is distributable: Windows and Linux were
 never launched, the macOS archive is ad-hoc signed, unnotarized and was only
 launched headless, and the icon awaits review.
 [Evidence](evidence/release-package-20261206.md).
+
+J22 engine audio: each of the twelve catalog cars now maps to one of the four
+committed engine families (idle, load and coast loops) with its own pitch and
+rev scale, instead of one shared procedural engine. A local player's engine
+crossfades at most two layers, renormalized so one engine never
+exceeds the limiter's unit peak assumption. Every other engine plays one layer.
+The audio director now enforces the design's vehicle allocation inside the
+16-stream budget: local engines 8 (two per human), local tires 4, rival
+engines 4, with leftover capacity lent to rivals and reclaimed on the next
+update. With four humans and loud rivals, every local engine keeps both its
+streams. A refused layer start retries from silence. Gameplay traces are
+identical with audio on and off. Tests: 587 family checks, the RaceWorld
+audio lab and `ci.sh all`. After three StepFun rounds no runtime finding
+remains. Nobody has listened to it yet, and the exported-package family check
+is still an M9 gate. [Evidence](evidence/engine-families-20261206.md).

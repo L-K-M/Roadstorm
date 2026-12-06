@@ -17,7 +17,16 @@ a fresh stage for debugging; `--log` retains validator output.
 
 The integration case verifies:
 
-- One `AudioDirector`, one `AudioMixPlayer` and 16 owned engine/tire voices.
+- One `AudioDirector`, one `AudioMixPlayer` and 16 owned engine/tire players.
+- Every voice loops: tire voices loop one WAV, and each car's J22 engine-family
+  voice loops its idle, load and coast layers; all eight cars report family
+  engines. `tests/audio/test_engine_families.gd` covers the crossfade itself.
+- The 16-voice vehicle budget counts streams: the human's family engine
+  reserves two, so 15 sources fill the 16 reserved streams, and the global
+  headroom equals 32 minus the streams the adapter actually holds.
+- RaceWorld tags every car LOCAL or RIVAL, so the design's category
+  reservations apply: the human's engine (2) and tire (1) first, then four
+  rival engines, with the remaining 9 streams lent to other rivals.
 - Stable car IDs 0..7 independent of rank and complete deterministic mix updates.
 - Profile music/effects volume mapping, limiter and global voice headroom.
 - Pause, focus-loss, focus-regain and non-racing mute/pause behavior, including

@@ -13,6 +13,27 @@ extends RefCounted
 ## director does not activate them. Full participation therefore uses 16 voices
 ## and exposes 16 total headroom, all of it in the non-audio reservation.
 ##
+## The vehicle budget counts playing streams, not admitted sources. A tire or
+## ordinary engine voice is one stream. An engine record may request up to
+## MAX_ENGINE_STREAMS (a layered engine crossfading two loops); admission then
+## reserves the request or whatever remains of the budget, whichever is less,
+## and publishes it as the target's `streams` allowance. A backend reports the
+## streams it actually holds through set_live_stream_count(); the headroom
+## figures use that report, and the reservation until a report arrives.
+##
+## Category reservations (docs/TECHNICAL_DESIGN.md): a caller that tags every
+## car record with an `AudioRole` gets the design's vehicle allocation instead
+## of one ranked pool. Admission runs in fixed phases, each ranked by priority
+## and loudness as before: local engines (up to LOCAL_ENGINE_STREAMS, each its
+## full request), local tires (LOCAL_TIRE_STREAMS), nearby rival engines
+## (RIVAL_ENGINE_STREAMS), then any capacity still unreserved is lent to the
+## remaining rival engines and tires. A loud rival can therefore never take a
+## stream a local engine requested, and a quiet local engine keeps its
+## reservation. Lending needs no reclaim step: every update rebuilds admission
+## from the local phases down, so a local engine that asks again gets its
+## streams back on that update and the total stays within the budget. Records
+## left UNASSIGNED (labs that predate the roles) keep the single ranked pool.
+##
 ## Priority is descending caller priority, then descending attenuated loudness,
 ## then ascending car ID, then engine before tire. Each update rebuilds the
 ## admission decision deterministically. Retained slot indices are stable for an
@@ -28,11 +49,23 @@ const VOICES_PER_CAR := 2
 const AUDIO_VOICE_BUDGET := 16
 const GLOBAL_VOICE_BUDGET := 32
 const RESERVED_OTHER_VOICES := GLOBAL_VOICE_BUDGET - AUDIO_VOICE_BUDGET
+## Most streams one engine voice may hold: two layers mid-crossfade.
+const MAX_ENGINE_STREAMS := 2
+## Most cars that may be tagged LOCAL: one per local player.
+const MAX_LOCAL_CARS := 4
+## Vehicle category reservations from docs/TECHNICAL_DESIGN.md. They add up to
+## AUDIO_VOICE_BUDGET; rival tires have no reservation and play only on lent
+## capacity.
+const LOCAL_ENGINE_STREAMS := 8
+const LOCAL_TIRE_STREAMS := 4
+const RIVAL_ENGINE_STREAMS := 4
 const MAX_POSITION_MAGNITUDE := 1.0e6
 const MAX_SPEED_M_S := 1000.0
 const MAX_SLIP_DEG := 360.0
 const MAX_INPUT_GAIN := 1.0e6
 const MAX_PRIORITY := 1000000
+## Peak of one admitted voice at unit gain. A layered engine voice keeps the
+## sum of its layer amplitudes at or below this (EngineFamilyBank.advance_layers).
 const SOURCE_PEAK_ASSUMPTION := 1.0
 const PEAK_CEILING := 0.89
 const SILENCE_LINEAR := 1.0e-4
@@ -50,6 +83,18 @@ const BEHIND_GAIN := 0.35
 const SIDE_GAIN := 0.5
 
 enum VoiceKind { ENGINE, TIRE }
+## Whose sounds a car record carries. Either every record is UNASSIGNED (one
+## ranked pool) or none is (category reservations).
+enum AudioRole { UNASSIGNED, LOCAL, RIVAL }
+## Admission phase that admitted a voice. LENT voices are rival engines or
+## tires admitted on capacity that no local or reserved rival voice used.
+enum AdmissionPhase { POOLED, LOCAL_ENGINE, LOCAL_TIRE, RIVAL_ENGINE, LENT }
+const CATEGORY_PHASES: Array[int] = [
+	AdmissionPhase.LOCAL_ENGINE, AdmissionPhase.LOCAL_TIRE, AdmissionPhase.RIVAL_ENGINE, AdmissionPhase.LENT,
+]
+const POOLED_PHASES: Array[int] = [AdmissionPhase.POOLED]
+## Report keys of AdmissionPhase values, in enum order.
+const PHASE_NAMES := ["pooled", "local_engine", "local_tire", "rival_engine", "lent"]
 
 
 class ListenerRecord extends RefCounted:
@@ -74,6 +119,10 @@ class CarMixRecord extends RefCounted:
 	var tire_requested := true
 	var engine_input_gain := 1.0
 	var tire_input_gain := 1.0
+	## Streams the engine voice asks for when admitted, 1..MAX_ENGINE_STREAMS.
+	var engine_streams := 1
+	## AudioDirector.AudioRole of this car's engine and tire.
+	var audio_role: int = AudioDirector.AudioRole.UNASSIGNED
 
 	func is_valid() -> bool:
 		return (
@@ -88,6 +137,8 @@ class CarMixRecord extends RefCounted:
 			and engine_input_gain >= 0.0 and engine_input_gain <= AudioDirector.MAX_INPUT_GAIN
 			and _valid_number(tire_input_gain)
 			and tire_input_gain >= 0.0 and tire_input_gain <= AudioDirector.MAX_INPUT_GAIN
+			and engine_streams >= 1 and engine_streams <= AudioDirector.MAX_ENGINE_STREAMS
+			and audio_role >= AudioDirector.AudioRole.UNASSIGNED and audio_role <= AudioDirector.AudioRole.RIVAL
 		)
 
 	static func _valid_number(value: float) -> bool:
@@ -115,6 +166,15 @@ class VoiceTarget extends RefCounted:
 	var priority := 0
 	var stream_token := -1
 	var pan := 0.0
+	## Committed drive signals of an admitted engine voice (|speed| and
+	## throttle), so a backend can shape a layered engine. Zero otherwise.
+	var speed_m_s := 0.0
+	var throttle := 0.0
+	## Streams reserved for this voice: 1 for a tire, 1..MAX_ENGINE_STREAMS for
+	## an engine. A backend must not hold more. Zero when inactive.
+	var streams := 0
+	## AudioDirector.AdmissionPhase that admitted this voice.
+	var phase: int = AudioDirector.AdmissionPhase.POOLED
 
 
 class MultiListenerMix extends RefCounted:
@@ -133,6 +193,9 @@ var _last_error := ""
 var _revision := 0
 var _active_voices := 0
 var _voice_budget := AUDIO_VOICE_BUDGET
+var _reserved_streams := 0
+## Streams the backend reported for the current admission, or -1 until then.
+var _live_streams := -1
 var _peak_estimate := 0.0
 var _limiter_gain := 1.0
 var _evicted_requests := 0
@@ -193,6 +256,8 @@ func setup(listener, cars, voice_budget: int = AUDIO_VOICE_BUDGET) -> bool:
 		seen |= bit
 	if seen != 255:
 		return _reject("setup car IDs must cover 0 through 7 exactly")
+	if not _roles_valid(cars):
+		return false
 	# Enable target rebuilding for this validated first commit. _accept()
 	# refuses before any mutation, so failure simply leaves the director inert.
 	_voice_budget = voice_budget
@@ -313,6 +378,22 @@ func _validate_cars(cars, context: String) -> bool:
 		seen |= bit
 	if seen != 255:
 		return _reject("car IDs must cover 0 through 7 exactly")
+	return _roles_valid(cars)
+
+
+## Roles are all UNASSIGNED or all assigned, with at most MAX_LOCAL_CARS LOCAL.
+func _roles_valid(cars: Array) -> bool:
+	var unassigned := 0
+	var local := 0
+	for entry: CarMixRecord in cars:
+		if entry.audio_role == AudioRole.UNASSIGNED:
+			unassigned += 1
+		elif entry.audio_role == AudioRole.LOCAL:
+			local += 1
+	if unassigned != 0 and unassigned != MAX_CARS:
+		return _reject("audio roles must be assigned to every car or to none")
+	if local > MAX_LOCAL_CARS:
+		return _reject("at most %d cars may be LOCAL" % MAX_LOCAL_CARS)
 	return true
 
 
@@ -417,20 +498,52 @@ func get_active_voice_count() -> int:
 	return _active_voices
 
 
+## Global voices not held by vehicle streams: GLOBAL_VOICE_BUDGET minus the
+## live stream count.
 func get_total_voice_headroom() -> int:
-	return GLOBAL_VOICE_BUDGET - _active_voices
+	return GLOBAL_VOICE_BUDGET - get_live_stream_count()
 
 
 func get_reserved_other_headroom() -> int:
-	return RESERVED_OTHER_VOICES + AUDIO_VOICE_BUDGET - _active_voices
+	return RESERVED_OTHER_VOICES + AUDIO_VOICE_BUDGET - get_live_stream_count()
+
+
+## Streams admission reserved for the committed targets (sum of `streams`).
+func get_reserved_stream_count() -> int:
+	return _reserved_streams
+
+
+## Streams the backend reported holding, or the reservation before a report.
+func get_live_stream_count() -> int:
+	return _reserved_streams if _live_streams < 0 else _live_streams
+
+
+## Backend report of the streams it holds for the committed targets. Refused
+## when negative or above the reservation; the previous figure is kept.
+func set_live_stream_count(count: int) -> bool:
+	if not _configured or count < 0 or count > _reserved_streams:
+		return false
+	_live_streams = count
+	return true
 
 
 func get_voice_budget() -> int:
 	return _voice_budget
 
 
+## Reserved streams per admission phase: "pooled", "local_engine",
+## "local_tire", "rival_engine" and "lent". Allocates; for labs and tests.
+func get_category_streams() -> Dictionary:
+	var streams := {"pooled": 0, "local_engine": 0, "local_tire": 0, "rival_engine": 0, "lent": 0}
+	for voice in _voices:
+		if voice.active:
+			streams[PHASE_NAMES[voice.phase]] += voice.streams
+	return streams
+
+
+## Unreserved streams in the configured vehicle budget.
 func get_unused_slot_count() -> int:
-	return _voice_budget - _active_voices
+	return _voice_budget - _reserved_streams
 
 
 func get_peak_estimate() -> float:
@@ -460,13 +573,15 @@ func get_snapshot() -> Dictionary:
 			"slot": voice.slot, "active": voice.active, "car_id": voice.car_id,
 			"kind": voice.kind, "gain": voice.gain, "pitch": voice.pitch,
 			"volume_db": voice.volume_db, "priority": voice.priority,
-			"stream_token": voice.stream_token,
+			"stream_token": voice.stream_token, "streams": voice.streams, "phase": voice.phase,
 		})
 	return {
 		"revision": _revision, "active_voices": _active_voices,
 		"total_headroom": get_total_voice_headroom(),
 		"reserved_other_headroom": get_reserved_other_headroom(),
 		"voice_budget": _voice_budget, "unused_slots": get_unused_slot_count(), "peak": _peak_estimate,
+		"reserved_streams": _reserved_streams, "live_streams": get_live_stream_count(),
+		"category_streams": get_category_streams(),
 		"limiter_gain": _limiter_gain, "evicted": _evicted_requests,
 		"listener_position": _listener.position_m, "listener_forward": _listener.forward,
 		"targets": targets,
@@ -483,6 +598,8 @@ func teardown() -> void:
 	_revision += 1
 	_active_voices = 0
 	_voice_budget = AUDIO_VOICE_BUDGET
+	_reserved_streams = 0
+	_live_streams = -1
 	_peak_estimate = 0.0
 	_limiter_gain = 1.0
 	_evicted_requests = 0
@@ -497,6 +614,10 @@ func teardown() -> void:
 		voice.volume_db = MIN_VOLUME_DB
 		voice.stream_token = -1
 		voice.pan = 0.0
+		voice.speed_m_s = 0.0
+		voice.throttle = 0.0
+		voice.streams = 0
+		voice.phase = AdmissionPhase.POOLED
 	_multi_mode = false
 	_mono = false
 	_listeners.clear()
@@ -532,6 +653,8 @@ func _accept(listener, cars) -> bool:
 		seen |= bit
 	if seen != 255:
 		return _reject("car IDs must cover 0 through 7 exactly")
+	if not _roles_valid(cars):
+		return false
 	# Commit only after all validation. Copy scalars into fixed preallocated
 	# records; neither the caller's array nor any of its records is retained.
 	_listener.position_m = listener.position_m
@@ -555,6 +678,8 @@ func _copy_car(destination: CarMixRecord, source: CarMixRecord) -> void:
 	destination.tire_requested = source.tire_requested
 	destination.engine_input_gain = source.engine_input_gain
 	destination.tire_input_gain = source.tire_input_gain
+	destination.engine_streams = source.engine_streams
+	destination.audio_role = source.audio_role
 
 
 ## No containers, record construction, sorting or backend calls. The 16
@@ -567,7 +692,13 @@ func _rebuild_targets() -> void:
 		voice.pitch = 1.0
 		voice.volume_db = MIN_VOLUME_DB
 		voice.stream_token = -1
+		voice.speed_m_s = 0.0
+		voice.throttle = 0.0
+		voice.streams = 0
+		voice.phase = AdmissionPhase.POOLED
 	_active_voices = 0
+	_reserved_streams = 0
+	_live_streams = -1
 	_evicted_requests = 0
 	_peak_estimate = 0.0
 	_limiter_gain = 1.0
@@ -600,63 +731,91 @@ func _rebuild_targets() -> void:
 			_last_orientation_gain = orientation
 	# Every source is represented by exactly one of 16 candidates. Selection
 	# includes request flags, so optional tire/engine participation can evict.
-	var admitted := 0
-	for rank in range(_voice_budget):
-		var selected := -1
-		var selected_kind := VoiceKind.ENGINE
-		for i in range(MAX_CARS):
-			var car := _cars[i]
-			if car.engine_requested and _pending_cars[i].engine_requested:
-				if _candidate_better(i, VoiceKind.ENGINE, selected, selected_kind):
-					selected = i
-					selected_kind = VoiceKind.ENGINE
-			if car.tire_requested and _pending_cars[i].tire_requested:
-				if _candidate_better(i, VoiceKind.TIRE, selected, selected_kind):
-					selected = i
-					selected_kind = VoiceKind.TIRE
-		if selected < 0:
-			break
-		if selected_kind == VoiceKind.ENGINE:
-			_pending_cars[selected].engine_requested = false
-		else:
-			_pending_cars[selected].tire_requested = false
-		# Selected is a fixed-array position, not the public car identity.
-		var selected_car := _cars[selected]
-		var voice := _voices[admitted]
-		voice.active = true
-		voice.car_id = selected_car.car_id
-		voice.kind = selected_kind
-		voice.priority = selected_car.priority
-		voice.pitch = _engine_pitch(selected_car) if selected_kind == VoiceKind.ENGINE else 1.0
-		var source_gain: float = (
-			_pending_cars[selected].engine_input_gain
-			if selected_kind == VoiceKind.ENGINE
-			else _pending_cars[selected].tire_input_gain
-		)
-		voice.gain = source_gain
-		voice.stream_token = selected_car.car_id * VOICES_PER_CAR + int(selected_kind)
-		voice.pan = 0.0
-		if _multi_mode:
-			var token := voice.stream_token
-			var progress := _transition_elapsed / LAYOUT_SMOOTHING_SECONDS
-			if progress >= 1.0:
-				# Avoid lerp round-off at the endpoint so identical desired states
-				# remain bit-identical even when their start was limiter-scaled.
-				voice.gain = _desired_gains[token]
-				voice.pan = 0.0 if _mono else _desired_pans[token]
-			else:
-				voice.gain = lerpf(_start_gains[token], _desired_gains[token], progress)
-				voice.pan = 0.0 if _mono else lerpf(_start_pans[token], _desired_pans[token], progress)
-			source_gain = voice.gain
-		voice.volume_db = MIN_VOLUME_DB
-		_peak_estimate += source_gain * SOURCE_PEAK_ASSUMPTION
-		admitted += 1
-		_active_voices = admitted
+	# Admission stops when the stream budget, or the current phase's category
+	# reservation, is used. An engine asking for more streams than remain gets
+	# the remainder rather than displacing the next candidate, so with one
+	# stream per voice the pooled phase admits exactly the `_voice_budget` best
+	# candidates, as before category reservations existed.
+	var category_mode := _cars[0].audio_role != AudioRole.UNASSIGNED
+	var phases: Array[int] = CATEGORY_PHASES if category_mode else POOLED_PHASES
+	for phase in phases:
+		var phase_streams := 0
+		var phase_cap := _phase_cap(phase)
+		for _pick in range(AUDIO_VOICE_BUDGET):
+			var room := mini(_voice_budget - _reserved_streams, phase_cap - phase_streams)
+			if room <= 0:
+				break
+			var selected := -1
+			var selected_kind := VoiceKind.ENGINE
+			for i in range(MAX_CARS):
+				var car := _cars[i]
+				if car.engine_requested and _pending_cars[i].engine_requested and _in_phase(car, VoiceKind.ENGINE, phase):
+					if _candidate_better(i, VoiceKind.ENGINE, selected, selected_kind):
+						selected = i
+						selected_kind = VoiceKind.ENGINE
+				if car.tire_requested and _pending_cars[i].tire_requested and _in_phase(car, VoiceKind.TIRE, phase):
+					if _candidate_better(i, VoiceKind.TIRE, selected, selected_kind):
+						selected = i
+						selected_kind = VoiceKind.TIRE
+			if selected < 0:
+				break
+			var streams := mini(_cars[selected].engine_streams, room) if selected_kind == VoiceKind.ENGINE else 1
+			_admit(selected, selected_kind, streams, phase)
+			phase_streams += streams
 	for i in range(MAX_CARS):
 		if _cars[i].engine_requested and _pending_cars[i].engine_requested:
 			_evicted_requests += 1
 		if _cars[i].tire_requested and _pending_cars[i].tire_requested:
 			_evicted_requests += 1
+	_apply_limiter()
+
+
+## Commit one admitted candidate into the next voice slot.
+func _admit(selected: int, selected_kind: int, streams: int, phase: int) -> void:
+	if selected_kind == VoiceKind.ENGINE:
+		_pending_cars[selected].engine_requested = false
+	else:
+		_pending_cars[selected].tire_requested = false
+	# Selected is a fixed-array position, not the public car identity.
+	var selected_car := _cars[selected]
+	var voice := _voices[_active_voices]
+	voice.active = true
+	voice.car_id = selected_car.car_id
+	voice.kind = selected_kind
+	voice.priority = selected_car.priority
+	voice.pitch = _engine_pitch(selected_car) if selected_kind == VoiceKind.ENGINE else 1.0
+	var is_engine := selected_kind == VoiceKind.ENGINE
+	voice.speed_m_s = absf(selected_car.speed_m_s) if is_engine else 0.0
+	voice.throttle = selected_car.throttle if is_engine else 0.0
+	voice.streams = streams
+	voice.phase = phase
+	_reserved_streams += streams
+	var source_gain: float = (
+		_pending_cars[selected].engine_input_gain
+		if selected_kind == VoiceKind.ENGINE
+		else _pending_cars[selected].tire_input_gain
+	)
+	voice.gain = source_gain
+	voice.stream_token = selected_car.car_id * VOICES_PER_CAR + int(selected_kind)
+	voice.pan = 0.0
+	if _multi_mode:
+		var token := voice.stream_token
+		var progress := _transition_elapsed / LAYOUT_SMOOTHING_SECONDS
+		if progress >= 1.0:
+			# Avoid lerp round-off at the endpoint so identical desired states
+			# remain bit-identical even when their start was limiter-scaled.
+			voice.gain = _desired_gains[token]
+			voice.pan = 0.0 if _mono else _desired_pans[token]
+		else:
+			voice.gain = lerpf(_start_gains[token], _desired_gains[token], progress)
+			voice.pan = 0.0 if _mono else lerpf(_start_pans[token], _desired_pans[token], progress)
+		source_gain = voice.gain
+	voice.volume_db = MIN_VOLUME_DB
+	_peak_estimate += source_gain * SOURCE_PEAK_ASSUMPTION
+	_active_voices += 1
+
+
+func _apply_limiter() -> void:
 	_limiter_gain = minf(1.0, PEAK_CEILING / maxf(_peak_estimate, 1.0e-12))
 	if _multi_mode:
 		# Tokens absent from this admission must not retain stale starts.
@@ -792,6 +951,32 @@ func _candidate_better(candidate: int, kind: int, selected: int, selected_kind: 
 	if candidate_car.car_id != selected_car.car_id:
 		return candidate_car.car_id < selected_car.car_id
 	return kind < selected_kind
+
+
+## Whether a candidate belongs to an admission phase. LENT takes every rival
+## source the earlier phases left, engines and tires alike.
+static func _in_phase(car: CarMixRecord, kind: int, phase: int) -> bool:
+	match phase:
+		AdmissionPhase.LOCAL_ENGINE:
+			return car.audio_role == AudioRole.LOCAL and kind == VoiceKind.ENGINE
+		AdmissionPhase.LOCAL_TIRE:
+			return car.audio_role == AudioRole.LOCAL and kind == VoiceKind.TIRE
+		AdmissionPhase.RIVAL_ENGINE:
+			return car.audio_role == AudioRole.RIVAL and kind == VoiceKind.ENGINE
+		AdmissionPhase.LENT:
+			return car.audio_role == AudioRole.RIVAL
+	return true
+
+
+static func _phase_cap(phase: int) -> int:
+	match phase:
+		AdmissionPhase.LOCAL_ENGINE:
+			return LOCAL_ENGINE_STREAMS
+		AdmissionPhase.LOCAL_TIRE:
+			return LOCAL_TIRE_STREAMS
+		AdmissionPhase.RIVAL_ENGINE:
+			return RIVAL_ENGINE_STREAMS
+	return AUDIO_VOICE_BUDGET
 
 
 static func _copy_finite_vector(value: Vector3) -> Vector3:

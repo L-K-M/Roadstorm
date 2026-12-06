@@ -46,20 +46,37 @@ func _run() -> void:
 	var report: Dictionary = _world.ownership_report()["audio"]
 	check(report["mix_players"] == 16, "exactly 16 owned mix players")
 	check(report["music_players"] == 1, "exactly one owned music player")
-	check(report["voice_budget"] == 16, "director audio budget remains 16")
-	check(report["total_headroom"] == 16, "global 32-voice headroom remains 16")
-	check(report["active_voices"] == 16, "all eight engine/tire pairs admitted")
+	# J22: the 16-voice vehicle budget counts streams. The human's family engine
+	# reserves two (a crossfading pair), so 17 requested streams leave the
+	# lowest-ranked source unadmitted, and headroom follows the held streams.
+	check(report["voice_budget"] == 16, "director vehicle stream budget remains 16")
+	check(report["reserved_streams"] == 16, "admission reserves exactly the 16-stream budget")
+	check(report["live_streams"] >= 1 and report["live_streams"] <= report["reserved_streams"], "held streams stay within the reservation")
+	check(report["total_headroom"] == Director.GLOBAL_VOICE_BUDGET - report["live_streams"], "global headroom counts held streams")
+	check(report["active_voices"] == 15, "fifteen sources admitted for sixteen streams")
+	check(_world._audio_director.get_evicted_request_count() == 1, "one lowest-ranked request is unadmitted")
+	var human_car_id := _world._audio_ids.find(_world.HUMAN_ID)
+	check(_world._audio_mix.get_engine_voice_snapshot(human_car_id).get("stream_allowance", 0) == Director.MAX_ENGINE_STREAMS, "human engine holds a two-stream allowance")
+	# Records are tagged, so the design's category reservations apply: the
+	# human's engine and tire first, four rival engines, the rest lent.
+	check(_world._audio_director.get_category_streams() == {"pooled": 0, "local_engine": 2, "local_tire": 1, "rival_engine": 4, "lent": 9}, "category reservations: human engine 2, human tire 1, rival engines 4, lent 9")
 	var tokens: Array[int] = []
 	for slot in range(16):
 		var voice := _world._audio_director.get_voice(slot)
-		check(voice.active, "slot %d active" % slot)
-		tokens.append(voice.stream_token)
-	tokens.sort()
-	check(tokens == range(16), "stable tokens cover every car/kind exactly once")
+		check(voice.active == (slot < 15), "slot %d active only within the admission" % slot)
+		if voice.active:
+			check(voice.streams == (Director.MAX_ENGINE_STREAMS if voice.stream_token == human_car_id * 2 else 1), "slot %d stream allowance" % slot)
+			tokens.append(voice.stream_token)
+	var unique_tokens := {}
+	for token in tokens:
+		unique_tokens[token] = true
+	check(unique_tokens.size() == 15 and tokens.all(func(token: int) -> bool: return token >= 0 and token < 16), "admitted tokens are distinct car/kind pairs")
 	for token in range(16):
 		var player := _world._audio_mix.get_player(token)
 		check(player != null and player.get_parent() == _world._audio_mix, "player %d owned by mix" % token)
-		check(player.stream is AudioStreamWAV and player.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "voice %d loops" % token)
+		check(_voice_loops(token, player), "voice %d loops" % token)
+	var engine_modes: Array = _world.ownership_report()["audio"]["engine_voices"].map(func(entry): return entry["mode"])
+	check(engine_modes == ["family", "family", "family", "family", "family", "family", "family", "family"], "J22: all eight cars use engine-family voices")
 	var music: AudioStreamWAV = _world._music_player.stream
 	check(music != null and music.loop_mode == AudioStreamWAV.LOOP_FORWARD, "race theme loops")
 	_check_theme_loop(music)
@@ -74,23 +91,18 @@ func _run() -> void:
 	for _i in range(90):
 		_world.advance_fixed_tick()
 	check(_world.ownership_report()["ticks_advanced"] == 90, "90 accepted simulation ticks")
-	var snapshot := _world._audio_director.get_snapshot()
-	var revision: int = snapshot["revision"]
-	# Compare committed target values/counters, not the accepted-update clock.
-	snapshot["revision"] = 0
+	var revision: int = _world._audio_director.get_revision()
+	var snapshot := _committed_targets()
 	var listener: Director.ListenerRecord = _world._committed_audio_mix(0.8).listener
 	var cars: Array = _world._committed_audio_mix(0.8).cars
 	check(_world.update_audio_mix(listener, cars), "complete current mix accepted")
-	var repeated := _world._audio_director.get_snapshot()
-	repeated["revision"] = 0
+	var repeated := _committed_targets()
 	check(repeated == snapshot, "same committed mix reproduces every target")
 	cars.reverse()
 	check(_world.update_audio_mix(listener, cars), "permuted complete car array accepted")
-	repeated = _world._audio_director.get_snapshot()
-	repeated["revision"] = 0
+	repeated = _committed_targets()
 	check(repeated == snapshot, "car IDs and targets independent of array order")
-	repeated = _world._audio_director.get_snapshot()
-	repeated["revision"] = 0
+	repeated = _committed_targets()
 	check(repeated == snapshot, "repeat remains deterministic")
 	check(_world._audio_director.get_revision() == revision + 2, "only accepted updates advance revision")
 
@@ -99,8 +111,7 @@ func _run() -> void:
 	bad[1] = bad[0]
 	check(not _world.update_audio_mix(listener, bad), "duplicate car IDs refused")
 	check(_world._audio_director.get_revision() == revision + 2, "refusal preserves revision")
-	repeated = _world._audio_director.get_snapshot()
-	repeated["revision"] = 0
+	repeated = _committed_targets()
 	check(repeated == snapshot, "refusal preserves all targets")
 	check(_world._audio_mix.get_player(0).volume_db == volume_before, "refusal preserves playback")
 	bad = cars.duplicate()
@@ -115,14 +126,19 @@ func _run() -> void:
 	_world._update_audio_from_simulation()
 	var quarter_gain := _world._audio_director.get_voice(0).gain
 	check(quarter_gain > 0.0 and is_equal_approx(quarter_gain, full_gain * 0.25), "effects volume is input gain before limiter")
-	check(_world._audio_director.get_voice_budget() == 16 and _world._audio_director.get_total_voice_headroom() == 16, "profile gain leaves budgets intact")
+	var director := _world._audio_director
+	check(director.get_voice_budget() == 16 and director.get_reserved_stream_count() == 16, "profile gain leaves budgets intact")
+	check(director.get_total_voice_headroom() == Director.GLOBAL_VOICE_BUDGET - director.get_live_stream_count(), "profile gain leaves headroom on held streams")
+	check(director.get_live_stream_count() == _world._audio_mix.get_live_stream_count(), "director headroom uses the backend's held streams")
 	check(_world._audio_director.get_peak_estimate() <= Director.PEAK_CEILING, "director headroom/limiter intact")
 
 	_world.toggle_pause()
 	check(_world._audio_director.is_paused(), "pause reaches director")
 	check(_world._music_player.stream_paused, "pause pauses music")
-	for token in range(16):
-		check(_world._audio_mix.get_player(token).stream_paused, "paused mix player %d" % token)
+	for slot in range(16):
+		var voice := _world._audio_director.get_voice(slot)
+		if voice.active:
+			check(_world._audio_mix.get_player(voice.stream_token).stream_paused, "paused mix player %d" % voice.stream_token)
 	var paused_ticks: int = _world.ownership_report()["ticks_advanced"]
 	_world.advance_fixed_tick()
 	check(_world.ownership_report()["ticks_advanced"] == paused_ticks, "pause refuses simulation ticks")
@@ -238,6 +254,32 @@ func _failure_proof() -> void:
 	print("INTENTIONAL_FAILURE_PROOF " + JSON.stringify({"pass": _failures.is_empty(), "checks": _checks, "failures": _failures}))
 	print("CHECKS_TOTAL=%d CHECKS_FAILED=%d" % [_checks, _failures.size()])
 	quit(3)
+
+## Director targets without the revision clock and the backend-held stream
+## figures (live streams and the headroom derived from them), which follow
+## layer playback rather than the committed mix and are checked separately.
+func _committed_targets() -> Dictionary:
+	var snapshot := _world._audio_director.get_snapshot()
+	for key in ["revision", "live_streams", "total_headroom", "reserved_other_headroom"]:
+		snapshot.erase(key)
+	return snapshot
+
+
+## Procedural voices loop one WAV. A J22 engine-family voice is one polyphonic
+## player whose idle, load and coast layer streams must each loop.
+func _voice_loops(token: int, player: AudioStreamPlayer) -> bool:
+	if player.stream is AudioStreamWAV:
+		return player.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD
+	if not player.stream is AudioStreamPolyphonic or token % 2 != 0:
+		return false
+	var voice = _world._audio_mix._engine_voices[token / 2]
+	if voice == null or not voice.uses_family() or voice.family.streams.size() != 3:
+		return false
+	for stream: AudioStreamWAV in voice.family.streams:
+		if stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+			return false
+	return true
+
 
 func _count_players(node: Node) -> int:
 	var count := 1 if node is AudioStreamPlayer else 0

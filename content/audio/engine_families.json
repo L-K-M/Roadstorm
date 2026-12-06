@@ -1,0 +1,19 @@
+{
+  "schema": "roadstorm.engine_family_map.v1",
+  "family_manifest": "res://assets/audio/engines/engine_family_manifest.json",
+  "notes": "Presentation data only. Each catalog car names one committed engine family; pitch_scale transposes the whole voice and rev_scale scales how quickly speed climbs the family's rev map. Neither value reaches the simulation. Bounds: both in [0.85, 1.2].",
+  "cars": [
+    {"car_id": "car.sparrow", "family": "light_high_rev", "pitch_scale": 1.08, "rev_scale": 1.05, "character": "Compact hatch, light and forgiving: the brightest, buzziest small engine."},
+    {"car_id": "car.balanced_starter", "family": "light_high_rev", "pitch_scale": 0.94, "rev_scale": 0.95, "character": "Open roadster with balanced responses: the same light engine, lower and calmer."},
+    {"car_id": "car.slidewinder", "family": "rally_raspy", "pitch_scale": 1.04, "rev_scale": 1.05, "character": "Angular sports coupe for long slides: a raspy, eager sports engine."},
+    {"car_id": "car.trailbox", "family": "rally_raspy", "pitch_scale": 1.1, "rev_scale": 1.1, "character": "Boxy rally hatch: the highest, busiest rally rasp."},
+    {"car_id": "car.longshot", "family": "muscle_low", "pitch_scale": 1.0, "rev_scale": 0.95, "character": "Broad muscle coupe with straight-line character: the reference low rumble."},
+    {"car_id": "car.meridian", "family": "exotic_smooth", "pitch_scale": 0.9, "rev_scale": 0.9, "character": "Long grand tourer for calm fast sweepers: the deepest, most relaxed smooth engine."},
+    {"car_id": "car.rook", "family": "rally_raspy", "pitch_scale": 0.94, "rev_scale": 1.0, "character": "Rally sedan, flexible and planted: a lower, fuller rally rasp."},
+    {"car_id": "car.sandhammer", "family": "muscle_low", "pitch_scale": 1.08, "rev_scale": 1.05, "character": "Low racing pickup, weighty and playful: muscle rumble pitched a little higher."},
+    {"car_id": "car.prism", "family": "exotic_smooth", "pitch_scale": 1.1, "rev_scale": 1.05, "character": "Low exotic wedge, sharp and fast: the brightest smooth engine."},
+    {"car_id": "car.vortex", "family": "exotic_smooth", "pitch_scale": 1.0, "rev_scale": 1.0, "character": "Rounded mid-engine coupe with precise transitions: the reference smooth engine."},
+    {"car_id": "car.arrowhead", "family": "light_high_rev", "pitch_scale": 1.0, "rev_scale": 1.15, "character": "Prototype-inspired coupe, high commitment: the light engine revving hardest."},
+    {"car_id": "car.thunderbrick", "family": "muscle_low", "pitch_scale": 1.15, "rev_scale": 1.1, "character": "Eccentric compact racing van: a short, rowdy muscle rumble."}
+  ]
+}
