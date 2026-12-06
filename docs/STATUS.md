@@ -2271,7 +2271,10 @@ engine errors and no Jolt warning, and a timeout never counts as a pass.
 Each lab gets its own `user://` folder, so a local run can no longer touch
 a real saved profile. HOME is untouched. Locally, fast passed 111/111 and
 the whole extended tier 83/83. Linux behaviour and hosted timing are
-unverified until the first hosted run.
+verified on the first hosted runs: hosted Linux gave each lab its own
+folder, and after `fc80a0e` stopped the start lab failing on a legal AI
+finish-tick tie, all 111 fast labs passed in about 5.5 minutes. The nightly
+extended tier has not run on a hosted runner yet.
 
 StepFun requested changes twice (profile safety, timeout handling, a
 skipped export job and an in-place override file), then approved round 3.

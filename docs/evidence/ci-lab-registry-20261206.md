@@ -80,3 +80,19 @@ job is still caught); narrowed the `--in-place` comment (N1); and reworded
 the hosted slowdown as measured on the existing tests, not on labs. Not
 done: a direct regression case for the project-copy-equals-checkout guard
 (N2), warning-branch proof cases (optional M7).
+
+## First hosted runs
+
+- `1f449f2` (run 47689495679): the per-lab `user://` probe passed on hosted
+  ubuntu-latest (each lab's directory sat inside its private XDG data
+  directory), so the Linux path is now verified there. The fast tier failed
+  1 of 111: `race_start` asserted that no two AI share a finish tick, and on
+  Linux x86-64 two Canyon AI finished on tick 6491, which macOS arm64 does
+  not reproduce. Shared ticks are legal: RaceState ranks them by laps, next
+  gate, progress and participant ID, and `tools/race_state_lab` checks the
+  tie groups. `fc80a0e` makes the lab record shared ticks instead of failing
+  (413 checks locally).
+- `fc80a0e` (run 47692693541): every job passed. The fast tier passed
+  111/111 in 5 min 24 s on the hosted runner, and the whole
+  "import, validate, test" job took 19 min 50 s. The nightly extended tier
+  has not run on a hosted runner yet.
