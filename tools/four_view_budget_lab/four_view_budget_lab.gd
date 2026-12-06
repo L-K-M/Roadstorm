@@ -10,11 +10,12 @@ extends RefCounted
 ## Course mode (`p_course_id` non-empty) renders a catalogued course instead,
 ## built as RaceWorld builds it: catalog source, 8 m sampling, RaceWorld gate
 ## stations, `CourseSceneInstance.instantiate_with_look(..., MULTIMESH)`, the
-## course environment and sun, and the authored landmarks. Collision bodies
-## are removed as in the course look lab. The sweeper world stays loaded but
-## hidden because each DriveLab reads its straight spec from it. The four
-## cameras chase car pairs at lap fractions 0, 1/4, 1/2 and 3/4 so each view
-## sees different scenery; the one-view control keeps lap fraction 0.
+## course environment and sun, the authored landmarks and the horizon ground.
+## Collision bodies are removed as in the course look lab. The sweeper world
+## stays loaded but hidden because each DriveLab reads its straight spec from
+## it. The four cameras chase car pairs at lap fractions 0, 1/4, 1/2 and 3/4
+## so each view sees different scenery; the one-view control keeps lap
+## fraction 0.
 
 const DriveScene := preload("res://scenes/laboratory/drive_lab.tscn")
 const HandlingScene := preload("res://scenes/laboratory/handling_lab.tscn")
@@ -24,6 +25,8 @@ const RigScript := preload("res://src/presentation/four_view_rig.gd")
 const CourseCommon := preload("res://tools/course_look_lab/course_look_lab_common.gd")
 const CourseInstance := preload("res://src/course/course_scene_instance.gd")
 const CourseLandmarks := preload("res://src/course/course_landmark_builder.gd")
+const CourseHorizon := preload("res://src/course/course_horizon.gd")
+const CourseLook := preload("res://src/course/course_look.gd")
 const RoadSource := preload("res://src/course/road_source.gd")
 const COURSE_LAP_FRACTIONS: Array[float] = [0.0, 0.25, 0.5, 0.75]
 const COURSE_CAMERA_BACK_M := 6.0
@@ -140,6 +143,7 @@ func _setup_course(p_view_count: int) -> bool:
 	var document: Dictionary = RoadSource.parse_json(FileAccess.get_file_as_string("res://" + str(entry["source_path"])))
 	var scenery_path := "res://content/courses/scenery/%s.json" % course_id.trim_prefix("course.")
 	var landmark_count := 0
+	var landmark_root: Node3D = null
 	if FileAccess.file_exists(scenery_path) and bool(document.get("ok", false)):
 		var landmarks := CourseLandmarks.build_for_course(FileAccess.get_file_as_string(scenery_path), document["document"])
 		if not bool(landmarks["ok"]):
@@ -150,7 +154,18 @@ func _setup_course(p_view_count: int) -> bool:
 			return false
 		if landmarks["root"] != null:
 			course_root.add_child(landmarks["root"])
+			landmark_root = landmarks["root"]
 			landmark_count = (landmarks["summary"].get("landmarks", []) as Array).size()
+	var look := CourseLook.load_look(course_id)
+	var horizon := CourseHorizon.build(built["table"], built["scene"], look.get("look"), landmark_root) \
+		if bool(look.get("ok", false)) else {"ok": false, "error": "course look: " + str(look.get("error", ""))}
+	if not bool(horizon["ok"]):
+		course_root.free()
+		instantiated["environment"].free()
+		instantiated["sun"].free()
+		error = "course horizon failed: " + str(horizon["error"])
+		return false
+	course_root.add_child(horizon["root"])
 	for body in course_root.find_children("*", "StaticBody3D", true, false):
 		body.get_parent().remove_child(body)
 		body.free()
@@ -187,6 +202,7 @@ func _setup_course(p_view_count: int) -> bool:
 		"camera_stations_m": stations,
 		"scenery_multimeshes": int(summary.get("scenery_multimeshes", {}).get("multimesh_count", 0)),
 		"landmarks": landmark_count,
+		"horizon_triangles": int(horizon["summary"]["triangles"]),
 	}
 	return true
 

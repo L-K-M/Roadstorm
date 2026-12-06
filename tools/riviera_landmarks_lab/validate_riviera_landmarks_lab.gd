@@ -1,7 +1,9 @@
 extends SceneTree
 ## Headless proof of actual RaceWorld Riviera landmark integration. The beach
 ## and sea vista also get vertex-level footprint, corridor, cull, view-range
-## and rebuild-determinism checks.
+## and rebuild-determinism checks, and the CourseHorizon ground and sea get
+## corridor, landmark-support, sea-level, open-water, collider, cull and
+## rebuild-determinism checks.
 
 const RaceScene := preload("res://scenes/race.tscn")
 const Scenery := preload("res://src/course/course_scenery_source.gd")
@@ -11,6 +13,10 @@ const Sampler := preload("res://src/course/road_arc_sampler.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
 const Geometry := preload("res://tools/course_landmarks_common/landmark_geometry_checks.gd")
 const RivieraGeometry := preload("res://src/course/riviera_landmark_geometry.gd")
+const CourseHorizon := preload("res://src/course/course_horizon.gd")
+const CourseLook := preload("res://src/course/course_look.gd")
+const HorizonChecks := preload("res://tools/course_landmarks_common/horizon_checks.gd")
+const LookCommon := preload("res://tools/course_look_lab/course_look_lab_common.gd")
 const EXPECTED_IDS := [
 	"riviera.lm.beach",
 	"riviera.lm.marina",
@@ -22,6 +28,14 @@ const BEACH_ID := "riviera.lm.beach"
 const SEA_ID := "riviera.lm.sea_vista"
 ## Chase camera height above the road (CameraRig chase offset plus car origin).
 const EYE_HEIGHT_M := 3.3
+## Landmarks the horizon ground must stay under.
+const GROUNDED_IDS := ["riviera.lm.beach", "riviera.lm.marina", "riviera.lm.sea_vista"]
+## Driving-corridor samples reach this far past the road edge; the 2 m
+## analytic road may sag 0.1 m below the 8 m ribbon chords the ground follows.
+const HORIZON_CORRIDOR_MARGIN_M := 3.0
+const HORIZON_CORRIDOR_CLEARANCE_M := 0.5
+## Open-water probes sit this far past the vista's ends and far edge.
+const OPEN_WATER_PROBE_M := 40.0
 
 var failures: Array[String] = []
 var checks := 0
@@ -117,6 +131,7 @@ func _run() -> void:
 				var rebuilt := Landmarks.build(resolved["resolution"], transported["frame_table"], resolved["recipe"].to_dictionary()["landmarks"])
 				check(bool(rebuilt["ok"]), "detached rebuild succeeds")
 				if bool(rebuilt["ok"]):
+					_check_horizon(world.course_root, group, rebuilt["root"], placements[SEA_ID], frames)
 					for landmark_id: String in [BEACH_ID, SEA_ID]:
 						var node_name := landmark_id.replace(".", "_")
 						var first := Geometry.geometry_digest(group.get_node(node_name))
@@ -208,3 +223,89 @@ func _check_side_landmark(group: Node3D, landmark_id: String, placement: Diction
 	else:
 		check(bounds.position.y >= -1.0, "beach ground layers stay within 1 m of the road datum")
 	print("RIVIERA_SIDE_LANDMARK ", JSON.stringify(record))
+
+## The CourseHorizon ground and sea inside the real RaceWorld course.
+func _check_horizon(course_root: Node3D, group: Node3D, rebuilt_landmarks: Node3D, sea_placement: Dictionary, frames: Array) -> void:
+	var horizon: Node3D = course_root.get_node_or_null(CourseHorizon.ROOT_NAME)
+	check(horizon != null, "CourseHorizon is inside the real RaceWorld course")
+	if horizon == null:
+		return
+	var summary: Dictionary = horizon.get_meta(CourseHorizon.SUMMARY_META, {})
+	check(str(summary.get("schema", "")) == CourseHorizon.SCHEMA and str(summary.get("course_id", "")) == "course.riviera_run",
+		"horizon summary names its schema and course")
+	check(bool(horizon.get_meta(&"visual_only", false)) and horizon.find_children("*", "CollisionObject3D", true, false).is_empty()
+		and horizon.find_children("*", "CollisionShape3D", true, false).is_empty(), "horizon is visual-only with no colliders")
+	var meshes := horizon.find_children("*", "MeshInstance3D", true, false)
+	var never_culled := meshes.size() == 2
+	for node in meshes:
+		var mesh := node as MeshInstance3D
+		never_culled = never_culled and mesh.visibility_range_begin == 0.0 and mesh.visibility_range_end == 0.0 \
+			and mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Course-spanning like the terrain ribbon: no range to pop at any distance.
+	check(never_culled and str(summary.get("visibility_range", "")) == "none",
+		"land and sea are never culled by distance and cast no shadows")
+
+	var land := HorizonChecks.HeightField.new(horizon.get_node_or_null("Land") as MeshInstance3D)
+	var sea := HorizonChecks.HeightField.new(horizon.get_node_or_null("Sea") as MeshInstance3D)
+	check(not land.xs.is_empty() and not sea.xs.is_empty(), "horizon has land and sea meshes")
+	if land.xs.is_empty() or sea.xs.is_empty():
+		return
+	var to_horizon := horizon.transform.affine_inverse() * group.transform
+	var corridor := HorizonChecks.clearance_below([land, sea],
+		horizon.transform.affine_inverse() * HorizonChecks.corridor_points(frames, HORIZON_CORRIDOR_MARGIN_M))
+	check(int(corridor["covered"]) == int(corridor["points"]) and float(corridor["min_clearance_m"]) >= HORIZON_CORRIDOR_CLEARANCE_M,
+		"ground stays %.1f m under the driving corridor plus %.0f m (min %.3f m)" % [
+			HORIZON_CORRIDOR_CLEARANCE_M, HORIZON_CORRIDOR_MARGIN_M, float(corridor["min_clearance_m"])])
+	var record := {"corridor_samples": corridor["points"], "corridor_min_clearance_m": snappedf(float(corridor["min_clearance_m"]), 0.001)}
+	for landmark_id: String in GROUNDED_IDS:
+		var node: Node3D = group.get_node(landmark_id.replace(".", "_"))
+		var upward := HorizonChecks.landmark_upward_points(node, CourseHorizon.UPWARD_NORMAL_Y)
+		var under := HorizonChecks.clearance_below([land], to_horizon * node.transform * upward)
+		check(not upward.is_empty() and float(under["min_clearance_m"]) >= CourseHorizon.LANDMARK_CLEARANCE_M - 0.001,
+			"land at least %.1f m under every upward face of %s (min %.3f m)" % [
+				CourseHorizon.LANDMARK_CLEARANCE_M, landmark_id, float(under["min_clearance_m"])])
+		record[landmark_id] = {"upward_samples": upward.size(), "covered": under["covered"],
+			"min_clearance_m": snappedf(float(under["min_clearance_m"]), 0.001)}
+
+	var vista: Node3D = group.get_node(SEA_ID.replace(".", "_"))
+	var vista_pose := to_horizon * vista.transform.orthonormalized()
+	var sea_y := INF
+	var sea_top := -INF
+	for vertex in sea.vertices:
+		sea_y = minf(sea_y, vertex.y)
+		sea_top = maxf(sea_top, vertex.y)
+	var expected := vista_pose.origin.y + RivieraGeometry.SEA_LEVEL_Y_M - CourseHorizon.SEA_UNDERLAP_M
+	check(sea_top - sea_y < 0.001 and absf(sea_y - expected) < 0.001,
+		"flat sea %.1f m under the vista water (%.3f, expected %.3f)" % [CourseHorizon.SEA_UNDERLAP_M, sea_y, expected])
+	var half_across := float(sea_placement["across_m"]) * 0.5
+	var half_along := float(sea_placement["along_m"]) * 0.5
+	var probes: Array[Vector2] = []
+	for x in [half_across - 30.0, 0.0, -half_across + 30.0]:
+		probes.append(Vector2(x, half_along + OPEN_WATER_PROBE_M))
+		probes.append(Vector2(x, -half_along - OPEN_WATER_PROBE_M))
+	for z in [-half_along * 0.5, 0.0, half_along * 0.5]:
+		probes.append(Vector2(-half_across - OPEN_WATER_PROBE_M, z))
+	var open_water := 0
+	for probe in probes:
+		var point := vista_pose * Vector3(probe.x, 0.0, probe.y)
+		var ground := land.height(point.x, point.z)
+		if not is_nan(sea.height(point.x, point.z)) and (is_nan(ground) or ground < sea_y):
+			open_water += 1
+	check(open_water == probes.size(), "open sea beyond both vista ends and its far edge (%d of %d)" % [open_water, probes.size()])
+	record["sea_level_y"] = snappedf(sea_y, 0.001)
+	record["open_water_probes"] = open_water
+
+	var course := LookCommon.build_course("course.riviera_run")
+	var look := CourseLook.load_look("course.riviera_run")
+	check(bool(course["ok"]) and bool(look["ok"]), "detached course and look rebuild")
+	if bool(course["ok"]) and bool(look["ok"]):
+		var again := CourseHorizon.build(course["table"], course["scene"], look["look"], rebuilt_landmarks)
+		check(bool(again["ok"]), "detached horizon rebuild succeeds: " + str(again.get("error", "")))
+		if bool(again["ok"]):
+			var first := HorizonChecks.digest(horizon)
+			var second := HorizonChecks.digest(again["root"])
+			record["digest"] = {"race_world": first, "rebuild": second}
+			check(first == second, "two independent horizon builds are identical")
+			(again["root"] as Node).free()
+	record["triangles"] = summary.get("triangles")
+	print("RIVIERA_HORIZON ", JSON.stringify(record))

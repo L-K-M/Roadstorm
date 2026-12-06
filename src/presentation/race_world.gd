@@ -12,6 +12,7 @@ const CourseBaker := preload("res://src/course/course_scene_baker.gd")
 const CourseInstance := preload("res://src/course/course_scene_instance.gd")
 const CourseLook := preload("res://src/course/course_look.gd")
 const CourseLandmarks := preload("res://src/course/course_landmark_builder.gd")
+const CourseHorizon := preload("res://src/course/course_horizon.gd")
 const EventConfig := preload("res://src/modes/event_config.gd")
 const Simulation := preload("res://src/race/race_simulation.gd")
 const Motor := preload("res://src/simulation/arcade_motor.gd")
@@ -430,6 +431,7 @@ func _initialize() -> bool:
 		"course.metro_sunset": "res://content/courses/scenery/metro_sunset.json",
 		"course.stormpeak_finale": "res://content/courses/scenery/stormpeak_finale.json",
 	}
+	var landmark_root: Node3D = null
 	if landmark_paths.has(course_id):
 		var scenery := FileAccess.get_file_as_string(landmark_paths[course_id])
 		var landmarks := CourseLandmarks.build_for_course(scenery, document)
@@ -448,11 +450,31 @@ func _initialize() -> bool:
 			return false
 		if landmarks["root"] != null:
 			instantiated["root"].add_child(landmarks["root"])
+			landmark_root = landmarks["root"]
 			_scenic_animation_owner = landmarks.get("animation_owner")
 			if _scenic_animation_owner != null:
 				_scenic_animation_owner.call("set_scenic_paused", paused)
 		if _spectacle_view != null:
 			instantiated["root"].add_child(_spectacle_view)
+	# Presentation-only ground and sea beyond the terrain ribbon, attached
+	# after the scene digest like the landmarks.
+	var look := CourseLook.load_look(course_id)
+	var horizon := CourseHorizon.build(frames["frame_table"], baked["scene"], look.get("look"), landmark_root) \
+		if bool(look.get("ok", false)) else {"ok": false, "error": "course look: " + str(look.get("error", ""))}
+	if not bool(horizon["ok"]):
+		# The spectacle view and the scenic animation owner, if any, are
+		# inside the course root freed here.
+		_spectacle_view = null
+		_spectacle_state = null
+		_scenic_animation_owner = null
+		instantiated["root"].free()
+		if instantiated["environment"] != null:
+			instantiated["environment"].free()
+		if instantiated["sun"] != null:
+			instantiated["sun"].free()
+		setup_error = "Course horizon: " + str(horizon["error"])
+		return false
+	instantiated["root"].add_child(horizon["root"])
 	_course = instantiated["root"]
 	_course.name = _course_display_name
 	_course_scene_digest = str(instantiated["summary"]["digest"])

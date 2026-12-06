@@ -36,7 +36,8 @@ godot --path <project> --rendering-method gl_compatibility --resolution 1920x108
 
 The course is built as RaceWorld builds it (catalog source, 8 m sampling,
 RaceWorld gate stations, `instantiate_with_look(..., MULTIMESH)`, environment,
-sun and authored landmarks), with collision bodies removed. The four cameras
+sun, authored landmarks and the `CourseHorizon` ground), with collision bodies
+removed. The four cameras
 chase car pairs at lap fractions 0, 1/4, 1/2 and 3/4; the one-view control
 uses lap fraction 0. The sweeper stays loaded but hidden because DriveLab reads
 its straight spec from it. The result's `course` record carries the course id,

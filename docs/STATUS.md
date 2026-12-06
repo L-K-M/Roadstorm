@@ -2303,3 +2303,18 @@ follow-up. Other courses' spectacles are modelled by the state but not
 rendered yet, and tracking has no renderer. StepFun and GLM found no
 important issues. No human has reviewed or played it.
 [Evidence](evidence/spectacles-riviera-20261206.md).
+
+Horizon ground and Riviera sea: every course used to show the clear colour
+below the horizon beyond its terrain strip, worst on Riviera, where a dark
+channel ran between the road and the sea vista. A shared builder now adds
+presentation-only ground on all six courses and open sea on Riviera. It is
+attached after the scene digest, so no gameplay or scene digest changed,
+and it stays at least 0.6 m below the terrain ribbon by construction.
+In 1,165 rendered sweep views over all six courses, base showed void in
+894 and the change shows none. It costs about two draws and
+9,200 triangles per view. Both reviewers found a freed node reference left
+on the refusal path; it is now cleared. GLM's lab refusal fix was applied,
+and the remaining minors are recorded. Open: terrain over bridges still
+floats, beach and marina water sit above the open sea, and Metro's docks
+sit in a rising slope. Only agents have looked at the captures, not a
+human. [Evidence](evidence/riviera-horizon-20261206.md).
