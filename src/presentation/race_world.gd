@@ -315,6 +315,8 @@ func _initialize() -> bool:
 	if local_config == null and _active_event.mode == "local_exhibition":
 		setup_error = "Local exhibition requires a lobby lineup"
 		return false
+	if local_config != null:
+		_apply_local_reference_duration()
 	if _active_event.mode == "time_attack" and backend_mode != BackendMode.KINEMATIC:
 		setup_error = "Time Attack requires the kinematic timing path"
 		return false
@@ -572,6 +574,18 @@ func _initialize() -> bool:
 		return false
 	_initialized = true
 	return true
+
+
+## Lobby exhibitions and Local Cup rounds are built here, not in the menu, so
+## this is where they get the GAME_DESIGN safety cap max(600 s, 3 x reference)
+## that main_menu.gd gives Quick Race and Career. Call it once the local course
+## and lap count are final. Without a current measurement the race keeps the
+## 600 s floor, and the warning says why.
+func _apply_local_reference_duration() -> void:
+	var reference := EventConfig.apply_reference_duration(_active_event)
+	if not bool(reference["ok"]):
+		push_warning("%s on %s keeps the 600 s safety cap floor: %s (%s)" % [
+			_active_event.mode, _active_event.course_id, reference["message"], reference["code"]])
 
 
 func _initialize_local_config() -> bool:

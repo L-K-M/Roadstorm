@@ -2188,12 +2188,13 @@ regression tests that failed first. Storm Tour could never start because its
 (now 192). Every race had a flat 600 s safety cap, so reference-pace entrants
 in five-lap races on Alpine, Canyon, Metro and Stormpeak were cut off with no
 payout. Quick Race and Career now derive the cap from the course's Time Attack
-median, bound to the course hash, revision and engine. Local exhibition and
-Local Cup still use the 600 s floor, and a follow-up is in progress. At
+median, bound to the course hash, revision and engine. Lobby exhibitions and
+Local Cup rounds now derive it too, in RaceWorld, with a regression test
+that failed first. At
 reference pace a finish pays 975 credits. The first cup takes 13 to 16
 minutes against the 10-minute target. A full collection takes 1.6 to 5.9
 hours depending on the assumed finishing places. These are model results on
 assumed finishing places, not playtest data. Owner decisions are listed in
 the evidence: first-cup length, the Thunderbrick unlock, Rookie Quick Race
 waiting for humans, and playtest data. StepFun, GLM and a GLM recheck found
-no remaining important issues. [Evidence](evidence/economy-pacing-20261206.md).
+no remaining important issues, and both found none in the lobby follow-up. [Evidence](evidence/economy-pacing-20261206.md).

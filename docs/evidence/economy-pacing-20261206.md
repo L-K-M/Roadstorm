@@ -69,7 +69,8 @@ Canyon, Emerald, Metro and Stormpeak courses.
   its cap at bronze pace. Three- and five-lap caps are 945 s (Emerald, three
   laps) to 2,020 s (Alpine, five laps), about three times the measured race;
   one-lap events keep the 600 s floor, which equals the design value there
-  (three times the longest one-lap reference is 412.5 s).
+  (three times the longest one-lap reference is 412.5 s). Quick Race,
+  Career, local exhibition and Local Cup all derive their cap this way.
 
 ## Production fixes
 
@@ -174,27 +175,49 @@ copy: exit 1, 13 checks, 5 failed (no derivation API; the menu Quick Race and
 Career events reached RaceWorld with reference 0.0 and cap 600 s). After the
 fix: exit 0, 68 checks.
 
-Not covered, because it needs `src/presentation/race_world.gd`, which this
-change may not edit: local exhibition and Local Cup. RaceWorld builds those
-events itself from the lobby handoff and refuses an `event_config` alongside a
-`local_config`, so the lobby cannot pass a reference. They keep the 600 s
-floor. Exhibition runs one lap, where the floor already equals the design
-cap. Local Cup runs three laps: the design cap would be 945 to 1,216 s, while
-600 s still lets every modelled pace finish (slowest bronze three-lap race
-506 s) but cuts off a player slower than 1.48 times the reference on Alpine.
-Suggested follow-up for the RaceWorld owner: call
-`EventConfig.apply_reference_duration(_active_event)` after RaceWorld sets the
-local course and laps, before it builds the simulation options.
+Local exhibition and Local Cup (follow-up change, base `bfe2ddd`). RaceWorld
+builds those events itself from the lobby handoff and refuses an
+`event_config` alongside a `local_config`, so the menu fix could not reach
+them and they kept a flat 600 s. RaceWorld now calls
+`EventConfig.apply_reference_duration(_active_event)` once the local course
+and lap count are final (`_apply_local_reference_duration`, only when a lobby
+`local_config` is present), with the same `push_warning` and 600 s floor when
+no valid reference exists. A one-lap exhibition now carries its reference and
+keeps the 600 s cap, which is the design value for one lap. A three-lap Local
+Cup round gets 945 to 1,216 s instead of 600 s; before, every modelled pace
+still finished (slowest bronze three-lap race 506 s) but a player slower than
+1.48 times the reference on Alpine was cut off. Practice, Time Attack and
+Arcade Rush are built by the menu without a `local_config` and are unchanged.
+
+Regression test `tests/presentation/test_local_event_safety_cap.gd`, through
+the real lobby scene and RaceWorld: Highlands Local Cup round one (Alpine,
+three laps, two seats) reaches RaceWorld with the derived 405.5 s reference, a
+1,216 s cap and the matching RaceState `safety_cap_tick`, and steps; a
+one-lap Stormpeak exhibition carries its 131.9 s reference and keeps 600 s;
+Time Attack and Arcade Rush started from the menu keep no reference and the
+600 s floor, and Practice keeps no cap. The committed test file, added alone
+to an unmodified `bfe2ddd` copy: exit 1, 36 checks, 4 failed (reference 0.0
+for both lobby events, Local Cup cap 600 s). After the fix: exit 0, 36
+checks. With the Alpine measurement bound to another course hash, the round
+starts on the 600 s floor and logs "local_exhibition on
+course.alpine_switchback keeps the 600 s safety cap floor: ...
+(stale-measurement)".
 
 Compatibility. Saved profiles: unaffected; Career and Quick Race records do
 not store event configs, and the schema change only widens one bound.
 Replays: `reference_event_seconds` was already part of the EventConfig
 dictionary, the RaceSimulation options and the RaceReplay keys, so no format
 changed. RaceWorld's `max_ticks` for the longest cap is now
-(2,020 + 45) x 60 = 123,900 ticks, inside RaceSimulation's 1,000,000 limit.
-`RaceReplay.MAX_DURATION_TICKS` is 45,000 (750 s); no production path records
-RaceReplay today, but a lab that replays a production-capped three- or
-five-lap race through it would need a larger bound.
+ceil((2,020.475 + 45) x 60) = 123,929 ticks (Alpine, five laps), inside
+RaceSimulation's 1,000,000 limit.
+`RaceReplay.MAX_DURATION_TICKS` is 45,000 (750 s), below every new three- and
+five-lap cap (the longest Local Cup round allows (1,216.5 + 45) x 60 = 75,690
+ticks). No script under `src/` or `scenes/` uses RaceReplay; it is used only
+by the replay CLI and labs (6,000-tick races) and by a drift test that
+records 150- and 330-tick replays, so no
+production recording path can hit the bound. A lab that replays a
+production-capped three- or five-lap race through it would need a larger
+bound.
 
 ## Review round 1
 
@@ -568,7 +591,7 @@ suite.
 | Three-lap finish buys the first upgrade | Lowest payout 800 = price | Met |
 | About eight ordinary finishes for a full favourite car | 7.38 expected, 8 by sequence; 6-9 across all modelled cases | Met at design prices; 4,800 purchasable today |
 | Short and long Quick Races scale with laps | Exact scaling, single rounding; one lap pays 18-25% less per minute | Met; five laps now finish within the cap on every course |
-| GO-based safety cap max(600 s, 3 x reference) | Applied to Quick Race and Career from the measured references | Met for menu-built events; local exhibition and Local Cup still use 600 s (needs RaceWorld) |
+| GO-based safety cap max(600 s, 3 x reference) | Applied to Quick Race, Career, local exhibition and Local Cup from the measured references | Met for every circuit event |
 | First cup in roughly ten minutes | Estimated 13.1-15.9 minutes including overhead, 11.1-13.9 racing only | Over by about 30-60% |
 | Complete collection within a few hours | 1.6 h (always first), 2.4 h median (intermediate), 5.9 h median and 17 h p90 (uniform); beginner skew rarely finishes | Met only for improving players; Thunderbrick dominates |
 | Unlock graph reaches twelve cars without credits | Yes; every cup, Storm Tour included, starts through CareerCup | Met by rules; Skyline and Storm Tour still wait for AI preset physics in the menu |
@@ -576,9 +599,9 @@ suite.
 
 ## Recommendations for the owner (no constants changed)
 
-1. Route local exhibition and Local Cup through
-   `EventConfig.apply_reference_duration` in RaceWorld (one call after the
-   local course and laps are set), so all circuit events use the design cap.
+1. Done in the follow-up change: RaceWorld routes local exhibition and Local
+   Cup through `EventConfig.apply_reference_duration` once the local course
+   and laps are set, so every circuit event uses the design cap.
 2. First-cup pacing: the overrun comes from lap length (104-134 s reference
    laps), not from credits. Options for the owner: shorter Coastal events,
    fewer laps for the opening cup, or accepting about 13-16 minutes.
@@ -700,5 +723,53 @@ and no new important problem. Declined: GLM's round-2 minor 4 (a null config
 reports `not-capped` instead of refusing; a defensive path with no caller).
 Reports: `review/implementation/economy-pacing-*-20261206.md`.
 
-Recommendation 1 (local exhibition and Local Cup) is in progress as a
-follow-up change.
+Recommendation 1 (local exhibition and Local Cup) is done in a follow-up
+change on `bfe2ddd`; see "Local exhibition and Local Cup" under fix 2 and the
+follow-up run record below.
+
+## Follow-up run record: local exhibition and Local Cup
+
+Private plain archive of `bfe2ddd` with the follow-up change, a fresh
+`config/name` (fresh Godot user data), private TMPDIR/XDG paths (HOME
+untouched) and one Godot process at a time on Apple Silicon macOS. No log
+contained `SCRIPT ERROR`, `Parse Error`, `ERROR:` or leak lines. The local
+lab scripts ran directly with their wrappers' engine flags (`--headless
+--fixed-fps 60`).
+
+| Command | Exit | Checks |
+| --- | ---: | --- |
+| `tests/presentation/test_local_event_safety_cap.gd`, committed file added alone to unmodified `bfe2ddd` | 1 | 36 checks, 4 failed (reference 0.0 for both lobby events, Local Cup cap 600 s) |
+| same with the fix | 0 | 36 passed (floor 36) |
+| same with `--intentional-failure` | 1 | 1 deliberate failure |
+| same with the Alpine measurement bound to another course hash | 1 | 2 failed (reference 0.0, cap 600 s); the run logs the floor warning (`stale-measurement`) |
+| same with the RaceWorld call removed | 1 | 4 failed, as on the base |
+| `tools/local_exhibition_lab/validate_local_exhibition.gd` | 0 | 155 passed |
+| `tools/local_cup_lab/validate_local_cup.gd` | 0 | 914 passed |
+| `tools/local_cup_lab/validate_local_cup_rounds.gd` (two real three-lap Coastal rounds driven to the finish) | 0 | 49 passed |
+| `tools/local_cup_lab/validate_local_cup_deferred_host.gd` | 0 | 35 passed |
+| `tools/local_cup_lab/validate_local_cup_garage.gd` | 0 | 159 passed |
+| `tools/local_cup_lab/validate_local_cup_garage_live.gd` | 0 | 93 passed |
+| `tools/local_cup_lab/validate_local_cup_withdrawal.gd` | 0 | 34 passed |
+| `tools/career_cup_lab/validate_career_cup.gd` (its own lab project over `src/` and `content/`) | 0 | 158 passed |
+| `tools/ci/ci.sh all` (`--out` outside the snapshot) | 0 | import, validate and 19 discovered checks passed, plus both exit-code proofs (477 s) |
+
+Coordinator integration check: a fresh `git archive bfe2ddd` with the diff
+applied and its own `config/name`. The new test passed 36/36, and with
+`--intentional-failure` it exited 1 (37 checks, 1 failed). Every lab in the
+table above reproduced its count. `ci.sh all` passed with 19 test checks.
+Run standalone with `--fixed-fps 60`, the new test reports 7 audio stream
+and playback objects leaked at exit, in two of two runs. Run the way
+`ci.sh` runs it (no `--fixed-fps`), it exits clean. This is audio teardown
+timing at quit, not the change under test.
+
+Reviews: StepFun (`review/implementation/economy-local-cap-step-20261206.md`)
+and GLM (`review/implementation/economy-local-cap-glm-20261206.md`) found no
+important issues. Applied: the five-lap `max_ticks` figure (123,929, not
+123,900) and the drift test's replay lengths in the compatibility note.
+Declined: a player-facing notice when a lobby race falls back to the 600 s
+floor (GLM). The fallback logs the same warning the menu path logs, and the
+design rule is to refuse a stale reference rather than guess one. Noted, no
+change: lobby exhibitions use the EventConfig default of one lap, so a
+future lap selector must set laps before the cap is derived. The call site
+reads `_active_event.laps`, so it already would. The test-only leak above
+was StepFun's other minor finding.
