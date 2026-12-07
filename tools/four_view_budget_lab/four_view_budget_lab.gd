@@ -8,10 +8,13 @@ extends RefCounted
 ## road is the only route section available to DriveLab at this revision.
 ##
 ## Course mode (`p_course_id` non-empty) renders a catalogued course instead,
-## built as RaceWorld builds it: catalog source, 8 m sampling, RaceWorld gate
-## stations, `CourseSceneInstance.instantiate_with_look(..., MULTIMESH)`, the
-## course environment and sun, the authored landmarks and the horizon ground.
-## Collision bodies are removed as in the course look lab. The sweeper world
+## built from RaceWorld's course inputs: catalog source, 8 m sampling,
+## RaceWorld gate stations, `CourseSceneInstance.instantiate_with_look(...,
+## MULTIMESH)`, the course environment and sun, the authored landmarks and the
+## horizon ground. It does not apply RaceWorld's course spectacles: on Riviera
+## it keeps the 11 trees RaceWorld clears in front of the finish stands and
+## shows no aircraft, flags, boats or spectators. Collision bodies are removed
+## as in the course look lab. The sweeper world
 ## stays loaded but hidden because each DriveLab reads its straight spec from
 ## it. The four cameras chase car pairs at lap fractions 0, 1/4, 1/2 and 3/4
 ## so each view sees different scenery; the one-view control keeps lap
