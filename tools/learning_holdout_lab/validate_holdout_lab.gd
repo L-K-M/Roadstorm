@@ -336,6 +336,12 @@ func _receipt_fixture(name: String, receipt: Dictionary, matrix: Dictionary, cre
 func _run_validator_case() -> void:
 	var test := Case.new()
 	test.name = "validator_false_pass_controls"
+	# The controls corrupt row 27 (the first Surge row) of an 81-row matrix
+	# built from the synthetic scenarios; without them that row does not exist.
+	if synthetic_scenarios.size() != 27:
+		test.check(false, "synthetic scenarios are available")
+		_add_case(test)
+		return
 	var matrix := _passing_matrix()
 	var baseline := validate(matrix, synthetic_scenarios)
 	test.check(bool(baseline.get("pass", false)), "synthetic 81-row control passes: %s" % str(baseline.get("failures", [])))
@@ -387,8 +393,9 @@ static func constant_policies() -> Array:
 
 ## Plan 13.5: run every constant policy as a full-length 27-row matrix and
 ## report its real outcome under the unchanged holdout gates. The case checks
-## that each row really executed to a terminal outcome; whether the gates
-## reject a policy is recorded for a coordinator decision, never assumed.
+## that each row really executed to a terminal outcome, and fails unless every
+## row ran at full length and the finish or recovery gates reject every
+## policy. The actual outcomes are reported either way.
 static func constant_policy_control(test: Case, scenarios: Array, decision_limit: int = 0) -> Dictionary:
 	var outcomes := []
 	var not_discriminated: Array[String] = []
@@ -429,10 +436,20 @@ static func constant_policy_control(test: Case, scenarios: Array, decision_limit
 			"termination_reasons": reasons, "gate_failures": gate_failures,
 			"rejected_by_finish_gate": finish_rejected, "rejected_by_recovery_gates": recovery_rejected,
 			"rejected_by_any_holdout_gate": not bool(result["pass"]), "matrix_rows": rows.map(_compact_row)})
-	return {"policies": outcomes.size(), "rows_per_policy": 27, "actual_rows": outcomes.size() * 27,
-		"decision_limit": decision_limit, "full_length": decision_limit == 0, "outcomes": outcomes,
+	# Counts come from the rows that actually ran: with no synthetic scenarios
+	# every policy has zero rows, which must not read as a met expectation.
+	var actual_rows: int = outcomes.reduce(func(total, outcome): return total + int(outcome["rows"]), 0)
+	var expected_rows := outcomes.size() * 27
+	var full_length := decision_limit == 0 and actual_rows == expected_rows
+	var expectation_met := full_length and not_discriminated.is_empty()
+	test.check(expectation_met,
+		"plan 13.5: no constant policy passes the finish/recovery gates (rows %d of %d, full length %s; passing: %s)"
+		% [actual_rows, expected_rows, str(full_length),
+		"none" if not_discriminated.is_empty() else ", ".join(PackedStringArray(not_discriminated))])
+	return {"policies": outcomes.size(), "rows_per_policy": 27, "expected_rows": expected_rows,
+		"actual_rows": actual_rows, "decision_limit": decision_limit, "full_length": full_length, "outcomes": outcomes,
 		"not_discriminated_by_finish_or_recovery_gates": not_discriminated,
-		"plan_13_5_expectation_met": not_discriminated.is_empty(),
+		"plan_13_5_expectation_met": expectation_met,
 		"holdout_races_executed": 0, "synthetic_seeds": "42000 + 13 * row index; never 9907-10869"}
 
 
@@ -636,8 +653,26 @@ func _make_synthetic_document() -> Dictionary:
 		var seed: int = 42000 + index * 13
 		row["seed"] = seed
 		row["id"] = "synthetic.holdout.%d" % seed
+	# The committed manifest pins the fixture files as they were when it was
+	# preregistered (b0aa78e); deliberate later changes such as the starter
+	# recipe calibration in e9729b2 make it refuse, which
+	# committed_manifest_contract reports. This private document instead
+	# declares the files its synthetic placement and policy runs actually use,
+	# so the loader, placement and validator controls are not masked by that
+	# drift. strict_loader_refusals still corrupts a pin to prove fixture_digest.
+	_pin_current_hash(document["plan"])
+	_pin_current_hash(document["engine"]["pin"])
+	var fixture: Dictionary = document["course_and_fixture"]
+	_pin_current_hash(fixture["bridge_fixture"])
+	_pin_current_hash(fixture["course"])
+	for recipe in fixture["car_recipes"]:
+		_pin_current_hash(recipe)
 	document["manifest_sha256"] = Loader.canonical_sha256(document)
 	return document
+
+
+static func _pin_current_hash(entry: Dictionary) -> void:
+	entry["sha256"] = FileAccess.get_sha256(str(entry["path"]))
 
 
 func _expect_loader_error(test: Case, code: String, mutate: Callable) -> void:
@@ -689,6 +724,7 @@ func _finish(passed: bool) -> void:
 		"holdout_races_executed": 0, "real_81_row_matrix": "deferred",
 		"manifest_sha256": Lab.COMMITTED_MANIFEST_SHA256,
 		"constant_policy_controls": {"full_length": bool(constant_policy_report.get("full_length", false)),
+			"actual_rows": int(constant_policy_report.get("actual_rows", 0)),
 			"decision_limit": constant_policy_report.get("decision_limit", -1),
 			"wall_seconds": constant_policy_report.get("wall_seconds", 0.0), "per_policy": discrimination,
 			"not_discriminated_by_finish_or_recovery_gates": constant_policy_report.get("not_discriminated_by_finish_or_recovery_gates", []),

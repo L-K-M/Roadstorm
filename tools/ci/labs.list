@@ -360,15 +360,24 @@ audio_shutdown_stress|quarantine|120|0|tools/audio_shutdown_lab/stress.gd||^AUDI
 # its wrapper selects CoreAudio on macOS). Logs
 # practice_flow_lab__practice_flow_lab{,_rerun}.log
 practice_flow|quarantine|300|0|tools/practice_flow_lab/practice_flow_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
-# Against the committed corpus, 100 of 121564 checks fail, all in
-# first_scenario_replay ("replay record 0" onwards). Log
-# demonstration_lab__validate_corpus_committed.log
+# Stale committed corpus, not a code regression: 100 of 121564 checks fail,
+# all in first_scenario_replay ("replay record 0" onwards; 20 s). The
+# corpus replays exactly through cf550b5; dde90a0 deliberately changed the
+# bridge's delayed neighbour features and ends episodes at the finish,
+# e15763a added action_decode_revision and e9729b2 recalibrated the starter
+# recipes. The generator can no longer rebuild 100-decision scenarios, and
+# m4b_holdout_v2.json pins the split hashes, so regenerating is a
+# coordinator decision. docs/evidence/quarantine-learning-20261206.md
 demonstration_corpus|quarantine|300|0|tools/demonstration_lab/validate_corpus.gd||^DEMONSTRATION_VALIDATION_SUMMARY \{"cases":[1-9][0-9]*,"cases_passed":[1-9][0-9]*,"checks":[1-9][0-9]*,"checks_failed":0,"pass":true,
-# 33 of 97 checks fail (validator_false_pass_controls,
-# constant_unsafe_policy_27_row_negative_controls, ...) and the script hits
-# "Out of bounds get index '27'" at validate_holdout_lab.gd:343. Log
-# learning_holdout_lab__validate_holdout_lab_summary.log
-learning_holdout|quarantine|600|0|tools/learning_holdout_lab/validate_holdout_lab.gd|--summary-out={out}/holdout_summary.json|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+# 2 of 1266 checks fail (280 s locally), both needing coordinator
+# decisions. "committed manifest loads: car_recipe SHA-256 mismatch":
+# m4b_holdout_v2.json (b0aa78e) pins the starter recipes that e9729b2
+# recalibrated, and re-pinning changes the preregistered digest. "plan 13.5:
+# no constant policy passes the finish/recovery gates": all six pass, the
+# open J38 prerequisite in m4b-v2-repair-integration-20261203.md. Timeout:
+# 326 s full run at fa380d3 times 2.6 for hosted runners.
+# docs/evidence/quarantine-learning-20261206.md
+learning_holdout|quarantine|900|0|tools/learning_holdout_lab/validate_holdout_lab.gd|--summary-out={out}/holdout_summary.json|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 # 1 of 272 checks fails: "missing_selection reports unknown-id". The run
 # also prints deliberate setup-refusal ERROR lines that its own runner
 # allows and this runner does not. Log

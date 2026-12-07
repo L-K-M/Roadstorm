@@ -40,6 +40,15 @@ The focused validator uses synthetic seeds 42000 through 42338. The failure
 probe uses synthetic seeds 51000 through 51442. Neither range intersects
 9907-10869 or the committed train/validation seeds.
 
+The focused validator's synthetic manifest re-pins the current plan, engine
+pin, bridge fixture, course and car recipe files, because its placement and
+constant-policy rows run on them. A change to one of those files therefore
+fails only `committed_manifest_contract`, and the loader, placement and
+validator controls still run. The train and validation corpus hashes are not
+re-pinned: the synthetic loader still checks them, so a corpus change still
+fails the synthetic cases as well. The failure probe still derives its rows
+from the committed manifest and exits 1 while that manifest refuses.
+
 ## Loader contract
 
 The canonical digest is SHA-256 over sorted compact JSON with
@@ -158,10 +167,12 @@ The focused validator runs plan control 13.5 at full length (no decision cap)
 on the 27 synthetic rows: zero intent, minimum speed (`full_brake`), maximum
 speed (`full_speed`), fixed left, fixed right and alternating. Each policy is
 judged by the unchanged per-style holdout gates. The case checks that every
-row executed to a real terminal outcome; whether the finish/recovery gates
-reject each policy is recorded in `constant_policy_controls` for a coordinator
-decision and is never assumed. See
-`docs/evidence/m4b-v2-repair-evaluation-r1-r13-20261203.md` for the outcomes.
+row executed to a real terminal outcome, and it fails unless all 162 rows ran
+at full length and the finish or recovery gates reject every policy, naming
+the policies that pass. Each policy's actual outcome is still reported in
+`constant_policy_controls`, and refusal is never assumed. See
+`docs/evidence/m4b-v2-repair-evaluation-r1-r13-20261203.md` and
+`docs/evidence/quarantine-learning-20261206.md` for the outcomes.
 
 ## Current evidence
 

@@ -2329,3 +2329,17 @@ all LLM-made assets; perceptual reviews remain not done. The first-cup
 length stays as is until the owner's own playtest. Open with the owner: the
 Thunderbrick unlock rule and the uncommitted theme set.
 [Record](evidence/owner-decisions-20261207.md).
+
+Quarantined learning labs: both stay quarantined, now with exact causes.
+The demonstration corpus no longer replays because three deliberate
+observation changes (`dde90a0`, `e15763a`, `e9729b2`) came after it was
+recorded, and regenerating it needs a revised scenario contract. The
+learning holdout's preregistered manifest pins starter car recipe hashes
+that `e9729b2` changed. Its lab no longer cascades into 33 failures and
+script errors: it reports the stale manifest, and a new check fails
+because none of the six constant policies (zero intent, full brake, full
+speed, fixed left, fixed right, alternating) is rejected by the holdout's
+finish or recovery gates since the starter recalibration. That makes the
+M4B evaluation non-discriminating until J38 fixes it on the production
+backend. StepFun's two important findings were applied; GLM found none.
+[Evidence](evidence/quarantine-learning-20261206.md).
