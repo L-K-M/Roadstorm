@@ -85,6 +85,7 @@ func run_all() -> Dictionary:
 		Callable(self, "_case_recover_off_line_and_invalid_progress"),
 		Callable(self, "_case_safety_wall_and_capability_corrections"),
 		Callable(self, "_case_safety_contact_softening_and_ram_refusal"),
+		Callable(self, "_case_safety_contact_backward_leader_speed_floor"),
 		Callable(self, "_case_safety_invalid_progress_and_zero_width"),
 		Callable(self, "_case_difficulty_ordering"),
 		Callable(self, "_case_personality_ordering"),
@@ -786,6 +787,47 @@ func _case_safety_contact_softening_and_ram_refusal() -> Dictionary:
 		case.close(ram_follow.command.throttle, 0.0, FLOAT_TOLERANCE, "ram refusal does not throttle")
 		case.close(ram_follow.command.brake, 1.0, FLOAT_TOLERANCE, "ram refusal brakes to a stop")
 	case.measurements["soft_applied_offset"] = float(soft_safety.intent.lateral.decoded_offset_m)
+	return case.result()
+
+
+# A slow car closing on a leader that rolls backward along the route, closer
+# than the follow gap: the leader's speed is the contact rule's bound, so it
+# went negative (-1.6e-8 m/s in a Jolt race), the follower refused the
+# negative target and the race ended with "planner failed". The bound stops at
+# zero: the target is a stop, never a negative speed.
+func _case_safety_contact_backward_leader_speed_floor() -> Dictionary:
+	var case := Case.new()
+	case.name = "safety_contact_backward_leader_speed_floor"
+	var profile := ClassicPlanner.DifficultyProfile.from_label("rookie")
+	for leader_speed in [-1.6e-8, -0.2]:
+		var obs := free_observation(600, "rookie")
+		obs.ego_speed_m_s = 0.6
+		# Closing at 0.6 m/s: above the leader-closing threshold, below the
+		# ram threshold, so the contact rule bounds the pace without refusing.
+		obs.neighbors.append(make_neighbor("ai.classic_1", 2.5, 0.0, leader_speed - obs.ego_speed_m_s))
+		var label := "leader speed %s" % str(leader_speed)
+		var planner := ClassicPlanner.new()
+		var plan := planner.plan(obs, ClassicPlanner.Personality.BALANCED)
+		case.check(plan.command != null, label + ": plan produces a command, not a refusal (%s %s)" % [plan.refusal_label, plan.refusal_detail])
+		if plan.intent.is_empty():
+			continue
+		var target := float(plan.intent.pace.target_speed_m_s)
+		case.check(target >= 0.0, label + ": planned target speed is not negative (got %.12f)" % target)
+		case.close(target, 0.0, FLOAT_TOLERANCE, label + ": planned target speed is a stop")
+		var intent: Dictionary = plan.intent.duplicate(true)
+		intent.pace.target_speed_m_s = obs.top_speed_m_s
+		var safety := ClassicPlanner.new().apply_safety(intent, obs, profile)
+		case.check(not safety.emergency_substituted, label + ": closing leader is bounded, not refused")
+		var applied := float(safety.intent.pace.target_speed_m_s)
+		case.check(applied >= 0.0, label + ": contact-rule target speed is not negative (got %.12f)" % applied)
+		var pace_category := ""
+		for entry in safety.corrections:
+			if String(entry.field) == "pace.target_speed_m_s":
+				pace_category = String(entry.category)
+		case.equal(pace_category, "contact_rule", label + ": the pace correction is the contact rule")
+		var follow := ClassicPlanner.new().follow(safety.intent, obs)
+		case.check(follow.accepted, label + ": follower accepts the corrected intent (%s)" % follow.refusal_detail)
+		case.measurements[label] = applied
 	return case.result()
 
 

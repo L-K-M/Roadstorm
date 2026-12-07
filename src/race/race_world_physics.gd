@@ -379,6 +379,22 @@ class Session extends RefCounted:
 		motion_plan = null
 		return result
 
+	## How far short of `motion_m` a commit from `from` stops because the hull
+	## there already overlaps static geometry; 0 when it overlaps none or the
+	## motion clears it. cast_motion ignores any body the hull starts inside
+	## (Godot's cast_motion contract), so plan() cannot see that body, while
+	## commit's move_and_collide stops at it. This asks the commit's own body
+	## motion test, with the commit's margin and contact count.
+	func inside_start_shortfall_m(from: Transform3D, motion_m: Vector3) -> float:
+		if not _usable_transform(from) or not _usable_vector(motion_m) or not _hull_overlaps(from):
+			return 0.0
+		var previous_mask := body.collision_mask
+		body.collision_mask = config.static_collision_mask
+		var collision := KinematicCollision3D.new()
+		var blocked := body.test_move(from, motion_m, collision, 0.0, false, MAX_CONTACTS_PER_SEGMENT)
+		body.collision_mask = previous_mask
+		return (motion_m - collision.get_travel()).length() if blocked else 0.0
+
 	# Some Jolt casts report a safe fraction whose endpoint still intersects.
 	# Clip only a translation with a clear preceding segment and an independently
 	# identified opposing wall witness. Otherwise retain the existing refusal.

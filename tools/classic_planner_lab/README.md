@@ -21,7 +21,7 @@ is not a driving test and does not claim M4.2 acceptance.
 | Path | Role |
 | --- | --- |
 | `src/race/classic_planner.gd` | owned component: observation decoding, tactical decisions, safety layer, follower seam, demonstration telemetry |
-| `tools/classic_planner_lab/classic_planner_lab_checks.gd` | 20 lab cases and shared assertions |
+| `tools/classic_planner_lab/classic_planner_lab_checks.gd` | 22 lab cases and shared assertions |
 | `tools/classic_planner_lab/validate_classic_planner_lab.gd` | headless `SceneTree` validation entry point |
 | `tools/classic_planner_lab/failure_probe.gd` | deliberate failing-check control, exit 3 |
 | `tools/classic_planner_lab/run_validation.sh` | frozen-source, private-cache, shared-lock runner |
@@ -160,6 +160,7 @@ exits 3.
 | `recover_off_line_and_invalid_progress` | off-line recovery steering back; invalid progress is an emergency stop |
 | `safety_wall_and_capability_corrections` | road clamp and overspeed clamp with materiality flags |
 | `safety_contact_softening_and_ram_refusal` | alongside contact softened away; deliberate ram shape refused |
+| `safety_contact_backward_leader_speed_floor` | a leader rolling backward inside the follow gap bounds the pace at a stop, never a negative target the follower would refuse |
 | `safety_invalid_progress_and_zero_width` | invalid progress, zero usable width and nonfinite observation refusals |
 | `difficulty_ordering` | traffic age, reaction delay and target-speed ordering across rookie/racer/expert |
 | `personality_ordering` | reaction and pace ordering across cautious/balanced/assertive within physical limits |

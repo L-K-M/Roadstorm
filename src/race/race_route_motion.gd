@@ -11,6 +11,10 @@ const CourseProgress := preload("res://src/course/course_progress.gd")
 const EPSILON := 1.0e-9
 const STATION_EPSILON_M := 1.0e-6
 const CONTINUITY_EPSILON_M := 1.0e-5
+## Rounding allowance of the gate station check. World positions are single
+## precision; on the six courses a point on a gate plane projected up to
+## 9.2e-5 m beyond the plane's geometric bound.
+const GATE_STATION_ROUNDING_M := 1.0e-3
 
 enum MotionKind {
 	TRAVEL,
@@ -115,6 +119,16 @@ class GateCrossing extends RefCounted:
 	var lateral_m := 0.0
 	var height_m := 0.0
 
+## A gate's crossing plane as sweep() tests it.
+class GatePlane extends RefCounted:
+	var position := Vector3.ZERO
+	var forward := Vector3.ZERO
+	var right := Vector3.ZERO
+	var up := Vector3.ZERO
+	## Largest sine of the angle between `forward` and a route chord the plane
+	## touches; bounds how far a point on the plane projects from its station.
+	var chord_sine := 0.0
+
 class TickResult extends RefCounted:
 	var status: int = Status.INVALID_INPUT
 	var projection: RouteProjection = null
@@ -142,6 +156,8 @@ var _ups := PackedVector3Array()
 var _segment_chords: Array[Vector3] = []
 var _segment_lengths_squared := PackedFloat64Array()
 var _gates: Array[CourseProgress.Gate] = []
+# The plane sweep() tests for each gate, in gate order. See _gate_plane().
+var _gate_planes: Array[GatePlane] = []
 var _lap_length_m := 0.0
 var _closed := false
 var _prestart_min_station_s := NAN
@@ -169,6 +185,7 @@ func _init(p_progress: CourseProgress.Progress, p_config: Config) -> void:
 			_segment_lengths_squared.append(chord.length_squared())
 		for gate in _progress.gates:
 			_gates.append(gate as CourseProgress.Gate)
+			_gate_planes.append(_gate_plane(gate as CourseProgress.Gate))
 		_cache_open_prestart_segment()
 
 
@@ -384,6 +401,11 @@ func sweep(
 	if not is_finite(half_width):
 		result.error = "expected gate has no valid declared cross-section"
 		return result
+	var plane: GatePlane = _gate_planes[p_next_gate_index]
+	# A point of the cross-section at lateral l and height h on the plane
+	# projects onto a chord within (|l| + |h|) * chord_sine of the station.
+	var vertical_reach := maxf(absf(_config.min_height_m), absf(_config.max_height_m))
+	var station_tolerance := (half_width + vertical_reach) * plane.chord_sine + GATE_STATION_ROUNDING_M
 
 	var station := p_previous_station_s
 	var travel_station_delta_m := 0.0
@@ -437,24 +459,33 @@ func sweep(
 
 		if segment.motion_kind != MotionKind.TRAVEL or not result.crossings.is_empty():
 			continue
-		var forward_delta := motion.dot(gate.forward)
+		var forward_delta := motion.dot(plane.forward)
 		if forward_delta <= EPSILON:
 			continue
-		var from_plane := (segment.from_position - gate.position).dot(gate.forward)
-		var to_plane := (segment.to_position - gate.position).dot(gate.forward)
+		var from_plane := (segment.from_position - plane.position).dot(plane.forward)
+		var to_plane := (segment.to_position - plane.position).dot(plane.forward)
 		if from_plane >= 0.0 or to_plane < 0.0:
 			continue
 		var gate_station := _continuous_gate_station(gate, from_projection.station_s)
+		# The segment must lie on the gate's branch: its stations must reach
+		# the gate's station, within how far the gate plane can stray from the
+		# station's projection isoline over the cross-section. On a bend the
+		# plane and the isoline disagree by up to about 1 m at the road edge
+		# (measured on the six courses), more than a tick's travel, and wide
+		# crossings were refused and later reset for a missed gate. Outside a
+		# bend, points in the wedge between two chord normals all project onto
+		# the shared sample, so a forward segment there can keep its station;
+		# only a falling station is refused.
 		if (
-			gate_station < from_projection.station_s - STATION_EPSILON_M
-			or gate_station > to_projection.station_s + STATION_EPSILON_M
-			or to_projection.station_s <= from_projection.station_s + EPSILON
+			gate_station < from_projection.station_s - station_tolerance
+			or gate_station > to_projection.station_s + station_tolerance
+			or to_projection.station_s < from_projection.station_s - EPSILON
 		):
 			continue
 		var fraction := clampf(from_plane / (from_plane - to_plane), 0.0, 1.0)
 		var crossing_point := segment.from_position.lerp(segment.to_position, fraction)
-		var lateral := (crossing_point - gate.position).dot(gate.right)
-		var height := (crossing_point - gate.position).dot(gate.up)
+		var lateral := (crossing_point - plane.position).dot(plane.right)
+		var height := (crossing_point - plane.position).dot(plane.up)
 		if absf(lateral) > half_width + EPSILON:
 			continue
 		if height < _config.min_height_m - EPSILON or height > _config.max_height_m + EPSILON:
@@ -533,6 +564,63 @@ func _lower_bound_station(p_station: float) -> int:
 		else:
 			hi = mid
 	return lo
+
+
+# CourseProgress poses a gate at its nearest frame, while RaceState, RaceRules
+# and the kinematic backend place it at its own station. The two differ for a
+# gate between frames, such as one that evenly divides a long span between
+# gate anchors (Metro Sunset gate 47 lies 3.07 m before its frame, Stormpeak
+# Finale gate 49 3.26 m). A crossing of the frame pose is then that far past the
+# gate's station, more than one tick's travel, so the station check in sweep()
+# refused every crossing and the car could never earn the gate. Such a gate's
+# plane is interpolated at its station between the two progress samples around
+# it, as project() interpolates right and up; a gate on a sample keeps its pose.
+func _gate_plane(p_gate: CourseProgress.Gate) -> GatePlane:
+	var plane := GatePlane.new()
+	if p_gate == null:
+		return plane
+	plane.position = p_gate.position
+	plane.forward = p_gate.forward
+	plane.right = p_gate.right
+	plane.up = p_gate.up
+	var station := p_gate.station_s
+	var upper := _lower_bound_station(station)
+	var last_segment := _segment_chords.size() - 1
+	if upper < _stations.size() and _stations[upper] == station:
+		# The chords into and out of the gate's sample, across a closed seam.
+		var into := upper - 1
+		var out := upper
+		if _closed and into < 0:
+			into = last_segment
+		if _closed and out > last_segment:
+			out = 0
+		plane.chord_sine = _chord_sine(plane.forward, [into, out])
+		return plane
+	if upper <= 0 or upper >= _stations.size():
+		return plane
+	var lower := upper - 1
+	var span := _stations[upper] - _stations[lower]
+	if span <= EPSILON or _samples[lower] == null or _samples[upper] == null:
+		return plane
+	var weight := (station - _stations[lower]) / span
+	plane.position = _positions[lower].lerp(_positions[upper], weight)
+	plane.forward = _samples[lower].forward.lerp(_samples[upper].forward, weight).normalized()
+	plane.right = _rights[lower].lerp(_rights[upper], weight).normalized()
+	plane.up = _ups[lower].lerp(_ups[upper], weight).normalized()
+	# A gate near either sample can reach the neighbouring chords too.
+	plane.chord_sine = _chord_sine(plane.forward, [lower - 1, lower, upper])
+	return plane
+
+
+func _chord_sine(p_forward: Vector3, p_segments: Array) -> float:
+	var normal := p_forward.normalized()
+	var sine := 0.0
+	for raw in p_segments:
+		var segment := int(raw)
+		if segment < 0 or segment >= _segment_chords.size() or _segment_lengths_squared[segment] <= EPSILON * EPSILON:
+			continue
+		sine = maxf(sine, normal.cross(_segment_chords[segment].normalized()).length())
+	return sine
 
 
 func _continuous_gate_station(p_gate: CourseProgress.Gate, p_near_station: float) -> float:

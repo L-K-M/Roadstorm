@@ -21,6 +21,7 @@ const TickProfiler := preload("res://src/race/race_tick_profiler.gd")
 const PHASE_TRAVEL := 0
 const PHASE_CORRECTION := 1
 const MAX_SLIDE_LEGS := 2
+const INSIDE_START_REASON := "chained leg starts inside static geometry"
 
 enum Status {
 	COMMITTED,
@@ -145,6 +146,7 @@ class Result extends RefCounted:
 class _CachedPlan extends RefCounted:
 	var body: CharacterBody3D
 	var hull_shape: BoxShape3D
+	var hull_size := Vector3.ZERO
 	var start_transform := Transform3D()
 	var proposed_transform := Transform3D()
 	var plan: RaceWorldPhysics.Plan
@@ -195,8 +197,9 @@ func set_tick_profiler(p_profiler: TickProfiler) -> void:
 ## that static geometry and `world_config` do not change. Plans are not
 ## mutated after planning, including by a commit. Disabling clears what was
 ## kept.
-## - Initial plans are reused while the body, hull, body pose and proposed
-##   transform equal (`==`) those the plan was computed from.
+## - Initial plans are reused while the body and hull are the same objects
+##   and the hull size, body pose and proposed transform are bit-identical
+##   to those the plan was computed from (a signed-zero difference counts).
 ## - The final-phase slide legs of a submission refused in its final phase
 ##   are reused for a car whose body, hull and hull size, tick-start
 ##   transform, start heading, resolver travel, correction and final heading
@@ -371,8 +374,14 @@ func _initial_plan(car: CarInput) -> RaceWorldPhysics.Plan:
 	var start := car.body.global_transform
 	if _reuse_initial_plans:
 		var cached := _initial_plan_cache.get(car.id) as _CachedPlan
+		# `==` treats -0.0 as 0.0, so a match is confirmed byte for byte, as
+		# in _final_leg_key(). The cheap `==` test runs first and rejects
+		# every car that moved, so only a resubmission or a parked car pays
+		# for the bytes.
 		if cached != null and cached.body == car.body and cached.hull_shape == car.hull_shape \
-				and cached.start_transform == start and cached.proposed_transform == car.proposed_transform:
+				and cached.start_transform == start and cached.proposed_transform == car.proposed_transform \
+				and var_to_bytes([cached.hull_size, cached.start_transform, cached.proposed_transform]) \
+					== var_to_bytes([car.hull_shape.size, start, car.proposed_transform]):
 			return cached.plan
 	var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
 	var plan := session.plan(car.proposed_transform)
@@ -380,6 +389,7 @@ func _initial_plan(car: CarInput) -> RaceWorldPhysics.Plan:
 		var entry := _CachedPlan.new()
 		entry.body = car.body
 		entry.hull_shape = car.hull_shape
+		entry.hull_size = car.hull_shape.size
 		entry.start_transform = start
 		entry.proposed_transform = car.proposed_transform
 		entry.plan = plan
@@ -571,6 +581,22 @@ func _plan_slide_leg(
 		if plan.status != RaceWorldPhysics.Status.PLANNED:
 			_last_plan_error = plan.reason
 			return plans
+		# A leg chained from a planned endpoint, such as a correction after a
+		# grazing wall contact, can start inside the wall: the planned contact
+		# endpoint is within single-precision rounding of the wall (0.06 mm
+		# resolution 750 m from the origin). The plan's casts ignore that
+		# wall, so a leg driving into it plans as free travel, the commit
+		# stops at the wall and the whole tick fails (a 0.037 m discrepancy
+		# ended a Canyon Voltage race). Refuse the leg here instead, so the
+		# car takes the final-plan recovery. Only a leg that moves more than
+		# the commit tolerance can exceed it, so shorter legs skip the query.
+		if cursor != session.start_transform \
+				and plan.accepted_motion_m.length() > RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M:
+			var shortfall := session.inside_start_shortfall_m(cursor, plan.accepted_motion_m)
+			if shortfall > RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M:
+				_last_plan_error = "%s; the commit would stop %.6f m short" % [INSIDE_START_REASON, shortfall]
+				var refused: Array[RaceWorldPhysics.Plan] = []
+				return refused
 		plans.append(plan)
 		var remaining := target_origin - plan.accepted_transform.origin
 		if remaining.length() <= RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M:

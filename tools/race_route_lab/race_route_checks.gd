@@ -10,6 +10,11 @@ const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 
 const SOURCE_PATH := "res://content/courses/riviera_run.json"
 const SAMPLE_SPACING_M := 2.0
+# The race courses' frame spacing; an authored gate between two frames is
+# posed at the nearer one, as Metro Sunset gate 47 and Stormpeak Finale gate 49.
+const COURSE_SAMPLE_SPACING_M := 8.0
+const OFF_FRAME_GATE_STATION_M := 205.0
+const BEND_ANGLE_RAD := 0.2
 const EPSILON := 1.0e-4
 
 class Case extends RefCounted:
@@ -59,6 +64,8 @@ func run_all() -> Dictionary:
 		Callable(self, "_case_riviera_seam_and_projection"),
 		Callable(self, "_case_bounds_and_required_limits"),
 		Callable(self, "_case_synthetic_overpass_hairpin"),
+		Callable(self, "_case_off_frame_gate_station_plane"),
+		Callable(self, "_case_bend_gate_wedge_and_tilted_plane"),
 	]:
 		var result: Dictionary = call.call()
 		case_results.append(result)
@@ -274,6 +281,150 @@ func _case_synthetic_overpass_hairpin() -> Dictionary:
 	return c.result()
 
 
+# A gate whose station lies between frames is posed at the nearer frame, here
+# 3 m past its station. Its plane must be at its station: a car passing that
+# station earns it, and crossing the frame pose earns nothing.
+func _case_off_frame_gate_station_plane() -> Dictionary:
+	var c := Case.new()
+	c.name = "off_frame_gate_station_plane"
+	var progress := _build_riviera(COURSE_SAMPLE_SPACING_M, [0.0, 100.0, OFF_FRAME_GATE_STATION_M])
+	c.check(progress != null, "8 m Riviera with an authored gate between frames builds")
+	if progress == null:
+		return c.result()
+	var gate := progress.gate(2)
+	var frame_station := progress.progress_sample(gate.frame_index).station_s
+	c.close(frame_station - gate.station_s, 3.0, EPSILON, "the gate pose is its nearest frame, 3 m past its station")
+	var local := RaceRouteMotion.new(progress, route_config)
+	for lateral in [0.0, -3.0, 3.0]:
+		var label := "lateral %.1f m: " % lateral
+		var segments: Array[RaceRouteMotion.AcceptedSegment] = [
+			RaceRouteMotion.AcceptedSegment.make(
+				_route_point(progress, gate.station_s - 0.3, lateral),
+				_route_point(progress, gate.station_s + 0.3, lateral)
+			),
+		]
+		var result: RaceRouteMotion.TickResult = local.sweep(gate.station_s - 0.3, segments, 0, 2)
+		c.check(result.get_ok(), label + "sweep across the gate's station succeeds: " + result.error)
+		c.check(result.crossings.size() == 1, label + "passing the gate's station earns the gate")
+		if result.crossings.size() == 1:
+			c.close(result.crossings[0].station_s, gate.station_s, 1.0e-3, label + "crossing at the gate's own station")
+			c.close(result.crossings[0].within_segment_fraction, 0.5, 1.0e-3, label + "crossing halfway along the segment")
+	var at_frame: Array[RaceRouteMotion.AcceptedSegment] = [
+		RaceRouteMotion.AcceptedSegment.make(
+			_route_point(progress, frame_station - 0.3, 0.0),
+			_route_point(progress, frame_station + 0.3, 0.0)
+		),
+	]
+	var frame_result: RaceRouteMotion.TickResult = local.sweep(frame_station - 0.3, at_frame, 0, 2)
+	c.check(frame_result.get_ok(), "sweep across the frame pose succeeds")
+	c.check(frame_result.crossings.is_empty(), "crossing the nearest-frame pose earns nothing")
+	c.measure("frame_offset_m", frame_station - gate.station_s)
+	if fail_case == c.name:
+		c.check(false, "deliberate failure control")
+	return c.result()
+
+
+# A gate on the sample where the road bends. Outside the bend, every point
+# between the two chord normals projects onto that sample, so a forward segment
+# there keeps its station. With a plane that is not normal to the outgoing
+# chord, a wide crossing inside the bend starts past the gate's station. Both
+# must still earn the gate; a segment short of the plane and a reverse segment
+# must not.
+func _case_bend_gate_wedge_and_tilted_plane() -> Dictionary:
+	var c := Case.new()
+	c.name = "bend_gate_wedge_and_tilted_plane"
+	var config := _make_config()
+	var incoming := Vector3(0.0, 0.0, -1.0)
+	var outgoing := Vector3(sin(BEND_ANGLE_RAD), 0.0, -cos(BEND_ANGLE_RAD))
+	var bisector := (incoming + outgoing).normalized()
+
+	var wedge_course := _make_synthetic_bend(bisector)
+	var wedge_route := RaceRouteMotion.new(wedge_course, config)
+	var gate := wedge_course.gate(0)
+	var outside_from := gate.position - gate.right * 3.5 - bisector * 0.3
+	var outside_to := gate.position - gate.right * 3.5 + bisector * 0.3
+	var from_projection: RaceRouteMotion.RouteProjection = wedge_route.project(gate.station_s, outside_from)
+	var to_projection: RaceRouteMotion.RouteProjection = wedge_route.project(gate.station_s, outside_to)
+	c.check(from_projection.get_ok() and to_projection.get_ok(), "outside wedge points project")
+	c.close(from_projection.station_s, gate.station_s, EPSILON, "outside wedge segment starts at the gate's sample")
+	c.close(to_projection.station_s, gate.station_s, EPSILON, "outside wedge segment ends at the gate's sample")
+	var wedge: Array[RaceRouteMotion.AcceptedSegment] = [
+		RaceRouteMotion.AcceptedSegment.make(outside_from, outside_to),
+	]
+	var wedge_result: RaceRouteMotion.TickResult = wedge_route.sweep(gate.station_s, wedge, 0, 0)
+	c.check(wedge_result.get_ok(), "outside wedge sweep succeeds: " + wedge_result.error)
+	c.check(wedge_result.crossings.size() == 1, "a forward crossing inside the wedge earns the gate")
+
+	var tilted_course := _make_synthetic_bend(incoming)
+	var tilted_route := RaceRouteMotion.new(tilted_course, config)
+	var tilted := tilted_course.gate(0)
+	var inside_from := tilted.position + tilted.right * 3.5 - incoming * 0.2
+	var inside_to := tilted.position + tilted.right * 3.5 + incoming * 0.2
+	var inside_start: RaceRouteMotion.RouteProjection = tilted_route.project(tilted.station_s, inside_from)
+	c.check(inside_start.get_ok(), "inside bend point projects")
+	c.check(inside_start.station_s > tilted.station_s + 0.3, "the inside crossing starts past the gate's station (%.3f)" % inside_start.station_s)
+	var inside: Array[RaceRouteMotion.AcceptedSegment] = [
+		RaceRouteMotion.AcceptedSegment.make(inside_from, inside_to),
+	]
+	var inside_result: RaceRouteMotion.TickResult = tilted_route.sweep(inside_start.station_s, inside, 0, 0)
+	c.check(inside_result.get_ok(), "inside bend sweep succeeds: " + inside_result.error)
+	c.check(inside_result.crossings.size() == 1, "a wide forward crossing inside the bend earns the gate")
+	var short: Array[RaceRouteMotion.AcceptedSegment] = [
+		RaceRouteMotion.AcceptedSegment.make(inside_from - incoming * 0.4, inside_from),
+	]
+	c.check(tilted_route.sweep(inside_start.station_s, short, 0, 0).crossings.is_empty(), "a segment short of the plane earns nothing")
+	var reverse: Array[RaceRouteMotion.AcceptedSegment] = [
+		RaceRouteMotion.AcceptedSegment.make(inside_to, inside_from),
+	]
+	c.check(tilted_route.sweep(inside_start.station_s, reverse, 0, 0).crossings.is_empty(), "a reverse crossing earns nothing")
+	c.measure("inside_start_station_m", inside_start.station_s)
+	if fail_case == c.name:
+		c.check(false, "deliberate failure control")
+	return c.result()
+
+
+# A point on the sampled route: the chord position and interpolated right axis
+# at a station, as RaceRouteMotion.project() reads them.
+func _route_point(p_progress: CourseProgress.Progress, p_station: float, p_lateral: float) -> Vector3:
+	for index in range(p_progress.progress_sample_count - 1):
+		var a := p_progress.progress_sample(index)
+		var b := p_progress.progress_sample(index + 1)
+		if p_station < a.station_s or p_station > b.station_s:
+			continue
+		var weight := (p_station - a.station_s) / (b.station_s - a.station_s)
+		var right := a.right.lerp(b.right, weight).normalized()
+		return a.position.lerp(b.position, weight) + right * p_lateral
+	return Vector3(NAN, NAN, NAN)
+
+
+# An open road of 8 m chords that bends right by BEND_ANGLE_RAD at station 16,
+# with one gate on that sample whose plane normal is `p_gate_forward`.
+func _make_synthetic_bend(p_gate_forward: Vector3) -> CourseProgress.Progress:
+	var incoming := Vector3(0.0, 0.0, -1.0)
+	var outgoing := Vector3(sin(BEND_ANGLE_RAD), 0.0, -cos(BEND_ANGLE_RAD))
+	var corner := incoming * 16.0
+	var positions := [Vector3.ZERO, incoming * 8.0, corner, corner + outgoing * 8.0, corner + outgoing * 16.0]
+	var forwards := [incoming, incoming, (incoming + outgoing).normalized(), outgoing, outgoing]
+	var samples: Array[CourseProgress.ProgressSample] = []
+	for index in range(positions.size()):
+		var forward: Vector3 = forwards[index]
+		var right := forward.cross(Vector3.UP).normalized()
+		var up := right.cross(forward).normalized()
+		var station := 8.0 * index
+		samples.append(CourseProgress.ProgressSample.make(
+			index, index, station, 0.0, station, station / 32.0,
+			positions[index], forward, right, up, 10.0, 0.0, 0.0, "synthetic", "asphalt", "regular"
+		))
+	var gate_right := p_gate_forward.cross(Vector3.UP).normalized()
+	var gate := CourseProgress.Gate.make(
+		0, "synthetic.bend", 16.0, 16.0, 0.5, 2, corner, p_gate_forward, gate_right,
+		gate_right.cross(p_gate_forward).normalized(), 10.0, "checkpoint", "synthetic", false
+	)
+	return CourseProgress.Progress.make(
+		"course.synthetic_bend", "1", false, 32.0, 0, {}, samples, [gate], [], [], null, {}
+	)
+
+
 func _make_config() -> RaceRouteMotion.Config:
 	var config := RaceRouteMotion.Config.new()
 	config.search_radius_m = 4.0
@@ -288,25 +439,32 @@ func _make_config() -> RaceRouteMotion.Config:
 	return config
 
 
-func _build_riviera() -> CourseProgress.Progress:
+# `p_gate_stations` lists authored gate stations before the course end, which
+# is appended; empty keeps the generated 100 m gates.
+func _build_riviera(p_spacing_m := SAMPLE_SPACING_M, p_gate_stations: Array = []) -> CourseProgress.Progress:
 	var text := FileAccess.get_file_as_string(SOURCE_PATH)
 	var parsed := RoadSourceDocument.parse_json(text)
 	if not bool(parsed.get("ok", false)):
 		return null
-	var arc := RoadArcSampler.build_uniform_table(parsed["document"], SAMPLE_SPACING_M)
+	var arc := RoadArcSampler.build_uniform_table(parsed["document"], p_spacing_m)
 	if not bool(arc.get("ok", false)):
 		return null
 	var frames := RoadTransportFrame.build_closed_frame_table(arc["table"])
 	if not bool(frames.get("ok", false)):
 		return null
-	var built := CourseProgress.build_progress(frames["frame_table"], {
+	var options := {
 		CourseProgress.OPTION_GATE_SPACING_M: 100.0,
 		CourseProgress.OPTION_SECTOR_COUNT: 4,
 		CourseProgress.OPTION_RESET_ANCHOR_SPACING_M: 50.0,
 		CourseProgress.OPTION_GRID_COLUMNS: 2,
 		CourseProgress.OPTION_GRID_ROWS: 4,
 		CourseProgress.OPTION_GRID_MAX_SLOTS: 8,
-	})
+	}
+	if not p_gate_stations.is_empty():
+		var stations := p_gate_stations.duplicate()
+		stations.append(frames["frame_table"].total_length_m)
+		options[CourseProgress.OPTION_GATE_STATIONS_M] = stations
+	var built := CourseProgress.build_progress(frames["frame_table"], options)
 	return built["progress"] if bool(built.get("ok", false)) else null
 
 

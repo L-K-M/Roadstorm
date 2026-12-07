@@ -51,6 +51,22 @@ The normal span is `gate.width_m / 2 + runoff_m`; an explicit per-gate entry in
 `limits_by_gate_index` replaces that half-width when an exact profile exists.
 Missing limits are refused rather than silently treated as a centreline gate.
 
+## Gate planes and the station check
+
+A crossing is the forward crossing of the gate's plane inside that
+cross-section, by a segment whose projected stations reach the gate's station.
+`CourseProgress` poses a gate at its nearest frame; a gate between frames gets
+its plane interpolated at its own station, where RaceState, RaceRules and the
+kinematic backend place it. The station check allows
+`(half-width + vertical reach) * sin(angle between the plane normal and the
+adjacent chords)` plus 1 mm for single-precision rounding, the most a point of
+the cross-section on the plane can project away from the gate's station, and
+accepts a segment whose station does not advance (outside a bend, every point
+between two chord normals projects onto the shared sample). The
+`off_frame_gate_station_plane` and `bend_gate_wedge_and_tilted_plane` cases
+cover the three ways a legal crossing used to be refused; all three left Jolt
+cars resetting for a missed gate (2026-12-07 Jolt defects evidence).
+
 ## Validation
 
 Run from a private `git archive` snapshot with the pinned Godot 4.7.2 binary and

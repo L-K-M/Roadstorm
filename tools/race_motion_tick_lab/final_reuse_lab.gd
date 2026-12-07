@@ -15,6 +15,10 @@ extends "res://tools/race_motion_tick_lab/heading_reuse_lab.gd"
 ## The matcher is also checked directly with resolver outcomes that differ
 ## from the planned one only in travel, correction or final heading,
 ## including signed-zero-only differences.
+##
+## The `initial_plan_exact_match` case checks the initial-plan cache the
+## same way: a cached plan is returned only while the body pose, proposed
+## transform and hull size are bit-identical to those it was planned from.
 
 const MOVER := "a.mover"
 const STUCK := "b.stuck"
@@ -33,6 +37,7 @@ func _ready() -> void:
 	for edit in ["unchanged", "pose_shift", "pose_signed_zero", "start_heading_change",
 			"start_heading_signed_zero", "travel_change"]:
 		await _run_reuse_case(edit)
+	await _run_initial_plan_case()
 	print("FINAL_REUSE_SUMMARY " + JSON.stringify({
 		"schema": "roadstorm.final_reuse.summary.v1",
 		"engine": Engine.get_version_info()["string"],
@@ -172,6 +177,54 @@ func _run_reuse_case(edit: String) -> void:
 	await _free_world()
 
 
+## Each edit is made in place on the same CarInput, body and hull, so only
+## the pose and size part of the cache match can refuse the cached plan.
+## `==` treats -0.0 as 0.0, so a signed-zero edit is planned again only
+## with a byte-exact match.
+func _run_initial_plan_case() -> void:
+	case_id = "initial_plan_exact_match"
+	_cases_run += 1
+	var inputs := _build_world()
+	var mover := inputs[0]
+	var coordinator := RaceMotionTick.new(_config())
+	coordinator.set_initial_plan_reuse(true)
+	var cached := coordinator._initial_plan(mover)
+	check(cached.status == RaceWorldPhysics.Status.PLANNED, "the mover's initial plan is planned")
+	check(is_same(coordinator._initial_plan(mover), cached), "an unchanged input reuses the cached plan")
+
+	mover.proposed_transform.origin.x = negative_zero()
+	check(signbit_of(mover.proposed_transform.origin.x), "the edit sets proposed x to -0.0")
+	cached = _check_replanned(coordinator, mover, cached, "proposed x 0.0 to -0.0")
+	mover.proposed_transform.origin.x = 0.0
+	cached = _check_replanned(coordinator, mover, cached, "proposed x -0.0 to 0.0")
+	mover.proposed_transform.basis.x.y = negative_zero()
+	check(signbit_of(mover.proposed_transform.basis.x.y), "the edit sets a proposed basis entry to -0.0")
+	cached = _check_replanned(coordinator, mover, cached, "proposed basis x.y 0.0 to -0.0")
+
+	# A top-level body's global pose is its own, so the -0.0 survives
+	# instead of being summed with the parent's +0.0 terms.
+	mover.body.top_level = true
+	mover.body.position.x = negative_zero()
+	check(signbit_of(mover.body.global_transform.origin.x), "the edit sets the body pose x to -0.0")
+	cached = _check_replanned(coordinator, mover, cached, "body pose x 0.0 to -0.0")
+
+	mover.proposed_transform.origin.z = float32_step_toward_zero(mover.proposed_transform.origin.z)
+	cached = _check_replanned(coordinator, mover, cached, "proposed z one step")
+	mover.hull_shape.size.x = float32_step_toward_zero(HULL.x)
+	check(mover.hull_shape.size.x != HULL.x, "the edit narrows the hull by one step")
+	cached = _check_replanned(coordinator, mover, cached, "hull width one step")
+	await _free_world()
+
+
+func _check_replanned(coordinator: RaceMotionTick, mover: RaceMotionTick.CarInput,
+		previous: RaceWorldPhysics.Plan, edit: String) -> RaceWorldPhysics.Plan:
+	var plan := coordinator._initial_plan(mover)
+	check(not is_same(plan, previous), "%s is planned again" % edit)
+	check(plan.status == RaceWorldPhysics.Status.PLANNED, "%s plans" % edit)
+	check(is_same(coordinator._initial_plan(mover), plan), "the new plan is reused while %s holds" % edit)
+	return plan
+
+
 ## Bytes of the resolver outcome fields the legs are planned from.
 func _outcome_key(outcome: CarCarResolver.ParticipantOutcome) -> PackedByteArray:
 	if outcome == null:
@@ -224,3 +277,14 @@ static func negative_zero() -> float:
 	var value: float = bytes_to_var(PackedByteArray([3, 0, 0, 0, 0, 0, 0, 128]))
 	assert(signbit_of(value))
 	return value
+
+
+## The adjacent single-precision value toward zero of a nonzero value, the
+## smallest change a Vector3 component can carry.
+static func float32_step_toward_zero(value: float) -> float:
+	assert(value != 0.0)
+	var bytes := PackedByteArray()
+	bytes.resize(4)
+	bytes.encode_float(0, value)
+	bytes.encode_u32(0, bytes.decode_u32(0) - 1)
+	return bytes.decode_float(0)

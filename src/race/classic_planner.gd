@@ -1290,7 +1290,11 @@ func _analyze_contact(
 				0.0, (route_gap - MIN_FOLLOW_GAP_M) / FOLLOW_TIME_S
 			)
 			safe = maxf(safe, leader_speed - closing_speed * 0.5)
-			safe_speed = minf(safe_speed, safe)
+			# A leader rolling backward along the route, closer than the follow
+			# gap, makes this bound negative (a Jolt rebound left -1.6e-8 m/s).
+			# A target speed is never negative and the follower refuses one;
+			# following such a leader means stopping.
+			safe_speed = minf(safe_speed, maxf(0.0, safe))
 		if absf(route_gap) > CONTACT_ROUTE_WINDOW_M:
 			continue
 		if absf(safe_offset - neighbour.lateral_gap_m) >= required:

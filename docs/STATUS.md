@@ -2524,3 +2524,24 @@ a Jolt reset landed one tick ahead was fixed; its held-key re-pause was
 not reproduced and is now covered by a test; its key-echo claim was
 refuted (`is_action_pressed` ignores echo events by default). Both
 reviewers passed round 2. [Evidence](evidence/race-controls-20261207.md).
+
+Jolt race backend defects: with the opt-in Jolt backend, AI-only races
+now finish with all eight cars on all six courses, seeds 1 to 3, where
+Metro Sunset and Stormpeak Finale had no finisher and the other courses
+lost cars. The route sweep tested each gate against a plane at the wrong
+station, so cars missed gates and were reset; gate planes now sit at the
+gate's own station. A blocked recovery anchor is retried up to 2 m back
+along the route instead of looping, the Classic planner's contact speed
+bound is floored at zero, a chained slide leg that starts inside static
+geometry is refused instead of ending the race, Jolt's stuck-car recovery
+now starts from the committed pose like the manual reset, and the
+initial-plan cache matches transforms bit-exactly. Jolt is still slower
+than kinematic (first finisher 0.9 to 17 s behind) and makes 8 to 28
+invalid-world recoveries per race. A car glued to a wall at speed (item 4)
+is root-caused but not fixed, and the `cosmetic_race_integration` pacing
+dependence is a lab-only cause, documented, not changed. Kinematic traces
+and digests are unchanged; the production backend stays kinematic. The
+coordinator reproduced the 72 races and every digest. StepFun and
+DeepSeek passed round 1 with minors; one evidence wording fix was applied
+and the rest are recorded as open.
+[Evidence](evidence/jolt-defects-20261207.md).

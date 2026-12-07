@@ -30,6 +30,13 @@ const MAX_FOOTPRINT_RISE_M := 0.36
 const MAX_OPEN_FOOTPRINT_RISE_M := 0.8
 const SUPPORT_CLEARANCE_MARGIN_M := 0.4
 const MAX_INVALID_WORLD_RECOVERIES_PER_TICK := 8
+# A blocked recovery anchor is retried this far back along the route, in
+# ANCHOR_SETBACK_STEPS steps, before the last committed pose is used.
+const ANCHOR_SETBACK_M := 0.5
+const ANCHOR_SETBACK_STEPS := 4
+# Key of the refused-attempt result naming cars the rules found stuck after
+# their own motion; step() repeats the attempt without that motion.
+const STUCK_AFTER_MOTION_KEY := "stuck_after_motion"
 
 ## Only trusted host setup may preserve its already validated initial offsets.
 ## All normal grid placement and later recovery retain the historical clamp.
@@ -280,7 +287,39 @@ func _place_initial_or_recovery(id: String, station: float, lateral: float, p_pl
 	if not is_instance_valid(item.body):
 		return "Jolt racer body was freed: " + id
 	var legal_lateral: float = lateral if p_placement == InitialPlacement.PRESERVE_PREPARED else owner_simulation()._road_lateral(station, lateral)
-	var pose = _route_transform(station, legal_lateral, _route_heading(station))
+	var pose: Variant = _route_anchor(item, station, legal_lateral)
+	if pose == null:
+		return "no static road beneath racer " + id
+	if _install_safe_anchor(item, pose):
+		return ""
+	if item.last_safe_transform == Transform3D():
+		return "no static-safe anchor for racer " + id
+	# A route anchor can be blocked even when the road ray hits. The road
+	# collision creases at progress samples, and a hull placed on the slope
+	# just before a crease can touch the next face: on Alpine Switchback and
+	# Canyon Voltage the centre anchor is blocked in bands up to 0.75 m long
+	# that end at a sample. Try the anchor a little further back first: the
+	# last committed pose below can be one the car cannot leave (beside a
+	# wall, where its next move overlapped), and recovering there again and
+	# again kept a car from finishing. Behind the requested station the car
+	# never gains progress; place_on_route() credits the accepted pose.
+	for step in range(1, ANCHOR_SETBACK_STEPS + 1):
+		var back := station - float(step) * ANCHOR_SETBACK_M
+		if back < 0.0 and not owner_simulation().progress.closed:
+			break
+		var back_lateral: float = lateral if p_placement == InitialPlacement.PRESERVE_PREPARED else owner_simulation()._road_lateral(back, lateral)
+		var back_pose: Variant = _route_anchor(item, back, back_lateral)
+		if back_pose != null and _install_safe_anchor(item, back_pose):
+			return ""
+	# Fall back to the last committed static-safe pose without changing progress.
+	if _install_safe_anchor(item, item.last_safe_transform):
+		return ""
+	return "no static-safe anchor for racer " + id
+
+# The route pose at (station, lateral) dropped onto the static road below it,
+# or null when no road is beneath it. Moves the body.
+func _route_anchor(item: CarBody, station: float, lateral: float) -> Variant:
+	var pose = _route_transform(station, lateral, _route_heading(station))
 	pose.origin.y += 3.0
 	item.body.global_transform = pose
 	var space := item.body.get_world_3d().direct_space_state
@@ -291,16 +330,10 @@ func _place_initial_or_recovery(id: String, station: float, lateral: float, p_pl
 	query.collide_with_areas = false
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
-		return "no static road beneath racer " + id
+		return null
 	pose.origin = hit["position"] + Vector3.UP * (0.5 * item.shape.size.y + GROUND_CLEARANCE_M)
 	pose.origin.y += _planar_footprint_rise(item, pose.basis, hit["normal"])
-	if _install_safe_anchor(item, pose):
-		return ""
-	# A route anchor can be blocked by scenery even when the road ray hits.
-	# Fall back to the last committed static-safe pose without changing progress.
-	if item.last_safe_transform != Transform3D() and _install_safe_anchor(item, item.last_safe_transform):
-		return ""
-	return "no static-safe anchor for racer " + id
+	return pose
 
 func _install_safe_anchor(item: CarBody, pose: Transform3D) -> bool:
 	item.body.global_transform = pose
@@ -337,6 +370,28 @@ func step(p_overrides: Dictionary) -> Dictionary:
 		return _refuse(setup_error)
 	if owner_simulation().state.phase != RaceState.Phase.RUNNING:
 		return _step_countdown()
+	if _profiler != null:
+		_profiler.begin_tick()
+	# A car the rules find stuck after its own motion must not recover from
+	# that motion, which could place it ahead of where it stuck. The attempt
+	# is rolled back and repeated with each such car proposing no motion, so
+	# it recovers from its committed pose, as the kinematic backend recovers
+	# from the committed pre-tick state. Every repeat adds at least one car,
+	# so a tick makes at most one attempt more than it has active cars.
+	var stuck_resets: Dictionary = {}
+	var result := _attempt_running(p_overrides, stuck_resets)
+	while result.has(STUCK_AFTER_MOTION_KEY):
+		for id in result[STUCK_AFTER_MOTION_KEY]:
+			stuck_resets[id] = true
+		result = _attempt_running(p_overrides, stuck_resets)
+	if _profiler != null:
+		_profiler.end_tick()
+	return result
+
+# One transactional attempt at a running tick. A refused attempt, including
+# one returned for a stuck car, restores every car, rules and recovery
+# record it touched.
+func _attempt_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dictionary:
 	var previous_recovery_count := invalid_world_recoveries
 	var previous_recoveries: Array[String] = last_invalid_world_recoveries.duplicate()
 	var previous_motion_result := last_result
@@ -345,9 +400,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	_tick_car_journal.clear()
 	_tick_provisional = true
 	_rules_checkpoint_active = false
-	if _profiler != null:
-		_profiler.begin_tick()
-	var result := _step_running(p_overrides)
+	var result := _step_running(p_overrides, p_stuck_resets)
 	# Plan reuse is scoped to this tick's submissions, including refusals.
 	if motion != null:
 		motion.set_initial_plan_reuse(false)
@@ -366,11 +419,9 @@ func step(p_overrides: Dictionary) -> Dictionary:
 	_tick_car_journal.clear()
 	_tick_provisional = false
 	_rules_checkpoint_active = false
-	if _profiler != null:
-		_profiler.end_tick()
 	return result
 
-func _step_running(p_overrides: Dictionary) -> Dictionary:
+func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dictionary:
 	# The caller holds the simulation for the whole step; resolve it once.
 	var sim = owner_simulation()
 	last_invalid_world_recoveries = []
@@ -430,11 +481,13 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			start = item.body.global_transform
 			proposals.append(_zero_input(str(id), item, start))
 			continue
-		if sim.has_manual_reset_request(str(id)):
+		if sim.has_manual_reset_request(str(id)) or p_stuck_resets.has(id):
 			# A manual reset recovers from the committed pre-tick progress and
 			# pose, as on the kinematic backend: the car proposes no motion this
 			# tick, so like a held car it gains no distance or crossing, and the
-			# rule recovery below places it from there.
+			# rule recovery below places it from there. A car the rules found
+			# stuck after its motion in an earlier attempt at this tick (see
+			# step()) recovers the same way.
 			recovered[id] = true
 			proposals.append(_zero_input(str(id), item, start))
 			continue
@@ -760,6 +813,12 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		_profiler.lap(TickProfiler.Phase.RULES)
 	if not bool(rule_result.get("ok", false)):
 		return rule_result
+	var stuck_after_motion: Array[String] = []
+	for id in rules_input:
+		if rule_result["decisions"][id].stuck and not recovered.has(id):
+			stuck_after_motion.append(str(id))
+	if not stuck_after_motion.is_empty():
+		return {"ok": false, STUCK_AFTER_MOTION_KEY: stuck_after_motion}
 	# RaceRules also returns each decision's dictionary. The result is
 	# discarded after this loop, so the dictionary is used without rebuilding.
 	var decision_dicts: Dictionary = rule_result.get("decision_dicts", {})
@@ -771,7 +830,7 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		runtime.last_rules = decision_dicts[id] if decision_dicts.has(id) else decision.to_dictionary()
 		# A manual reset is the same rule recovery (RaceSimulation header).
 		var manual: bool = sim.has_manual_reset_request(str(id))
-		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck or manual:
+		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck or manual or p_stuck_resets.has(id):
 			manual_resets += int(manual)
 			sim._recover(participant, runtime, decision)
 			var error := place_on_route(str(id), runtime.station_m, runtime.lateral_m)

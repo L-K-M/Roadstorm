@@ -16,6 +16,14 @@ with plan reuse enabled: after the refused car is deactivated and another
 car is edited in place, that car reuses its earlier legs only when every
 input they were planned from is bit-identical, and each resubmitted result
 equals, byte for byte, a fresh coordinator's result in an identical world.
+Its `initial_plan_exact_match` case checks the initial-plan cache: a cached
+plan is returned only while the body pose, proposed transform and hull size
+are bit-identical, so a signed-zero or one-step edit is planned again.
+
+`inside_start_lab_entry.gd` (registry row `race_motion_inside_start`) checks
+that a final-phase leg chained from a planned endpoint lying inside a wall is
+refused when the commit's body motion test would stop it short, while legs
+leaving the wall and legs from the committed pose are still planned.
 
 Run from an isolated source snapshot containing the overlay:
 
