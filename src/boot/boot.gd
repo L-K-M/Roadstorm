@@ -15,12 +15,24 @@ extends Node
 ## splash/branding pass belongs to M5 presentation work.
 @export var hold_frames: int = 2
 
+## Packed self-test for exported builds (tools/export_smoke --journey). It is
+## loaded only when the user arguments ask for it, so a normal boot never
+## loads the race code here.
+const JOURNEY_SCRIPT_PATH := "res://src/boot/native_journey.gd"
+const JOURNEY_FLAG := "--roadstorm-journey"
+
 var _frames_held: int = 0
 var _handed_off: bool = false
 
 
 func _ready() -> void:
 	print("[boot] Roadstorm Racer!")
+	var user_args := OS.get_cmdline_user_args()
+	if user_args.is_empty() or user_args[0] != JOURNEY_FLAG:
+		return
+	_handed_off = true
+	var journey_script := load(JOURNEY_SCRIPT_PATH) as GDScript
+	add_child(journey_script.new() as Node)
 
 
 func _process(_delta: float) -> void:

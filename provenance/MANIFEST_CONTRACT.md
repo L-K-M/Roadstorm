@@ -64,7 +64,7 @@ discoverable.
 | Generation | Generator version, recipe, seed, input asset IDs, exact regeneration command, tool/encoder versions |
 | Technical | Dimensions, triangle/material counts, LODs, duration, sample rate/channels, loop settings, model dimensions as applicable |
 | Rights | Exact license/SPDX identifier, rights holder/contributor record, upstream URL/date/evidence if external, applicable service terms if used |
-| Review | Technical check results, visual/audio/model review, reviewer, approval revision, limitations and release inclusion |
+| Review | Technical check results, visual/audio/model review, reviewer, approval revision, limitations, release inclusion and its basis (a completed review, or a dated owner approval recorded as such) |
 | Lineage | Modifications, upstream inputs and their licenses, superseded outputs, dependency references |
 
 Rules:
@@ -75,6 +75,10 @@ Rules:
   explicitly.
 - Unknown legal origin blocks shipping, even when nonlegal authoring metadata is
   incomplete.
+- Release inclusion needs a recorded basis: an approved review, or the owner's
+  dated approval for release (`review.release_basis`, citing the decision
+  record). An owner approval is never recorded as a review; the review fields
+  keep stating what was and was not reviewed.
 - Asset IDs survive renaming and regeneration.
 - Commit original source recipes and approved outputs; keep review previews and
   evidence at practical sizes.

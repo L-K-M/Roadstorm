@@ -180,6 +180,11 @@ def materialize(root: Path, entry: dict) -> dict:
     holder = entry.get("rights", {}).get("rights_holder_record")
     if isinstance(holder, str) and holder.strip():
         touch(root, _reference_target(holder))
+    # Likewise the owner decision record a release basis cites.
+    basis = entry.get("review", {}).get("release_basis")
+    record = basis.get("record") if isinstance(basis, dict) else None
+    if isinstance(record, str) and record.strip() and ".." not in record.split("/"):
+        touch(root, record)
     entry["hashes"] = {
         relative: digest_of(root / relative) for relative in entry["identity"]["output_paths"]
     }
@@ -1774,6 +1779,107 @@ class ManifestValidatorTestCase(unittest.TestCase):
         codes = error_codes(findings)
         self.assertIn("unapproved-release", codes)
         self.assertIn("unknown-value", codes)
+
+    # -- owner release basis (2026-12-07 owner decision) --------------------
+
+    OWNER_RECORD = "docs/evidence/owner-decisions-20261207.md"
+
+    def owner_released_entry(self) -> dict:
+        """A pending entry released on a complete owner approval, not a review."""
+        entry = complete_entry()
+        entry["review"] = {
+            "status": "pending",
+            "reviewer": "unknown",
+            "technical_check": "fixture: structure verified by the manifest validator tests",
+            "perceptual_review": "not performed",
+            "limitations": ["owner approval only; no listening, visual or play review"],
+            "release_inclusion": True,
+            "release_basis": {
+                "kind": "owner_approval",
+                "date": "2026-12-07",
+                "record": self.OWNER_RECORD,
+                "statement": "Anything an LLM made is fine to use.",
+                "scope": "Use and release inclusion of LLM-made assets; not a perceptual review.",
+            },
+        }
+        return materialize(self.root, entry)
+
+    def test_owner_approval_releases_a_pending_entry_without_faking_a_review(self):
+        entry = self.owner_released_entry()
+        manifest = write_manifest(self.root, [entry])
+        findings = validate(self.root, manifest, check_hashes=True)
+        self.assertEqual(findings.errors, [], messages(findings))
+        # The basis leaves the review open: status stays pending and the
+        # reviewer and approval revision may stay unknown or absent.
+        self.assertEqual(entry["review"]["status"], "pending")
+        self.assertNotIn("approval_revision", entry["review"])
+
+    def test_owner_approval_needs_every_basis_field(self):
+        for key in ("kind", "date", "record", "statement", "scope"):
+            with self.subTest(missing=key):
+                entry = self.owner_released_entry()
+                del entry["review"]["release_basis"][key]
+                manifest = write_manifest(self.root, [entry])
+                findings = validate(self.root, manifest)
+                codes = error_codes(findings)
+                self.assertIn("missing-required-field", codes)
+                self.assertIn("unapproved-release", codes, messages(findings))
+
+    def test_owner_approval_fields_cannot_be_unknown_or_malformed(self):
+        cases = {
+            "unknown_statement": ("statement", "unknown", "unknown-value"),
+            "unknown_date": ("date", "unknown", "unknown-value"),
+            "bad_date": ("date", "2026-13-40", "invalid-value"),
+            "bad_kind": ("kind", "reviewer_approval", "invalid-value"),
+            "record_outside_logs": ("record", "README.md", "unresolved-reference"),
+            "missing_record": ("record", "docs/evidence/no-such-decision.md", "missing-file"),
+            "escaping_record": ("record", "docs/evidence/../../outside.md", "invalid-path"),
+        }
+        for name, (key, value, code) in cases.items():
+            with self.subTest(case=name):
+                entry = self.owner_released_entry()
+                entry["review"]["release_basis"][key] = value
+                manifest = write_manifest(self.root, [entry])
+                findings = validate(self.root, manifest)
+                codes = error_codes(findings)
+                self.assertIn(code, codes, messages(findings))
+                self.assertIn("unapproved-release", codes, messages(findings))
+
+    def test_owner_approval_still_records_the_perceptual_review_state(self):
+        entry = self.owner_released_entry()
+        del entry["review"]["perceptual_review"]
+        manifest = write_manifest(self.root, [entry])
+        findings = validate(self.root, manifest)
+        self.assertIn("missing-required-field", error_codes(findings))
+        self.assertIn("perceptual_review", messages(findings))
+
+    def test_owner_approval_cannot_release_a_rejected_entry(self):
+        entry = self.owner_released_entry()
+        entry["review"]["status"] = "rejected"
+        manifest = write_manifest(self.root, [entry])
+        findings = validate(self.root, manifest)
+        self.assertIn("unapproved-release", error_codes(findings))
+
+    def test_release_basis_rejects_unknown_fields(self):
+        entry = self.owner_released_entry()
+        entry["review"]["release_basis"]["reviewed"] = True
+        manifest = write_manifest(self.root, [entry])
+        findings = validate(self.root, manifest)
+        self.assertIn("unknown-field", error_codes(findings))
+
+    def test_shipped_registry_releases_every_entry_on_the_recorded_owner_approval(self):
+        """The committed registry: owner basis everywhere, no review is claimed."""
+        document = json.loads(SHIPPED_MANIFEST.read_text(encoding="utf-8"))
+        self.assertTrue(document["assets"])
+        for entry in document["assets"]:
+            review = entry["review"]
+            with self.subTest(entry=entry["id"]):
+                self.assertTrue(review["release_inclusion"])
+                self.assertEqual(review["status"], "pending")
+                self.assertEqual(review["release_basis"]["kind"], "owner_approval")
+                self.assertEqual(review["release_basis"]["record"], self.OWNER_RECORD)
+                self.assertTrue((_REPO_ROOT / review["release_basis"]["record"]).is_file())
+                self.assertTrue(str(review.get("perceptual_review") or "").strip())
 
     def test_pending_entry_may_omit_perceptual_review(self):
         """A review that has not happened yet may still record the unknown."""

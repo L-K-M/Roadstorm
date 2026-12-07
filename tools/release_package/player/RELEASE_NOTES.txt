@@ -1,0 +1,27 @@
+Roadstorm Racer! release notes
+==============================
+
+Each section belongs to one version. The release tools ship this file in
+every archive and copy the section for the archive's version into the
+GitHub release notes.
+
+## 0.1.0-dev.1 (development pre-release)
+
+The first public development pre-release, published on GitHub Releases on
+the owner's authorization of 2026-12-07. It is a development build for
+testing, not the finished game: platform verification (PLAN M9.2, M9.3)
+and the final rights audit (M8.6) are still open.
+
+What you can play:
+- Six circuits and twelve cars.
+- A tutorial, Practice, Quick Race, Time Attack with local ghosts, and
+  Arcade Rush.
+- Save a profile to play the Coastal and Highlands Career cups and to buy
+  and equip Garage upgrades.
+- A local lobby for up to four players in split-screen, with all four
+  Local Cup schedules using Stock loaners or the selected profile's Garage
+  cars.
+- Opponents use the Classic AI.
+- A Licenses screen that works offline and shows the build identifier.
+
+See KNOWN_ISSUES.txt before you play.

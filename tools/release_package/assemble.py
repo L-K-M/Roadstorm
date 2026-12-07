@@ -15,13 +15,22 @@ Refusal model:
     build stamp is missing, unstamped or names another commit, a package
     failed its inventory/notice checks, or a package file differs from what
     the inventory verified.
-  * Distribution status: every archive is labelled NOT_FOR_DISTRIBUTION while
-    any blocker remains (release-excluded candidate assets packaged, smoke
-    purpose, open owner or platform-verification gates, placeholder package
-    metadata or bundle identifier, default engine icon, unverified templates,
-    a snapshot not checked against the source repository, ...). `--intent
-    distributable` refuses instead of writing labelled archives. A failure
-    after writing starts leaves ASSEMBLY_FAILED.txt and no SHA256SUMS.
+  * Distribution status, one of three:
+      - DISTRIBUTION_CANDIDATE: no blocker at all.
+      - DEVELOPMENT_PRERELEASE: the only blockers are open target-platform
+        verification gates (M9.2 per platform, M9.3) and the rights audit
+        (M8.6). Title, destination and publication gates must be closed with
+        evidence, and the version must be a SemVer pre-release. Archives and
+        release notes say "development pre-release", list the open gates and
+        unverified platforms, and never claim release readiness.
+      - NOT_FOR_DISTRIBUTION: every other case (release-excluded candidate
+        assets packaged, smoke purpose, publication not authorized, placeholder
+        package metadata or bundle identifier, default engine icon, unverified
+        templates, a snapshot not checked against the source repository, ...).
+    `--intent prerelease` refuses unless the status is DEVELOPMENT_PRERELEASE
+    or DISTRIBUTION_CANDIDATE; `--intent distributable` refuses unless it is
+    DISTRIBUTION_CANDIDATE. A failure after writing starts leaves
+    ASSEMBLY_FAILED.txt and no SHA256SUMS.
   * The macOS package is always described as ad-hoc signed and unnotarized,
     and no platform is described as verified unless its committed gate is
     closed with an evidence record. Windows and Linux packages are never
@@ -30,7 +39,7 @@ Refusal model:
 Commands:
   identity  --repo DIR [--commit REV]
   assemble  --smoke-out DIR --source-commit SHA --out DIR [--repo DIR]
-            [--intent candidate|distributable] [--platform P]...
+            [--intent candidate|prerelease|distributable] [--platform P]...
             [--templates-dir DIR]
   verify    --dir DIR [--snapshot DIR]
 
@@ -78,6 +87,13 @@ SELECTION_FILE = "NOTICE_SELECTION.json"
 MANIFEST_NAME = "release-manifest.json"
 SUMS_NAME = "SHA256SUMS"
 FAILURE_MARKER = "ASSEMBLY_FAILED.txt"
+PRERELEASE_STAMP = "DEVELOPMENT_PRERELEASE.txt"
+NOTES_NAME = "RELEASE_NOTES.md"
+# Player documents shipped inside every archive (docs/ is not packaged). They
+# are committed beside this tool and bound to the commit like every other
+# snapshot input.
+PLAYER_DOCS_DIR = "tools/release_package/player/"
+PLAYER_DOCS = ("CONTROLS.txt", "KNOWN_ISSUES.txt", "RELEASE_NOTES.txt")
 # run_export_smoke.sh retains the exact `git archive` bytes it extracted.
 CANDIDATE_STAGE_GLOB = ".candidate-snapshot.stage.*"
 CANDIDATE_TAR = "candidate.tar"
@@ -86,14 +102,16 @@ CANDIDATE_TAR = "candidate.tar"
 BOUND_FILES = ("project.godot", "README.md", "LICENSE", STAMP_PATH, GATES_PATH, REGISTRY_PATH,
                ENGINE_PIN_PATH, TEMPLATE_PIN_PATH, NOTICE_SUMMARY_PATH, PACK_INVENTORY_PATH,
                NOTICE_SELECTOR_PATH)
-BOUND_PREFIXES = ("licenses/", "tools/export_notices/")
+BOUND_PREFIXES = ("licenses/", "tools/export_notices/", PLAYER_DOCS_DIR)
 # `git archive` rewrites these through export-subst, so their committed blobs
 # legitimately differ from the archive member.
 EXPORT_SUBST_PATHS = frozenset({STAMP_PATH})
 
 WORKING_TITLE = "Roadstorm Racer!"
 NOT_FOR_DISTRIBUTION = "NOT_FOR_DISTRIBUTION"
+DEVELOPMENT_PRERELEASE = "DEVELOPMENT_PRERELEASE"
 DISTRIBUTION_CANDIDATE = "DISTRIBUTION_CANDIDATE"
+STATUSES = (NOT_FOR_DISTRIBUTION, DEVELOPMENT_PRERELEASE, DISTRIBUTION_CANDIDATE)
 SHORT_COMMIT = 12
 TEMPLATE_DEFAULT_ICON_MEMBER = "macos_template.app/Contents/Resources/icon.icns"
 # Whole-value placeholder markers: a 0.0.0 version core, a `placeholder`
@@ -138,6 +156,18 @@ REQUIRED_GATES = (
     "m9_3_quarantine", "m8_6_rights_audit",
 )
 PLATFORM_GATE = {"macOS": "m9_2_macos", "Windows": "m9_2_windows", "Linux": "m9_2_linux"}
+# Gates that a development pre-release may leave open: target-platform
+# verification and the rights audit. The owner authorized publishing builds
+# while these are open, labelled as development pre-releases
+# (docs/evidence/owner-decisions-20261207.md). Any other open gate, title,
+# destination and publication included, keeps archives NOT_FOR_DISTRIBUTION.
+PRERELEASE_OPEN_GATES = frozenset({"m9_2_macos", "m9_2_windows", "m9_2_linux", "m9_3_quarantine",
+                                   "m8_6_rights_audit"})
+# Release inclusion without an approved review needs a complete owner
+# approval (tools/asset_manifest/manifest_validator.py, review.release_basis).
+RELEASE_BASIS_KINDS = ("owner_approval",)
+RELEASE_BASIS_TEXT_FIELDS = ("date", "record", "statement", "scope")
+RELEASE_BASIS_RECORD_DIRS = ("docs/evidence/", "provenance/")
 
 
 class Refusal(Exception):
@@ -404,6 +434,123 @@ def derive_identity(version: str | None, commit: str) -> dict:
             "build_id": "%s+%s" % (version, short),
             "numeric_version": version.split("-", 1)[0],
             "prerelease": "-" in version}
+
+
+def distribution_status(blockers: list[dict]) -> str:
+    """Map the blocker list to one of the three distribution states.
+
+    A development pre-release is the narrow case the owner authorized: only
+    platform-verification and rights-audit gates are open. Everything else
+    that blocks, an open publication-side gate included, is
+    NOT_FOR_DISTRIBUTION.
+    """
+    if not blockers:
+        return DISTRIBUTION_CANDIDATE
+    if all(blocker["id"].startswith("gate:") and blocker["id"][len("gate:"):] in PRERELEASE_OPEN_GATES
+           for blocker in blockers):
+        return DEVELOPMENT_PRERELEASE
+    return NOT_FOR_DISTRIBUTION
+
+
+def release_notes_section(text: str, version: str) -> list[str] | None:
+    """Lines of the `## <version>` section of RELEASE_NOTES.txt, or None.
+
+    A heading may carry a parenthesised label after the version, for example
+    `## 0.1.0-dev.1 (development pre-release)`.
+    """
+    lines = text.splitlines()
+    heading = re.compile(r"^## %s(?: \(.*\))?$" % re.escape(version))
+    for index, line in enumerate(lines):
+        if heading.match(line.strip()):
+            body = []
+            for raw in lines[index + 1:]:
+                if raw.startswith("## "):
+                    break
+                body.append(raw.rstrip())
+            while body and not body[0].strip():
+                body.pop(0)
+            while body and not body[-1].strip():
+                body.pop()
+            return body if body else None
+    return None
+
+
+def open_gate_records(gates: list[dict]) -> list[dict]:
+    return [{"id": gate["id"], "milestone": gate["milestone"], "description": gate["description"]}
+            for gate in gates if gate["status"] != "closed"]
+
+
+def unverified_platforms(gates: list[dict], platforms) -> list[str]:
+    """Packaged platforms whose M9.2 target-OS gate is still open."""
+    by_id = {gate["id"]: gate for gate in gates}
+    return [platform for platform in PLATFORM.ALL if platform in platforms
+            and by_id.get(PLATFORM_GATE[platform], {}).get("status") != "closed"]
+
+
+def release_basis_problem(basis, record_present) -> str | None:
+    """Why ``review.release_basis`` is not a complete owner approval, or None."""
+    if not isinstance(basis, dict):
+        return "no review.release_basis"
+    if basis.get("kind") not in RELEASE_BASIS_KINDS:
+        return "release_basis.kind is %r, not one of %s" % (basis.get("kind"), ", ".join(RELEASE_BASIS_KINDS))
+    for key in RELEASE_BASIS_TEXT_FIELDS:
+        value = basis.get(key)
+        if not isinstance(value, str) or value.strip().lower() in ("", "unknown"):
+            return "release_basis.%s is missing or unknown" % key
+    try:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", basis["date"]):
+            raise ValueError
+        _dt.date.fromisoformat(basis["date"])
+    except ValueError:
+        return "release_basis.date %r is not a real YYYY-MM-DD date" % basis["date"]
+    record = basis["record"]
+    if not record.startswith(RELEASE_BASIS_RECORD_DIRS) or not record_present(record):
+        return "release_basis.record %s is not a decision record under %s in the candidate" % (
+            record, " or ".join(RELEASE_BASIS_RECORD_DIRS))
+    return None
+
+
+def release_inclusion_problems(registry, record_present) -> list[str]:
+    """Registry entries marked for release that no review or owner approval allows.
+
+    The asset validator enforces the same rule in CI. The assembler repeats the
+    part that decides release inclusion, because export_smoke only excludes
+    release_inclusion=false entries and a tag can be built without a CI run:
+    a rejected entry, or a non-approved one without a complete owner approval
+    whose record is in the candidate, must never ship.
+    """
+    problems = []
+    entries = registry.get("assets") if isinstance(registry, dict) else None
+    if not isinstance(entries, list):
+        return ["the registry has no assets list"]
+    for entry in entries:
+        review = entry.get("review") if isinstance(entry, dict) else None
+        if not isinstance(review, dict) or review.get("release_inclusion") is not True:
+            continue
+        label = str(entry.get("id", "?"))
+        status = review.get("status")
+        if status == "rejected":
+            problems.append("%s: review.status is rejected but release_inclusion is true" % label)
+        elif status != "approved":
+            reason = release_basis_problem(review.get("release_basis"), record_present)
+            if reason:
+                problems.append("%s: release_inclusion is true with review.status %r and %s" % (label, status, reason))
+    return problems
+
+
+def owner_approved_assets(registry: dict, pack_paths: set[str]) -> list[str]:
+    """Packaged registry entries released on the owner's approval, not a review."""
+    found = []
+    for entry in registry.get("assets", []):
+        review = entry.get("review") or {}
+        basis = review.get("release_basis") or {}
+        if review.get("release_inclusion") is not True or basis.get("kind") != "owner_approval" \
+                or review.get("status") == "approved":
+            continue
+        outputs = (entry.get("identity") or {}).get("output_paths") or []
+        if any(path in pack_paths or path + ".import" in pack_paths for path in outputs):
+            found.append(str(entry.get("id", "")))
+    return sorted(found)
 
 
 def archive_stem(identity: dict, platform: str, status: str) -> str:
@@ -936,7 +1083,14 @@ def compute_blockers(ctx: dict) -> list[dict]:
     if ctx["bundle_problems"]:
         add("bundle_identifier", "; ".join(ctx["bundle_problems"]))
     if ctx["config_name"] != WORKING_TITLE:
-        add("product_title", "project config/name is %r, not the working title %r" % (ctx["config_name"], WORKING_TITLE))
+        add("product_title", "project config/name is %r, not the product title %r" % (ctx["config_name"], WORKING_TITLE))
+    if ctx["release_notes"] is None:
+        add("release_notes", "%sRELEASE_NOTES.txt has no '## %s' section for this version"
+            % (PLAYER_DOCS_DIR, ctx["identity"]["version"]))
+    if not ctx["identity"]["prerelease"] and any(gate["status"] != "closed" for gate in ctx["gates"]):
+        add("prerelease_version", "version %s has no SemVer pre-release identifier while release gates are open; "
+            "a development pre-release must carry one (for example %s-dev.1)"
+            % (ctx["identity"]["version"], ctx["identity"]["numeric_version"]))
     if not ctx["project_icon"]:
         add("project_icon", "project.godot has no application/config/icon")
     macos = ctx["packages"].get("macOS")
@@ -1001,16 +1155,63 @@ def platform_claims(platform: str, package: Package, gates: dict, header: dict) 
     return claims
 
 
+def launch_steps(platform: str, package: Package) -> list[str]:
+    """Numbered first-launch steps for one platform's archive (plain text)."""
+    if platform == "macOS":
+        app = package.app_name or "the .app bundle"
+        return [
+            "1. Unzip the archive (double-click it in Finder). Keep %s inside the extracted folder." % app,
+            "2. The app is ad-hoc signed and NOT notarized, so macOS Gatekeeper blocks a plain double-click "
+            "the first time. Control-click (or right-click) %s, choose Open, then choose Open again in the "
+            "warning dialog." % app,
+            "3. On macOS 15 or later, if the dialog has no Open button: try to open the app once, then open "
+            "System Settings > Privacy & Security, scroll to Security and choose Open Anyway for this app, "
+            "and confirm.",
+            "4. These steps have not yet been tested with a downloaded, quarantined copy (PLAN M9.3 is open). "
+            "Requires an Apple Silicon Mac with macOS 14 or later; Intel Macs are not supported.",
+        ]
+    sidecar = Path(package.main_name).stem + ".pck"
+    if platform == "Windows":
+        return [
+            "1. Extract the whole archive (right-click it, Extract All). Keep %s next to %s." % (
+                sidecar, package.main_name),
+            "2. Run %s. The executable is not code-signed: if Windows SmartScreen warns, choose More info, "
+            "then Run anyway, only if you trust where the archive came from." % package.main_name,
+            "3. These steps have not been verified on Windows 11 (PLAN M9.2 is open).",
+        ]
+    return [
+        "1. Extract the whole archive. Keep %s next to %s." % (sidecar, package.main_name),
+        "2. In a terminal in the extracted folder, run ./%s. If the executable bit was lost, run "
+        "chmod +x %s first." % (package.main_name, package.main_name),
+        "3. These steps have not been verified on Ubuntu 24.04 (PLAN M9.2 is open).",
+    ]
+
+
+def status_paragraph(status: str) -> list[str]:
+    if status == NOT_FOR_DISTRIBUTION:
+        return ["STATUS: NOT FOR DISTRIBUTION. This is a development candidate archive, not a",
+                "release. Do not publish or redistribute it."]
+    if status == DEVELOPMENT_PRERELEASE:
+        return wrap("STATUS: DEVELOPMENT PRE-RELEASE. This is a development pre-release of %s, published "
+                    "for testing. It is not the finished game and it is not release-ready: the release gates "
+                    "listed below are open and the platforms listed below have not been verified."
+                    % WORKING_TITLE)
+    return ["STATUS: distribution candidate. Every recorded gate is closed with evidence;",
+            "publication remains an owner action."]
+
+
 def render_readme(ctx: dict, platform: str, package: Package, status: str, top: str) -> str:
     identity, claims = ctx["identity"], ctx["claims"][platform]
     lines = ["%s %s" % (WORKING_TITLE, identity["build_id"]),
-             "Platform: %s" % PLATFORM.DISPLAY[platform]]
-    if status == NOT_FOR_DISTRIBUTION:
-        lines += ["", "STATUS: NOT FOR DISTRIBUTION. This is a development candidate archive, not a",
-                  "release. Do not publish or redistribute it."]
-    else:
-        lines += ["", "STATUS: distribution candidate. Every recorded gate is closed with evidence;",
-                  "publication remains an owner action."]
+             "Platform: %s" % PLATFORM.DISPLAY[platform], ""]
+    lines += status_paragraph(status)
+    lines += ["", "Start the game", "--------------"]
+    for step in launch_steps(platform, package):
+        lines += wrap(step)
+    lines += ["", "Controls, known issues and release notes", "----------------------------------------"]
+    lines += wrap("- CONTROLS.txt: keyboard and controller controls, and how to join local players.")
+    lines += wrap("- KNOWN_ISSUES.txt: known problems and what has not been tested.")
+    lines += wrap("- RELEASE_NOTES.txt: what this build contains.")
     lines += [""] + wrap(ctx["disclosure"]) + wrap(
         "The AGENTS.md brief is in the source repository at commit %s. Keep this disclosure and "
         "NOTICE.txt with every copy of this package; do not alter or conceal the labels."
@@ -1031,8 +1232,9 @@ def render_readme(ctx: dict, platform: str, package: Package, status: str, top: 
         lines += wrap("- Cross-exported on the macOS build host. The build tooling did not launch it; "
                       "%s target-OS verification is recorded in %s." % (platform, claims["target_os_evidence"]))
     else:
-        lines += wrap("- Cross-exported on the macOS build host and NEVER launched on %s. Nothing "
-                      "about this package has been verified on its target operating system." % platform)
+        lines += wrap("- Cross-exported on the macOS build host. The packaging tools did not launch it on %s, "
+                      "and nothing about this package has been verified on its target operating system."
+                      % platform)
     if platform == "Windows":
         lines += wrap("- The executable is not code-signed. Windows SmartScreen or antivirus tools may warn.")
     elif platform == "Linux":
@@ -1045,30 +1247,16 @@ def render_readme(ctx: dict, platform: str, package: Package, status: str, top: 
         lines += ["", "Why this archive is not for distribution", "----------------------------------------"]
         for blocker in ctx["blockers"]:
             lines += wrap("- [%s] %s" % (blocker["id"], blocker["detail"]))
-    lines += ["", "Launch steps", "------------"]
-    if platform == "macOS":
-        app = package.app_name or "the .app bundle"
-        lines += wrap("1. Unzip the archive. Keep %s inside the extracted folder." % app)
-        lines += wrap("2. Control-click (or right-click) %s, choose Open, then Open again in the "
-                      "warning dialog. On macOS 15 or later, if no Open button appears, open System "
-                      "Settings > Privacy & Security and choose Open Anyway for this app." % app)
-        lines += wrap("3. These steps have not yet been tested with a downloaded, quarantined copy "
-                      "(PLAN M9.3 is open).")
-    elif platform == "Windows":
-        lines += wrap("1. Extract the whole archive. Keep %s next to %s." % (
-            Path(package.main_name).stem + ".pck", package.main_name))
-        lines += wrap("2. Run %s. If SmartScreen warns, choose More info, then Run anyway only if you "
-                      "trust where the archive came from." % package.main_name)
-        lines += wrap("3. These steps are untested on Windows.")
-    else:
-        lines += wrap("1. Extract the whole archive. Keep %s next to %s." % (
-            Path(package.main_name).stem + ".pck", package.main_name))
-        lines += wrap("2. Run ./%s from the extracted folder. If the executable bit was lost, run "
-                      "chmod +x %s first." % (package.main_name, package.main_name))
-        lines += wrap("3. These steps are untested on Linux.")
+    elif status == DEVELOPMENT_PRERELEASE:
+        lines += ["", "Open release gates", "------------------"]
+        for gate in ctx["open_gates"]:
+            lines += wrap("- [%s] %s: %s" % (gate["id"], gate["milestone"], gate["description"]))
+        lines += ["", "Platforms not verified", "----------------------"]
+        for name in ctx["unverified_platforms"]:
+            lines += wrap("- %s" % PLATFORM.DISPLAY[name])
     lines += ["", "Known issues", "------------"]
-    lines += wrap("- This is a pre-release development build (%s). Gameplay scope, open milestone gates "
-                  "and known defects are tracked in docs/STATUS.md at source commit %s." % (
+    lines += wrap("- This is a pre-release development build (%s). See KNOWN_ISSUES.txt; open milestone "
+                  "gates and known defects are tracked in docs/STATUS.md at source commit %s." % (
                       identity["version"], identity["source_commit"]))
     if ctx["version_problems"]:
         lines += wrap("- OS-visible package metadata (macOS Info.plist, Windows file version) does not "
@@ -1076,6 +1264,11 @@ def render_readme(ctx: dict, platform: str, package: Package, status: str, top: 
     if any(b["id"].startswith("release_excluded_candidates") for b in ctx["blockers"]):
         lines += wrap("- The game data includes asset candidates whose release review is not complete "
                       "(listed above). They are not approved for release.")
+    owner_assets = ctx["owner_approved_assets"].get(platform) or []
+    if owner_assets:
+        lines += wrap("- %d registered assets in this package are included on the owner's approval of "
+                      "2026-12-07 (\"Anything an LLM made is fine to use.\"), not after a listening, visual "
+                      "or play review; those reviews have not been done." % len(owner_assets))
     lines += ["", "Licenses and notices", "--------------------"]
     lines += wrap("- %s" % ctx["release_statement"])
     lines += wrap("- NOTICE.txt: release statement, CC0 dedication and AI disclosure.")
@@ -1095,6 +1288,79 @@ def render_readme(ctx: dict, platform: str, package: Package, status: str, top: 
               "Archive folder: %s" % top,
               "Details:        BUILD_INFO.json"]
     return "\n".join(lines) + "\n"
+
+
+def render_prerelease_stamp(ctx: dict) -> str:
+    lines = ["DEVELOPMENT PRE-RELEASE", ""]
+    lines += wrap("%s %s is a development pre-release, published for testing on the owner's authorization "
+                  "(docs/evidence/owner-decisions-20261207.md). It is not the finished game and it is not "
+                  "release-ready." % (WORKING_TITLE, ctx["identity"]["build_id"]))
+    lines += ["", "Open release gates:"]
+    for gate in ctx["open_gates"]:
+        lines += wrap("- %s %s" % (gate["milestone"], gate["id"]))
+    lines += ["", "Platforms not verified:"]
+    for name in ctx["unverified_platforms"]:
+        lines += wrap("- %s" % PLATFORM.DISPLAY[name])
+    lines += ["", "See README.txt."]
+    return "\n".join(lines) + "\n"
+
+
+def render_release_notes(ctx: dict, status: str, archives: list[dict]) -> str:
+    """Markdown body for the GitHub release (also written to the output dir)."""
+    identity = ctx["identity"]
+    label = {NOT_FOR_DISTRIBUTION: "NOT FOR DISTRIBUTION", DEVELOPMENT_PRERELEASE: "development pre-release",
+             DISTRIBUTION_CANDIDATE: "distribution candidate"}[status]
+    out = ["# %s %s (%s)" % (WORKING_TITLE, identity["version"], label), ""]
+    if status == DEVELOPMENT_PRERELEASE:
+        out += ["**Development pre-release.** This build of %s is published for testing. It is not the finished "
+                "game and it is not release-ready: the release gates below are open and the platforms below have "
+                "not been verified." % WORKING_TITLE, ""]
+    elif status == NOT_FOR_DISTRIBUTION:
+        out += ["**NOT FOR DISTRIBUTION.** These archives must not be published or redistributed. Blockers:", ""]
+        out += ["- `%s`: %s" % (blocker["id"], blocker["detail"]) for blocker in ctx["blockers"]] + [""]
+    else:
+        out += ["Distribution candidate: every recorded gate is closed with evidence.", ""]
+    out += ["Build `%s`, source commit `%s` (%s), Godot %s." % (
+        identity["build_id"], identity["source_commit"], ctx["stamp"]["source_commit_date"],
+        ctx["report"]["header"].get("engine_version", "")), ""]
+    out += ["## Downloads", "", "| Platform | Archive | SHA-256 |", "| --- | --- | --- |"]
+    for archive in archives:
+        out.append("| %s | `%s` | `%s` |" % (PLATFORM.DISPLAY[archive["platform"]], archive["name"], archive["sha256"]))
+    out += ["", "Check a download with `shasum -a 256 -c SHA256SUMS --ignore-missing` (macOS, Linux) or "
+            "`certutil -hashfile <archive> SHA256` (Windows) against `SHA256SUMS`.", ""]
+    if ctx["open_gates"]:
+        out += ["## Open release gates", ""]
+        out += ["- %s `%s`: %s" % (gate["milestone"], gate["id"], gate["description"]) for gate in ctx["open_gates"]]
+        out.append("")
+    out += ["## What has and has not been verified", ""]
+    for archive in archives:
+        platform, claims = archive["platform"], ctx["claims"][archive["platform"]]
+        if platform == "macOS":
+            text = ("%s: ad-hoc signed and not notarized; launched headless (%s) on the Apple Silicon build "
+                    "machine only. The Intel slice is untested, and no downloaded, quarantined copy has been "
+                    "tested." % (PLATFORM.DISPLAY[platform], claims["build_host_launch"]))
+        else:
+            text = "%s: cross-exported on the macOS build host and not signed." % PLATFORM.DISPLAY[platform]
+        text += (" Target-OS verification is recorded in %s." % claims["target_os_evidence"]
+                 if claims["target_os_verified"] else " Not verified on its target operating system (PLAN M9.2).")
+        out.append("- " + text)
+    out.append("")
+    out += ["## Start the game", ""]
+    for archive in archives:
+        out += ["### %s" % PLATFORM.DISPLAY[archive["platform"]], ""]
+        out += launch_steps(archive["platform"], ctx["packages"][archive["platform"]]) + [""]
+    out += ["## What is in this build", ""] + (ctx["release_notes"] or ["(no release notes recorded)"]) + [""]
+    out += ["## Known issues", ""] + ctx["known_issues"] + [""]
+    owner_assets = sorted({asset for assets in ctx["owner_approved_assets"].values() for asset in assets})
+    out += ["## Assets and AI disclosure", "", ctx["disclosure"], ""]
+    if owner_assets:
+        out += ["%d registered assets are included on the owner's approval of 2026-12-07 (\"Anything an LLM made is "
+                "fine to use.\"), not after a listening, visual or play review; those reviews have not been done."
+                % len(owner_assets), ""]
+    out += ["## Licenses", "", ctx["release_statement"], "",
+            "Each archive carries `LICENSE`, `licenses/`, `NOTICE.txt` and `NOTICE_SELECTION.json`. Godot Engine "
+            "and its bundled components keep their own licenses.", ""]
+    return "\n".join(out)
 
 
 def render_notice(ctx: dict) -> str:
@@ -1130,6 +1396,9 @@ def build_info(ctx: dict, platform: str, status: str) -> str:
         "platform": platform,
         "distribution_status": status,
         "blockers": [b["id"] for b in ctx["blockers"]],
+        "open_gates": [gate["id"] for gate in ctx["open_gates"]],
+        "unverified_platforms": ctx["unverified_platforms"],
+        "owner_approved_assets_packaged": len(ctx["owner_approved_assets"].get(platform) or []),
         "platform_claims": ctx["claims"][platform],
     })
 
@@ -1341,6 +1610,16 @@ def _assemble(args, smoke_out: Path, source: CandidateSource, report: dict, repo
     if candidate_tool is None and source.has(TOOL_RELATIVE):
         source.read(TOOL_RELATIVE)
         candidate_tool = source.files[TOOL_RELATIVE]
+    registry = source.json(REGISTRY_PATH)
+    registry_problems = release_inclusion_problems(registry, source.has)
+    if registry_problems:
+        raise Refusal("%s marks entries for release that no approved review or owner approval allows:\n  %s" % (
+            REGISTRY_PATH, "\n  ".join(registry_problems)))
+    # Bind every owner approval record, so --repo checks it against the commit.
+    for entry in registry.get("assets", []):
+        basis = (entry.get("review") or {}).get("release_basis")
+        if isinstance(basis, dict) and isinstance(basis.get("record"), str) and source.has(basis["record"]):
+            source.read(basis["record"], "owner approval record")
     if args.repo is not None:
         source.verify_repository(args.repo.resolve())
     ctx = {
@@ -1366,10 +1645,24 @@ def _assemble(args, smoke_out: Path, source: CandidateSource, report: dict, repo
     ctx["assembler"]["matches_candidate"] = ctx["assembler"]["running_sha256"] == ctx["assembler"]["candidate_sha256"]
     gate_map = {gate["id"]: gate for gate in ctx["gates"]}
     ctx["claims"] = {p: platform_claims(p, packages[p], gate_map, header) for p in packages}
+    ctx["player_docs"] = {name: source.read(PLAYER_DOCS_DIR + name, "player document") for name in PLAYER_DOCS}
+    try:
+        notes_text = ctx["player_docs"]["RELEASE_NOTES.txt"].decode("utf-8")
+        known_text = ctx["player_docs"]["KNOWN_ISSUES.txt"].decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise Refusal("a player document is not UTF-8: %s" % exc)
+    ctx["release_notes"] = release_notes_section(notes_text, identity["version"])
+    ctx["known_issues"] = [line.rstrip() for line in known_text.splitlines()]
+    ctx["open_gates"] = open_gate_records(gates)
+    ctx["unverified_platforms"] = unverified_platforms(gates, packages)
+    ctx["owner_approved_assets"] = {p: owner_approved_assets(registry, set(packages[p].pck_paths)) for p in packages}
     ctx["blockers"] = compute_blockers(ctx)
-    status = NOT_FOR_DISTRIBUTION if ctx["blockers"] else DISTRIBUTION_CANDIDATE
-    if args.intent == "distributable" and ctx["blockers"]:
-        print("REFUSED: --intent distributable, but %d blocker(s) remain:" % len(ctx["blockers"]), file=sys.stderr)
+    status = distribution_status(ctx["blockers"])
+    allowed = {"candidate": STATUSES, "prerelease": (DEVELOPMENT_PRERELEASE, DISTRIBUTION_CANDIDATE),
+               "distributable": (DISTRIBUTION_CANDIDATE,)}[args.intent]
+    if status not in allowed:
+        print("REFUSED: --intent %s, but the status is %s with %d blocker(s):" % (
+            args.intent, status, len(ctx["blockers"])), file=sys.stderr)
         for blocker in ctx["blockers"]:
             print("  [%s] %s" % (blocker["id"], blocker["detail"]), file=sys.stderr)
         return 1
@@ -1402,10 +1695,14 @@ def _write_outputs(args, ctx, out, status, requested, header, pins, report_bytes
             entries.append((top + "/README.txt", 0o644, render_readme(ctx, platform, package, status, top).encode("utf-8")))
             entries.append((top + "/NOTICE.txt", 0o644, render_notice(ctx).encode("utf-8")))
             entries.append((top + "/BUILD_INFO.json", 0o644, build_info(ctx, platform, status).encode("utf-8")))
+            for name in PLAYER_DOCS:
+                entries.append((top + "/" + name, 0o644, ctx["player_docs"][name]))
             if status == NOT_FOR_DISTRIBUTION and not any(name == SMOKE_STAMP for name, _m, _s in package.files):
                 entries.append((top + "/" + SMOKE_STAMP, 0o644, (
                     "NOT FOR DISTRIBUTION\n\nAssembled by %s while release blockers remain; see README.txt.\n"
                     % TOOL_RELATIVE).encode("utf-8")))
+            elif status == DEVELOPMENT_PRERELEASE:
+                entries.append((top + "/" + PRERELEASE_STAMP, 0o644, render_prerelease_stamp(ctx).encode("utf-8")))
             path = out / (top + ".zip")
             write_zip(path, entries, timestamp)
             listing = archive_listing(path)
@@ -1441,6 +1738,9 @@ def _write_outputs(args, ctx, out, status, requested, header, pins, report_bytes
         "intent": args.intent,
         "distribution_status": status,
         "blockers": ctx["blockers"],
+        "open_gates": ctx["open_gates"],
+        "unverified_platforms": ctx["unverified_platforms"],
+        "owner_approved_assets": ctx["owner_approved_assets"],
         "gates": ctx["gates"],
         "platform_claims": ctx["claims"],
         "package_metadata": {"macOS_info_plist": {k: packages["macOS"].info_plist.get(k) for k in (
@@ -1450,8 +1750,12 @@ def _write_outputs(args, ctx, out, status, requested, header, pins, report_bytes
         "assembler": ctx["assembler"],
         "archives": archives,
     }
+    notes = render_release_notes(ctx, status, archives)
+    _create_text(out / NOTES_NAME, notes)
+    manifest["release_notes"] = {"name": NOTES_NAME, "sha256": sha256_bytes(notes.encode("utf-8"))}
     _create_text(out / MANIFEST_NAME, canonical_json(manifest))
-    sums = [(a["sha256"], a["name"]) for a in archives] + [(sha256_file(out / MANIFEST_NAME), MANIFEST_NAME)]
+    sums = [(a["sha256"], a["name"]) for a in archives] + [(sha256_file(out / MANIFEST_NAME), MANIFEST_NAME),
+                                                           (sha256_file(out / NOTES_NAME), NOTES_NAME)]
     _create_text(out / SUMS_NAME, "".join("%s  %s\n" % item for item in sorted(sums, key=lambda item: item[1])))
     print("distribution_status=%s blockers=%d build_id=%s" % (status, len(ctx["blockers"]), identity["build_id"]))
     for blocker in ctx["blockers"]:
@@ -1510,8 +1814,9 @@ def _read_sums(directory: Path, failures: list[str]) -> dict[str, str]:
             failures.append("duplicate %s entry: %s" % (SUMS_NAME, name))
             continue
         sums[name] = digest
-    if MANIFEST_NAME not in sums:
-        failures.append("%s does not list %s" % (SUMS_NAME, MANIFEST_NAME))
+    for required in (MANIFEST_NAME, NOTES_NAME):
+        if required not in sums:
+            failures.append("%s does not list %s" % (SUMS_NAME, required))
     return sums
 
 
@@ -1538,19 +1843,27 @@ def _verify_directory(directory: Path, snapshot: Path | None, failures: list[str
     if manifest.get("schema") != MANIFEST_SCHEMA:
         failures.append("manifest schema is not %s" % MANIFEST_SCHEMA)
     status = manifest.get("distribution_status")
-    if status not in (NOT_FOR_DISTRIBUTION, DISTRIBUTION_CANDIDATE):
+    if status not in STATUSES:
         failures.append("manifest distribution_status %r is unknown" % status)
-    if status == DISTRIBUTION_CANDIDATE and manifest.get("blockers"):
-        failures.append("manifest claims %s with blockers" % DISTRIBUTION_CANDIDATE)
+    blockers = manifest.get("blockers")
+    if not isinstance(blockers, list) or not all(isinstance(b, dict) and isinstance(b.get("id"), str) for b in blockers):
+        failures.append("manifest blockers are not a list of {id, detail} records")
+    elif status in STATUSES and distribution_status(blockers) != status:
+        failures.append("manifest claims %s but its blockers make it %s" % (status, distribution_status(blockers)))
+    notes = manifest.get("release_notes") or {}
+    if notes.get("name") != NOTES_NAME or not HEX64.match(str(notes.get("sha256", ""))):
+        failures.append("manifest does not record %s and its SHA-256" % NOTES_NAME)
+    elif sums.get(NOTES_NAME) != notes["sha256"]:
+        failures.append("%s digest differs between the manifest and %s" % (NOTES_NAME, SUMS_NAME))
     try:
         listed = [entry["name"] for entry in manifest["archives"]]
     except (KeyError, TypeError) as exc:
         failures.append("manifest archive entry without a name: %s" % exc)
         return 0
     present = sorted(p.name for p in directory.glob("*.zip"))
-    if sorted(listed) != present or sorted(listed) != sorted(set(sums) - {MANIFEST_NAME}) or len(set(listed)) != len(listed):
-        failures.append("archive set differs: manifest=%s sums=%s present=%s" % (
-            sorted(listed), sorted(set(sums) - {MANIFEST_NAME}), present))
+    summed = sorted(set(sums) - {MANIFEST_NAME, NOTES_NAME})
+    if sorted(listed) != present or sorted(listed) != summed or len(set(listed)) != len(listed):
+        failures.append("archive set differs: manifest=%s sums=%s present=%s" % (sorted(listed), summed, present))
     for entry in manifest["archives"]:
         try:
             _verify_archive(directory, entry, status, snapshot, failures)
@@ -1576,6 +1889,16 @@ def _verify_archive(directory: Path, entry: dict, status, snapshot: Path | None,
         failures.append("member listing differs from the manifest: %s" % name)
     if (status == NOT_FOR_DISTRIBUTION) != name.endswith("-%s.zip" % NOT_FOR_DISTRIBUTION):
         failures.append("archive name does not carry the %s label: %s" % (status, name))
+    members = {item["path"].split("/", 1)[-1] for item in listing}
+    marker = {NOT_FOR_DISTRIBUTION: SMOKE_STAMP, DEVELOPMENT_PRERELEASE: PRERELEASE_STAMP}.get(status)
+    if marker is not None and marker not in members:
+        failures.append("%s archive %s has no %s" % (status, name, marker))
+    for stray in {SMOKE_STAMP, PRERELEASE_STAMP} - {marker}:
+        if stray in members:
+            failures.append("%s archive %s carries %s" % (status, name, stray))
+    for document in PLAYER_DOCS:
+        if document not in members:
+            failures.append("archive %s has no %s" % (name, document))
     checks = entry.get("checks") or {}
     required = {"notice_verify": "PASS"}
     if entry["platform"] == "macOS":
@@ -1601,7 +1924,7 @@ def main(argv=None) -> int:
     assemble.add_argument("--smoke-out", type=Path, required=True)
     assemble.add_argument("--source-commit", required=True)
     assemble.add_argument("--out", type=Path, required=True)
-    assemble.add_argument("--intent", choices=("candidate", "distributable"), default="candidate")
+    assemble.add_argument("--intent", choices=("candidate", "prerelease", "distributable"), default="candidate")
     assemble.add_argument("--platform", action="append", choices=PLATFORM.ALL)
     assemble.add_argument("--templates-dir", type=Path)
     assemble.add_argument("--repo", type=Path,

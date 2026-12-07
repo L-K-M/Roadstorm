@@ -30,8 +30,12 @@ by the font, starter-car visual, music and learned-style pilot tasks (populated
 2026-12-03). That is a statement about the tree, not a promise about it:
 
 - The entries are production candidates only: no release-rights clearance, final
-  visual or audio approval, M4B acceptance, M5 acceptance or release inclusion is
-  claimed.
+  visual or audio approval, M4B acceptance or M5 acceptance is claimed.
+- Since 2026-12-07 every entry has `release_inclusion: true` on the owner's
+  recorded approval (`docs/evidence/owner-decisions-20261207.md`, "Anything an
+  LLM made is fine to use."), carried in each entry's `review.release_basis`.
+  That approval is not a review: `review.status` stays `pending`, and the
+  listening, visual and play reviews the entries record as open remain open.
 - An `empty` registry status is **not** evidence that the launch inventory in
   `docs/ASSET_PRODUCTION.md` exists, is complete, or is on track; a `populated`
   status is not completeness either. It only means the recorded entries are the
@@ -101,7 +105,7 @@ Per asset entry, the essential provenance and lineage metadata:
 | Reproducibility | `reproducibility_class` is one of the contract's three classes. |
 | Technical | Optional free-form group: dimensions, triangle/material counts, LODs, duration, sample rate/channels, loop settings, model dimensions as applicable. Recorded, not verified (see Limitations); its members are deliberately not key-checked. |
 | Rights | `license_spdx` and `rights_holder_record` are present and not `unknown` (unknown legal origin blocks shipping); first-party creative material is limited to `CC0-1.0` (Unlicense covers code/tools/tests/schemas/text, which are not in this manifest), external input to verified item-level `CC0-1.0`; `service_generated` entries must reference provider terms (omission or `null` is an error, not a bypass, and the reference must resolve in one of the two documented forms: the register `provenance/PROVIDER_TERMS.md`, optionally with a `#route-id` anchor that must name a row that actually exists in the register - matched exactly, case included, so invented and wrongly-cased fragments are rejected - or a bounded snapshot `provenance/provider_terms/<route-id>/<file>` whose route component is a real directory in the checkout; the `not_applicable` first-party sentinel, any other placeholder, a file written directly under `provenance/provider_terms/` with no route directory, a route directory with no file, deeper nesting, a fragment on a snapshot reference, and a path to a record that does not exist are all rejected); `rights_holder_record` must resolve to a record under `provenance/`; `external_cc0` entries must record upstream url/date/evidence. |
-| Review | `status`, `reviewer`, `limitations`, `release_inclusion` are present; `release_inclusion: true` requires `status: approved`, and a rejected entry cannot be marked for release; an approved or release-included entry additionally records a known `reviewer`, `approval_revision`, `technical_check` and `perceptual_review` (the contract's Review group requires the visual/audio/model review), because `unknown` on a shipping claim is not an approval record. |
+| Review | `status`, `reviewer`, `limitations`, `release_inclusion` are present; `release_inclusion: true` requires either `status: approved` or a complete owner approval in `release_basis`, and a rejected entry cannot be marked for release; an approved entry, or a release-included entry without an owner basis, additionally records a known `reviewer`, `approval_revision`, `technical_check` and `perceptual_review` (the contract's Review group requires the visual/audio/model review), because `unknown` on a shipping claim is not an approval record. `release_basis` (optional) records the owner's dated acceptance for release: `kind` (`owner_approval`), a real `date`, a `record` file under `docs/evidence/` or `provenance/` that exists, the owner's `statement` and its `scope`, none of them `unknown`. It is a distinct basis, not a review: the entry may stay `pending` with an unknown reviewer and no approval revision, but it must still state its `perceptual_review` (for example `not performed`). |
 | Lineage | `upstream_inputs` is present (possibly `[]`); each input has an `asset_id` or `path`, and external inputs carry license and evidence; an `external_cc0` entry records at least one upstream input, so its evidence trail is never empty; `depends_on` references registered IDs; referenced paths exist. |
 
 Cross-entry, once the whole registry is known:

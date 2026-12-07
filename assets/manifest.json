@@ -3,7 +3,7 @@
   "schema_version": "0.1.0",
   "registry_status": "populated",
   "prepared_utc": "2026-12-03",
-  "scope": "First-party creative assets and learned model artifacts for Roadstorm Racer!, recorded under the contract in provenance/MANIFEST_CONTRACT.md and the rights gate in docs/ASSET_PRODUCTION.md. Entries are production candidates only: identified authoring routes have the owner's 2026-12-04 COMPATIBLE-WITH-CONDITIONS use decision, but no legal verification, final visual or audio approval, M4B acceptance, M5 acceptance, or release inclusion is claimed. Code, tools, tests, schemas and text definitions remain outside this manifest and are covered by task/commit provenance records.",
+  "scope": "First-party creative assets and learned model artifacts for Roadstorm Racer!, recorded under the contract in provenance/MANIFEST_CONTRACT.md and the rights gate in docs/ASSET_PRODUCTION.md. Entries are production candidates only: identified authoring routes have the owner's 2026-12-04 COMPATIBLE-WITH-CONDITIONS use decision, but no legal verification, final visual or audio approval, M4B acceptance or M5 acceptance is claimed. Release inclusion rests on the owner approval of 2026-12-07 recorded in each entry's review.release_basis. Code, tools, tests, schemas and text definitions remain outside this manifest and are covered by task/commit provenance records.",
   "assets": [
     {
       "id": "font.roadstorm_geometric_ui_regular",
@@ -81,13 +81,21 @@
         "technical_check": "revision 1.000 passed the producing lab (docs/evidence/original-ui-font-20261202.md); revision 1.001 re-checked by J13, including the contour-validity gate (docs/evidence/wave1-j13-20261203.md)",
         "perceptual_review": "J13 proof sheet (96 px detail, 14/18 px magnified, 32/48 px) prepared for an independent m/rn, G/C and S legibility check; that check is recorded outside this entry, and final visual approval remains open",
         "limitations": [
-          "Production candidate only; no M5 acceptance, legal verification, final visual approval or release inclusion is claimed.",
+          "Production candidate only; no M5 acceptance, legal verification or final visual approval is claimed.",
           "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
           "Coverage is the authored Latin UI inventory, not general Unicode or localization.",
           "No hinting programs or kerning tables; perceptual readability, contrast, four-player readability, localization and accessibility remain open.",
-          "The contour-validity gate proves geometric outline validity only, not letter identity or legibility."
+          "The contour-validity gate proves geometric outline validity only, not letter identity or legibility.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -217,9 +225,17 @@
           "Visual mesh candidate only; no collision shapes, contact proxies, handling, physics or scene integration.",
           "Four flat-color material slots; no textures, decals, alternate paints, damage states, detachable parts or animated parts.",
           "No final visual approval or M5 acceptance is claimed.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -351,9 +367,17 @@
           "Visual mesh candidate only; no collision shapes, contact proxies, handling, physics or scene integration.",
           "Four flat-color material slots; no textures, decals, alternate paints, damage states, detachable parts or animated parts.",
           "No final visual approval or M5 acceptance is claimed.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -485,9 +509,17 @@
           "Visual mesh candidate only; no collision shapes, contact proxies, handling, physics or scene integration.",
           "Four flat-color material slots; no textures, decals, alternate paints, damage states, detachable parts or animated parts.",
           "No final visual approval or M5 acceptance is claimed.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -625,9 +657,17 @@
         "limitations": [
           "Visual meshes and body paints for the normal stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -763,9 +803,17 @@
         "limitations": [
           "Visual meshes and body paints for the normal stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -901,9 +949,17 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -1039,9 +1095,17 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -1177,9 +1241,17 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -1315,9 +1387,17 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -1453,9 +1533,17 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -1591,9 +1679,17 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -1729,9 +1825,17 @@
         "limitations": [
           "Visual meshes and body paints for the stock race path.",
           "Textures, detachable parts, damage states and animated parts remain pending.",
-          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending."
+          "The codex-coordinator route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; its exact model variant and account facts remain unverified. OI-01 retains unverified account/legal evidence, and visual review remains pending.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -2005,9 +2109,17 @@
           "No listening approval, Godot decoder/import, runtime loop or seek, compressed encoding, bus routing, four-player mix, in-engine gain staging or M5 acceptance is claimed.",
           "RMS is not LUFS, sample peak is not true peak, and numerical seam continuity is not an audible-click guarantee; cross-host byte equivalence is not claimed.",
           "The small additive synth vocabulary is not a production synth engine. Light idle is nearest the exotic centroid and rally load is nearest the light centroid; these diagnostic results require review.",
-          "The opencode/deepseek-v4.1-flash-free route is registered and COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction. OI-01 retains unverified account/legal evidence; audio review and release gates remain open."
+          "The opencode/deepseek-v4.1-flash-free route is registered and COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction. OI-01 retains unverified account/legal evidence; audio review and release gates remain open.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -2037,13 +2149,15 @@
           "tools/music_lab/race_theme_score.json"
         ],
         "output_paths": [
-          "assets/audio/race_theme_candidate.wav"
+          "assets/audio/race_theme_candidate.wav",
+          "assets/audio/race_theme_manifest.json"
         ],
         "schema": "roadstorm.music_manifest.v1",
         "revision": "1"
       },
       "hashes": {
-        "assets/audio/race_theme_candidate.wav": "sha256:7e8367391e0a8c7f119c0a5789f381d0688e3fa1eddc9534e7e57bbc2925d841"
+        "assets/audio/race_theme_candidate.wav": "sha256:7e8367391e0a8c7f119c0a5789f381d0688e3fa1eddc9534e7e57bbc2925d841",
+        "assets/audio/race_theme_manifest.json": "sha256:6a956c4c197483b0f7b2f3a76fec99a3bd3b227d4d4f02af9c03126ab4a35810"
       },
       "generation": {
         "generator": "tools/music_lab/render_music.py",
@@ -2104,14 +2218,23 @@
         "limitations": [
           "No listening approval, musical-quality approval or M5 acceptance is claimed. An isolated pinned-Godot import and loop-configuration lab passed (47 checks, 0 failed); audible seam quality, the default compressed-import decoder, in-game bus mix and runtime integration remain untested.",
           "RMS is not integrated LUFS and sample peak is not true peak.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
         "modifications": [
-          "No modifications recorded after the passing render."
+          "No modifications recorded after the passing render.",
+          "2026-12-07: the committed family manifest assets/audio/race_theme_manifest.json, written by the same render, is registered as an output of this entry (it is packed into exports; the release assembler reported it as unregistered)."
         ],
         "superseded_outputs": [],
         "depends_on": []
@@ -2193,10 +2316,18 @@
         "technical_check": "Byte-identical regeneration, -17.0 LUFS / -1.5 dBTP, measured seam bounds and 14 actual Alpine/Riviera scene checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
+          "Audible seam quality and actual four-view mix balance remain open.",
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -2279,10 +2410,18 @@
         "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
+          "Audible seam quality and actual four-view mix balance remain open.",
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -2365,10 +2504,18 @@
         "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
+          "Audible seam quality and actual four-view mix balance remain open.",
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -2451,10 +2598,18 @@
         "technical_check": "Byte-identical regeneration, objective loudness and boundary checks, real menu and race results playback checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
+          "Audible seam quality and actual four-view mix balance remain open.",
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -2537,10 +2692,18 @@
         "technical_check": "Byte-identical regeneration, objective loudness and boundary checks, real menu and race results playback checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
+          "Audible seam quality and actual four-view mix balance remain open.",
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -2623,10 +2786,18 @@
         "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
+          "Audible seam quality and actual four-view mix balance remain open.",
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -2709,10 +2880,18 @@
         "technical_check": "Byte-identical regeneration, measured loudness and loop boundary, and real pinned Godot scene selection checks.",
         "perceptual_review": "Independent listening remains open.",
         "limitations": [
-          "Release inclusion, audible seam quality and actual four-view mix balance remain open.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence."
+          "Audible seam quality and actual four-view mix balance remain open.",
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction. Actual notice and audio-review gates remain; OI-01 retains unverified account/legal evidence.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -2819,9 +2998,17 @@
           "Bounded PPO pilot only; M4B acceptance, integrated-runtime proof and desirable style behavior are not established.",
           "Trained on nine scenario groups with one seed and 4096 decisions; no multi-seed variance estimate.",
           "No Jolt contact fidelity, curriculum randomization, opponent-mix rotation, full-course training or runtime GDScript parity.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -2937,9 +3124,17 @@
           "Bounded PPO pilot only; M4B acceptance, integrated-runtime proof and desirable style behavior are not established.",
           "Trained on nine scenario groups with one seed and 4096 decisions; no multi-seed variance estimate.",
           "No Jolt contact fidelity, curriculum randomization, opponent-mix rotation, full-course training or runtime GDScript parity.",
-          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval."
+          "The pi-stepfun route is COMPATIBLE-WITH-CONDITIONS under OI-03 and the 2026-12-04 owner direction; OI-01 retains unverified account/legal evidence, not a pending route approval.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [
@@ -3038,18 +3233,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -3181,18 +3384,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -3319,18 +3530,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -3456,18 +3675,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -3593,18 +3820,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -3730,18 +3965,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -3867,18 +4110,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -4004,18 +4255,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -4141,18 +4400,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -4278,18 +4545,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -4421,18 +4696,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -4559,18 +4842,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Generator v2 and pinned-Godot import checks recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -4774,18 +5065,26 @@
       "reproducibility_class": "canonical_deterministic",
       "review": {
         "limitations": [
-          "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+          "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
           "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
           "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
           "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
           "Impact regions are conservative local bounds, not calibrated contact regions.",
-          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified."
+          "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
-        "release_inclusion": false,
+        "release_inclusion": true,
         "reviewer": "unknown",
         "status": "pending",
-        "technical_check": "Family output/hash inventory recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md."
+        "technical_check": "Family output/hash inventory recorded in docs/evidence/cosmetic-part-prep-integration-90ee1ae.md.",
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "rights": {
         "license_spdx": "CC0-1.0",
@@ -4799,6 +5098,197 @@
         "lod_count": 36,
         "mesh_count": 114,
         "registered_output_count": 139
+      }
+    },
+    {
+      "id": "car.visual_family_manifest",
+      "display_name": "Twelve-car visual family manifest",
+      "category": "car_visual_family_manifest",
+      "origin": "llm_script_generated",
+      "authoring": {
+        "task": "Finish the twelve-car development mesh roster",
+        "prompt_ref": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "agent": "Roadstorm implementation coordinator",
+        "provider": "codex-coordinator",
+        "model": "gpt-6",
+        "date": "2026-12-04",
+        "route": "codex-main-session"
+      },
+      "identity": {
+        "source_paths": [
+          "assets/cars/starter/comet/visual_recipe.json",
+          "assets/cars/starter/slidewinder/visual_recipe.json",
+          "assets/cars/starter/sparrow/visual_recipe.json",
+          "assets/cars/starter/trailbox/visual_recipe.json",
+          "assets/cars/starter/longshot/visual_recipe.json",
+          "assets/cars/starter/meridian/visual_recipe.json",
+          "assets/cars/starter/rook/visual_recipe.json",
+          "assets/cars/starter/sandhammer/visual_recipe.json",
+          "assets/cars/starter/prism/visual_recipe.json",
+          "assets/cars/starter/vortex/visual_recipe.json",
+          "assets/cars/starter/arrowhead/visual_recipe.json",
+          "assets/cars/starter/thunderbrick/visual_recipe.json"
+        ],
+        "output_paths": [
+          "assets/cars/starter/manifest.json"
+        ],
+        "schema": "roadstorm.starter_car_visual_manifest.v1",
+        "revision": "1.2.0"
+      },
+      "hashes": {
+        "assets/cars/starter/manifest.json": "sha256:bb9531712a57229bc9737dc4c6b4f750e163aea875fe263ed2fc9ceb7f5a34f8"
+      },
+      "generation": {
+        "generator": "tools/car_visual_lab/generate.py",
+        "generator_version": "1.2.0",
+        "recipe_path": "assets/cars/starter/comet/visual_recipe.json",
+        "seed": 0,
+        "input_asset_ids": [
+          "car.comet_starter_visual",
+          "car.slidewinder_starter_visual",
+          "car.sparrow_starter_visual",
+          "car.trailbox_visual",
+          "car.longshot_visual",
+          "car.meridian_visual",
+          "car.rook_visual",
+          "car.sandhammer_visual",
+          "car.prism_visual",
+          "car.vortex_visual",
+          "car.arrowhead_visual",
+          "car.thunderbrick_visual"
+        ],
+        "regeneration_command": "python3 tools/car_visual_lab/generate.py --repo-root . --output assets/cars/starter",
+        "tool_versions": {
+          "python": "3 standard library",
+          "godot": "4.7.2.stable.official.ed1daf0bf"
+        }
+      },
+      "reproducibility_class": "canonical_deterministic",
+      "technical": {
+        "car_count": 12,
+        "runtime_readers": [
+          "src/presentation/race_world.gd",
+          "src/presentation/car_showcase.gd"
+        ],
+        "task_reference": "docs/evidence/j42-fleet-visuals-20261204.md",
+        "note": "The nested file records per-car dimensions, axle geometry, LOD paths and paints that the race and showcase read at runtime. Its own review block (release_inclusion false, visual review pending) is the generator's point-in-time record; this registry entry is the release-inclusion record."
+      },
+      "rights": {
+        "license_spdx": "CC0-1.0",
+        "rights_holder_record": "provenance/OWNER_AUTHORITY.md",
+        "rights_basis": "Original project-authored visual recipe and deterministic mesh/material outputs. No external creative inputs. Intended CC0-1.0 dedication for recipes and outputs; generator code remains under the repository Unlicense and is not registered as a creative asset.",
+        "service_terms_ref": "provenance/provider_terms/openai-codex-sol/INTAKE.md"
+      },
+      "review": {
+        "status": "pending",
+        "reviewer": "unknown",
+        "technical_check": "Written by the car visual generator together with the meshes; the per-car entries record the pinned-Godot mesh, regeneration and body-paint labs.",
+        "perceptual_review": "not applicable to the metadata itself; the per-car visual reviews remain pending",
+        "limitations": [
+          "Authoring is recorded from the generator's own task reference (docs/evidence/j42-fleet-visuals-20261204.md); the per-car entries hold the per-car authoring routes, and earlier regenerations are in the git history.",
+          "Registered on 2026-12-07 because exports pack this file and the release assembler reported it as unregistered.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
+        ],
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
+      },
+      "lineage": {
+        "upstream_inputs": [
+          {
+            "asset_id": "car.comet_starter_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/comet/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.slidewinder_starter_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/slidewinder/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.sparrow_starter_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/sparrow/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.trailbox_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/trailbox/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.longshot_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/longshot/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.meridian_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/meridian/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.rook_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/rook/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.sandhammer_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/sandhammer/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.prism_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/prism/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.vortex_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/vortex/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.arrowhead_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/arrowhead/visual_recipe.json"
+          },
+          {
+            "asset_id": "car.thunderbrick_visual",
+            "evidence": "provenance/OWNER_AUTHORITY.md",
+            "license": "CC0-1.0",
+            "path": "assets/cars/starter/thunderbrick/visual_recipe.json"
+          }
+        ],
+        "modifications": [],
+        "superseded_outputs": [],
+        "depends_on": [
+          "car.comet_starter_visual",
+          "car.slidewinder_starter_visual",
+          "car.sparrow_starter_visual",
+          "car.trailbox_visual",
+          "car.longshot_visual",
+          "car.meridian_visual",
+          "car.rook_visual",
+          "car.sandhammer_visual",
+          "car.prism_visual",
+          "car.vortex_visual",
+          "car.arrowhead_visual",
+          "car.thunderbrick_visual"
+        ]
       }
     },
     {
@@ -4862,12 +5352,20 @@
         "technical_check": "pass: generator check, release-package suite and smoke-export icon conversion (docs/evidence/release-package-20261206.md)",
         "perceptual_review": "rendered previews checked by the authoring agent only; owner visual approval remains open",
         "limitations": [
-          "Candidate icon only; no owner visual approval, trademark or distinctiveness review, or release inclusion is claimed.",
-          "The product title (PLAN M9.6) is still open; the icon carries no text and may change with the final branding.",
+          "Candidate icon only; no owner visual approval, trademark or distinctiveness review is claimed.",
+          "The product title Roadstorm Racer! was decided on 2026-12-07 (PLAN M9.6, docs/evidence/owner-decisions-20261207.md) with no trademark clearance; the icon carries no text and may still change with the final branding.",
           "The claude-code-owner-personal route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; attribution comes from the session configuration and confirmation is left to the provenance owner. OI-01 retains unverified account/legal evidence; OI-02 and OI-03 cover the LongCat and StepFun routes, not this one.",
-          "Small-size legibility (16 and 32 px) was inspected only in the converted Windows and macOS icon images, not on target desktops."
+          "Small-size legibility (16 and 32 px) was inspected only in the converted Windows and macOS icon images, not on target desktops.",
+          "Release inclusion rests on the owner approval of 2026-12-07 (docs/evidence/owner-decisions-20261207.md), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done."
         ],
-        "release_inclusion": false
+        "release_inclusion": true,
+        "release_basis": {
+          "kind": "owner_approval",
+          "date": "2026-12-07",
+          "record": "docs/evidence/owner-decisions-20261207.md",
+          "statement": "Anything an LLM made is fine to use.",
+          "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review."
+        }
       },
       "lineage": {
         "upstream_inputs": [],
@@ -4881,10 +5379,11 @@
   ],
   "notes": [
     "Populated on 2026-12-03 from the existing candidate artifacts produced by the font, starter-car visual, engine-family audio, music and learned-style pilot tasks. Registration records provenance only; it does not create approval, grant rights or resolve open items.",
-    "Every entry has release_inclusion false. No legal verification, final visual or audio approval, M4B acceptance, M5 acceptance or release readiness is claimed.",
+    "Since 2026-12-07 every entry has release_inclusion true on the owner's approval (docs/evidence/owner-decisions-20261207.md: \"Anything an LLM made is fine to use.\"), recorded in each entry's review.release_basis. That approval is not a perceptual review: review.status stays pending, and the listening, visual and play reviews the entries record as open remain open. No legal verification, final visual or audio approval, M4B acceptance, M5 acceptance or release readiness is claimed.",
     "Candidate entries may retain unknown authoring provider/model facts. Identified routes are COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction, including the recorded OI-02/OI-03 conditions for LongCat and StepFun; account and legal facts remain unverified. Actual notice, AI-labeling, review, audio/visual, platform and release gates remain required.",
     "The nested family manifests under assets/fonts, assets/cars/starter and assets/audio remain the detailed per-family records; this manifest exposes the stable asset IDs, output paths and SHA-256 values. Their point-in-time authoring notes do not supersede the current route disposition recorded here and in the provenance register.",
-    "No M7 or other milestone launch inventory is claimed by this file. These are the currently committed candidates, not the full production set."
+    "No M7 or other milestone launch inventory is claimed by this file. These are the currently committed candidates, not the full production set.",
+    "2026-12-07: assets/audio/race_theme_manifest.json is registered as an output of music.race_theme_candidate_01, and assets/cars/starter/manifest.json as the output of the new car.visual_family_manifest entry, so every packed assets/ path has a registry record."
   ],
   "open_items": [
     "OI-01"

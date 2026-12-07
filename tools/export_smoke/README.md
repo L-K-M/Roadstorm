@@ -31,6 +31,9 @@ exactly what it did and refuses to claim anything it did not run.
 | --- | --- |
 | `run_export_smoke.sh` | Entry point: frozen snapshot → (smoke purpose) `NOT_FOR_DISTRIBUTION.txt` stamp → export requested platforms into `package-<platform>/` → deterministic external notice staging → package inventory/checksum/legal-text/candidate checks → (macOS) launch → report, per-platform inventories and `SHA256SUMS.txt`. |
 | `launch_macos_app.sh` | Reusable macOS launch test for an exported `.app`/`.zip`: checks the code signature, runs a bounded headless launch that must print a `[boot]` line and the exact whole line `[menu] main menu ready` (`ES_MENU_READY_MARKER` in `lib/common.sh`, printed last by `src/boot/main_menu.gd::_ready`), and — unless `--skip-windowed` — a bounded windowed launch with a screenshot, then terminates what it launched. It prints bare `WINDOWED=`/`SCREENSHOT=`/`SIGNATURE=`/`VERDICT=` evidence lines; the verdict requires the observed signature and, for a full probe, an observed windowed run plus a non-empty screenshot. |
+| `launch_native_package.py` | Bounded headless launch of an exported binary (`--binary`, sidecar or `.app` PCK) or of an assembled release zip (`--archive`) with sandboxed user data; boot to the menu, then with `--journey` three more processes run the packed self-test `src/boot/native_journey.gd` (`-- --roadstorm-journey <phase>`): a one-lap AI-only race that saves a profile under `user://native-journey/`, a fresh read-back of that profile, and the offline Licenses screen. Before the first phase it plants the sealed profile pair in `canary/` at the game's real profile path; afterwards those files must be byte-identical with no new sibling (one `ProfileSession.load()` of that pair would already change them). Official export templates refuse `--script`, `--main-pack` and scene overrides, so the self-test has to be packed and reached through the boot scene. It proves the race rules, profile persistence across a restart and the notices on the host OS; it does not render, play, use input or audio, or verify any target desktop. Used by `.github/workflows/native-launch.yml` and `release.yml`. |
+| `tests/test_launch_native_package.py` | Archive extraction, PCK location, the canary pair and the journey runner's fail-closed rules (including a touched, locked or missing player profile directory) against a fake game binary. |
+| `canary/` | The player-profile canary: a valid sealed pair (generation 1 primary, newer generation 2 backup) for "Canary Player". |
 | `lib/pack_inventory.py` | Package inventory and checksum tool. `list` prints and verifies a `.pck`; `check` enumerates and checksums every component of a produced package, parses and MD-5-verifies the pack's `res://` tree, applies the E4 content policy, and writes a report, JSON and `SHA256SUMS` lines. |
 | `lib/common.sh` | Shared helpers: Godot discovery, pinned-version read, portable bounded-run, sha256, and the frozen-snapshot builder. |
 | `../export_notices/select.py` | Deterministic per-platform notice manifest generation, create-only staging and package verification. |
@@ -55,6 +58,12 @@ tools/export_smoke/launch_macos_app.sh --app /path/Roadstorm-macOS-universal.zip
 
 # Headless launch only (no window is ever opened):
 tools/export_smoke/launch_macos_app.sh --app /path/Roadstorm-macOS-universal.zip --skip-windowed
+
+# Headless boot plus the packed journey (race, save, read-back, Licenses):
+python3 tools/export_smoke/launch_native_package.py --binary "/path/Game.app/Contents/MacOS/Game" \
+    --logs /tmp/rs-journey --journey
+python3 tools/export_smoke/launch_native_package.py --archive /path/Roadstorm-<version>-<sha>-linux-x86_64.zip \
+    --logs /tmp/rs-journey-linux --journey --expect-stamped
 
 # Inspect or verify a pack by hand:
 tools/export_smoke/lib/pack_inventory.py list --pck /tmp/rs-linux/Roadstorm-Linux-x86_64.pck

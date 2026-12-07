@@ -27,6 +27,9 @@ PREFIX = "car.cosmetic_prep."
 FAMILY_ID = "car.cosmetic_prep_family"
 EVIDENCE = "docs/evidence/cosmetic-part-prep-integration-90ee1ae.md"
 REGENERATE = "tools/car_visual_lab/run_cosmetic_acceptance.sh --godot /path/to/pinned/Godot"
+# Owner decision of 2026-12-07: release inclusion on the owner's approval, not
+# on a review (tools/asset_manifest/README.md, review.release_basis).
+OWNER_RECORD = "docs/evidence/owner-decisions-20261207.md"
 
 
 def digest(path: Path) -> str:
@@ -51,12 +54,13 @@ def authoring() -> dict:
 
 def limitations() -> list[str]:
     return [
-        "Preparatory geometry only; release_inclusion remains false and no M5.9 or M7.8 acceptance is claimed.",
+        "Preparatory geometry only; no M5.9 or M7.8 acceptance is claimed.",
         "Existing car visuals remain development candidates; these outputs do not approve or replace them.",
         "Production impact publication, an authoritative cosmetic consumer, presentation direction, pooled debris/sparks, reset integration and four-view performance remain prerequisites.",
         "New bumper shells, wing-blade-only detachment and LOD2 simplifications require visual approval.",
         "Impact regions are conservative local bounds, not calibrated contact regions.",
         "The opencode-stepfun route is COMPATIBLE-WITH-CONDITIONS under the 2026-12-04 owner direction; account facts and final release-rights clearance remain unverified.",
+        f"Release inclusion rests on the owner approval of 2026-12-07 ({OWNER_RECORD}), not on a review: review.status stays pending, and the listening, visual or play reviews recorded here as not done remain not done.",
     ]
 
 
@@ -67,7 +71,14 @@ def review(technical: str) -> dict:
         "technical_check": technical,
         "perceptual_review": "Software proof sheets only; independent windowed visual approval remains open.",
         "limitations": limitations(),
-        "release_inclusion": False,
+        "release_inclusion": True,
+        "release_basis": {
+            "kind": "owner_approval",
+            "date": "2026-12-07",
+            "record": OWNER_RECORD,
+            "statement": "Anything an LLM made is fine to use.",
+            "scope": "The owner approves use and release inclusion of project assets made by LLMs or by LLM-written generators. This is not a listening, visual or play review.",
+        },
     }
 
 

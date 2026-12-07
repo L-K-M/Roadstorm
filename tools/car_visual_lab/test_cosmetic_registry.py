@@ -33,7 +33,10 @@ class CosmeticRegistryTests(unittest.TestCase):
     def test_release_exclusion_and_existing_visual_dependencies(self) -> None:
         registered = {entry["id"] for entry in self.manifest["assets"]}
         for entry in self.entries:
-            self.assertFalse(entry["review"]["release_inclusion"])
+            # Released on the owner's 2026-12-07 approval, never on a faked review.
+            self.assertTrue(entry["review"]["release_inclusion"])
+            self.assertEqual(entry["review"]["status"], "pending")
+            self.assertEqual(entry["review"]["release_basis"]["kind"], "owner_approval")
             self.assertEqual(entry["authoring"]["provider"], "opencode-stepfun")
             self.assertEqual(entry["authoring"]["model"], "stepfun-ai-step-plan/step-5-preview")
             self.assertTrue(set(entry["lineage"]["depends_on"]) <= registered)

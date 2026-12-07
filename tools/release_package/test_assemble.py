@@ -63,6 +63,9 @@ CUSTOM_ICON = b"roadstorm icon bytes"
 # A fixture with nothing left to block except what a test changes.
 CLEAN_RELEASE = {"purpose": "release", "candidates_packaged": False, "metadata": "matching",
                  "register_icon": True, "bundle_id": "dev.roadstorm.racer"}
+PUBLICATION_GATES = ("m9_6_title", "m9_6_destination", "m9_7_publication")
+PRERELEASE_GATES = ("m9_2_macos", "m9_2_windows", "m9_2_linux", "m9_3_quarantine", "m8_6_rights_audit")
+OWNER_RECORD = "docs/evidence/owner-decisions-20261207.md"
 
 
 def sha(data: bytes) -> str:
@@ -154,6 +157,8 @@ class Fixture:
             "metadata": "placeholder", "default_icon": False, "config_name": "Roadstorm Racer!",
             "stamp": None, "pck_stamp": None, "templates": True, "register_icon": False,
             "report_commit": None, "repo": False, "bundle_id": "dev.roadstorm.placeholder", "plist_bundle_id": None,
+            "version": "0.1.0-dev", "notes_version": None, "owner_approved_theme": False,
+            "registry_edit": None,
         }
         self.options.update(options)
         self.smoke = root / "smoke"
@@ -181,21 +186,44 @@ class Fixture:
             relative = "tools/export_notices/selection-%s.json" % key
             self.write(relative, (REPO / relative).read_bytes())
         self.write(assemble.TOOL_RELATIVE, ASSEMBLE_PATH.read_bytes())
-        self.write("project.godot", '[application]\n\nconfig/name="%s"\nconfig/version="0.1.0-dev"\n'
-                   'config/icon="res://assets/branding/roadstorm_icon.svg"\n' % o["config_name"])
+        self.write("project.godot", '[application]\n\nconfig/name="%s"\nconfig/version="%s"\n'
+                   'config/icon="res://assets/branding/roadstorm_icon.svg"\n' % (o["config_name"], o["version"]))
+        # Player documents: the committed guides, plus synthetic release notes
+        # whose single section names notes_version (default: the version).
+        for name in ("CONTROLS.txt", "KNOWN_ISSUES.txt"):
+            self.write(assemble.PLAYER_DOCS_DIR + name, (REPO / assemble.PLAYER_DOCS_DIR / name).read_bytes())
+        self.write(assemble.PLAYER_DOCS_DIR + "RELEASE_NOTES.txt",
+                   "Fixture notes\n\n## %s (fixture)\n\nFixture build notes.\n" % (o["notes_version"] or o["version"]))
         versions = {"placeholder": ("0.0.0-placeholder", "0.0.0.0"), "matching": ("0.1.0", "0.1.0.0")}[o["metadata"]]
         self.write("export_presets.cfg", PRESETS_TEMPLATE.format(mac=versions[0], win=versions[1], bundle=o["bundle_id"]))
+        theme_review = {"release_inclusion": False}
+        if o["owner_approved_theme"]:
+            theme_review = {"status": "pending", "release_inclusion": True, "release_basis": {
+                "kind": "owner_approval", "date": "2026-12-07", "record": OWNER_RECORD,
+                "statement": "Anything an LLM made is fine to use.", "scope": "fixture"}}
+            self.write(OWNER_RECORD, "# Fixture owner record\n")
         registry = {"assets": [{"id": "audio.theme_candidate", "identity": {"source_paths": [], "output_paths": ["assets/audio/theme.ogg"]},
-                                "hashes": {}, "review": {"release_inclusion": False}}]}
+                                "hashes": {}, "review": theme_review}]}
         if o["register_icon"]:
             registry["assets"].append({"id": "branding.app_icon", "identity": {"source_paths": [], "output_paths": [
-                "assets/branding/roadstorm_icon.svg"]}, "hashes": {}, "review": {"release_inclusion": True}})
+                "assets/branding/roadstorm_icon.svg"]}, "hashes": {}, "review": {"status": "approved",
+                                                                                 "release_inclusion": True}})
+        if o["registry_edit"]:
+            o["registry_edit"](registry)
         self.write(assemble.REGISTRY_PATH, json.dumps(registry))
+        # Start from the committed gate list, all open, whatever its committed
+        # state; gates_closed closes every gate, "publication" only the title,
+        # destination and publication gates (the development pre-release case).
         gates = json.loads((REPO / assemble.GATES_PATH).read_text(encoding="utf-8"))
-        if o["gates_closed"]:
+        for gate in gates["gates"]:
+            gate["status"], gate["evidence"] = "open", None
+        closing = assemble.REQUIRED_GATES if o["gates_closed"] is True else (
+            PUBLICATION_GATES if o["gates_closed"] == "publication" else ())
+        if closing:
             self.write("docs/evidence/fixture-gate.md", "# Fixture evidence\n")
             for gate in gates["gates"]:
-                gate["status"], gate["evidence"] = "closed", "docs/evidence/fixture-gate.md"
+                if gate["id"] in closing:
+                    gate["status"], gate["evidence"] = "closed", "docs/evidence/fixture-gate.md"
         if o["gates_edit"]:
             o["gates_edit"](gates)
         self.write(assemble.GATES_PATH, json.dumps(gates))
@@ -281,8 +309,9 @@ class Fixture:
         components = []
         inventory = {"platform": platform, "verdict": "PASS", "problems": [], "app": None,
                      "pck": {"paths": pack_paths, "entries": len(pack_paths), "sha256": sha(pck)},
-                     "policy": {"release_candidates": {"candidates": [{"asset_id": "audio.theme_candidate", "packaged_paths":
-                                ["assets/audio/theme.ogg.import"] if o["candidates_packaged"] else []}]}}}
+                     "policy": {"release_candidates": {"candidates": [] if o["owner_approved_theme"] else [
+                         {"asset_id": "audio.theme_candidate", "packaged_paths":
+                          ["assets/audio/theme.ogg.import"] if o["candidates_packaged"] else []}]}}}
         if platform == "macOS":
             out = "Roadstorm-macOS-universal.zip"
             plist_version = "0.1.0" if o["metadata"] == "matching" else "0.0.0-placeholder"
@@ -446,6 +475,29 @@ class PureFunctionTests(unittest.TestCase):
         with self.assertRaises(assemble.Refusal):
             assemble.extract_disclosure("# No label here\n")
 
+    def test_distribution_status_allows_only_platform_and_rights_gates_in_a_prerelease(self):
+        status = assemble.distribution_status
+        self.assertEqual(status([]), "DISTRIBUTION_CANDIDATE")
+        allowed = [{"id": "gate:" + gate, "detail": ""} for gate in PRERELEASE_GATES]
+        self.assertEqual(status(allowed), "DEVELOPMENT_PRERELEASE")
+        for gate in PRERELEASE_GATES:
+            self.assertEqual(status([{"id": "gate:" + gate, "detail": ""}]), "DEVELOPMENT_PRERELEASE")
+        for other in ["gate:" + gate for gate in PUBLICATION_GATES] + [
+                "gate:new_unlisted_gate", "smoke_purpose", "release_excluded_candidates", "unregistered_assets",
+                "bundle_identifier", "product_title", "source_repository_unchecked", "prerelease_version",
+                "release_notes", "macos_launch", "templates_unverified", "platforms_incomplete"]:
+            with self.subTest(blocker=other):
+                self.assertEqual(status(allowed + [{"id": other, "detail": ""}]), "NOT_FOR_DISTRIBUTION")
+                self.assertEqual(status([{"id": other, "detail": ""}]), "NOT_FOR_DISTRIBUTION")
+
+    def test_release_notes_section_is_found_by_exact_version(self):
+        text = "Notes\n\n## 0.1.0-dev.1 (development pre-release)\n\nFirst.\n- item\n\n## 0.1.0-dev\n\nOlder.\n"
+        self.assertEqual(assemble.release_notes_section(text, "0.1.0-dev.1"), ["First.", "- item"])
+        self.assertEqual(assemble.release_notes_section(text, "0.1.0-dev"), ["Older."])
+        self.assertIsNone(assemble.release_notes_section(text, "0.1.0-dev.2"))
+        self.assertIsNone(assemble.release_notes_section(text, "0.1.0"))
+        self.assertIsNone(assemble.release_notes_section("## 1.0.0\n\n", "1.0.0"), "an empty section is missing")
+
     def test_zip_writer_is_reproducible_and_keeps_modes(self):
         root = Path(tempfile.mkdtemp(prefix="release-zip."))
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
@@ -500,13 +552,16 @@ class AssembleTests(AssemblerTestCase):
                       {(item["mode"], item["path"].split("/", 1)[1]) for item in mac["files"]})
         for platform in ("Windows", "Linux"):
             entry = next(e for e in manifest["archives"] if e["platform"] == platform)
-            self.assertIn("NEVER launched on %s" % platform, self.read_member(out / entry["name"], "/README.txt"))
+            readme = self.read_member(out / entry["name"], "/README.txt")
+            self.assertIn("The packaging tools did not launch it on %s" % platform, readme)
+            self.assertIn("nothing about this package has been verified on its target operating system", readme)
         notice = self.read_member(out / mac["name"], "/NOTICE.txt")
         self.assertIn("Original Roadstorm Racer! source is released under the Unlicense.", notice)
         self.assertIn("CC0 1.0 Universal", notice)
         self.assertEqual(manifest["platform_claims"]["macOS"]["notarized"], False)
         sums = (out / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(len(sums), 4)
+        self.assertEqual(len(sums), 5)
+        self.assertIn("RELEASE_NOTES.md", {line.split("  ", 1)[1] for line in sums})
         for line in sums:
             digest, name = line.split("  ", 1)
             self.assertEqual(digest, hashlib.sha256((out / name).read_bytes()).hexdigest())
@@ -601,6 +656,169 @@ class AssembleTests(AssemblerTestCase):
         self.assertEqual(code, 1)
         self.assertIn("templates differ", stderr)
         self.assertFalse(out.exists())
+
+
+class PrereleaseTests(AssemblerTestCase):
+    """The owner-authorized development pre-release state (2026-12-07)."""
+
+    def prerelease_fixture(self, **options) -> Fixture:
+        merged = dict(CLEAN_RELEASE, repo=True, gates_closed="publication", version="0.1.0-dev.1")
+        merged.update(options)
+        return self.fixture(**merged)
+
+    def test_publication_authorized_with_platform_and_rights_gates_open_is_a_development_prerelease(self):
+        # The theme is packaged and released on the owner's approval, not a review.
+        fixture = self.prerelease_fixture(owner_approved_theme=True, candidates_packaged=True)
+        code, stdout, stderr, out = self.assemble(fixture, "out", "--intent", "prerelease", "--repo", fixture.repo)
+        self.assertEqual(code, 0, stderr + stdout)
+        manifest = json.loads((out / "release-manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["distribution_status"], "DEVELOPMENT_PRERELEASE")
+        self.assertEqual({b["id"] for b in manifest["blockers"]}, {"gate:" + gate for gate in PRERELEASE_GATES})
+        self.assertEqual([gate["id"] for gate in manifest["open_gates"]], list(PRERELEASE_GATES))
+        self.assertEqual(manifest["unverified_platforms"], ["macOS", "Windows", "Linux"])
+        self.assertEqual(manifest["owner_approved_assets"]["Linux"], ["audio.theme_candidate"])
+        self.assertIn("distribution_status=DEVELOPMENT_PRERELEASE", stdout)
+        for entry in manifest["archives"]:
+            self.assertNotIn("NOT_FOR_DISTRIBUTION", entry["name"])
+            names = {item["path"].split("/", 1)[1] for item in entry["files"]}
+            for required in ("DEVELOPMENT_PRERELEASE.txt", "README.txt", "CONTROLS.txt", "KNOWN_ISSUES.txt",
+                             "RELEASE_NOTES.txt", "NOTICE.txt", "BUILD_INFO.json"):
+                self.assertIn(required, names)
+            self.assertNotIn("NOT_FOR_DISTRIBUTION.txt", names)
+            readme = self.read_member(out / entry["name"], "/README.txt")
+            self.assertIn("STATUS: DEVELOPMENT PRE-RELEASE", readme)
+            self.assertIn("It is not the finished game and it is not release-ready", readme)
+            self.assertNotIn("distribution candidate", readme)
+            for gate in PRERELEASE_GATES:
+                self.assertIn("[%s]" % gate, readme)
+            for display in assemble.PLATFORM.DISPLAY.values():
+                self.assertIn("- %s" % display, readme)
+            self.assertIn("1 registered assets in this package are included on the owner's approval", readme)
+            stamp = self.read_member(out / entry["name"], "/DEVELOPMENT_PRERELEASE.txt")
+            self.assertIn("development pre-release", stamp)
+            self.assertIn("m9_2_windows", stamp)
+            info = json.loads(self.read_member(out / entry["name"], "/BUILD_INFO.json"))
+            self.assertEqual(info["distribution_status"], "DEVELOPMENT_PRERELEASE")
+            self.assertEqual(info["open_gates"], list(PRERELEASE_GATES))
+            self.assertFalse(info["platform_claims"]["target_os_verified"])
+        notes = (out / "RELEASE_NOTES.md").read_text(encoding="utf-8")
+        self.assertTrue(notes.startswith("# Roadstorm Racer! 0.1.0-dev.1 (development pre-release)"))
+        self.assertIn("It is not the finished game and it is not release-ready", notes)
+        self.assertIn("Fixture build notes.", notes)
+        self.assertIn("## Open release gates", notes)
+        self.assertIn("Not verified on its target operating system (PLAN M9.2).", notes)
+        self.assertIn("not notarized", notes)
+        self.assertNotIn("Distribution candidate", notes)
+        self.assertEqual(manifest["release_notes"]["sha256"], sha(notes.encode("utf-8")))
+        self.assertEqual(self.run_tool("verify", "--dir", out, "--snapshot", fixture.snapshot)[0], 0)
+        code, _stdout, stderr, refused = self.assemble(fixture, "refused", "--intent", "distributable", "--repo", fixture.repo)
+        self.assertEqual(code, 1)
+        self.assertIn("status is DEVELOPMENT_PRERELEASE", stderr)
+        self.assertFalse(refused.exists())
+
+    def test_open_publication_side_gate_keeps_not_for_distribution(self):
+        for gate_id in PUBLICATION_GATES:
+            with self.subTest(gate=gate_id):
+                def reopen(gates, gate_id=gate_id):
+                    for gate in gates["gates"]:
+                        if gate["id"] == gate_id:
+                            gate["status"], gate["evidence"] = "open", None
+                fixture = self.prerelease_fixture(gates_edit=reopen)
+                code, _stdout, stderr, out = self.assemble(fixture, "out", "--intent", "prerelease", "--repo", fixture.repo)
+                self.assertEqual(code, 1, stderr)
+                self.assertIn("status is NOT_FOR_DISTRIBUTION", stderr)
+                self.assertIn("gate:" + gate_id, self.blocker_ids(stderr))
+                self.assertFalse(out.exists())
+                code, _stdout, stderr, out = self.assemble(fixture, "labelled", "--repo", fixture.repo)
+                self.assertEqual(code, 0, stderr)
+                manifest = json.loads((out / "release-manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(manifest["distribution_status"], "NOT_FOR_DISTRIBUTION")
+                for entry in manifest["archives"]:
+                    self.assertTrue(entry["name"].endswith("-NOT_FOR_DISTRIBUTION.zip"))
+                    self.assertNotIn("DEVELOPMENT PRE-RELEASE", self.read_member(out / entry["name"], "/README.txt"))
+
+    def test_any_other_blocker_keeps_not_for_distribution(self):
+        cases = {
+            "release_excluded_candidates": ({"candidates_packaged": True}, True),
+            "smoke_purpose": ({"purpose": "smoke"}, True),
+            "source_repository_unchecked": ({}, False),
+            "bundle_identifier": ({"bundle_id": "dev.roadstorm.placeholder"}, True),
+        }
+        for blocker, (options, with_repo) in cases.items():
+            with self.subTest(blocker=blocker):
+                fixture = self.prerelease_fixture(**options)
+                extra = ("--repo", fixture.repo) if with_repo else ()
+                code, _stdout, stderr, out = self.assemble(fixture, "out", "--intent", "prerelease", *extra)
+                self.assertEqual(code, 1, stderr)
+                self.assertIn(blocker, self.blocker_ids(stderr))
+                self.assertIn("status is NOT_FOR_DISTRIBUTION", stderr)
+                self.assertFalse(out.exists())
+
+    def test_prerelease_requires_a_prerelease_version(self):
+        fixture = self.prerelease_fixture(version="0.1.0")
+        code, _stdout, stderr, out = self.assemble(fixture, "out", "--intent", "prerelease", "--repo", fixture.repo)
+        self.assertEqual(code, 1, stderr)
+        self.assertIn("prerelease_version", self.blocker_ids(stderr))
+        self.assertFalse(out.exists())
+
+    def test_release_notes_must_cover_the_version(self):
+        fixture = self.prerelease_fixture(notes_version="0.1.0-dev.0")
+        code, _stdout, stderr, out = self.assemble(fixture, "out", "--intent", "prerelease", "--repo", fixture.repo)
+        self.assertEqual(code, 1, stderr)
+        self.assertIn("release_notes", self.blocker_ids(stderr))
+
+    def test_verify_rejects_a_status_its_blockers_do_not_allow(self):
+        fixture = self.fixture()
+        code, _stdout, stderr, out = self.assemble(fixture)
+        self.assertEqual(code, 0, stderr)
+        path = out / "release-manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["distribution_status"] = "DEVELOPMENT_PRERELEASE"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        sums = out / "SHA256SUMS"
+        sums.write_text("".join(
+            line + "\n" if not line.endswith("  release-manifest.json") else "%s  release-manifest.json\n" % sha(path.read_bytes())
+            for line in sums.read_text(encoding="utf-8").splitlines()), encoding="utf-8")
+        code, stdout, stderr = self.run_tool("verify", "--dir", out)
+        self.assertEqual(code, 1, stdout + stderr)
+        self.assertIn("its blockers make it NOT_FOR_DISTRIBUTION", stderr)
+
+    def test_verify_requires_the_release_notes(self):
+        fixture = self.fixture()
+        code, _stdout, stderr, out = self.assemble(fixture)
+        self.assertEqual(code, 0, stderr)
+        (out / "RELEASE_NOTES.md").write_text("tampered\n", encoding="utf-8")
+        code, stdout, stderr = self.run_tool("verify", "--dir", out)
+        self.assertEqual(code, 1, stdout + stderr)
+        self.assertIn("checksum mismatch: RELEASE_NOTES.md", stderr)
+
+
+class CommittedReleaseStateTests(unittest.TestCase):
+    """The committed gate record, version and player documents agree."""
+
+    def test_owner_decisions_close_only_the_publication_side_gates(self):
+        gates = {gate["id"]: gate for gate in assemble.parse_gates((REPO / assemble.GATES_PATH).read_bytes())}
+        for gate_id in PUBLICATION_GATES:
+            self.assertEqual((gates[gate_id]["status"], gates[gate_id]["evidence"]), ("closed", OWNER_RECORD))
+        self.assertTrue((REPO / OWNER_RECORD).is_file())
+        for gate_id in PRERELEASE_GATES:
+            self.assertEqual(gates[gate_id]["status"], "open", gate_id)
+
+    def test_committed_release_notes_cover_the_project_version(self):
+        project = (REPO / "project.godot").read_text(encoding="utf-8")
+        version = assemble.read_ini_value(project, "application", "config/version")
+        notes = (REPO / assemble.PLAYER_DOCS_DIR / "RELEASE_NOTES.txt").read_text(encoding="utf-8")
+        self.assertIsNotNone(assemble.release_notes_section(notes, version), version)
+        for name in assemble.PLAYER_DOCS:
+            self.assertTrue((REPO / assemble.PLAYER_DOCS_DIR / name).is_file(), name)
+
+    def test_bundle_identifier_is_derived_from_the_release_repository(self):
+        presets = (REPO / "export_presets.cfg").read_text(encoding="utf-8")
+        section = assemble.preset_sections(presets)[assemble.MACOS_PRESET]
+        identifier = assemble.read_ini_value(presets, section, "application/bundle_identifier")
+        self.assertEqual(identifier, "io.github.l-k-m.roadstorm")
+        self.assertTrue(assemble.BUNDLE_ID.match(identifier))
+        self.assertFalse(assemble.RESERVED_BUNDLE_LABELS & set(identifier.split(".")))
 
 
 class RefusalTests(AssemblerTestCase):
@@ -723,6 +941,67 @@ class RefusalTests(AssemblerTestCase):
         code, _stdout, stderr = self.run_tool("verify", "--dir", out)
         self.assertEqual(code, 1)
         self.assertIn("checksum mismatch", stderr)
+
+
+class RegistryReleaseTests(AssemblerTestCase):
+    """A registry entry marked for release needs an approved review or a
+    complete owner approval; export_smoke only excludes release_inclusion=false,
+    so the assembler must refuse the rest itself (review round 1, 2026-12-07)."""
+
+    def theme_fixture(self, edit):
+        def registry_edit(registry):
+            edit(registry["assets"][0]["review"])
+        return self.fixture(owner_approved_theme=True, registry_edit=registry_edit)
+
+    def assert_refused(self, fixture, needle):
+        code, _stdout, stderr, out = self.assemble(fixture, "out")
+        self.assertEqual(code, 1, stderr)
+        self.assertIn("marks entries for release that no approved review or owner approval allows", stderr)
+        self.assertIn(needle, stderr)
+        self.assertFalse(out.exists(), "a hard refusal must not write output")
+
+    def test_owner_approved_pending_entry_assembles(self):
+        code, _stdout, stderr, _out = self.assemble(self.fixture(owner_approved_theme=True), "out")
+        self.assertEqual(code, 0, stderr)
+
+    def test_rejected_entry_marked_for_release_is_refused(self):
+        self.assert_refused(self.theme_fixture(lambda review: review.update(status="rejected")),
+                            "audio.theme_candidate: review.status is rejected")
+
+    def test_release_inclusion_without_review_or_basis_is_refused(self):
+        self.assert_refused(self.theme_fixture(lambda review: review.pop("release_basis")),
+                            "no review.release_basis")
+
+    def test_release_basis_record_must_be_in_the_candidate(self):
+        self.assert_refused(self.theme_fixture(lambda review: review["release_basis"].update(
+            record="docs/evidence/missing.md")), "release_basis.record docs/evidence/missing.md")
+
+    def test_release_basis_fields_must_be_complete(self):
+        cases = {
+            "kind": ("kind", "owner_said_so", "release_basis.kind"),
+            "statement": ("statement", "unknown", "release_basis.statement is missing or unknown"),
+            "date": ("date", "2026-02-30", "is not a real YYYY-MM-DD date"),
+            "record": ("record", "notes/approval.md", "release_basis.record notes/approval.md"),
+        }
+        for label, (key, value, needle) in cases.items():
+            with self.subTest(label):
+                self.assert_refused(self.theme_fixture(
+                    lambda review, key=key, value=value: review["release_basis"].update({key: value})), needle)
+
+    def test_pure_rule_matches_the_validator(self):
+        present = {"docs/evidence/a.md"}.__contains__
+        basis = {"kind": "owner_approval", "date": "2026-12-07", "record": "docs/evidence/a.md",
+                 "statement": "yes", "scope": "all"}
+        registry = {"assets": [
+            {"id": "approved", "review": {"status": "approved", "release_inclusion": True}},
+            {"id": "owner", "review": {"status": "pending", "release_inclusion": True, "release_basis": basis}},
+            {"id": "excluded", "review": {"status": "rejected", "release_inclusion": False}},
+            {"id": "rejected", "review": {"status": "rejected", "release_inclusion": True, "release_basis": basis}},
+            {"id": "bare", "review": {"status": "pending", "release_inclusion": True}},
+        ]}
+        problems = assemble.release_inclusion_problems(registry, present)
+        self.assertEqual([problem.split(":", 1)[0] for problem in problems], ["rejected", "bare"])
+        self.assertEqual(assemble.release_inclusion_problems({}, present), ["the registry has no assets list"])
 
 
 class BindingTests(AssemblerTestCase):
@@ -897,7 +1176,7 @@ class VerifyTests(AssemblerTestCase):
         for bad in ("garbage", "%s *x.zip" % ("0" * 64), "%s  ../escape.zip" % ("0" * 64), ""):
             with self.subTest(bad=bad):
                 sums.write_text("".join(line + "\n" for line in lines + [bad]), encoding="utf-8")
-                self.assert_verify_fails(out, "malformed SHA256SUMS line 5")
+                self.assert_verify_fails(out, "malformed SHA256SUMS line %d" % (len(lines) + 1))
 
     def test_verify_reports_a_missing_manifest_as_a_failure(self):
         out = self.assembled()
@@ -930,7 +1209,12 @@ class IdentityCommandTests(AssemblerTestCase):
         shutil.copy(REPO / "assets/branding/.gitattributes", repo / "assets/branding/.gitattributes")
         gates_path = repo / assemble.GATES_PATH
         gates_path.parent.mkdir(parents=True)
-        shutil.copy(REPO / assemble.GATES_PATH, gates_path)
+        # The committed gate list with every gate open: this repository has no
+        # evidence files.
+        all_open = json.loads((REPO / assemble.GATES_PATH).read_text(encoding="utf-8"))
+        for gate in all_open["gates"]:
+            gate["status"], gate["evidence"] = "open", None
+        gates_path.write_text(json.dumps(all_open), encoding="utf-8")
         self.git(repo, "add", "-A")
         self.git(repo, "commit", "-qm", "fixture")
         head = self.git(repo, "rev-parse", "HEAD").strip()

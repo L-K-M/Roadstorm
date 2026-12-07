@@ -114,7 +114,9 @@ func _check_scene(options: Dictionary) -> void:
 	var stamp_text := FileAccess.get_file_as_string(LicensesScreen.BUILD_STAMP_PATH)
 	var version := str(ProjectSettings.get_setting(LicensesScreen.VERSION_SETTING, ""))
 	var expected := LicensesScreen.describe_build(version, stamp_text)
-	_check(version == "0.1.0-dev", "project_version_is_prerelease", version)
+	# A SemVer pre-release (release tags are "v" + this version; see
+	# tools/release_package/README.md "Version scheme").
+	_check(RegEx.create_from_string("^\\d+\\.\\d+\\.\\d+-[0-9A-Za-z.-]+$").search(version) != null, "project_version_is_prerelease", version)
 	if not str(options["expect"]).is_empty():
 		_check(expected["state"] == options["expect"], "project_stamp_state_%s" % options["expect"], str(expected["state"]))
 	if not str(options["expect_commit"]).is_empty():

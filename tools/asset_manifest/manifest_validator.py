@@ -18,7 +18,9 @@ lets a reviewer answer:
   evidence, dependency references, superseded outputs;
 * who may ship it - license/SPDX identifier, rights record, service terms
   (both resolving to a record that exists in the checkout);
-* whether it was reviewed and is approved for release inclusion.
+* whether it was reviewed and approved, and on what recorded basis it is
+  included in a release (a completed review, or a dated owner approval that
+  is recorded as such and never as a review).
 
 Across entries it also enforces the two rules that make the registry usable as
 a record rather than a pile of independent claims: every registered output
@@ -60,6 +62,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import datetime
 import hashlib
 import json
 import os
@@ -98,6 +101,21 @@ REPRODUCIBILITY_CLASSES = (
 REGISTRY_STATUSES = ("empty", "populated")
 
 REVIEW_STATUSES = ("pending", "approved", "rejected")
+
+# Release inclusion has two recorded bases. A completed review is
+# ``review.status == "approved"`` with its reviewer, revision, technical and
+# perceptual results. The other is a dated owner approval recorded in
+# ``review.release_basis``: the owner may accept an asset for release without
+# a review (2026-12-07, docs/evidence/owner-decisions-20261207.md, "Anything
+# an LLM made is fine to use."). That basis is distinct on purpose: it leaves
+# ``review.status`` pending and every open review open, so a reader can always
+# tell an owner acceptance from an approval after review.
+RELEASE_BASIS_KINDS = ("owner_approval",)
+RELEASE_BASIS_KEYS = ("kind", "date", "record", "statement", "scope")
+# An owner decision is a dated record in the evidence log or the provenance
+# register, never free text inside the manifest.
+RELEASE_BASIS_RECORD_DIRS = ("docs/evidence/", "provenance/")
+ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # Policy-derived license sets (docs/ASSET_PRODUCTION.md "License scope" and
 # "External material policy"; licenses/README.md "Scope rule"): first-party
@@ -198,6 +216,7 @@ REVIEW_KEYS = (
     "perceptual_review",
     "limitations",
     "release_inclusion",
+    "release_basis",
 )
 LINEAGE_KEYS = ("upstream_inputs", "modifications", "superseded_outputs", "depends_on")
 UPSTREAM_INPUT_KEYS = ("asset_id", "path", "license", "evidence", "note")
@@ -2032,7 +2051,9 @@ def _validate_entry(
         )
 
     if "review" in entry:
-        _validate_review(findings, _join(location, "review"), entry["review"], allow_unknown_keys)
+        _validate_review(
+            findings, _join(location, "review"), entry["review"], checker, allow_unknown_keys
+        )
 
     if "lineage" in entry:
         _validate_lineage(
@@ -2446,8 +2467,97 @@ def _validate_rights(
         )
 
 
+def _calendar_date(text: str) -> datetime.date | None:
+    try:
+        return datetime.date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _validate_release_basis(
+    findings: Findings,
+    location: str,
+    value: Any,
+    checker: PathChecker,
+    allow_unknown_keys: bool,
+) -> bool:
+    """Validate ``review.release_basis``; return True only for a complete record.
+
+    A release basis is the owner's dated acceptance of the asset for release.
+    Every field is required and none may be ``unknown``: an owner approval
+    that cannot be traced to its record is not an approval. ``record`` must be
+    a file under ``docs/evidence/`` or ``provenance/`` that exists in the
+    checkout. The validator cannot judge whether the record says what the
+    entry claims; reviewers compare ``statement`` with the record.
+    """
+    basis = _require_mapping(findings, location, value, "review.release_basis")
+    if basis is None:
+        return False
+    _check_known_keys(
+        findings, location, basis, RELEASE_BASIS_KEYS, allow_unknown_keys, "review.release_basis"
+    )
+    complete = True
+    if "kind" not in basis:
+        findings.error(
+            "missing-required-field",
+            _join(location, "kind"),
+            "review.release_basis is missing the required field 'kind'",
+        )
+        complete = False
+    elif _require_enum(
+        findings, _join(location, "kind"), basis["kind"], "review.release_basis.kind",
+        RELEASE_BASIS_KINDS,
+    ) is None:
+        complete = False
+    for key in ("date", "record", "statement", "scope"):
+        if key not in basis:
+            findings.error(
+                "missing-required-field",
+                _join(location, key),
+                "review.release_basis is missing the required field '{}'".format(key),
+            )
+            complete = False
+            continue
+        if _require_string(
+            findings, _join(location, key), basis[key], "review.release_basis.{}".format(key),
+            allow_unknown=False,
+        ) is None:
+            complete = False
+    date = basis.get("date")
+    if _is_string(date) and date.strip() and not _is_unknown(date):
+        if not ISO_DATE_RE.match(date) or _calendar_date(date) is None:
+            findings.error(
+                "invalid-value",
+                _join(location, "date"),
+                "review.release_basis.date must be a real YYYY-MM-DD calendar date "
+                "(got {!r})".format(date),
+            )
+            complete = False
+    record = basis.get("record")
+    if _is_string(record) and record.strip() and not _is_unknown(record):
+        if not record.startswith(RELEASE_BASIS_RECORD_DIRS):
+            findings.error(
+                "unresolved-reference",
+                _join(location, "record"),
+                "review.release_basis.record '{}' must name a decision record under {}".format(
+                    record, " or ".join(RELEASE_BASIS_RECORD_DIRS)
+                ),
+            )
+            complete = False
+        else:
+            before = len(findings.errors)
+            checker.check(findings, _join(location, "record"), record, "review.release_basis.record")
+            if len(findings.errors) != before:
+                complete = False
+    return complete
+
+
 def _validate_review(
-    findings: Findings, location: str, value: Any, allow_unknown_keys: bool
+    findings: Findings,
+    location: str,
+    value: Any,
+    checker: PathChecker,
+    allow_unknown_keys: bool,
 ) -> None:
     review = _require_mapping(findings, location, value, "review")
     if review is None:
@@ -2509,13 +2619,21 @@ def _validate_review(
             "review is missing the required field 'release_inclusion'",
         )
 
+    owner_basis = False
+    if "release_basis" in review:
+        owner_basis = _validate_release_basis(
+            findings, _join(location, "release_basis"), review["release_basis"], checker,
+            allow_unknown_keys,
+        )
+
     if status is not None and release_inclusion is not None:
-        if release_inclusion and status != "approved":
+        if release_inclusion and status != "approved" and not owner_basis:
             findings.error(
                 "unapproved-release",
                 _join(location, "release_inclusion"),
-                "release_inclusion is true but review.status is {!r}; only approved outputs may "
-                "be marked for release".format(status),
+                "release_inclusion is true but review.status is {!r} and no complete owner "
+                "approval is recorded in review.release_basis; only approved outputs or outputs "
+                "the owner approved for release may be marked for release".format(status),
             )
         if status == "rejected" and release_inclusion:
             findings.error(
@@ -2535,7 +2653,22 @@ def _validate_review(
     # technical check is unknown is not an approval record at all; a capable
     # reviewer's actual record is required (docs/BENCHMARKS.md). A pending
     # entry may still carry unknowns while its review is open.
-    shipping = status == "approved" or release_inclusion is True
+    #
+    # A complete owner release basis is the one exception for a pending entry:
+    # the owner accepted the asset without a review, so the review record
+    # legitimately stays open (reviewer and approval revision unknown). It
+    # must still say what review did or did not happen: perceptual_review is
+    # required as a non-empty statement, for example "not performed".
+    shipping = status == "approved" or (release_inclusion is True and not owner_basis)
+    if release_inclusion is True and owner_basis and status != "approved":
+        if "perceptual_review" not in review or review["perceptual_review"] is None:
+            findings.error(
+                "missing-required-field",
+                _join(location, "perceptual_review"),
+                "an entry released on an owner approval must still record "
+                "review.perceptual_review, stating which visual/audio/model review was or was "
+                "not performed; the owner approval is not that review",
+            )
     if shipping:
         if _is_unknown(review.get("reviewer")):
             findings.error(

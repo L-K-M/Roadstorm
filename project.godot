@@ -11,8 +11,10 @@ config/name="Roadstorm Racer!"
 config/description="Original colorful desktop arcade racer with Practice and graybox racing."
 ; Pre-release project version (SemVer). The build identifier shown in the
 ; Licenses screen and release archives appends the exact source commit from
-; assets/branding/build_stamp.json (tools/release_package/README.md).
-config/version="0.1.0-dev"
+; assets/branding/build_stamp.json (tools/release_package/README.md). A GitHub
+; release tag must be exactly "v" + this value (v0.1.0-dev.1); bump the
+; numeric pre-release suffix in its own commit before tagging the next build.
+config/version="0.1.0-dev.1"
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/show_image=false

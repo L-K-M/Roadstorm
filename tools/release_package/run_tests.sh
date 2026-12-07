@@ -7,10 +7,14 @@
 # 2. Checks the committed icon against its generator.
 # 3. Deliberate-failure probes: runs the same suite against mutated copies of
 #    assemble.py that (a) mark every archive distributable, (b) accept any
-#    build stamp, unstamped working-tree builds included, and (c) stop
-#    comparing snapshot files with the committed archive. Each mutant must
-#    fail the suite, and specifically the test named for its refusal mode; a
-#    mutant that passes means the suite no longer guards that mode.
+#    build stamp, unstamped working-tree builds included, (c) stop comparing
+#    snapshot files with the committed archive, (d) call any blocked build a
+#    development pre-release, (e) allow a development pre-release without a
+#    SemVer pre-release version, (f) describe a development pre-release as
+#    a distribution candidate in its README, and (g) skip the registry check
+#    that refuses rejected or unapproved release-included assets. Each mutant
+#    must fail the suite, and specifically the test named for its refusal
+#    mode; a mutant that passes means the suite no longer guards that mode.
 #
 # Usage: tools/release_package/run_tests.sh   (from any directory)
 # Exit codes: 0 = suite passed and every probe was detected, 1 = otherwise.
@@ -65,7 +69,7 @@ probe() {
 probe always-distributable test_smoke_build_is_labelled_not_for_distribution_with_blockers '
 import sys
 src = open(sys.argv[1], encoding="utf-8").read()
-old = "status = NOT_FOR_DISTRIBUTION if ctx[\"blockers\"] else DISTRIBUTION_CANDIDATE"
+old = "status = distribution_status(ctx[\"blockers\"])"
 assert src.count(old) == 1
 open(sys.argv[2], "w", encoding="utf-8").write(src.replace(old, "status = DISTRIBUTION_CANDIDATE"))
 '
@@ -89,6 +93,43 @@ src = open(sys.argv[1], encoding="utf-8").read()
 old = "if data != self._tar.extractfile(self._members[relative]).read():"
 assert src.count(old) == 1
 open(sys.argv[2], "w", encoding="utf-8").write(src.replace(old, "if False:"))
+'
+
+# Development pre-release state (owner decision 2026-12-07): only open
+# platform-verification and rights-audit gates may leave a build publishable
+# as a pre-release, it needs a pre-release version, and it must say so.
+probe prerelease-on-any-blocker test_open_publication_side_gate_keeps_not_for_distribution '
+import sys
+src = open(sys.argv[1], encoding="utf-8").read()
+old = "    if all(blocker[\"id\"].startswith(\"gate:\") and blocker[\"id\"][len(\"gate:\"):] in PRERELEASE_OPEN_GATES\n"
+assert src.count(old) == 1
+open(sys.argv[2], "w", encoding="utf-8").write(src.replace(old, "    if True or all(blocker[\"id\"] in ()\n"))
+'
+
+probe prerelease-any-version test_prerelease_requires_a_prerelease_version '
+import sys
+src = open(sys.argv[1], encoding="utf-8").read()
+old = "    if not ctx[\"identity\"][\"prerelease\"] and any("
+assert src.count(old) == 1
+open(sys.argv[2], "w", encoding="utf-8").write(src.replace(old, "    if False and any("))
+'
+
+probe prerelease-unlabelled test_publication_authorized_with_platform_and_rights_gates_open_is_a_development_prerelease '
+import sys
+src = open(sys.argv[1], encoding="utf-8").read()
+old = "    if status == DEVELOPMENT_PRERELEASE:\n        return wrap(\"STATUS: DEVELOPMENT PRE-RELEASE."
+assert src.count(old) == 1
+open(sys.argv[2], "w", encoding="utf-8").write(src.replace(old, "    if False:\n        return wrap(\"STATUS: DEVELOPMENT PRE-RELEASE."))
+'
+
+# A registry entry marked for release without an approved review or a
+# complete owner approval must be refused by the assembler itself.
+probe registry-release-unchecked test_rejected_entry_marked_for_release_is_refused '
+import sys
+src = open(sys.argv[1], encoding="utf-8").read()
+old = "    registry_problems = release_inclusion_problems(registry, source.has)\n"
+assert src.count(old) == 1
+open(sys.argv[2], "w", encoding="utf-8").write(src.replace(old, "    registry_problems = []\n"))
 '
 
 if [ "$result" -eq 0 ]; then

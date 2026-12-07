@@ -2373,3 +2373,20 @@ because the intermittent Jolt job-system warning (R7) can still fail it.
 comparison, the mapping and starter-grip labs and the handling tests.
 StepFun's important finding was applied; DeepSeek found none.
 [Evidence](evidence/quarantine-handling-20261206.md).
+
+GitHub release pipeline (owner decisions of 2026-12-07 applied): the
+title, destination and publication gates are closed; target-platform
+verification (M9.2), the quarantined-download test (M9.3) and the rights
+audit (M8.6) stay open. All 39 registry entries are release-included on
+the owner's approval of LLM-made assets, with no perceptual review
+claimed. The bundle identifier is `io.github.l-k-m.roadstorm` and the
+version `0.1.0-dev.1`. A tag-triggered workflow builds the three packages
+with the pinned, digest-checked engine and templates, validates the asset
+registry, assembles and checksums them, runs a packed self-test journey
+(one AI lap, a profile save and read-back in its own save tree, the
+Licenses screen) on Ubuntu 24.04 and Windows Server 2025, and publishes a
+GitHub pre-release only in the development pre-release state. Player
+documents ship in every archive and describe the solo and lobby controls
+separately, because they differ today. StepFun's three important findings
+were applied; DeepSeek found none. The workflow has not run yet.
+[Evidence](evidence/github-release-20261207.md).

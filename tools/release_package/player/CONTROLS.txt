@@ -1,0 +1,96 @@
+Roadstorm Racer! controls
+=========================
+
+The controls in this build depend on how you start a race. Solo races and
+local lobby races use different keys today; see "Two control sets" in
+KNOWN_ISSUES.txt. The keys below are the defaults.
+
+Menus
+-----
+- Arrow keys move between items and Enter selects. Escape goes back where a
+  screen has a back action; in the local lobby it leaves your joined seat.
+  The mouse also works in menus. In the local lobby, W/A/S/D and Space work too.
+- Use the keyboard or mouse for menus. A controller joins and drives in the
+  local lobby and in races; full controller navigation of every menu is not
+  claimed for this build.
+
+Solo races: Quick Race, Career, Time Attack, Arcade Rush and Practice
+---------------------------------------------------------------------
+Keyboard:
+- Steer: A and D, or Left and Right arrows
+- Accelerate: W or Up arrow
+- Brake and reverse: S or Down arrow (hold to reverse when stopped)
+- Handbrake (start a drift): Space
+- Pause and resume: P
+- Leave the race: Escape opens a confirm (Escape again keeps racing). On
+  the results screen, Escape returns to the menu.
+- Race again: R on the results screen (not after a finished Career round).
+  During Practice, Time Attack and Arcade Rush, R restarts the run.
+- Show or hide the ghost car in Time Attack: G
+- There is no camera change, look-behind or reset key in solo races.
+
+Controller (the first connected controller, standard Xbox-style layout):
+- Steer: left stick
+- Accelerate: right trigger
+- Brake and reverse: left trigger
+- Handbrake (start a drift): A
+- Pause and resume: Menu (Start)
+- Leave the race: View (Back) opens the confirm; A picks the highlighted
+  choice and View (Back) keeps racing. On the results screen, View (Back)
+  returns to the menu.
+- Race again or restart: Y, as R above
+
+Local lobby races (Local Multiplayer Lobby, up to four players)
+---------------------------------------------------------------
+Keyboard player:
+- Steer: A and D, or Left and Right arrows
+- Accelerate: W or Up arrow
+- Brake and reverse: S or Down arrow
+- Handbrake (start a drift): Space
+- Change camera: C
+- Look behind: hold Shift
+- Pause: Escape (any player can pause; only player 1 resumes)
+- R is bound to "reset", but races do not use it yet.
+
+Controller player (standard Xbox-style layout):
+- Steer: left stick
+- Accelerate: right trigger
+- Brake and reverse: left trigger
+- Handbrake (start a drift): A
+- Change camera: Y
+- Look behind: hold RB (right shoulder button)
+- Pause: Menu (Start) (any player can pause; only player 1 resumes)
+- X is bound to "reset", but races do not use it yet.
+
+Player 1 (the host) also controls the race. On a keyboard: P pauses and
+resumes, Escape also opens the leave-race confirm, and R races again on the
+results screen. On a controller: Menu (Start) resumes, View (Back) opens the
+leave-race confirm, and Y races again on the results screen. Cup rounds
+cannot be raced again.
+
+In every race, a car that is stuck or cuts the course is put back on the
+road automatically.
+
+Tutorial
+--------
+The Tutorial is keyboard only and shows its keys on screen. It uses the
+keyboard keys of the local lobby above, and there you hold R for one
+second, or choose Reset Car from the pause menu, to put the car back on
+the road.
+
+Joining local multiplayer
+-------------------------
+- Open the local lobby. Each player presses A on an unclaimed controller,
+  or Enter on the keyboard, to join a free slot.
+- The keyboard counts as one player. Arrow keys and W/A/S/D drive the same
+  car; they are not two separate players.
+- Every joined player chooses a car and readies up before the race starts.
+
+The game uses automatic gears.
+
+Known limits
+------------
+No physical controller has been tested with this build. The mappings above
+come from the game's default bindings and were checked in software only.
+Controllers that do not follow the standard Xbox-style layout may show
+different button names.
