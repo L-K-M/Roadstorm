@@ -14,7 +14,16 @@
 #                  or self-judging probe scene (.tscn), run with --scene
 #   args           whitespace-separated; {out} is the lab's private output
 #                  directory; ENV:NAME=value sets an environment variable for
-#                  that run instead (HOME, TMPDIR and XDG_* are refused)
+#                  that run instead (HOME, TMPDIR and XDG_* are refused);
+#                  ERRORS:<file> names the lab's engine error allowance (at
+#                  most one, expected exit 0 only, never passed to the lab):
+#                  a project-relative file, by convention
+#                  tools/ci/lab_errors/<id>.allow, with one `<count>|<line>`
+#                  entry per deliberate engine error line, either the whole
+#                  literal `ERROR: ...` line or an anchored `^ERROR: ...$`
+#                  pattern. Each must appear exactly <count> times, any other
+#                  error line still fails, and script errors, parse errors and
+#                  failed script loads are never allowable (tools/ci/README.md)
 #   marker         extended regular expression one log line must match: the
 #                  lab's own summary with a positive check count and zero
 #                  failures wherever the lab prints both, so a run that
@@ -153,6 +162,15 @@ course_reshape_scenery|fast|120|0|tools/course_reshape_lab/resolve_scenery.gd|ri
 # on hosted Linux at 1f449f2). Ties are legal and ranked by RaceState, so since
 # 1f449f2 the lab records shared finish ticks instead of failing on them.
 race_start|fast|300|0|tools/race_start_lab/validate_race_start_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+# practice_flow (4-5 s) left quarantine on 8f8eaf8: since 6935d82 the game
+# host takes bound driving keys in _input(), ahead of DriveLab's own
+# _unhandled_input() fallback, so the lab requires the key in _input() and
+# never unhandled. Its mutation control switches the host's _input() off
+# during each drive: the car still moves through the fallback and only that
+# routing check may fail, in both cycles
+# (docs/evidence/quarantine-raceworld-20261207.md).
+practice_flow|fast|120|0|tools/practice_flow_lab/practice_flow_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+practice_flow_host_forwarding_mutant|fast|120|1|tools/practice_flow_lab/practice_flow_lab.gd|--mutate-host-forwarding|^PRACTICE_HOST_FORWARDING_MUTANT caught=2/2 other_failures=0$
 race_entry|fast|180|0|tools/race_entry_lab/race_entry_lab.gd||^RACE_ENTRY_RESULT \{"checks":[1-9][0-9]*,"checks_failed":0,
 quick_race|fast|180|0|tools/quick_race_lab/quick_race_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 race_replay|fast|180|0|tools/race_replay_lab/validate_race_replay_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
@@ -197,7 +215,8 @@ audio_playback|fast|120|0|tools/audio_playback_lab/validate_audio_playback.gd||^
 # extended: nightly and on demand. Headless and passed locally, but slower
 # (local times in parentheses) or of lower priority for every push. The
 # whole tier, 83 labs, took 3848 s locally on fa16ebb as one run; the
-# grip_drift_full row added at integration adds about 1100 s.
+# grip_drift_full row added at integration adds about 1100 s, and the four
+# rows out of quarantine on 8f8eaf8 about 300 s.
 # ---------------------------------------------------------------------------
 
 # Course landmarks and scene builds (9-95 s each).
@@ -310,6 +329,19 @@ local_exhibition|extended|600|0|tools/local_exhibition_lab/validate_local_exhibi
 local_cup_rounds|extended|2400|0|tools/local_cup_lab/validate_local_cup_rounds.gd||^LOCAL_CUP_ROUNDS_RESULT \{"checks":[1-9][0-9]*,"failures":\[\]\}$
 play_check|extended|1200|0|tools/play_check_lab/validate_play_check.gd|--output-dir={out} --course-limit=6|^PLAY_CHECK_SUMMARY \{"capture_frames":false,"checks":[1-9][0-9]*,"failures":\[\],"pass":true,
 
+# RaceWorld course, car and audio integration and the vehicle audio teardown
+# probe, out of quarantine on 8f8eaf8 (46-56 s, 196-262 s, 21-26 s and
+# 9-10 s locally on a loaded machine;
+# docs/evidence/quarantine-raceworld-20261207.md). The three RaceWorld labs
+# make RaceWorld refuse its setup on purpose; their ERRORS: allowances name
+# each deliberate error line and its exact count. audio_shutdown_stress times
+# its waits in wall-clock time because the engine frees stopped playbacks on
+# its audio thread, so it stays out of the blocking tier.
+race_world_course_selection|extended|300|0|tools/race_world_course_lab/validate_course_selection.gd|--summary-out={out}/summary.json ERRORS:tools/ci/lab_errors/race_world_course_selection.allow|^RACE_WORLD_COURSE_SELECTION_SUMMARY \{"catalog_sha256":"[0-9a-f]{64}","checks":[1-9][0-9]*,"checks_failed":0,
+race_world_car_selection|extended|900|0|tools/race_world_car_lab/validate_car_selection.gd|--summary-out={out}/summary.json ERRORS:tools/ci/lab_errors/race_world_car_selection.allow|^RACE_WORLD_CAR_RESULT \{.*"checks":[1-9][0-9]*,"checks_failed":0,.*"pass":true,
+race_world_audio|extended|300|0|tools/race_world_audio_lab/validate_race_world_audio.gd|--case=integration ERRORS:tools/ci/lab_errors/race_world_audio.allow|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+audio_shutdown_stress|extended|120|0|tools/audio_shutdown_lab/stress.gd||^AUDIO_STRESS_RESULT \{.*"pass":true,
+
 # Jolt bridge, contact and scenario probes (14-30 s each).
 jolt_contact_wall|extended|300|0|tools/jolt_bridge_contact_probe/validate_contact_probe.gd|--control=wall|^JOLT_CONTACT_SUMMARY \{"checks":[1-9][0-9]*,"expected_control_failures":\[\],"failed":0,"failures":\[\],
 jolt_contact_decision|extended|300|0|tools/jolt_bridge_contact_probe/validate_decision_probe.gd|--control=decision|^DECISION_IMPACT_SUMMARY \{"checks":[1-9][0-9]*,"failed":0,"failures":\[\],"pass":true\}$
@@ -351,15 +383,6 @@ wall_impact|extended|120|0|tools/wall_impact_lab/validate_wall_impact_lab.gd||^C
 # controls), car_content_mapping, starter_grip, drive and tests/handling;
 # side-by-side list in
 # docs/evidence/quarantine-handling-20261206.md.
-# Exit 1 with the Dummy driver its README documents: AUDIO_STRESS_RESULT
-# pass=false, live_streams 100 and live_playbacks 100 retained after 50
-# cycles. Log audio_shutdown_lab__stress.log
-audio_shutdown_stress|quarantine|120|0|tools/audio_shutdown_lab/stress.gd||^AUDIO_STRESS_RESULT \{.*"pass":true,
-# 2 of 55 checks fail in every run, fresh user data included:
-# cycle{0,1}.drive.synthetic_key_reached_the_input_pipeline (Dummy audio;
-# its wrapper selects CoreAudio on macOS). Logs
-# practice_flow_lab__practice_flow_lab{,_rerun}.log
-practice_flow|quarantine|300|0|tools/practice_flow_lab/practice_flow_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 # Stale committed corpus, not a code regression: 100 of 121564 checks fail,
 # all in first_scenario_replay ("replay record 0" onwards; 20 s). The
 # corpus replays exactly through cf550b5; dde90a0 deliberately changed the
@@ -378,22 +401,6 @@ demonstration_corpus|quarantine|300|0|tools/demonstration_lab/validate_corpus.gd
 # 326 s full run at fa380d3 times 2.6 for hosted runners.
 # docs/evidence/quarantine-learning-20261206.md
 learning_holdout|quarantine|900|0|tools/learning_holdout_lab/validate_holdout_lab.gd|--summary-out={out}/holdout_summary.json|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
-# 1 of 272 checks fails: "missing_selection reports unknown-id". The run
-# also prints deliberate setup-refusal ERROR lines that its own runner
-# allows and this runner does not. Log
-# race_world_course_lab__validate_course_selection_summary.log
-race_world_course_selection|quarantine|300|0|tools/race_world_course_lab/validate_course_selection.gd|--summary-out={out}/summary.json|^RACE_WORLD_COURSE_SELECTION_SUMMARY \{"catalog_sha256":"[0-9a-f]{64}","checks":[1-9][0-9]*,"checks_failed":0,
-# 1 of 222 checks fails in every run: "<car>: race scene loaded", for
-# car.trailbox in four runs (fresh user data included) and car.prism in one,
-# so the failing car varies. Cause not isolated. Logs
-# race_world_car_lab__validate_car_selection{,_summary}.log
-race_world_car_selection|quarantine|300|0|tools/race_world_car_lab/validate_car_selection.gd|--summary-out={out}/summary.json|^RACE_WORLD_CAR_RESULT \{.*"checks":[1-9][0-9]*,"checks_failed":0,.*"pass":true,
-# All checks pass (133 on d85e97e, 155 on fa16ebb), but a negative case logs
-# one engine ERROR line ("profile volumes must be finite numbers in [0, 1]")
-# that its wrapper filters and this runner has no per-lab allowance for yet.
-# Log
-# race_world_audio_lab__integration.log
-race_world_audio|quarantine|300|0|tools/race_world_audio_lab/validate_race_world_audio.gd|--case=integration|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 
 # ---------------------------------------------------------------------------
 # desktop: need a window, a GPU renderer, an audio device or a macOS display

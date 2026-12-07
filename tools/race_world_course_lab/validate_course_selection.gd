@@ -127,7 +127,10 @@ func _course_round_trip(entry: Dictionary) -> Dictionary:
 func _negative_controls(entries: Array) -> void:
 	var riviera: Dictionary = Catalog.entry_by_id(entries, "course.riviera_run")
 	await _expect_world_refusal("unknown_id", "course.not_in_catalog", "unknown-id", false)
-	await _expect_world_refusal("missing_selection", "", "unknown-id", false)
+	# Since 3c6d021 (J10, docs/evidence/wave2-j10-20261203.md) RaceWorld
+	# validates its EventConfig before the catalog lookup, so an empty
+	# selection is refused there rather than as an unknown catalog ID.
+	await _expect_world_refusal("missing_selection", "", "EventConfig: course_id must be a course.* catalog id", false)
 	_write_text(RIVIERA_SOURCE, riviera_original + "\n")
 	await _expect_world_refusal("stale_hash", "course.riviera_run", "stale-hash", false)
 	_write_text(RIVIERA_SOURCE, riviera_original)

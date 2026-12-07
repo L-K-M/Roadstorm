@@ -712,6 +712,153 @@ ci_log_gate() {
 	return "$CI_OK"
 }
 
+# Per-lab engine error allowances (`ERRORS:<file>` on a labs.list row; see
+# tools/ci/README.md "Lab registry"). A few labs prove a refusal by provoking
+# the product's own push_error() on purpose. An allowance names each such line
+# and exactly how often it must appear; anything else still fails the lab.
+#
+# File format, one entry per line (`#` comments and blank lines ignored):
+#   <count>|<line>
+# <count> is the exact number of times the line must appear. <line> is either
+# a literal whole engine error line starting `ERROR: `, or an extended regular
+# expression anchored as `^ERROR: <literal text>...$`, without alternation.
+#
+# Lines matching CI_ERROR_NEVER_ALLOWED_RE are never covered, whatever an
+# allowance declares: script errors, parse errors and failed script loads
+# always fail a lab.
+CI_ERROR_NEVER_ALLOWED_RE='SCRIPT ERROR|[Pp][Aa][Rr][Ss][Ee] [Ee][Rr][Rr][Oo][Rr]|Failed to load script'
+
+# ci_project_file_inside <project dir> <relative path> : CI_OK when the path
+# names a regular file whose physical location is inside <project dir>. The
+# lexical refusal of absolute paths and `..` is not enough on its own: a
+# symlinked directory component, or a symlink as the file itself, could name a
+# file outside the project. Symlinked files are refused outright; directory
+# components are resolved physically by ci_abs_path.
+ci_project_file_inside() {
+	{ [ -f "$1/$2" ] && [ ! -L "$1/$2" ]; } || return "$CI_FAIL"
+	_pfi_root="$(ci_abs_path "$1")" || return "$CI_FAIL"
+	_pfi_file="$(ci_abs_path "$1/$2")" || return "$CI_FAIL"
+	case "$_pfi_file" in
+		"$_pfi_root"/*) return "$CI_OK" ;;
+	esac
+	return "$CI_FAIL"
+}
+
+# ci_error_allowance_entries <file> : the entries of an allowance file.
+ci_error_allowance_entries() {
+	grep -vE '^[[:space:]]*(#|$)' "$1" 2>/dev/null || :
+}
+
+# ci_error_allowance_validate <file> : CI_OK when <file> is a well-formed
+# allowance; otherwise prints one problem per line and returns CI_FAIL.
+ci_error_allowance_validate() {
+	if [ ! -f "$1" ]; then
+		printf '%s\n' "allowance file not found"
+		return "$CI_FAIL"
+	fi
+	_eav_entries="$(ci_error_allowance_entries "$1")"
+	if [ -z "$_eav_entries" ]; then
+		printf '%s\n' "no allowance entries"
+		return "$CI_FAIL"
+	fi
+	_eav_rc="$CI_OK"
+	_eav_seen=""
+	_eav_cr="$(printf '\r')"
+	while IFS= read -r _eav_line; do
+		_eav_problem=""
+		_eav_count="${_eav_line%%|*}"
+		_eav_text="${_eav_line#*|}"
+		# Engine error lines never end in a carriage return or a blank, so such
+		# an entry could only fail later as an uncovered line; refuse it here.
+		case "$_eav_line" in
+			*"$_eav_cr"*) _eav_problem="contains a carriage return (CRLF line endings are not allowed)" ;;
+			*[[:space:]]) _eav_problem="has trailing whitespace" ;;
+			*'|'*) ci_is_positive_int "$_eav_count" || _eav_problem="count '$_eav_count' is not a positive integer" ;;
+			*) _eav_problem="expected <count>|<line>" ;;
+		esac
+		if [ -z "$_eav_problem" ]; then
+			case "$_eav_text" in
+				'ERROR: '?*) : ;;
+				'^ERROR: '[A-Za-z0-9]*'$')
+					case "$_eav_text" in
+						*'|'*) _eav_problem="a pattern may not use alternation: one entry covers one line" ;;
+						*'\$') _eav_problem="a pattern must end with an unescaped \$ anchor" ;;
+						*)
+							printf '\n' | grep -Eq -- "$_eav_text" 2>/dev/null
+							[ "$?" -le 1 ] || _eav_problem="not a valid extended regular expression"
+							;;
+					esac
+					;;
+				*) _eav_problem="must be a literal 'ERROR: ...' line or a pattern anchored as '^ERROR: <text>...\$'" ;;
+			esac
+		fi
+		if [ -z "$_eav_problem" ] && printf '%s\n' "$_eav_text" | grep -Eq -- "$CI_ERROR_NEVER_ALLOWED_RE"; then
+			_eav_problem="script errors, parse errors and failed script loads are never allowable"
+		fi
+		if [ -z "$_eav_problem" ] && printf '%s\n' "$_eav_seen" | grep -qxF -- "$_eav_text"; then
+			_eav_problem="duplicate entry"
+		fi
+		_eav_seen="$_eav_seen
+$_eav_text"
+		if [ -n "$_eav_problem" ]; then
+			printf '%s\n' "'$_eav_line': $_eav_problem"
+			_eav_rc="$CI_FAIL"
+		fi
+	done <<CI_ALLOWANCE_ENTRIES
+$_eav_entries
+CI_ALLOWANCE_ENTRIES
+	return "$_eav_rc"
+}
+
+# ci_log_error_allowance_judge <log> <allowance file> : CI_OK when every engine
+# error line in <log> is covered by an entry of the (validated) allowance and
+# every entry matched exactly its count. Entries are tried in file order and a
+# line counts only for the first entry that covers it. On failure sets
+# CI_ALLOW_REASON to engine-errors (a line no entry covers, or one that is never
+# allowable) or error-allowance (an entry seen a different number of times),
+# and CI_ALLOW_DETAIL to one line per problem.
+ci_log_error_allowance_judge() {
+	CI_ALLOW_REASON=""
+	CI_ALLOW_DETAIL=""
+	_eaj_all="$(ci_log_error_lines "$1" | sed 's/^[0-9]*://')"
+	_eaj_never="$(printf '%s\n' "$_eaj_all" | grep -E -- "$CI_ERROR_NEVER_ALLOWED_RE" || :)"
+	_eaj_pool="$(printf '%s\n' "$_eaj_all" | grep -vE -- "$CI_ERROR_NEVER_ALLOWED_RE" || :)"
+	_eaj_counts=""
+	while IFS= read -r _eaj_line; do
+		[ -n "$_eaj_line" ] || continue
+		_eaj_want="${_eaj_line%%|*}"
+		_eaj_text="${_eaj_line#*|}"
+		case "$_eaj_text" in
+			'^'*)
+				_eaj_seen="$(printf '%s\n' "$_eaj_pool" | grep -cE -- "$_eaj_text" || :)"
+				_eaj_pool="$(printf '%s\n' "$_eaj_pool" | grep -vE -- "$_eaj_text" || :)"
+				;;
+			*)
+				_eaj_seen="$(printf '%s\n' "$_eaj_pool" | grep -cxF -- "$_eaj_text" || :)"
+				_eaj_pool="$(printf '%s\n' "$_eaj_pool" | grep -vxF -- "$_eaj_text" || :)"
+				;;
+		esac
+		if [ "${_eaj_seen:-0}" != "$_eaj_want" ]; then
+			_eaj_counts="$_eaj_counts
+allowed $_eaj_want, seen ${_eaj_seen:-0}: $_eaj_text"
+		fi
+	done <<CI_ALLOWANCE_ENTRIES
+$(ci_error_allowance_entries "$2")
+CI_ALLOWANCE_ENTRIES
+	_eaj_unexpected="$(printf '%s\n%s\n' "$_eaj_never" "$_eaj_pool" | grep -v '^$' || :)"
+	if [ -n "$_eaj_unexpected" ]; then
+		CI_ALLOW_REASON="engine-errors"
+		CI_ALLOW_DETAIL="$(printf '%s\n' "$_eaj_unexpected" | sed 's/^/not allowed: /')$_eaj_counts"
+		return "$CI_FAIL"
+	fi
+	if [ -n "$_eaj_counts" ]; then
+		CI_ALLOW_REASON="error-allowance"
+		CI_ALLOW_DETAIL="${_eaj_counts#?}"
+		return "$CI_FAIL"
+	fi
+	return "$CI_OK"
+}
+
 ci_prune_logs() {
 	# Keep the newest 20 logs; `out/` is local scratch and gitignored.
 	[ -d "$CI_LOG_DIR" ] || return 0

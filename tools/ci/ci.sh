@@ -107,9 +107,12 @@ Commands:
                           and must exit with its registered status and print
                           its summary marker; an entry expecting exit 0 must
                           also leave no engine error lines (the gate is
-                          skipped for a nonzero expected exit). A timeout or
-                          signal always fails. A runner proof then shows that
-                          vacuous, failing, hung and erroring labs fail.
+                          skipped for a nonzero expected exit) other than
+                          those its ERRORS: allowance names, each exactly its
+                          declared number of times. A timeout or signal
+                          always fails. A runner proof then shows that
+                          vacuous, failing, hung and erroring labs fail and
+                          that allowed error lines must match exactly.
                           --in-place is refused: labs only run on a scratch
                           copy.
   capture --check | --list | --probe | --target <res://path>
@@ -1720,7 +1723,7 @@ cmd_labs() {
 		ci_labs_run_one "$_l_id" "$_l_tier" "$_l_timeout" "$_l_expect" "$_l_script" "$_l_args" "$_l_marker"
 	done <"$CI_LABS_SELECTED"
 
-	ci_step "lab runner proof: vacuous, failing, hung and erroring labs must fail"
+	ci_step "lab runner proof: vacuous, failing, hung and erroring labs must fail; allowed error lines must match exactly"
 	_labs_proof="pass"
 	ci_labs_proof || _labs_proof="fail"
 	ci_labs_userdir_finish
@@ -1759,10 +1762,12 @@ cmd_labs() {
 #   id|tier|timeout_s|expected_exit|script|args|marker
 # The marker is an extended regular expression and is the last field, so it
 # may itself contain `|`. args are whitespace-separated tokens; `{out}` is
-# replaced by the lab's private output directory, and an `ENV:NAME=value`
-# token sets an environment variable for that lab instead of an argument.
-# script is a project-relative SceneTree entry (.gd, run with --script) or a
-# self-judging probe scene (.tscn, run with --scene).
+# replaced by the lab's private output directory, an `ENV:NAME=value` token
+# sets an environment variable for that lab instead of an argument, and one
+# `ERRORS:<file>` token names a project-relative per-lab engine error
+# allowance (format in lib/common.sh; only for expected exit 0), also never
+# passed to the lab. script is a project-relative SceneTree entry (.gd, run
+# with --script) or a self-judging probe scene (.tscn, run with --scene).
 ci_labs_select() {
 	_ls_registry="$1"
 	_ls_tiers="$2"
@@ -1809,9 +1814,26 @@ ci_labs_select() {
 			/* | *..* | res://*) _ls_bad="${_ls_bad:+$_ls_bad; }script '$_ls_script' must be a project-relative path" ;;
 			*) [ -f "$CI_PROJECT/$_ls_script" ] || _ls_bad="${_ls_bad:+$_ls_bad; }script '$_ls_script' does not exist" ;;
 		esac
+		_ls_allows=0
 		set -f
 		for _ls_tok in $_ls_args; do
 			case "$_ls_tok" in
+				ERRORS:*)
+					_ls_allows=$((_ls_allows + 1))
+					_ls_allow="${_ls_tok#ERRORS:}"
+					case "$_ls_allow" in
+						'' | /* | *..* | res://*) _ls_bad="${_ls_bad:+$_ls_bad; }'$_ls_tok' must name a project-relative allowance file" ;;
+						*)
+							if [ ! -f "$CI_PROJECT/$_ls_allow" ]; then
+								_ls_bad="${_ls_bad:+$_ls_bad; }error allowance '$_ls_allow' does not exist"
+							elif ! ci_project_file_inside "$CI_PROJECT" "$_ls_allow"; then
+								_ls_bad="${_ls_bad:+$_ls_bad; }error allowance '$_ls_allow' must be a regular file inside the project, not a symlink or a path through one that leaves it"
+							elif ! _ls_problems="$(ci_error_allowance_validate "$CI_PROJECT/$_ls_allow")"; then
+								_ls_bad="${_ls_bad:+$_ls_bad; }error allowance '$_ls_allow' is malformed: $(printf '%s' "$_ls_problems" | tr '\n' ';')"
+							fi
+							;;
+					esac
+					;;
 				ENV:*=*)
 					_ls_name="${_ls_tok#ENV:}"
 					_ls_name="${_ls_name%%=*}"
@@ -1828,6 +1850,10 @@ ci_labs_select() {
 			esac
 		done
 		set +f
+		[ "$_ls_allows" -le 1 ] || _ls_bad="${_ls_bad:+$_ls_bad; }at most one ERRORS: allowance per entry"
+		if [ "$_ls_allows" -ge 1 ] && [ "$_ls_expect" != 0 ]; then
+			_ls_bad="${_ls_bad:+$_ls_bad; }an error allowance needs expected exit 0 (a nonzero-exit entry's engine errors are not judged)"
+		fi
 		if [ -z "$_ls_marker" ]; then
 			_ls_bad="${_ls_bad:+$_ls_bad; }no summary marker (every lab must name the line that proves it ran checks)"
 		else
@@ -1865,7 +1891,32 @@ ci_labs_list() {
 		ci_note "$_ll_tier  $_ll_id  (timeout ${_ll_timeout}s, exit $_ll_expect)"
 		ci_note "    res://$_ll_script${_ll_args:+ -- $_ll_args}"
 		ci_note "    marker: $_ll_marker"
+		_ll_allow="$(ci_labs_allowance "$_ll_args")"
+		if [ -n "$_ll_allow" ]; then
+			ci_note "    allowed engine errors ($_ll_allow), exact counts:"
+			ci_error_allowance_entries "$CI_PROJECT/$_ll_allow" | while IFS= read -r _ll_entry; do
+				ci_note "      ${_ll_entry%%|*} x ${_ll_entry#*|}"
+			done
+		fi
 	done <"$CI_LABS_SELECTED"
+}
+
+# ci_labs_allowance <args> : the project-relative error allowance an entry's
+# `ERRORS:<file>` token names (registry validation allows at most one), or
+# nothing.
+ci_labs_allowance() {
+	set -f
+	for _la_tok in $1; do
+		case "$_la_tok" in
+			ERRORS:*)
+				set +f
+				printf '%s\n' "${_la_tok#ERRORS:}"
+				return "$CI_OK"
+				;;
+		esac
+	done
+	set +f
+	return "$CI_OK"
 }
 
 # ci_labs_expand <token> <dir> : the token with every `{out}` replaced by <dir>.
@@ -2077,6 +2128,7 @@ XDG_CACHE_HOME=$_lx_out/xdg-cache"
 				_lx_env="$_lx_env
 ${_lx_tok#ENV:}"
 				;;
+			ERRORS:*) : ;;
 			*)
 				[ "$_lx_sep" -eq 1 ] || set -- "$@" --
 				_lx_sep=1
@@ -2171,14 +2223,20 @@ ci_labs_run_one() {
 
 	_lr_warn="$(ci_log_warning_count "$CI_LAST_LOG")"
 	CI_LABS_WARN=$((CI_LABS_WARN + _lr_warn))
-	if ci_labs_judge "$CI_LAST_LOG" "$CI_LAST_EXIT" "$_lr_expect" "$_lr_marker"; then
+	_lr_allow="$(ci_labs_allowance "$6")"
+	if ci_labs_judge "$CI_LAST_LOG" "$CI_LAST_EXIT" "$_lr_expect" "$_lr_marker" "${_lr_allow:+$CI_PROJECT/$_lr_allow}"; then
 		ci_ok "PASS: lab $_lr_id (${CI_LABS_SECS}s)"
+		[ -n "$_lr_allow" ] && ci_note "its $(ci_log_error_count "$CI_LAST_LOG") engine error line(s) match $_lr_allow exactly"
 		CI_LABS_PASS=$((CI_LABS_PASS + 1))
 		_lr_result=pass
 		[ "$_lr_tier" = quarantine ] && ci_note "quarantined lab $_lr_id passed: if it passes reliably, move it to a blocking tier and drop its known-failure note"
 	else
 		ci_fail "FAIL: lab $_lr_id: $CI_LABS_REASON (exit $CI_LAST_EXIT, expected $_lr_expect; ${CI_LABS_SECS}s; log $CI_LAST_LOG)"
 		ci_log_error_lines "$CI_LAST_LOG" | tail -n 20 | sed 's/^/    /'
+		if [ -n "$_lr_allow" ] && [ -n "$CI_ALLOW_DETAIL" ]; then
+			ci_note "against its error allowance $_lr_allow:"
+			printf '%s\n' "$CI_ALLOW_DETAIL" | tail -n 20 | sed 's/^/        /'
+		fi
 		case "$CI_LABS_REASON" in
 			no-marker | exit | signal-or-timeout)
 				ci_note "required marker: $_lr_marker"
@@ -2198,19 +2256,22 @@ ci_labs_run_one() {
 	return "$CI_OK"
 }
 
-# ci_labs_judge <log> <exit> <expected exit> <marker> : 0 when the run meets
-# its registry contract, else 1 with CI_LABS_REASON naming the first broken
-# signal. A timeout or signal status (124 from timeout(1), above 128 for
-# 128+signal, including the TERM 143 the engine watchdog sends) always fails,
-# whatever the entry expects: a lab can print its summary and then hang, and
-# registry validation refuses such expected statuses. Engine error lines fail
-# an entry that expects exit 0 (the pinned engine exits 0 after a script
-# error); an entry registered with a nonzero exit may report its deliberate
-# failure through push_error(), so for it the exit status and the marker
-# decide. Jolt physics warnings always fail, and unaccepted warnings fail with
-# --strict-warnings, exactly as in `test`.
+# ci_labs_judge <log> <exit> <expected exit> <marker> [<allowance file>] : 0
+# when the run meets its registry contract, else 1 with CI_LABS_REASON naming
+# the first broken signal. A timeout or signal status (124 from timeout(1),
+# above 128 for 128+signal, including the TERM 143 the engine watchdog sends)
+# always fails, whatever the entry expects: a lab can print its summary and
+# then hang, and registry validation refuses such expected statuses. Engine
+# error lines fail an entry that expects exit 0 (the pinned engine exits 0
+# after a script error), except the lines its error allowance names, each of
+# which must then appear exactly its declared number of times
+# (error-allowance otherwise); an entry registered with a nonzero exit may
+# report its deliberate failure through push_error(), so for it the exit
+# status and the marker decide. Jolt physics warnings always fail, and
+# unaccepted warnings fail with --strict-warnings, exactly as in `test`.
 ci_labs_judge() {
 	CI_LABS_REASON=""
+	CI_ALLOW_DETAIL=""
 	if [ "$2" -eq 124 ] || [ "$2" -gt 128 ]; then
 		CI_LABS_REASON="signal-or-timeout"
 		return "$CI_FAIL"
@@ -2219,7 +2280,12 @@ ci_labs_judge() {
 		CI_LABS_REASON="exit"
 		return "$CI_FAIL"
 	fi
-	if [ "$3" -eq 0 ] && [ "$(ci_log_error_count "$1")" != "0" ]; then
+	if [ "$3" -eq 0 ] && [ -n "${5:-}" ]; then
+		if ! ci_log_error_allowance_judge "$1" "$5"; then
+			CI_LABS_REASON="$CI_ALLOW_REASON"
+			return "$CI_FAIL"
+		fi
+	elif [ "$3" -eq 0 ] && [ "$(ci_log_error_count "$1")" != "0" ]; then
 		CI_LABS_REASON="engine-errors"
 		return "$CI_FAIL"
 	fi
@@ -2239,11 +2305,11 @@ ci_labs_judge() {
 }
 
 # ci_labs_proof_case <description> <expected reason> <log> <exit> <expected
-# exit> <marker> : one judged case of the proof. An empty expected reason is a
-# positive control that must pass; otherwise the run must fail for exactly
-# that reason.
+# exit> <marker> [<allowance file>] : one judged case of the proof. An empty
+# expected reason is a positive control that must pass; otherwise the run must
+# fail for exactly that reason.
 ci_labs_proof_case() {
-	if ci_labs_judge "$3" "$4" "$5" "$6"; then
+	if ci_labs_judge "$3" "$4" "$5" "$6" "${7:-}"; then
 		if [ -z "$2" ]; then
 			ci_ok "labs proof: $1 is judged PASS"
 			return "$CI_OK"
@@ -2271,7 +2337,12 @@ ci_labs_proof_case() {
 #      watchdog and must FAIL as a timeout, also when an entry names the
 #      killed status as its expected exit;
 #   4. a lab that prints a passing summary next to an engine error line and
-#      exits 0 must FAIL for the error line.
+#      exits 0 must FAIL for the error line;
+#   5. a lab that prints a passing summary and two deliberate engine error
+#      lines must PASS when an error allowance names both (one literal, one
+#      anchored pattern), FAIL as engine-errors when it names only one, and
+#      FAIL as error-allowance when it also names a line that never appears
+#      or expects a line twice.
 # Any misjudgement fails the command, so a runner that reports every lab as a
 # pass cannot itself pass.
 ci_labs_proof() {
@@ -2319,6 +2390,29 @@ ci_labs_proof() {
 			ci_labs_proof_case "a lab exiting 0 with a passing summary and an engine error line" engine-errors "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 "$CI_LABS_STANDARD_MARKER" || _lp_rc="$CI_FAIL"
 		else
 			ci_fail "labs proof: engine-error probe: $CI_LABS_REASON"
+			_lp_rc="$CI_FAIL"
+		fi
+
+		if ci_labs_exec labsproof_allowed 120 "$(ci_res_path "$_lp_judge")" "--mode=allowed-errors" "$_lp_iso"; then
+			_lp_dir="$CI_LABS_RUN_DIR/labs/labsproof_allowed"
+			_lp_a='1|ERROR: labs judge probe: deliberate allowed error A'
+			_lp_b='1|^ERROR: labs judge probe: deliberate allowed error B [0-9]+$'
+			printf '%s\n%s\n' "$_lp_a" "$_lp_b" >"$_lp_dir/both.allow"
+			printf '%s\n' "$_lp_a" >"$_lp_dir/one.allow"
+			printf '%s\n%s\n%s\n' "$_lp_a" "$_lp_b" '1|ERROR: labs judge probe: deliberate allowed error C' >"$_lp_dir/absent.allow"
+			printf '%s\n%s\n' "2|${_lp_a#1|}" "$_lp_b" >"$_lp_dir/twice.allow"
+			for _lp_allow in both one absent twice; do
+				if ! ci_error_allowance_validate "$_lp_dir/$_lp_allow.allow" >/dev/null; then
+					ci_fail "labs proof: the proof's own allowance $_lp_allow.allow is malformed"
+					_lp_rc="$CI_FAIL"
+				fi
+			done
+			ci_labs_proof_case "a lab whose two deliberate engine error lines are each allowed once" "" "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 "$CI_LABS_STANDARD_MARKER" "$_lp_dir/both.allow" || _lp_rc="$CI_FAIL"
+			ci_labs_proof_case "the same run allowing only the first line (an unexpected additional error line)" engine-errors "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 "$CI_LABS_STANDARD_MARKER" "$_lp_dir/one.allow" || _lp_rc="$CI_FAIL"
+			ci_labs_proof_case "the same run with an allowed line that does not appear" error-allowance "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 "$CI_LABS_STANDARD_MARKER" "$_lp_dir/absent.allow" || _lp_rc="$CI_FAIL"
+			ci_labs_proof_case "the same run with an allowed line expected twice but printed once" error-allowance "$CI_LAST_LOG" "$CI_LAST_EXIT" 0 "$CI_LABS_STANDARD_MARKER" "$_lp_dir/twice.allow" || _lp_rc="$CI_FAIL"
+		else
+			ci_fail "labs proof: allowed-errors probe: $CI_LABS_REASON"
 			_lp_rc="$CI_FAIL"
 		fi
 	fi

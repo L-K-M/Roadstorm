@@ -33,7 +33,20 @@ authorized Practice path: one visible Practice entry -> Join -> Select ->
 explicit Ready -> graybox Driving Lab, checks the selected catalog starter on
 DriveLab metadata, delivers
 synthetic keyboard input through Godot, observes finite motion and committed
-ticks, verifies visible pause/confirmation then Abandon in cycle one and public
+ticks, and requires an input probe to record the W press in `_input()` and
+no key in `_unhandled_input()`. Since `6935d82` the game host forwards bound
+driving keys to DriveLab from its own `_input()` and marks them handled, so
+they never reach `_unhandled_input()` (the probe's former hook). DriveLab
+keeps its own `_unhandled_input()` fallback for standalone scenes, so movement
+alone cannot show which path delivered the key; the probe is moved last in
+tree order so it sees the key first in both phases. `--mutate-host-forwarding`
+is the mutation control: it switches the host's `_input()` off during each
+drive, the car still moves through the fallback, and only the host routing
+check may fail, in both cycles (`ci.sh labs` runs it as
+`practice_flow_host_forwarding_mutant`). The old `_unhandled_input()` failure
+did not depend on the audio driver: on `0d73387` it failed identically with
+Dummy and CoreAudio. It also
+verifies visible pause/confirmation then Abandon in cycle one and public
 Abandon in cycle two, checks camera and HUD teardown, and checks
 that a forced laboratory halt appears on the game overlay. The camera rig is
 attached to the root viewport, so teardown checks inspect the full scene tree.

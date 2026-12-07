@@ -29,9 +29,18 @@ extends SceneTree
 ##       --script res://tools/practice_flow_lab/practice_flow_lab.gd
 ##   godot ... -- --expect-failure
 ##   godot ... -- --inject-root-hud
+##   godot ... -- --mutate-host-forwarding
 ##
 ## `--expect-failure` deliberately records a failure so the wrapper can prove a
 ## failing check exits nonzero.
+##
+## `--mutate-host-forwarding` is the mutation control for the host routing
+## check: it switches off the game host's _input() while each drive runs, as if
+## the forwarding in src/boot/game.gd had regressed. DriveLab's own
+## _unhandled_input() fallback still moves the car, so only the host routing
+## check may fail, in every cycle. The lab then prints
+## PRACTICE_HOST_FORWARDING_MUTANT with the cycles caught and any other
+## failure, and exits nonzero.
 ##
 ## `--inject-root-hud` is the mutation control for the overlay-ownership checks
 ## above: it attaches an extra CanvasLayer with a Label to the root viewport
@@ -67,6 +76,7 @@ const TEARDOWN_WAIT_FRAMES := 8
 const DRIVE_TARGET_COMMITS := 12
 const DRIVE_MAX_FRAMES := 180
 const MIN_MOVEMENT_M := 0.001
+const HOST_ROUTING_CHECK := ".drive.host_routed_the_driving_key_ahead_of_unhandled_input"
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -74,18 +84,33 @@ var _measured: Dictionary = {}
 var _finished := false
 var _probe: InputEventProbe = null
 var _inject_root_hud := false
+var _mutate_host_forwarding := false
 
 
-## Records synthetic key events that reach the unhandled-input pipeline. A
-## driving check uses it to prove the key really was delivered, so an
-## unchanged car cannot pass merely because the event never arrived.
+## Records synthetic key events where they enter the scene tree's input
+## pipeline, in both _input() and _unhandled_input().
+## Since 6935d82 (docs/evidence/drivelab-preset-focus-20261205.md) the game
+## host forwards bound driving keys to DriveLab from _input() and marks them
+## handled, ahead of GUI focus. DriveLab still has its own _unhandled_input()
+## fallback for standalone scenes, so movement alone cannot tell the host path
+## from the fallback. The probe is moved last in tree order before each drive:
+## Godot calls _input() and _unhandled_input() in reverse tree order, so it sees
+## the key in each phase before any other node. The drive then requires the W
+## press in _input(), no key in _unhandled_input() and a moving car: only the
+## host's _input() forwarding satisfies all three.
 class InputEventProbe extends Node:
 	var events: Array = []
+	var unhandled_events: Array = []
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventKey:
+			var key := event as InputEventKey
+			events.append({"keycode": key.keycode, "pressed": key.pressed})
 
 	func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey:
 			var key := event as InputEventKey
-			events.append({"keycode": key.keycode, "pressed": key.pressed})
+			unhandled_events.append({"keycode": key.keycode, "pressed": key.pressed})
 
 
 func _initialize() -> void:
@@ -107,6 +132,7 @@ func _initialize() -> void:
 	root.add_child.call_deferred(_probe)
 
 	_inject_root_hud = _has_user_flag("--inject-root-hud")
+	_mutate_host_forwarding = _has_user_flag("--mutate-host-forwarding")
 	_negative_control()
 	_run.call_deferred()
 
@@ -174,7 +200,7 @@ func _run_cycle(index: int) -> Dictionary:
 	# Captured while practice is alive so teardown can prove this very instance
 	# is gone, not merely that some equivalent HUD is absent.
 	record["hud_layer_instance"] = lab.hud_layer
-	var drive_record := await _drive_and_measure(lab, prefix)
+	var drive_record := await _drive_and_measure(game, lab, prefix)
 	record.merge(drive_record)
 
 	# The second cycle forces the laboratory's documented state-only restore
@@ -233,11 +259,18 @@ func _run_cycle(index: int) -> Dictionary:
 	return record
 
 
-func _drive_and_measure(lab: DriveLab, prefix: String) -> Dictionary:
+func _drive_and_measure(game: Node, lab: DriveLab, prefix: String) -> Dictionary:
 	var record := {}
 	var ticks_before := int(lab.ticks_committed)
 	var position_before: Vector2 = lab.state.position_m
 	var probe_events_before := 0 if _probe == null else _probe.events.size()
+	var unhandled_before := 0 if _probe == null else _probe.unhandled_events.size()
+	if _probe != null and _probe.get_parent() == root:
+		# The game scene was added after the probe; see InputEventProbe.
+		root.move_child(_probe, root.get_child_count() - 1)
+	if _mutate_host_forwarding:
+		game.set_process_input(false)
+		record["mutation_host_input_disabled"] = true
 
 	_deliver_key(Key.KEY_W, true)
 	var waited := 0
@@ -248,6 +281,8 @@ func _drive_and_measure(lab: DriveLab, prefix: String) -> Dictionary:
 	_deliver_key(Key.KEY_W, false)
 	await physics_frame
 	await physics_frame
+	if _mutate_host_forwarding:
+		game.set_process_input(true)
 
 	var moved_ticks := int(lab.ticks_committed) - ticks_before
 	var displacement := lab.state.position_m.distance_to(position_before)
@@ -269,16 +304,25 @@ func _drive_and_measure(lab: DriveLab, prefix: String) -> Dictionary:
 	)
 	_check(not lab.failed, prefix + ".drive.not_failed (%s)" % lab.failure_reason)
 	_check(not lab.halted, prefix + ".drive.not_halted (%s)" % lab.halt_reason)
+	var input_events := 0
+	var unhandled_events := 0
 	if _probe != null:
-		_check(
-			_probe.events.size() > probe_events_before,
-			prefix + ".drive.synthetic_key_reached_the_input_pipeline"
-		)
+		input_events = _probe.events.size() - probe_events_before
+		unhandled_events = _probe.unhandled_events.size() - unhandled_before
+		var w_pressed := false
+		for event in _probe.events.slice(probe_events_before):
+			if int(event["keycode"]) == Key.KEY_W and bool(event["pressed"]):
+				w_pressed = true
+		_check(w_pressed, prefix + ".drive.synthetic_key_reached_the_input_pipeline")
+		# With the moving car checked above, no unhandled arrival means the host's
+		# _input() forwarding, not DriveLab's fallback, delivered the key.
+		_check(unhandled_events == 0, prefix + HOST_ROUTING_CHECK + " (unhandled=%d)" % unhandled_events)
 
 	record["committed_ticks_during_input"] = moved_ticks
 	record["displacement_m"] = displacement
 	record["speed_m_s"] = speed
-	record["input_probe_events"] = 0 if _probe == null else _probe.events.size() - probe_events_before
+	record["input_probe_events"] = input_events
+	record["unhandled_probe_events"] = unhandled_events
 	record["physics_wait_frames"] = waited
 	return record
 
@@ -687,5 +731,16 @@ func _finish() -> void:
 		],
 	}
 	print("PRACTICE_RESULT ", JSON.stringify(report))
+	if _mutate_host_forwarding:
+		# The control passes only when the host routing check, and nothing else,
+		# failed in every cycle: the car still moved through the fallback.
+		var caught := 0
+		var other := 0
+		for failure in _failures:
+			if failure.contains(HOST_ROUTING_CHECK):
+				caught += 1
+			else:
+				other += 1
+		print("PRACTICE_HOST_FORWARDING_MUTANT caught=%d/%d other_failures=%d" % [caught, CYCLES, other])
 	print("CHECKS_TOTAL=", _checks, " CHECKS_FAILED=", _failures.size())
 	quit(1 if not _failures.is_empty() else 0)

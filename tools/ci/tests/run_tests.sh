@@ -920,6 +920,171 @@ fi
 log "case $CASES_RUN: $CI_WARNINGS_ALLOW exists and lists at least one accepted warning -> $_ok"
 
 # ---------------------------------------------------------------------------
+# 9a. Per-lab engine error allowances (labs.list `ERRORS:<file>`). A lab that
+#     provokes a product error on purpose may name exactly those lines and
+#     their counts; every other error line, a missing allowed line and a
+#     wrong count must still fail, and script or parse errors are never
+#     allowable. Validation and judge are exercised on synthetic files and
+#     logs here; the engine-backed proof runs in `ci.sh labs`.
+# ---------------------------------------------------------------------------
+ALLOW_DIR="$WORK_DIR/allowances"
+mkdir -p "$ALLOW_DIR"
+
+# allowance_valid <description> <expected 0|1> <entry lines...>
+allowance_valid() {
+	_av_desc="$1"
+	_av_want="$2"
+	shift 2
+	_av_file="$ALLOW_DIR/case-$CASES_RUN.allow"
+	printf '%s\n' "# synthetic allowance" "$@" >"$_av_file"
+	CASES_RUN=$((CASES_RUN + 1))
+	ci_error_allowance_validate "$_av_file" >/dev/null
+	_av_rc=$?
+	if [ "$_av_rc" -eq "$_av_want" ]; then
+		_ok=yes
+		CASES_OK=$((CASES_OK + 1))
+	else
+		_ok=no
+	fi
+	log "case $CASES_RUN: error allowance $_av_desc (validator exit $_av_rc, expected $_av_want) -> $_ok"
+}
+
+allowance_valid "with a literal and an anchored pattern is accepted" 0 \
+	'1|ERROR: labs judge probe: deliberate allowed error A' \
+	'2|^ERROR: labs judge probe: deliberate allowed error B [0-9]+$'
+allowance_valid "with only comments is refused" 1
+allowance_valid "with a zero count is refused" 1 '0|ERROR: lab refusal'
+allowance_valid "with a non-numeric count is refused" 1 'once|ERROR: lab refusal'
+allowance_valid "without a count is refused" 1 'ERROR: lab refusal'
+allowance_valid "for a warning line is refused" 1 '1|WARNING: lab refusal'
+allowance_valid "for a SCRIPT ERROR line is refused" 1 "1|SCRIPT ERROR: Invalid access to property or key 'x' on a base object of type 'null instance'."
+allowance_valid "for a failed script load (parse error) is refused" 1 '1|ERROR: Failed to load script "res://a.gd" with error "Parse error".'
+allowance_valid "for a pattern naming a parse error is refused" 1 '1|^ERROR: Parse Error: .*$'
+allowance_valid "with a pattern that has no literal text is refused" 1 '1|^ERROR: .*$'
+allowance_valid "with an unanchored pattern is refused" 1 '1|^ERROR: lab refusal'
+allowance_valid "with an escaped final anchor is refused" 1 '1|^ERROR: lab refusal\$'
+allowance_valid "with an alternating pattern is refused" 1 '1|^ERROR: lab refusal (a|b)$'
+allowance_valid "with an invalid pattern is refused" 1 '1|^ERROR: lab refusal (a$'
+allowance_valid "with a duplicate entry is refused" 1 '1|ERROR: lab refusal' '2|ERROR: lab refusal'
+allowance_valid "with a CRLF line ending is refused" 1 "$(printf '1|ERROR: lab refusal\r')"
+allowance_valid "with a trailing blank is refused" 1 '1|ERROR: lab refusal '
+allowance_valid "with a trailing tab is refused" 1 "$(printf '1|ERROR: lab refusal\t')"
+
+# Every committed allowance must validate on its own as well as through the
+# registry, so a broken file is named here directly.
+for _allow in "$TOOLS_CI_DIR"/lab_errors/*.allow; do
+	[ -f "$_allow" ] || continue
+	CASES_RUN=$((CASES_RUN + 1))
+	if ci_error_allowance_validate "$_allow" >/dev/null; then
+		_ok=yes
+		CASES_OK=$((CASES_OK + 1))
+	else
+		_ok=no
+	fi
+	log "case $CASES_RUN: committed allowance $(basename "$_allow") is well formed -> $_ok"
+done
+
+ALLOW_FILE="$ALLOW_DIR/judge.allow"
+printf '%s\n' '# two deliberate lines' \
+	'1|ERROR: labs judge probe: deliberate allowed error A' \
+	'1|^ERROR: labs judge probe: deliberate allowed error B [0-9]+$' >"$ALLOW_FILE"
+ALLOW_LINE_A='ERROR: labs judge probe: deliberate allowed error A'
+ALLOW_LINE_B='ERROR: labs judge probe: deliberate allowed error B 42'
+
+# allowance_judged <description> <expected reason or ""> <allowance> <log lines...>
+allowance_judged() {
+	_aj_desc="$1"
+	_aj_want="$2"
+	_aj_allow="$3"
+	shift 3
+	_aj_log="$WORK_DIR/allow-judge-$CASES_RUN.log"
+	printf '%s\n' 'CHECKS_TOTAL=1 CHECKS_FAILED=0' "$@" '   at: push_error (core/variant/variant_utility.cpp:1023)' >"$_aj_log"
+	CASES_RUN=$((CASES_RUN + 1))
+	_aj_reason=""
+	ci_log_error_allowance_judge "$_aj_log" "$_aj_allow" || _aj_reason="$CI_ALLOW_REASON"
+	if [ "$_aj_reason" = "$_aj_want" ]; then
+		_ok=yes
+		CASES_OK=$((CASES_OK + 1))
+	else
+		_ok=no
+	fi
+	log "case $CASES_RUN: allowance judge: $_aj_desc (got '${_aj_reason:-pass}', expected '${_aj_want:-pass}') -> $_ok"
+}
+
+allowance_judged "both allowed lines once each pass" "" "$ALLOW_FILE" "$ALLOW_LINE_A" "$ALLOW_LINE_B"
+allowance_judged "an unexpected additional error line fails" engine-errors "$ALLOW_FILE" "$ALLOW_LINE_A" "$ALLOW_LINE_B" 'ERROR: something else broke'
+allowance_judged "an allowed line that does not appear fails" error-allowance "$ALLOW_FILE" "$ALLOW_LINE_A"
+allowance_judged "an allowed line printed twice fails" error-allowance "$ALLOW_FILE" "$ALLOW_LINE_A" "$ALLOW_LINE_A" "$ALLOW_LINE_B"
+allowance_judged "a log with no error lines fails its allowance" error-allowance "$ALLOW_FILE"
+allowance_judged "a literal entry does not cover a longer line" engine-errors "$ALLOW_FILE" "$ALLOW_LINE_A and more" "$ALLOW_LINE_B"
+# The judge itself never covers script errors, parse errors or failed loads,
+# even through an allowance that skipped validation.
+printf '%s\n' "1|SCRIPT ERROR: Invalid access to property or key 'x' on a base object of type 'null instance'." \
+	'1|^ERROR: Fail.*$' >"$ALLOW_DIR/unvalidated.allow"
+allowance_judged "script errors and failed script loads are never covered" engine-errors "$ALLOW_DIR/unvalidated.allow" \
+	"SCRIPT ERROR: Invalid access to property or key 'x' on a base object of type 'null instance'." \
+	'ERROR: Failed to load script "res://a.gd" with error "Parse error".'
+
+# Registry validation names a bad ERRORS: token and --list prints the entries.
+# Listing needs no engine; the registry and its output stay in WORK_DIR.
+ALLOW_REG="$WORK_DIR/allow-registry.list"
+allowance_registry() {
+	printf '%s\n' "$1" >"$ALLOW_REG"
+	ci --out "$WORK_DIR/labs-out" labs --tier extended --list --registry "$ALLOW_REG"
+}
+_allow_row() {
+	printf 'allowprobe|extended|120|%s|tools/ci/scripts/labs_judge_probe.gd|--mode=allowed-errors %s|^CHECKS_TOTAL=1 CHECKS_FAILED=0$\n' "$1" "$2"
+}
+expect_contains "registry refuses an absolute allowance path" 1 "must name a project-relative allowance file" \
+	allowance_registry "$(_allow_row 0 "ERRORS:$ALLOW_FILE")"
+expect_contains "registry refuses a missing allowance file" 1 "does not exist" \
+	allowance_registry "$(_allow_row 0 'ERRORS:tools/ci/lab_errors/no_such_lab.allow')"
+expect_contains "registry refuses an allowance on a nonzero expected exit" 1 "needs expected exit 0" \
+	allowance_registry "$(_allow_row 3 'ERRORS:tools/ci/lab_errors/race_world_audio.allow')"
+expect_contains "registry refuses two allowances on one entry" 1 "at most one ERRORS: allowance" \
+	allowance_registry "$(_allow_row 0 'ERRORS:tools/ci/lab_errors/race_world_audio.allow ERRORS:tools/ci/lab_errors/race_world_course_selection.allow')"
+expect_contains "--list prints an entry's allowed error lines and counts" 0 \
+	"1 x ERROR: RaceWorld setup failed: audio setup failed: profile volumes must be finite numbers in [0, 1]" \
+	allowance_registry "$(_allow_row 0 'ERRORS:tools/ci/lab_errors/race_world_audio.allow')"
+
+# The ERRORS: path is checked physically, not only lexically: a symlink, or a
+# symlinked directory on the way, must not reach a file outside the project.
+# A throwaway project in WORK_DIR holds the links, never the checkout.
+PFI_DIR="$WORK_DIR/allow-inside"
+PFI_PROJ="$PFI_DIR/project"
+mkdir -p "$PFI_PROJ/tools/ci/lab_errors" "$PFI_PROJ/tools/ci/scripts" "$PFI_DIR/outside"
+printf '%s\n' 'config_version=5' >"$PFI_PROJ/project.godot"
+cp "$TOOLS_CI_DIR/scripts/labs_judge_probe.gd" "$PFI_PROJ/tools/ci/scripts/"
+cp "$ALLOW_FILE" "$PFI_PROJ/tools/ci/lab_errors/inside.allow"
+cp "$ALLOW_FILE" "$PFI_DIR/outside/outside.allow"
+ln -s ../../../../outside/outside.allow "$PFI_PROJ/tools/ci/lab_errors/link-out.allow"
+ln -s inside.allow "$PFI_PROJ/tools/ci/lab_errors/link-in.allow"
+ln -s ../outside "$PFI_PROJ/out-dir"
+ln -s tools/ci "$PFI_PROJ/in-dir"
+
+# project_file_inside <description> <expected 0|1> <relative path>
+project_file_inside() {
+	CASES_RUN=$((CASES_RUN + 1))
+	ci_project_file_inside "$PFI_PROJ" "$3"
+	_pfi_rc=$?
+	if [ "$_pfi_rc" -eq "$2" ]; then
+		_ok=yes
+		CASES_OK=$((CASES_OK + 1))
+	else
+		_ok=no
+	fi
+	log "case $CASES_RUN: allowance path $1 (exit $_pfi_rc, expected $2) -> $_ok"
+}
+project_file_inside "to a regular file inside the project is accepted" 0 tools/ci/lab_errors/inside.allow
+project_file_inside "through a symlinked directory that stays inside is accepted" 0 in-dir/lab_errors/inside.allow
+project_file_inside "that is a symlink leaving the project is refused" 1 tools/ci/lab_errors/link-out.allow
+project_file_inside "that is a symlink, even to a file inside, is refused" 1 tools/ci/lab_errors/link-in.allow
+project_file_inside "through a symlinked directory leaving the project is refused" 1 out-dir/outside.allow
+expect_contains "registry refuses an allowance symlinked outside the project" 1 "must be a regular file inside the project" \
+	sh -c 'printf "%s\n" "$1" >"$2" && sh "$3" --project "$4" --out "$5" labs --tier extended --list --registry "$2"' sh \
+	"$(_allow_row 0 'ERRORS:tools/ci/lab_errors/link-out.allow')" "$PFI_DIR/registry.list" "$CI_SH" "$PFI_PROJ" "$WORK_DIR/labs-out"
+
+# ---------------------------------------------------------------------------
 # 9b. The shared Jolt classifier, the tracked-output sentinel and relative
 #     --out canonicalisation. These three are the independently reproduced
 #     hosted-run 45921573623 causes: a substring match on "jolt" failed the

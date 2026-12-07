@@ -86,6 +86,7 @@ func _run() -> void:
 		await _negative("stale-hash", "car.sparrow", "stale-hash", _stale_hash)
 		await _negative("missing-source", "car.sparrow", "source-missing", _missing_source)
 		await _negative("provisional-release-included", "car.sparrow", "release-included", _provisional_release)
+		await _garage_locked_car()
 		await _invalid_menu_catalog()
 		await _drag_unit_regression()
 	_finish()
@@ -109,10 +110,12 @@ func _positive_selection(index: int, entry: Dictionary) -> bool:
 		_check(Flow.selected_car_id == "car.sparrow", "Sparrow published before entry")
 	_check(option.get_item_text(index) == entry["display_name"], car_id + ": display name in declared order")
 	_check(option.get_item_metadata(index) == car_id, car_id + ": stable ID metadata")
+	if not _apply_garage_profile(menu, car_id):
+		return false
 	option.select(index)
 	button.pressed.emit()
 	if not await _wait_for_scene(RACE_PATH):
-		_check(false, car_id + ": race scene loaded")
+		_check(false, car_id + ": race scene loaded (menu status: " + _menu_status(menu) + ")")
 		return false
 	var world := current_scene as RaceWorldScript
 	_check(world != null, car_id + ": real RaceWorld root")
@@ -184,6 +187,42 @@ func _positive_selection(index: int, entry: Dictionary) -> bool:
 	_check(_collect_worlds(root).is_empty(), car_id + ": no RaceWorld survives teardown")
 	_check(_collect_cameras(root).is_empty(), car_id + ": no camera survives teardown")
 	return true
+
+
+## Quick Race only races cars the profile owns (0bb37a7, J49,
+## docs/evidence/j49-quick-race-20261203.md). Every catalog car is a selection
+## under test here, so each menu visit gets a synthesized in-memory profile:
+## legacy cup completion rows and the nine reward car IDs are written directly,
+## and ProfileSchemaV2.seal must accept every car as earned. This tests
+## selection, not award application. The menu runs it as Guest, so the lab
+## driver writes no progression (as in tools/play_check_lab).
+func _apply_garage_profile(menu: Node, car_id: String) -> bool:
+	var profile := ProfileSchemaV2.default_profile()
+	for cup_id: String in ProfileSchemaV2.CUP_AWARD_CARS:
+		profile["cups"][cup_id] = {"completed_event_ids": ["race-world-car-lab-" + cup_id.trim_prefix("cup.")], "points": 10, "roster": []}
+		for award_id: String in ProfileSchemaV2.CUP_AWARD_CARS[cup_id]:
+			profile["unlocked_car_ids"].append(award_id)
+			profile["upgrades"][award_id] = profile["upgrades"]["car.sparrow"].duplicate(true)
+	var sealed := ProfileSchemaV2.seal(profile)
+	_check(sealed.ok and sealed.profile["unlocked_car_ids"].size() == _catalog.size(), car_id + ": sealed lab garage owns all twelve cars" + ("" if sealed.ok else " (" + sealed.message + ")"))
+	if not sealed.ok:
+		return false
+	menu._apply_profile(sealed.profile)
+	menu._publish_profile_snapshot(false)
+	menu._guest = true
+	return true
+
+
+## The visible menu refusal, so a race entry that never loads names its reason.
+func _menu_status(menu: Node) -> String:
+	if not is_instance_valid(menu):
+		return "menu freed"
+	var texts: Array[String] = []
+	for path in ["Center/Panel/Content/RaceCourses/CarStatus", "Center/Panel/Content/RaceCourses/CourseStatus"]:
+		var label := menu.get_node_or_null(path) as Label
+		if label != null and label.visible and not label.text.is_empty():
+			texts.append(label.text)
+	return "none visible" if texts.is_empty() else " / ".join(texts)
 
 
 func _check_tuning(world: RaceWorldScript, source: Dictionary, car_id: String) -> void:
@@ -477,6 +516,44 @@ func _missing_source() -> void:
 	_check(DirAccess.rename_absolute(path, moved) == OK, "missing-source: source moved")
 	summary["missing_source_path"] = path
 	summary["missing_source_moved"] = moved
+
+
+## Negative control for the Quick Race garage gate (0bb37a7): with the default
+## profile, which owns only the three starters, the real menu refuses a reward
+## car with a visible reason and stays on the menu.
+func _garage_locked_car() -> void:
+	var label := "garage-locked-car"
+	var locked_id := "car.trailbox"
+	change_scene_to_file(MENU_PATH)
+	var loaded := await _wait_for_scene(MENU_PATH)
+	_check(loaded, label + ": real menu loaded")
+	if not loaded:
+		return
+	var menu := current_scene
+	var option := menu.get_node_or_null("Center/Panel/Content/RaceCourses/Car") as OptionButton
+	var button := menu.get_node_or_null("Center/Panel/RaceGrayboxButton") as Button
+	var status := menu.get_node_or_null("Center/Panel/Content/RaceCourses/CarStatus") as Label
+	var index := -1
+	if option != null:
+		for item in option.item_count:
+			if option.get_item_metadata(item) == locked_id:
+				index = item
+	_check(index >= 0 and button != null and status != null, label + ": menu car controls exist")
+	if index < 0 or button == null or status == null:
+		return
+	var sealed := ProfileSchemaV2.seal(ProfileSchemaV2.default_profile())
+	_check(sealed.ok and not sealed.profile["unlocked_car_ids"].has(locked_id), label + ": default profile does not own " + locked_id)
+	if not sealed.ok:
+		return
+	menu._apply_profile(sealed.profile)
+	menu._publish_profile_snapshot(false)
+	menu._guest = true
+	option.select(index)
+	button.pressed.emit()
+	await _settle(10)
+	_check(current_scene == menu and _collect_worlds(root).is_empty(), label + ": Quick Race stays on the menu")
+	_check(status.visible and status.text.contains("cars in your garage"), label + ": visible garage refusal: " + status.text)
+	summary["negative_controls"].append({"name": label, "car_id": locked_id, "status": status.text})
 
 
 func _invalid_menu_catalog() -> void:

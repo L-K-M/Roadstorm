@@ -343,12 +343,48 @@ local_exhibition|extended|600|0|tools/local_exhibition_lab/validate_local_exhibi
 
 A lab passes only when it exits with its registered status, its log has no
 engine error lines (checked when the expected exit is `0`; an entry that
-expects a nonzero exit may report its deliberate failure as an error), no
+expects a nonzero exit may report its deliberate failure as an error) other
+than those its error allowance names, no
 Jolt physics warning (and no unaccepted warning with `--strict-warnings`), and
 a log line matches its marker. A timeout or signal status (`124`, or above
 `128`) always fails, and the registry refuses such expected exits. The marker
 is an extended regular expression and should prove a positive check count
 with zero failures, so a lab that exits `0` after running nothing fails.
+
+**Deliberate engine errors.** A few labs prove a refusal by making the product
+log its own error on purpose (RaceWorld `push_error()`s every refused setup).
+Such an entry names a per-lab allowance with one `ERRORS:<file>` token in
+`args` (at most one, only with expected exit `0`; like `ENV:`, it is never
+passed to the lab). The file is project-relative, by convention
+`tools/ci/lab_errors/<id>.allow`, and lists one `<count>|<line>` entry per
+deliberate line (`#` comments and blank lines ignored):
+
+```text
+1|ERROR: RaceWorld setup failed: audio setup failed: profile volumes must be finite numbers in [0, 1]
+1|^ERROR: labs judge probe: deliberate allowed error B [0-9]+$
+```
+
+`<line>` is either the whole literal engine error line, starting `ERROR: `, or
+an extended regular expression anchored as `^ERROR: <literal text>...$`
+without alternation. Every error line must be covered by an entry (a line
+counts for the first entry that covers it) and every entry must match exactly
+`<count>` lines: an extra or different error line fails the lab as
+`engine-errors`, an allowed line that is missing or appears a different number
+of times fails it as `error-allowance`, and the log shows each mismatch.
+`SCRIPT ERROR`, parse errors and failed script loads are never covered,
+whatever an allowance says. Registry validation rejects a malformed allowance
+(missing file, path outside the project, a symlinked file or a symlinked
+directory that leads out of the project, more than one per entry, a nonzero
+expected exit, an entry without a positive count, a carriage return or
+trailing whitespace, a line that does not start with `ERROR: ` or `^ERROR: `,
+an unanchored or alternating pattern, an invalid expression, a duplicate, or
+one naming a never-allowable line), and `--list` prints each entry with its
+count. Prefer a literal: a pattern such as `^ERROR: RaceWorld setup failed: .*$`
+validates but would also cover a future, unrelated refusal with the same
+prefix, so use one only for a genuinely varying value and review each new
+entry. The format and judge live in `lib/common.sh`
+(`ci_error_allowance_validate`, `ci_log_error_allowance_judge`,
+`ci_project_file_inside`).
 
 **Private state per lab.** Every invocation gets its own run directory,
 `tools/ci/out/labs-run-XXXXXX/` (selection, seen ids and lab outputs; kept
@@ -381,9 +417,10 @@ written into the checkout itself.
 Every line of the registry is validated on every run (unique id, known tier,
 positive timeout, an expected exit from `0` to `255` that is not a timeout or
 signal status, existing project-relative `.gd` entry script or `.tscn` probe
-scene, compilable marker), whatever tier was requested, and an empty
-selection fails, with `--list` too. After the labs, the **runner proof** runs
-probe labs through the same isolated runner and judge:
+scene, compilable marker, well-formed error allowance), whatever tier was
+requested, and an empty selection fails, with `--list` too. After the labs,
+the **runner proof** runs probe labs through the same isolated runner and
+judge:
 `scripts/labs_zero_checks_probe.gd` (exits `0`, prints `CHECKS_TOTAL=0`) must
 fail for its missing marker; `scripts/expect_failure_probe.gd` (exits `3`)
 must fail for its exit status; each must pass as a positive control when its
@@ -391,8 +428,14 @@ own line or status is registered. `scripts/labs_judge_probe.gd --mode=hang`
 prints a passing summary and never quits: the watchdog stops it after 5 s and
 it must fail as a timeout, also when its kill status is passed as the
 expected exit. `--mode=engine-error` prints a passing summary next to an
-engine error and exits `0`; it must fail for the error line. A misjudgement
-fails the command.
+engine error and exits `0`; it must fail for the error line.
+`--mode=allowed-errors` prints a passing summary next to two different
+deliberate engine errors and exits `0`; judged against allowances the proof
+writes into its run directory, it must pass when both lines are allowed once
+(one literal, one pattern), fail as `engine-errors` when only the first is
+allowed (an unexpected additional line), and fail as `error-allowance` when
+the allowance also names a line that never appears or expects a line twice.
+A misjudgement fails the command.
 
 ```sh
 tools/ci/ci.sh labs --tier fast --list                 # what CI runs
@@ -600,6 +643,7 @@ tools/ci/
   warnings.allow        engine warnings the project has accepted (still printed)
   contracts.list        planned content paths for the inventory
   labs.list             lab registry: entry script, tier, timeout, exit, marker
+  lab_errors/           per-lab engine error allowances named by labs.list ERRORS:
   tests/
     run_tests.sh          hermetic self-test for the tooling's shell layer
   scripts/
@@ -608,7 +652,7 @@ tools/ci/
     environment_report.gd machine/engine/device report
     expect_failure_probe.gd  deliberate failure for the exit-code proof
     labs_zero_checks_probe.gd  vacuous lab for the `labs` runner proof
-    labs_judge_probe.gd    `labs` user-data check and hang/engine-error proof cases
+    labs_judge_probe.gd    `labs` user-data check and hang/engine-error/allowed-errors proof cases
     runtime_error_gate.sh runtime-error and warning regression for `ci.sh test`
   out/                  gitignored local scratch (logs, reports, copies, output)
 ```

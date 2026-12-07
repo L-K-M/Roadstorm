@@ -2390,3 +2390,18 @@ documents ship in every archive and describe the solo and lobby controls
 separately, because they differ today. StepFun's three important findings
 were applied; DeepSeek found none. The workflow has not run yet.
 [Evidence](evidence/github-release-20261207.md).
+
+Quarantined RaceWorld, practice and audio labs: all five leave quarantine.
+The course and car selection labs and practice flow were stale after
+deliberate product changes (EventConfig validated before the catalog
+lookup, Quick Race limited to garage cars, the host forwarding driving
+keys to DriveLab); practice flow now proves the host path, with a
+registered mutant that must fail. The audio shutdown stress was a harness
+timing limit under `--fixed-fps`. `ci.sh labs` gained an exact per-lab
+allowance for deliberate engine error lines (`ERRORS:` files with exact
+counts; script and parse errors are never allowable), used by the race
+audio and the two selection labs. Real finding, not fixed here: quitting
+while a race's audio is live leaves 28 AudioServer playback objects at
+exit. Only the two learning labs remain quarantined. StepFun's important
+finding was applied; DeepSeek found none.
+[Evidence](evidence/quarantine-raceworld-20261207.md).

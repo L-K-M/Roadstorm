@@ -24,9 +24,13 @@ RaceWorld or camera.
 
 Negative controls cover unknown ID, missing selection, stale source hash,
 missing source, provisional release inclusion and an invalid catalog at menu
-entry. Expected RaceWorld refusal errors are permitted only for those negative
-controls; all other engine errors fail the run. Corruptions never touch the
-candidate checkout.
+entry. Since `3c6d021` RaceWorld validates its EventConfig before the catalog
+lookup, so the missing selection is refused with the EventConfig course ID
+error rather than `unknown-id`. Expected RaceWorld refusal errors are permitted
+only for those negative controls; all other engine errors fail the run. The
+`ci.sh labs` row allows exactly those five lines through
+`tools/ci/lab_errors/race_world_course_selection.allow`. Corruptions never
+touch the candidate checkout.
 
 This is headless graybox integration evidence. It does not establish Jolt
 driving, visual quality, final art, audio, persistence, rewards, M5/M7 or release

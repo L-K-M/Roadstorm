@@ -34,9 +34,16 @@ The lab enters through the real main menu for all twelve declared IDs, advances
 menu. It checks catalog identity and source hashes, mapped motor coefficients,
 starter LOD0 or dimension-matched BoxMesh visuals, the unchanged human ID and AI
 starter recipes, roster, course, simulation, camera, HUD, ownership and teardown.
-Seven negative controls cover unknown ID, missing selection, stale hash, missing
-source, provisional release inclusion, invalid menu catalog and a drag-unit
-regression. Mutations occur only in the disposable stage.
+Since `0bb37a7` (J49) Quick Race only races cars the profile owns, so before
+each entry the lab gives the menu a synthesized in-memory profile: four legacy
+cup completion rows and the nine reward car IDs are written directly, and
+`ProfileSchemaV2.seal` must accept them as earned. The menu runs it as Guest so
+nothing is saved. This tests car selection, not award application. A race
+entry that never loads reports the menu's visible status. Eight negative
+controls cover unknown ID, missing selection, stale hash, missing source,
+provisional release inclusion, a reward car refused by the default profile's
+garage, invalid menu catalog and a drag-unit regression. Mutations occur only in
+the disposable stage.
 
 ## Top-speed sanity gate
 

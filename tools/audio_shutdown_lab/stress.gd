@@ -11,6 +11,19 @@ var retained_playbacks: Array[AudioStreamPlayback] = []
 func _initialize() -> void:
 	_run.call_deferred()
 
+## Waits at least `seconds` of wall-clock time while the scene tree advances.
+## Godot 4.7.2 stops a playback on the main thread but releases it (and its
+## stream) only after the audio driver thread has mixed again, in real time.
+## `ci.sh labs` runs every lab with --fixed-fps 60, which turns off real-time
+## synchronization, so scene timers of the same lengths let the whole probe
+## finish in under 100 ms, before that mix, and every object looked retained.
+func _wait_wall(seconds: float) -> void:
+	var deadline := Time.get_ticks_usec() + int(seconds * 1000000.0)
+	while Time.get_ticks_usec() < deadline:
+		await process_frame
+		# Unsynchronized frames would otherwise spin the CPU.
+		OS.delay_usec(1000)
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var retain_first := "--retain-first" in args
@@ -46,7 +59,7 @@ func _run() -> void:
 			retained_streams.append(feedback.get_engine_stream())
 		feedback.get_engine_player().play()
 		feedback.get_tire_player().play()
-		await create_timer(0.12).timeout
+		await _wait_wall(0.12)
 		if not feedback.get_engine_player().has_stream_playback() or not feedback.get_tire_player().has_stream_playback():
 			printerr("AUDIO_STRESS_FAIL missing active playback at ", index)
 			quit(1)
@@ -59,8 +72,8 @@ func _run() -> void:
 			feedback.teardown()
 			feedback.free()
 		await process_frame
-		await create_timer(0.05).timeout
-	await create_timer(0.5).timeout
+		await _wait_wall(0.05)
+	await _wait_wall(0.5)
 	var live_streams := 0
 	for stream_ref in stream_refs:
 		if stream_ref.get_ref() != null:

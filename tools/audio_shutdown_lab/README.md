@@ -20,7 +20,14 @@ detect retention, repeat with each of `-- --retain-first`,
 report `pass: false`. Use an external timeout when automating these runs.
 
 Each cycle uses the component's minimum 8 kHz sample rate and 100 ms loops,
-waits on a 120 ms scene timer, tears down the player and lets the scene tree
-advance; a final 500 ms scene timer precedes measurement. Playback position and
-the number of loop wraps are not measured. This does not establish that an
-immediate process exit is free of audio shutdown warnings.
+plays for 120 ms, tears down the player and lets the scene tree advance for
+50 ms; a final 500 ms drain precedes measurement. These waits are wall-clock
+time with the scene tree advancing, not scene timers: the engine releases a
+stopped playback only after its audio driver thread mixes again, in real time,
+and `ci.sh labs` runs labs with `--fixed-fps 60`, which turns off real-time
+synchronization (with scene timers the whole probe took under 100 ms there
+and every object still looked retained). Playback position and the number of
+loop wraps are not measured. This does not establish that an immediate process
+exit is free of audio shutdown warnings: playbacks stopped within one driver
+mix period of exit are never released and are reported as leaked ObjectDB
+instances (`docs/evidence/quarantine-raceworld-20261207.md`).

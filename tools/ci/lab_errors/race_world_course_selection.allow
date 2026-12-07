@@ -1,0 +1,11 @@
+# Engine error lines `ci.sh labs` allows for race_world_course_selection
+# (format: tools/ci/README.md "Lab registry"). Each is a deliberate RaceWorld
+# setup refusal from one of the lab's negative controls: RaceWorld._ready()
+# push_error()s every refused setup (src/presentation/race_world.gd), the
+# explicit failure a broken menu handoff should produce. Each line must appear
+# exactly once; any other error line fails the lab.
+1|ERROR: RaceWorld setup failed: CourseCatalog unknown-id: course.not_in_catalog
+1|ERROR: RaceWorld setup failed: EventConfig: course_id must be a course.* catalog id
+1|ERROR: RaceWorld setup failed: CourseCatalog stale-hash: entries[0].file SHA-256 does not match source bytes
+1|ERROR: RaceWorld setup failed: CourseCatalog source-missing: entries[0].source file is missing
+1|ERROR: RaceWorld setup failed: CourseCatalog release-included: entries[0].provisional source cannot be release-included

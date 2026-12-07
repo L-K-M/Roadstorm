@@ -1,0 +1,6 @@
+# Engine error line `ci.sh labs` allows for race_world_audio (format:
+# tools/ci/README.md "Lab registry"). The lab's invalid-profile-volume case
+# makes RaceWorld refuse its audio setup, and RaceWorld._ready() push_error()s
+# every refused setup (src/presentation/race_world.gd). It must appear exactly
+# once; any other error line fails the lab.
+1|ERROR: RaceWorld setup failed: audio setup failed: profile volumes must be finite numbers in [0, 1]

@@ -11,6 +11,11 @@ extends SceneTree
 ##                 failure whatever exit status a registry entry names.
 ##   engine-error  print a passing summary line, raise one engine error and
 ##                 exit 0. The run must be judged a failure for the error line.
+##   allowed-errors
+##                 print a passing summary line, raise two different
+##                 deliberate engine errors and exit 0. The runner judges it
+##                 against error allowances that name both lines, only one,
+##                 one line too many, or one line twice.
 ##
 ## Usage:
 ##   godot --headless --path <project> --script res://tools/ci/scripts/labs_judge_probe.gd -- --mode=user-dir
@@ -31,6 +36,11 @@ func _initialize() -> void:
 			print("CHECKS_TOTAL=1 CHECKS_FAILED=0")
 			push_error("labs judge probe: deliberate engine error")
 			quit(0)
+		"allowed-errors":
+			print("CHECKS_TOTAL=1 CHECKS_FAILED=0")
+			push_error("labs judge probe: deliberate allowed error A")
+			push_error("labs judge probe: deliberate allowed error B 42")
+			quit(0)
 		_:
-			printerr("labs judge probe: --mode=user-dir|hang|engine-error is required")
+			printerr("labs judge probe: --mode=user-dir|hang|engine-error|allowed-errors is required")
 			quit(2)
