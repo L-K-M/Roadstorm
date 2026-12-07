@@ -199,11 +199,13 @@ const OVERRIDE_GENERATOR_OPTION_KEYS := {
 	"tree": CourseTreeGenerator.OPTION_KEYS,
 	"cliff": CourseCliffGenerator.OPTION_KEYS,
 }
-## Section-selection lists: the override range already selects the stations.
+## Section-selection lists and tree clearings: the override range already
+## selects the stations.
 const OVERRIDE_SELECTION_KEYS: Array = [
 	CourseTunnelGenerator.OPTION_TUNNEL_SECTION_IDS,
 	CourseBridgeGenerator.OPTION_BRIDGE_SECTION_IDS,
 	CourseCliffGenerator.OPTION_CLIFF_SECTION_IDS,
+	CourseTreeGenerator.OPTION_TREE_CLEARINGS,
 ]
 
 ## GAME_DESIGN course acceptance: three major scenic set pieces per course.

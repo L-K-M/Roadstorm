@@ -7,6 +7,8 @@ extends SceneTree
 ##   aircraft on its crossing tick; a real reset into the trigger zone, and a
 ##   real reset back before it followed by a second valid crossing in the same
 ##   lap, request nothing;
+## - the finish spectators are in the open: from a chase-camera eye at their
+##   trigger, every head is in sight past the baked roadside trees;
 ## - local four-view race: one aircraft node lives in the world every panel
 ##   viewport shares, player 2 (not player 1) starts it, and its pose a fixed
 ##   number of ticks into the run equals the solo pose;
@@ -15,17 +17,32 @@ extends SceneTree
 ## car forward across a trigger start; that case is isolated in
 ## tests/course/test_course_spectacle_state.gd. Pass `--intentional-failure`
 ## to add one failing check; the run must then exit 1.
+##
+## Every committed tick here goes through `_step`, which lets one engine frame
+## pass after at most `Engine.max_physics_steps_per_frame` ticks, the most a
+## real race commits in one frame. The race's audio sets player volumes on
+## every tick, and Godot settles those writes only in its next frames, at a
+## cost that grows with the square of the backlog: thousands of ticks in one
+## frame made the next two frames take about 25 s each. Race physics and
+## process callbacks stay off, so these frames never advance the race.
 
 const RaceScene := preload("res://scenes/race.tscn")
 const Rules := preload("res://src/race/race_rules.gd")
 const AIRCRAFT := "riviera.sp.aircraft_crossing"
+const SPECTATORS := "riviera.sp.finish_spectators"
+## A chase camera sits about this far behind and above the car.
+const CHASE_BACK_M := 6.0
+const CHASE_HEIGHT_M := 2.5
+## Head height above a spectator's standing place.
+const HEAD_HEIGHT_M := 1.6
 const GRID_TICKS := 181
 const MAX_TICKS := 6000
 ## Aircraft poses are compared this many ticks into a run.
 const TRACK_TICKS := 90
-const MIN_CHECKS := 33
+const MIN_CHECKS := 35
 
 var _checks := 0
+var _steps := 0
 var _failures: Array[String] = []
 var _summary := {}
 
@@ -60,6 +77,7 @@ func _run() -> void:
 
 
 func _solo_race() -> Variant:
+	_phase("solo setup")
 	var race := RaceScene.instantiate() as RaceWorld
 	root.add_child(race)
 	# Godot enables physics and process callbacks on entering the tree; the
@@ -78,19 +96,21 @@ func _solo_race() -> Variant:
 	_check(_views(race).size() == 1 and _aircraft_nodes(root).size() == 1, "one spectacle view and one aircraft in the world")
 	_check(view.find_children("*", "CollisionObject3D", true, false).is_empty()
 		and view.find_children("*", "CollisionShape3D", true, false).is_empty(), "spectacles own no collision")
+	_check_spectators_in_sight(race, view)
 	var aircraft := view.aircraft_node()
 	_check(not aircraft.visible and state.sample(AIRCRAFT)["run_index"] == 0, "the aircraft is idle and hidden before the race")
 	var trigger := _trigger()
 	for _tick in range(GRID_TICKS):
-		race.advance_fixed_tick()
+		await _step(race)
 	_check(race.simulation.state.phase == RaceSimulation.RaceState.Phase.RUNNING, "the countdown ends")
 	var human: String = race.HUMAN_ID
 	# AI cars drive through the aircraft trigger while the human waits.
+	_phase("solo AI drive")
 	var ai_crossings := 0
 	var previous := _progress(race)
 	var guard := 0
 	while guard < MAX_TICKS and _max_ai_progress(race) < float(trigger["to"]) + 40.0:
-		race.advance_fixed_tick()
+		await _step(race)
 		var now := _progress(race)
 		for id: String in now:
 			if id != human and float(previous[id]) < float(trigger["from"]) and float(now[id]) >= float(trigger["from"]):
@@ -105,12 +125,13 @@ func _solo_race() -> Variant:
 	_check(state.tick() == race._ticks_advanced, "the state advanced once per committed tick (%d, %d)" % [state.tick(), race._ticks_advanced])
 	_summary["solo_ai_crossings"] = ai_crossings
 	# The human drives through the trigger with the lab driver.
+	_phase("solo human drive")
 	race.set_lab_driver(true)
 	var crossing_tick := -1
 	guard = 0
 	while guard < MAX_TICKS and int(state.sample(AIRCRAFT)["run_index"]) == 0 and float(_progress(race)[human]) < float(trigger["to"]) + 20.0:
 		var before := float(_progress(race)[human])
-		race.advance_fixed_tick()
+		await _step(race)
 		if crossing_tick < 0 and before < float(trigger["from"]) and float(_progress(race)[human]) >= float(trigger["from"]):
 			crossing_tick = state.tick()
 		guard += 1
@@ -119,37 +140,38 @@ func _solo_race() -> Variant:
 	_check(starts.size() == 1 and int(starts[0]["tick"]) == crossing_tick, "it starts on the human's crossing tick (%d)" % crossing_tick)
 	_check(aircraft.visible and aircraft.global_position.is_equal_approx(view.aircraft_path()[0]), "the aircraft appears at the start of its path")
 	for _tick in range(TRACK_TICKS):
-		race.advance_fixed_tick()
+		await _step(race)
 	var pose := aircraft.global_transform
 	_check(is_equal_approx(float(state.sample(AIRCRAFT)["elapsed_s"]), float(TRACK_TICKS) / 60.0), "run time follows committed ticks")
 	_summary["solo_start_tick"] = crossing_tick
 	_summary["solo_pose"] = str(pose.origin)
 	# A real reset landing inside the trigger zone requests nothing.
+	_phase("solo resets")
 	guard = 0
 	while guard < MAX_TICKS and float(_progress(race)[human]) < float(trigger["to"]) + 30.0:
-		race.advance_fixed_tick()
+		await _step(race)
 		guard += 1
 	var requests := _requests(state)
 	var runtime: RaceSimulation.CarRuntime = race.simulation.cars[human]
 	var recoveries := runtime.recovery_count
 	_reset(race, human, (float(trigger["from"]) + float(trigger["to"])) * 0.5)
-	race.advance_fixed_tick()
+	await _step(race)
 	var landed := float(_progress(race)[human])
 	_check(runtime.recovery_count == recoveries + 1 and landed >= float(trigger["from"]) and landed <= float(trigger["to"]),
 		"a real shortcut reset puts the human inside the trigger zone (%.1f m)" % landed)
 	for _tick in range(120):
-		race.advance_fixed_tick()
+		await _step(race)
 	_check(_requests(state) == requests, "the reset into the zone and driving on request nothing")
 	# A real reset back before the trigger, then a second valid crossing in
 	# the same lap. Were it accepted it would at least queue a replay.
 	_reset(race, human, float(trigger["from"]) - 40.0)
-	race.advance_fixed_tick()
+	await _step(race)
 	var lap: int = race.simulation.state.participant(human).lap_index
 	var crossed_again := false
 	guard = 0
 	while guard < MAX_TICKS and float(_progress(race)[human]) < float(trigger["to"]) + 10.0:
 		var before := float(_progress(race)[human])
-		race.advance_fixed_tick()
+		await _step(race)
 		crossed_again = crossed_again or (before < float(trigger["from"]) and float(_progress(race)[human]) >= float(trigger["from"]))
 		guard += 1
 	_check(crossed_again and race.simulation.state.participant(human).lap_index == lap, "the human crossed the trigger again in the same lap")
@@ -162,6 +184,7 @@ func _solo_race() -> Variant:
 
 
 func _local_race() -> Variant:
+	_phase("four-view setup")
 	var race := RaceScene.instantiate() as RaceWorld
 	race.local_config = _local_config(4)
 	root.add_child(race)
@@ -191,7 +214,7 @@ func _local_race() -> Variant:
 	for slot in range(4):
 		samples[slot] = InputRouter.neutral_frame()
 	for _tick in range(GRID_TICKS):
-		race.advance_fixed_tick(null, samples)
+		await _step(race, samples)
 	var player_two: String = race._participant_for_slot[1]
 	var player_one: String = race._participant_for_slot[0]
 	samples[1]["throttle"] = 1.0
@@ -199,7 +222,7 @@ func _local_race() -> Variant:
 	var guard := 0
 	while guard < MAX_TICKS and int(state.sample(AIRCRAFT)["run_index"]) == 0 and float(_progress(race)[player_two]) < float(trigger["to"]) + 20.0:
 		var before := float(_progress(race)[player_two])
-		race.advance_fixed_tick(null, samples)
+		await _step(race, samples)
 		if crossing_tick < 0 and before < float(trigger["from"]) and float(_progress(race)[player_two]) >= float(trigger["from"]):
 			crossing_tick = state.tick()
 		guard += 1
@@ -210,7 +233,7 @@ func _local_race() -> Variant:
 	_check(starts.size() == 1 and int(starts[0]["tick"]) == crossing_tick, "it starts on player 2's crossing tick")
 	_check(float(_progress(race)[player_one]) < float(trigger["from"]), "player 1 stayed behind the trigger")
 	for _tick in range(TRACK_TICKS):
-		race.advance_fixed_tick(null, samples)
+		await _step(race, samples)
 	var pose := view.aircraft_node().global_transform
 	race.snap_presentation()
 	_check(view.aircraft_node().global_transform == pose, "presenting again for the views does not move the aircraft")
@@ -263,12 +286,53 @@ func _reset(p_race: RaceWorld, p_id: String, p_anchor_station_m: float) -> void:
 	p_race.simulation._recover(p_race.simulation.state.participant(p_id), p_race.simulation.cars[p_id], decision)
 
 
-static func _trigger() -> Dictionary:
+## The finish spectators stand behind the roadside tree row, which RaceWorld
+## clears in front of them. Seen from a chase-camera eye at their trigger,
+## every head must clear each baked tree's trunk and canopy (the tree
+## generator's default proportions times the tree's scale).
+func _check_spectators_in_sight(p_race: RaceWorld, p_view: RivieraSpectacles) -> void:
+	var stand: Dictionary = {}
+	for entry: Dictionary in p_view.get_meta(&"riviera_spectacle_summary", {}).get("spectacles", []):
+		if entry["spectacle_id"] == SPECTATORS:
+			stand = entry
+	_check(int(stand.get("places_left_out_for_trees", -1)) == 0, "no spectator place is left out for a tree (%s)" % str(stand))
+	var pose: Dictionary = p_race.simulation._route_pose_at(float(_trigger(SPECTATORS)["from"]) - CHASE_BACK_M)
+	var plan: Vector2 = pose["position"]
+	var eye := Vector3(plan.x, float(pose["height_m"]) + CHASE_HEIGHT_M, -plan.y)
+	var bases := p_view.spectator_bases()
+	var trees := p_view.trees()
+	var in_sight := 0
+	for base in bases:
+		if _in_sight(eye, base.origin + Vector3.UP * HEAD_HEIGHT_M, trees):
+			in_sight += 1
+	_summary["spectators_in_sight"] = "%d/%d" % [in_sight, bases.size()]
+	_check(not bases.is_empty() and in_sight == bases.size(),
+		"every finish spectator is in sight from a chase eye at the trigger (%d of %d)" % [in_sight, bases.size()])
+
+
+static func _in_sight(p_eye: Vector3, p_target: Vector3, p_trees: Array[Vector4]) -> bool:
+	var a := Vector2(p_eye.x, p_eye.z)
+	var ab := Vector2(p_target.x, p_target.z) - a
+	for tree in p_trees:
+		var center := Vector2(tree.x, tree.z)
+		var t := clampf((center - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var miss := (a + ab * t).distance_to(center)
+		var height := lerpf(p_eye.y, p_target.y, t) - tree.y
+		var trunk_top := CourseTreeGenerator.DEFAULT_TREE_TRUNK_HEIGHT_M * tree.w
+		var canopy_top := trunk_top + CourseTreeGenerator.DEFAULT_TREE_CANOPY_HEIGHT_M * tree.w
+		if miss < CourseTreeGenerator.DEFAULT_TREE_TRUNK_RADIUS_M * tree.w and height < trunk_top:
+			return false
+		if miss < CourseTreeGenerator.DEFAULT_TREE_CANOPY_RADIUS_M * tree.w and height >= trunk_top and height <= canopy_top:
+			return false
+	return true
+
+
+static func _trigger(p_id: String = AIRCRAFT) -> Dictionary:
 	var resolution: Dictionary = CourseScenerySource.load_course(
 		FileAccess.get_file_as_string("res://content/courses/scenery/riviera_run.json"),
 		FileAccess.get_file_as_string("res://content/courses/riviera_run.json"))["resolution"].to_dictionary()
 	for record: Dictionary in resolution["spectacles"]:
-		if record["spectacle_id"] == AIRCRAFT:
+		if record["spectacle_id"] == p_id:
 			return {"from": float(record["trigger_from_s"]), "to": float(record["trigger_to_s"])}
 	return {"from": INF, "to": INF}
 
@@ -320,6 +384,20 @@ static func _aircraft_nodes(p_root: Node) -> Array[Node]:
 		if str(node.get_meta(&"spectacle_id", "")) == AIRCRAFT:
 			out.append(node)
 	return out
+
+
+## Commits one tick, then lets an engine frame pass at the real-race bound
+## (see the header).
+func _step(p_race: RaceWorld, p_samples: Variant = null) -> void:
+	p_race.advance_fixed_tick(null, p_samples)
+	_steps += 1
+	if _steps % Engine.max_physics_steps_per_frame == 0:
+		await process_frame
+
+
+## Marks progress in the log, so a run stopped by its time limit shows where.
+func _phase(p_name: String) -> void:
+	print("RIVIERA_SPECTACLES_WORLD_PHASE %s at %d ms" % [p_name, Time.get_ticks_msec()])
 
 
 func _close(p_race: RaceWorld) -> void:

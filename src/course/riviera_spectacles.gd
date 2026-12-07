@@ -32,7 +32,11 @@ extends Node3D
 ## The roadside tree row shares the strip the flags and spectators stand in,
 ## so poles move along the range, and spectator places are left empty, where
 ## a tree canopy would cut through them. The caller passes the baked tree
-## positions (`tree_obstacles`).
+## positions (`tree_obstacles`). Seen from the chase camera on the approach,
+## that row would hide the stand, so RaceWorld bakes Riviera with the
+## `tree_clearings` this script returns: no trees on the stand's side from
+## `STAND_SIGHT_LEAD_M` before the stand to its end. Trees own no collision,
+## so the clearing changes no gameplay.
 ##
 ## No text, brands, emblems, registration marks or national flags.
 
@@ -115,6 +119,11 @@ const SPECTATOR_ROW_RISE_M := 0.8
 const SPECTATOR_JUMP_M := 0.38
 const SPECTATOR_CHEER_HZ := 2.1
 const SPECTATOR_ARMS_UP_RAD := 2.6
+## Trees are cleared on the stand's side from this far before the stand. A
+## sight line from the trigger zone to the first figures crosses the tree row
+## about 15 m before the stand; 40 m keeps the stand open from about 100 m
+## before the trigger.
+const STAND_SIGHT_LEAD_M := 40.0
 ## Envelope ramps in and out of a run, in seconds, so figures settle.
 const SPECTATOR_RAMP_IN_S := 0.25
 const SPECTATOR_RAMP_OUT_S := 0.6
@@ -259,6 +268,18 @@ func flag_segment_transforms() -> Array[Transform3D]:
 
 
 ## Every spectator torso transform, for tests.
+## Each spectator's standing place, as built. Unlike the MultiMesh readers
+## above and below, this does not depend on the renderer: the headless dummy
+## renderer stores no instance transforms.
+func spectator_bases() -> Array[Transform3D]:
+	return _spectator_bases.duplicate()
+
+
+## The baked tree positions and scales the flags and spectators avoided.
+func trees() -> Array[Vector4]:
+	return _trees.duplicate()
+
+
 func spectator_transforms() -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	if _torsos != null:
@@ -615,6 +636,21 @@ static func _sea_level_for(p_id: String, p_resolution: Dictionary, p_frames: Fra
 			return {"ok": true, "y": road_y + RivieraGeometry.SEA_LEVEL_Y_M, "landmark_id": landmark_id,
 				"water": water, "half_extent": Vector2(float(landmark["across_m"]), float(landmark["along_m"])) * 0.5}
 	return {"ok": false, "error": "no sea_vista landmark shares a set piece with " + p_id}
+
+
+## Tree clearings for RaceWorld's Riviera bake (CourseTreeGenerator option
+## `tree_clearings`): the finish spectators' side, from STAND_SIGHT_LEAD_M
+## before the stand to its end. Returns {ok, clearings, error}.
+static func tree_clearings(p_resolution: Variant) -> Dictionary:
+	if not p_resolution is Scenery.Resolution:
+		return {"ok": false, "clearings": [], "error": "expected CourseScenerySource.Resolution"}
+	for record: Dictionary in (p_resolution as Scenery.Resolution).to_dictionary()["spectacles"]:
+		if str(record["spectacle_id"]) != SPECTATORS_ID:
+			continue
+		var clearing := {"from_s": maxf(0.0, float(record["from_s"]) - STAND_SIGHT_LEAD_M),
+			"to_s": float(record["to_s"]), "side": str(record["side"])}
+		return {"ok": true, "clearings": [clearing], "error": ""}
+	return {"ok": false, "clearings": [], "error": "missing " + SPECTATORS_ID}
 
 
 ## Base position and uniform scale (x, y, z, scale) of every baked tree, from

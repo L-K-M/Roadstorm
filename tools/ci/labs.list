@@ -278,12 +278,6 @@ economy_sim_intentional_failure|extended|600|1|tools/economy_pacing_lab/run_econ
 # chain is an exploratory case outside pass/fail.
 grip_drift_full|extended|2400|0|tools/grip_drift_comparison/validate_grip_drift.gd|--mode=full --proposals|^GRIP_DRIFT_SUMMARY \{"checks":[1-9][0-9]*,"failed":0,"pass":true,"mode":"full",
 
-# Riviera spectacles through the real RaceWorld (solo and four-view races).
-# Moved out of tests/ at integration: about 75 s locally, but it exceeded its
-# 300 s limit on the hosted Linux runner at effa910 (a solo race of 3860
-# direct ticks and a long first frame after them). Back to tests/ once fast.
-riviera_spectacles_world|extended|1200|0|tools/spectacles_lab/validate_riviera_spectacles_world.gd||^RIVIERA_SPECTACLES_WORLD_TEST \{"checks":[1-9][0-9]*,"failed":0,"failures":\[\],
-
 # Learning bridge, episode and evaluation tooling (1-313 s each; not
 # gameplay).
 learning_bridge|extended|300|0|tools/learning_bridge_lab/validate_learning_bridge_lab.gd||^LEARNING_BRIDGE_SUMMARY \{"pass":true,"cases":[1-9][0-9]*,"checks":[1-9][0-9]*,"failures":0\}$

@@ -2343,3 +2343,18 @@ finish or recovery gates since the starter recalibration. That makes the
 M4B evaluation non-discriminating until J38 fixes it on the production
 backend. StepFun's two important findings were applied; GLM found none.
 [Evidence](evidence/quarantine-learning-20261206.md).
+
+Spectacles round 2: the Riviera spectacle world test is back in the
+regular test suite (26 s locally). Its stall came from the race audio
+setting every voice volume on every tick: run thousands of ticks without a
+frame and Godot needs seconds to settle the backlog. Real races run at
+most eight ticks per frame, and a probe measured worst frames of 13 to
+17 ms after hitches and pauses, so no product change was made; the test
+now lets a frame pass after at most eight ticks, with identical results.
+The finish spectators were hidden by roadside trees. RaceWorld now clears
+11 trees on the stand side before Riviera's finish, so all 52 stand places
+are used and the crowd shows from the chase camera. Trees have no
+collision; race traces are unchanged and only Riviera's RaceWorld scene
+digest changes. StepFun and DeepSeek found no important issues (GLM failed
+twice to finish). No human has reviewed the captures.
+[Evidence](evidence/spectacles-riviera-20261206.md).

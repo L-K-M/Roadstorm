@@ -272,6 +272,33 @@ func _case_open_tree_field() -> Dictionary:
 	if left_tree != null:
 		case.equal(left_tree.side_counts, {"left": 6, "right": 0}, "open left tree side counts")
 		_check_tree_instances(case, table, left_tree, 3.0, 16)
+
+	# A clearing leaves out only the trees on its side whose station lies
+	# inside it (inclusive); every other tree keeps its exact placement.
+	var cleared: Dictionary = CourseTreeGenerator.generate(table, {
+		"tree_spacing_m": 8.0,
+		"tree_lateral_offset_m": 3.0,
+		"tree_lateral_jitter_m": 1.5,
+		"tree_sides": "both",
+		"tree_clearings": [{"from_s": 8.0, "to_s": 24.0, "side": "left"}],
+	})
+	var cleared_tree = _accepts(case, cleared, "tree", "open straight trees with a left clearing")
+	if cleared_tree != null and jittered_tree != null:
+		case.equal(cleared_tree.side_counts, {"left": 3, "right": 6}, "the clearing leaves out the left trees at 8, 16 and 24 m")
+		case.equal(cleared_tree.cleared_count, 3, "the clearing reports three trees left out")
+		var kept: Array = []
+		for index in range(jittered_tree.element.instance_count):
+			# Instances run station by station, left before right.
+			var station_index: int = index / 2
+			if index % 2 == 0 and station_index >= 1 and station_index <= 3:
+				continue
+			kept.append(jittered_tree.element.instance(index))
+		var same: bool = cleared_tree.element.instance_count == kept.size()
+		for index in range(mini(kept.size(), cleared_tree.element.instance_count)):
+			var instance: Dictionary = cleared_tree.element.instance(index)
+			same = same and instance["transform"] == kept[index]["transform"] \
+				and int(instance["variation"]) == int(kept[index]["variation"])
+		case.check(same, "the trees outside the clearing keep their exact placement")
 	return case.result()
 
 
@@ -509,6 +536,19 @@ func _case_scenery_negative_controls() -> Dictionary:
 		CourseGeneratorContract.Refusal.BAD_OPTIONS,
 		"tree scale max below min refused"
 	)
+	for clearing_case in [
+		[{"from_s": 0.0, "to_s": 8.0, "side": "left"}, "tree clearings that are not an array refused"],
+		[[{"from_s": 16.0, "to_s": 8.0, "side": "left"}], "backward tree clearing refused"],
+		[[{"from_s": 0.0, "to_s": 8.0, "side": "middle"}], "tree clearing side refused"],
+		[[{"from_s": 0.0, "to_s": 8.0}], "incomplete tree clearing refused"],
+		[[{"from_s": 0.0, "to_s": 8.0, "side": "left", "extra": 1}], "tree clearing with an unknown key refused"],
+		[[{"from_s": 0.0, "to_s": 1.0e6, "side": "left"}], "tree clearing past the table end refused"],
+	]:
+		case.refuses(
+			CourseTreeGenerator.generate(table, {"tree_clearings": clearing_case[0]}),
+			CourseGeneratorContract.Refusal.BAD_OPTIONS,
+			str(clearing_case[1])
+		)
 	case.refuses(
 		CourseCliffGenerator.generate(table, {"cliff_min_grade": -1.0}),
 		CourseGeneratorContract.Refusal.BAD_OPTIONS,

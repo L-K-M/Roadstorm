@@ -411,18 +411,6 @@ func _initialize() -> bool:
 		setup_error = "%s progress failed: %s" % [_course_display_name, str(built_progress.get("error", ""))]
 		return false
 	progress = built_progress["progress"]
-	var baked := CourseBaker.bake(frames["frame_table"], {"progress": progress_options})
-	if not bool(baked.get("ok", false)):
-		setup_error = "%s scene bake failed: %s" % [_course_display_name, str(baked.get("error", ""))]
-		return false
-	if str(baked["scene"].course_id) != course_id or str(baked["scene"].revision) != str(entry["revision"]):
-		setup_error = "CourseCatalog scene-identity: baked scene mismatch"
-		return false
-	var instantiated := CourseInstance.instantiate_with_look(
-		baked["scene"], course_id, CourseInstance.SceneryMode.MULTIMESH)
-	if not bool(instantiated.get("ok", false)):
-		setup_error = "CourseSceneInstance failed: " + str(instantiated.get("error", ""))
-		return false
 	var landmark_paths := {
 		CourseLandmarks.COURSE_ID: "res://content/courses/scenery/riviera_run.json",
 		"course.alpine_switchback": "res://content/courses/scenery/alpine_switchback.json",
@@ -431,16 +419,41 @@ func _initialize() -> bool:
 		"course.metro_sunset": "res://content/courses/scenery/metro_sunset.json",
 		"course.stormpeak_finale": "res://content/courses/scenery/stormpeak_finale.json",
 	}
-	var landmark_root: Node3D = null
+	# Landmarks resolve before the bake: their scenery resolution decides where
+	# Riviera's finish spectators need the roadside trees cleared.
+	var landmarks := {}
+	var bake_options := {"progress": progress_options}
 	if landmark_paths.has(course_id):
-		var scenery := FileAccess.get_file_as_string(landmark_paths[course_id])
-		var landmarks := CourseLandmarks.build_for_course(scenery, document)
-		var landmark_error: String = "" if landmarks["ok"] else "Course landmarks: " + str(landmarks["error"])
-		if landmark_error.is_empty():
-			landmark_error = _build_spectacles(course_id, landmarks, RivieraSpectacles.tree_obstacles(baked["scene"]))
+		landmarks = CourseLandmarks.build_for_course(FileAccess.get_file_as_string(landmark_paths[course_id]), document)
+		var early_error: String = "" if landmarks["ok"] else "Course landmarks: " + str(landmarks["error"])
+		if early_error.is_empty() and course_id == RivieraSpectacles.COURSE_ID:
+			var clearings := RivieraSpectacles.tree_clearings(landmarks["resolution"])
+			early_error = "" if clearings["ok"] else "Riviera spectacles: " + str(clearings["error"])
+			bake_options[CourseBaker.OPTION_TREE] = {CourseTreeGenerator.OPTION_TREE_CLEARINGS: clearings["clearings"]}
+		if not early_error.is_empty():
+			_free_landmarks(landmarks)
+			setup_error = early_error
+			return false
+	var baked := CourseBaker.bake(frames["frame_table"], bake_options)
+	if not bool(baked.get("ok", false)):
+		_free_landmarks(landmarks)
+		setup_error = "%s scene bake failed: %s" % [_course_display_name, str(baked.get("error", ""))]
+		return false
+	if str(baked["scene"].course_id) != course_id or str(baked["scene"].revision) != str(entry["revision"]):
+		_free_landmarks(landmarks)
+		setup_error = "CourseCatalog scene-identity: baked scene mismatch"
+		return false
+	var instantiated := CourseInstance.instantiate_with_look(
+		baked["scene"], course_id, CourseInstance.SceneryMode.MULTIMESH)
+	if not bool(instantiated.get("ok", false)):
+		_free_landmarks(landmarks)
+		setup_error = "CourseSceneInstance failed: " + str(instantiated.get("error", ""))
+		return false
+	var landmark_root: Node3D = null
+	if not landmarks.is_empty():
+		var landmark_error := _build_spectacles(course_id, landmarks, RivieraSpectacles.tree_obstacles(baked["scene"]))
 		if not landmark_error.is_empty():
-			if landmarks["root"] != null:
-				landmarks["root"].free()
+			_free_landmarks(landmarks)
 			instantiated["root"].free()
 			if instantiated["environment"] != null:
 				instantiated["environment"].free()
@@ -1865,6 +1878,12 @@ func _update_audio_from_simulation() -> void:
 	else:
 		_audio_reject(_audio_director.get_last_error())
 	_sync_audio_state()
+
+
+## Frees a landmark build that setup refused before attaching it.
+func _free_landmarks(p_landmarks: Dictionary) -> void:
+	if p_landmarks.get("root") != null:
+		(p_landmarks["root"] as Node).free()
 
 
 ## Builds the shared spectacle state from the course's resolved scenery and,

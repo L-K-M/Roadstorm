@@ -8,7 +8,9 @@ extends RefCounted
 ## road at exact multiples of `tree_spacing_m` from s=0, on one or both sides,
 ## with a deterministic per-station lateral jitter, yaw, uniform scale and
 ## integer variation. It emits one `CourseGeneratorElement` with a medium and a
-## low mesh level and one instance transform per tree. It builds no `ArrayMesh`,
+## low mesh level and one instance transform per tree. Optional clearings keep
+## station spans free of trees on one side or both, for example where scenery
+## behind the row must be seen from the road. It builds no `ArrayMesh`,
 ## collision, materials, scene nodes, clock or RNG, and it does not claim M2.4
 ## or milestone acceptance.
 ##
@@ -17,6 +19,9 @@ extends RefCounted
 ## `width_m/2 + tree_lateral_offset_m + tree_lateral_jitter_m * h`. The jitter,
 ## yaw, scale and variation come from a small integer hash of the station index
 ## and side, so the placement is reproducible without a random generator. A
+## tree whose station lies inside a clearing on its side is left out; the
+## others keep their exact placement, because the hash never depends on which
+## trees were left out. A
 ## closed table excludes the station at `total_length_m` because it coincides
 ## with s=0; an open table includes it when it lands exactly on the final
 ## station. The pose is linearly interpolated between the bracketing frame rows
@@ -52,6 +57,10 @@ const OPTION_TREE_HEIGHT_SCALE_MAX := "tree_height_scale_max"
 const OPTION_TREE_VARIATION_COUNT := "tree_variation_count"
 const OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M := "medium_lod_switch_distance_m"
 const OPTION_MAX_DRAW_DISTANCE_M := "max_draw_distance_m"
+## Array of {"from_s": float, "to_s": float, "side": "left" | "right" | "both"}
+## with 0 <= from_s < to_s <= the table length. Inclusive station spans.
+const OPTION_TREE_CLEARINGS := "tree_clearings"
+const CLEARING_KEYS: Array = ["from_s", "to_s", "side"]
 const OPTION_KEYS: Array = [
 	OPTION_TREE_SPACING_M,
 	OPTION_TREE_LATERAL_OFFSET_M,
@@ -71,6 +80,7 @@ const OPTION_KEYS: Array = [
 	OPTION_TREE_VARIATION_COUNT,
 	OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M,
 	OPTION_MAX_DRAW_DISTANCE_M,
+	OPTION_TREE_CLEARINGS,
 ]
 
 const DEFAULT_TREE_SPACING_M := 12.0
@@ -285,6 +295,16 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 			"tree"
 		)
 
+	var clearings_result := _read_clearings(options[OPTION_TREE_CLEARINGS], table.total_length_m)
+	if not bool(clearings_result["ok"]):
+		return _refuse(
+			CourseGeneratorContract.Refusal.BAD_OPTIONS,
+			str(clearings_result["error"]),
+			{"option": OPTION_TREE_CLEARINGS},
+			"tree"
+		)
+	var clearings: Array = clearings_result["value"]
+
 	var medium_mesh := _build_tree_mesh(
 		medium_trunk_segments,
 		medium_canopy_segments,
@@ -321,6 +341,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 	var stations := _tree_stations(table, spacing)
 	var instances: Array[Dictionary] = []
 	var side_counts := {"left": 0, "right": 0}
+	var cleared_count := 0
 	for station_index in range(stations.size()):
 		var station := float(stations[station_index])
 		var pose := _pose_at_station(table, station)
@@ -334,6 +355,9 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 		var side_signs := _side_signs(sides, station_index)
 		for side in side_signs:
 			var side_value := float(side)
+			if _in_clearing(clearings, station, side_value):
+				cleared_count += 1
+				continue
 			var jitter_h := _hash01(station_index, int(side_value), 1)
 			var yaw_h := _hash01(station_index, int(side_value), 2)
 			var scale_h := _hash01(station_index, int(side_value), 3)
@@ -385,6 +409,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 	result._stations = stations
 	result._instance_count = instances.size()
 	result._side_counts = side_counts.duplicate()
+	result._cleared_count = cleared_count
 	result._spacing_m = spacing
 	result._lateral_offset_m = lateral_offset
 	result._lateral_jitter_m = jitter
@@ -608,6 +633,7 @@ class TreeResult extends RefCounted:
 	var _stations: Array = []
 	var _instance_count := 0
 	var _side_counts: Dictionary = {}
+	var _cleared_count := 0
 	var _spacing_m := 0.0
 	var _lateral_offset_m := 0.0
 	var _lateral_jitter_m := 0.0
@@ -631,6 +657,8 @@ class TreeResult extends RefCounted:
 	var station_count: int: get = _get_station_count
 	var instance_count: int: get = _get_instance_count
 	var side_counts: Dictionary: get = _get_side_counts
+	## Trees left out because their station lies inside a clearing.
+	var cleared_count: int: get = _get_cleared_count
 	var variation_count: int: get = _get_variation_count
 
 
@@ -645,6 +673,9 @@ class TreeResult extends RefCounted:
 
 	func _get_side_counts() -> Dictionary:
 		return _side_counts.duplicate()
+
+	func _get_cleared_count() -> int:
+		return _cleared_count
 
 	func _get_variation_count() -> int:
 		return _variation_count
@@ -673,6 +704,7 @@ class TreeResult extends RefCounted:
 			"station_count": _stations.size(),
 			"instance_count": _instance_count,
 			"side_counts": _side_counts.duplicate(),
+			"cleared_count": _cleared_count,
 			"closed": _closed,
 			"element": _element.summary(),
 		}
@@ -701,7 +733,48 @@ static func _default_options() -> Dictionary:
 		OPTION_TREE_VARIATION_COUNT: DEFAULT_TREE_VARIATION_COUNT,
 		OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M: DEFAULT_MEDIUM_LOD_SWITCH_DISTANCE_M,
 		OPTION_MAX_DRAW_DISTANCE_M: DEFAULT_MAX_DRAW_DISTANCE_M,
+		OPTION_TREE_CLEARINGS: [],
 	}
+
+
+## Validates the clearing list. Returns {ok, value: Array of
+## {from_s, to_s, left, right}} or {ok:false, error}.
+static func _read_clearings(p_value: Variant, p_total_length_m: float) -> Dictionary:
+	if typeof(p_value) != TYPE_ARRAY:
+		return {"ok": false, "error": "%s must be an array" % OPTION_TREE_CLEARINGS}
+	var out: Array = []
+	for index in range((p_value as Array).size()):
+		var entry: Variant = (p_value as Array)[index]
+		var label := "%s[%d]" % [OPTION_TREE_CLEARINGS, index]
+		if typeof(entry) != TYPE_DICTIONARY or (entry as Dictionary).size() != CLEARING_KEYS.size():
+			return {"ok": false, "error": "%s must hold exactly %s" % [label, str(CLEARING_KEYS)]}
+		for key in CLEARING_KEYS:
+			if not (entry as Dictionary).has(key):
+				return {"ok": false, "error": "%s must hold exactly %s" % [label, str(CLEARING_KEYS)]}
+		var from_value: Variant = entry["from_s"]
+		var to_value: Variant = entry["to_s"]
+		if not (typeof(from_value) in [TYPE_INT, TYPE_FLOAT]) or not (typeof(to_value) in [TYPE_INT, TYPE_FLOAT]):
+			return {"ok": false, "error": "%s stations must be numbers" % label}
+		var from_s := float(from_value)
+		var to_s := float(to_value)
+		if not is_finite(from_s) or not is_finite(to_s) or from_s < 0.0 or from_s >= to_s \
+				or to_s > p_total_length_m + STATION_EPSILON_M:
+			return {"ok": false, "error": "%s needs 0 <= from_s < to_s <= %.3f" % [label, p_total_length_m]}
+		var side := _read_choice(entry["side"], label + ".side", SIDES)
+		if not bool(side["ok"]):
+			return {"ok": false, "error": str(side["error"])}
+		out.append({"from_s": from_s, "to_s": to_s,
+			"left": side["value"] != "right", "right": side["value"] != "left"})
+	return {"ok": true, "value": out}
+
+
+static func _in_clearing(p_clearings: Array, p_station: float, p_side: float) -> bool:
+	for clearing: Dictionary in p_clearings:
+		if p_station < float(clearing["from_s"]) or p_station > float(clearing["to_s"]):
+			continue
+		if bool(clearing["left"] if p_side < 0.0 else clearing["right"]):
+			return true
+	return false
 
 
 static func _read_choice(p_value: Variant, p_label: String, p_choices: Array) -> Dictionary:
