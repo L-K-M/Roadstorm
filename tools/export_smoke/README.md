@@ -86,7 +86,14 @@ The presets are captured from
 is never read or overlaid (the report adds `presets_source=head-commit` and
 `presets_live_matches_commit=true|false` for diagnosis).
 
-Environment: `GODOT_BIN`, `OUT_DIR`, `NO_COLOR`. Exit codes: `0` = every
+Each platform's engine export runs under the per-user engine export lock that
+`ci.sh export` also takes (`tools/ci/README.md`, "The engine export lock"), so
+concurrent exports from either tool cannot share the engine's temp directory.
+A held lock fails that platform closed after `CI_EXPORT_ENGINE_LOCK_WAIT`
+seconds (default 900) with `reason=lock-timeout` in the report; the wait is
+not part of `--export-timeout`.
+
+Environment: `GODOT_BIN`, `OUT_DIR`, `NO_COLOR`, `CI_EXPORT_ENGINE_LOCK_WAIT`. Exit codes: `0` = every
 requested platform exported (and macOS launched), `1` = a platform was
 blocked/failed **or a package inventory check failed**, `2` = the tool could
 not run. The engine must be the pinned `4.7.2.stable.official.ed1daf0bf`.

@@ -1084,6 +1084,142 @@ expect_contains "registry refuses an allowance symlinked outside the project" 1 
 	sh -c 'printf "%s\n" "$1" >"$2" && sh "$3" --project "$4" --out "$5" labs --tier extended --list --registry "$2"' sh \
 	"$(_allow_row 0 'ERRORS:tools/ci/lab_errors/link-out.allow')" "$PFI_DIR/registry.list" "$CI_SH" "$PFI_PROJ" "$WORK_DIR/labs-out"
 
+# Lab sharding (`labs --shard k/n`, the hosted extended tier's matrix). On the
+# REAL registry, the n shards of a tier must partition it exactly: every row
+# in one shard, none lost or duplicated, the same split on every call, and
+# --filter applied after the split. Listing needs no engine.
+SHARD_DIR="$WORK_DIR/shards"
+mkdir -p "$SHARD_DIR"
+# shard_ids <out-file> <labs args...> : the ids `labs --list` prints, sorted.
+shard_ids() {
+	_si_out="$1"
+	shift
+	ci --out "$WORK_DIR/labs-out" --no-color labs --list "$@" 2>&1 |
+		sed -n 's/^    [a-z]*  \([a-z0-9_]*\)  (timeout .*/\1/p' | LC_ALL=C sort >"$_si_out"
+}
+shard_partition() {
+	_sp_tiers="$1"
+	_sp_n="$2"
+	shift 2
+	shard_ids "$SHARD_DIR/whole.txt" --tier "$_sp_tiers" "$@"
+	: >"$SHARD_DIR/union.txt"
+	_sp_k=1
+	_sp_empty=0
+	while [ "$_sp_k" -le "$_sp_n" ]; do
+		shard_ids "$SHARD_DIR/part-$_sp_k.txt" --tier "$_sp_tiers" --shard "$_sp_k/$_sp_n" "$@"
+		# A filtered shard may legitimately select nothing.
+		[ -s "$SHARD_DIR/part-$_sp_k.txt" ] || [ $# -gt 0 ] || _sp_empty=$((_sp_empty + 1))
+		cat "$SHARD_DIR/part-$_sp_k.txt" >>"$SHARD_DIR/union.txt"
+		_sp_k=$((_sp_k + 1))
+	done
+	LC_ALL=C sort "$SHARD_DIR/union.txt" -o "$SHARD_DIR/union.txt"
+	CASES_RUN=$((CASES_RUN + 1))
+	if [ -s "$SHARD_DIR/whole.txt" ] && [ "$_sp_empty" -eq 0 ] &&
+		[ -z "$(uniq -d "$SHARD_DIR/union.txt")" ] &&
+		cmp -s "$SHARD_DIR/whole.txt" "$SHARD_DIR/union.txt"; then
+		_ok=yes
+		CASES_OK=$((CASES_OK + 1))
+	else
+		_ok=no
+	fi
+	log "case $CASES_RUN: labs --tier $_sp_tiers${1:+ $*} in $_sp_n shards: $(ci_count_lines <"$SHARD_DIR/union.txt") of $(ci_count_lines <"$SHARD_DIR/whole.txt") row(s), each exactly once -> $_ok"
+	[ "$_ok" = "yes" ] || diff "$SHARD_DIR/whole.txt" "$SHARD_DIR/union.txt" | sed 's/^/  | /' >&2
+}
+shard_partition extended 5
+shard_partition extended 3
+shard_partition fast,extended 4
+shard_partition extended 5 --filter race
+
+# Determinism: the same shard twice is the same list.
+shard_ids "$SHARD_DIR/again-a.txt" --tier extended --shard 2/5
+shard_ids "$SHARD_DIR/again-b.txt" --tier extended --shard 2/5
+CASES_RUN=$((CASES_RUN + 1))
+if [ -s "$SHARD_DIR/again-a.txt" ] && cmp -s "$SHARD_DIR/again-a.txt" "$SHARD_DIR/again-b.txt"; then
+	_ok=yes
+	CASES_OK=$((CASES_OK + 1))
+else
+	_ok=no
+fi
+log "case $CASES_RUN: a shard lists the same labs on every call -> $_ok"
+
+for _bad_shard in 0/5 6/5 2 /5 2/ a/b 1/0 01/5 1/5/2; do
+	expect_contains "labs refuses --shard $_bad_shard" 2 "--shard must be <k>/<n>" \
+		ci --out "$WORK_DIR/labs-out" labs --tier extended --list --shard "$_bad_shard"
+done
+
+# The workflow's extended legs must name every shard 1/n..n/n of one n,
+# once each, so the matrix runs the whole tier.
+WF_SHARDS="$(grep -oE 'tier: extended, shard: [0-9]+/[0-9]+' "$PROJECT_DIR/.github/workflows/ci.yml" 2>/dev/null |
+	sed 's/.*shard: //' | LC_ALL=C sort -t/ -k1,1n)"
+_wf_n="$(printf '%s\n' "$WF_SHARDS" | head -n 1 | sed 's|.*/||')"
+_wf_want=""
+_wf_k=1
+while [ -n "$_wf_n" ] && [ "$_wf_k" -le "$_wf_n" ]; do
+	_wf_want="${_wf_want:+$_wf_want
+}$_wf_k/$_wf_n"
+	_wf_k=$((_wf_k + 1))
+done
+CASES_RUN=$((CASES_RUN + 1))
+if [ -n "$_wf_n" ] && [ "$_wf_n" -ge 2 ] && [ "$WF_SHARDS" = "$_wf_want" ]; then
+	_ok=yes
+	CASES_OK=$((CASES_OK + 1))
+else
+	_ok=no
+fi
+log "case $CASES_RUN: the labs-extended matrix runs extended shards 1..$_wf_n of $_wf_n exactly once -> $_ok"
+[ "$_ok" = "yes" ] || printf '%s\n' "$WF_SHARDS" | sed 's/^/  | /' >&2
+
+# The `validate` self-test step prints only the `-> no` lines, so it must keep
+# the full output (with each failing case's captured command output) on every
+# run, name it in its verdict, and keep it out of ci_prune_logs's reach. A
+# stub suite stands in for this one, which cannot run itself.
+ST_DIR="$WORK_DIR/selftest-log"
+mkdir -p "$ST_DIR/tools/tests" "$ST_DIR/logs"
+cat >"$ST_DIR/tools/tests/run_tests.sh" <<'EOF'
+#!/bin/sh
+printf '[ci-selftest] case 1: stub case\n'
+printf '[ci-selftest]   expected exit 0, observed 1 -> no\n'
+printf '  | stub-only detail of the failing case\n' >&2
+printf '[ci-selftest] summary: 0/1 cases behaved as expected\n'
+exit "$STUB_SELFTEST_EXIT"
+EOF
+# st_run <attempt-id> <stub-exit> : ci_tooling_selftest against the stub, then
+# 25 newer top-level logs and the prune every ci.sh command ends with.
+st_run() {
+	(
+		CI_TOOLS_DIR="$ST_DIR/tools" CI_PROJECT="$ST_DIR" CI_LOG_DIR="$ST_DIR/logs" CI_RUN_NAME=validate
+		CI_ATTEMPT_ID="$1" CI_REPORT="" GODOT_BIN=""
+		STUB_SELFTEST_EXIT="$2"
+		export STUB_SELFTEST_EXIT
+		ci_tooling_selftest
+		printf 'rc=%s\n' "$?"
+		_st_i=0
+		while [ "$_st_i" -lt 25 ]; do
+			: >"$CI_LOG_DIR/validate-$_st_i-newer.log"
+			_st_i=$((_st_i + 1))
+		done
+		ci_prune_logs
+	) 2>&1
+}
+for _st_case in fail:1 pass:0; do
+	_st_id="stub-${_st_case%%:*}"
+	_st_out="$(st_run "$_st_id" "${_st_case#*:}")"
+	_st_log="$ST_DIR/logs/tooling-selftest/validate-$_st_id.log"
+	CASES_RUN=$((CASES_RUN + 1))
+	_ok=no
+	case "$_st_out" in
+		*"rc=${_st_case#*:}"*"full output: logs/tooling-selftest/validate-$_st_id.log"* | \
+			*"full output: logs/tooling-selftest/validate-$_st_id.log"*"rc=${_st_case#*:}"*)
+			if grep -q 'stub-only detail of the failing case' "$_st_log" 2>/dev/null; then
+				_ok=yes
+				CASES_OK=$((CASES_OK + 1))
+			fi
+			;;
+	esac
+	log "case $CASES_RUN: a ${_st_case%%:*}ing self-test step keeps its full output past the log prune and names it -> $_ok"
+	[ "$_ok" = "yes" ] || printf '%s\n' "$_st_out" | sed 's/^/  | /' >&2
+done
+
 # ---------------------------------------------------------------------------
 # 9b. The shared Jolt classifier, the tracked-output sentinel and relative
 #     --out canonicalisation. These three are the independently reproduced
@@ -1102,13 +1238,46 @@ JOLT_TRUE_LOG="$WORK_DIR/jolt-true.log"
 } >"$JOLT_TRUE_LOG"
 
 CASES_RUN=$((CASES_RUN + 1))
-if [ "$(ci_log_jolt_warning_count "$JOLT_TRUE_LOG" 2>/dev/null)" = "5" ]; then
+_jolt_classified=0
+while IFS= read -r _jolt_line; do
+	ci_is_jolt_physics_warning "$_jolt_line" && _jolt_classified=$((_jolt_classified + 1))
+done <"$JOLT_TRUE_LOG"
+if [ "$_jolt_classified" = "5" ]; then
 	_ok=yes
 	CASES_OK=$((CASES_OK + 1))
 else
 	_ok=no
 fi
 log "case $CASES_RUN: all five pinned-engine Jolt physics warnings are classified -> $_ok"
+
+# R7: tools/ci/warnings.allow accepts the exact job-system wait message
+# (docs/evidence/ci-reliability-20261207.md). The other four stay fatal, and
+# the accepted one is still counted on its own.
+CASES_RUN=$((CASES_RUN + 1))
+if [ "$(ci_log_jolt_warning_count "$JOLT_TRUE_LOG" 2>/dev/null)" = "4" ] &&
+	[ "$(ci_log_jolt_job_wait_count "$JOLT_TRUE_LOG" 2>/dev/null)" = "1" ] &&
+	[ "$(ci_log_warning_count "$JOLT_TRUE_LOG" 2>/dev/null)" = "5" ] &&
+	! ci_log_jolt_warning_lines "$JOLT_TRUE_LOG" | grep -q 'job system'; then
+	_ok=yes
+	CASES_OK=$((CASES_OK + 1))
+else
+	_ok=no
+fi
+log "case $CASES_RUN: the job-system wait is accepted and counted, the other four Jolt warnings stay fatal -> $_ok"
+
+# The acceptance is the exact engine message, not the shape: a line that only
+# starts like it (or was edited) is still an unaccepted, fatal Jolt warning.
+JOLT_NEAR_LOG="$WORK_DIR/jolt-near.log"
+printf '%s\n' 'WARNING: Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this.' >"$JOLT_NEAR_LOG"
+CASES_RUN=$((CASES_RUN + 1))
+if [ "$(ci_log_jolt_warning_count "$JOLT_NEAR_LOG" 2>/dev/null)" = "1" ] &&
+	[ "$(ci_log_jolt_job_wait_count "$JOLT_NEAR_LOG" 2>/dev/null)" = "1" ]; then
+	_ok=yes
+	CASES_OK=$((CASES_OK + 1))
+else
+	_ok=no
+fi
+log "case $CASES_RUN: a job-system line that is not the exact engine message is not accepted -> $_ok"
 
 # Real-path false positive: the nested project's warning contains "jolt" but is
 # not a physics message. Both the raw helper and the shared line filter must
@@ -2315,14 +2484,22 @@ printf 'WARNING: Detected another project.godot at res://tools/tick_probe. The f
 	>"$WW_LOGS/accepted.log"
 expect_contains "warning_watch labels an accepted warning" 0 "[accepted]" sh "$WW" "$WW_LOGS"
 
-printf 'WARNING: Jolt Physics job system exceeded the maximum number of jobs. This should not happen.\n' \
+printf 'WARNING: Jolt Physics manifold cache exceeded capacity and contacts were ignored. Consider increasing maximum number of contact constraints in project settings.\n' \
 	>"$WW_LOGS/jolt.log"
 expect_contains "warning_watch fails on a Jolt physics warning" 1 \
-	"Jolt Physics job system exceeded" sh "$WW" "$WW_LOGS"
+	"Jolt Physics manifold cache exceeded" sh "$WW" "$WW_LOGS"
 expect_contains "warning_watch prints every warning line, not only the fatal one" 1 \
 	"WARNING: plain unexpected warning" sh "$WW" "$WW_LOGS"
 
 rm -f "$WW_LOGS/jolt.log"
+
+# The accepted job-system wait (R7) is printed and labelled, not fatal.
+printf 'WARNING: Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...\n' \
+	>"$WW_LOGS/jolt-wait.log"
+expect_contains "warning_watch labels the accepted Jolt job-system wait and passes" 0 \
+	"Waiting for jobs to become available... [accepted]" sh "$WW" "$WW_LOGS"
+
+rm -f "$WW_LOGS/jolt-wait.log"
 
 # The run summary is written when the environment asks for one, which is what
 # makes the step useful after a failure.
@@ -2970,6 +3147,136 @@ EOF
 		sed 's/^/  | NB: /' "$CONC/nb.log" >&2
 	}
 
+	# Engine export lock (docs/evidence/ci-reliability-20261207.md). The engine
+	# stages every export in its own temp directory, which honours neither
+	# TMPDIR nor HOME (ci_engine_temp_dir), so ci.sh serializes the engine call
+	# on one lock file there. The lock path must not move with TMPDIR, or two
+	# runs with private TMPDIRs would each lock their own file.
+	CASES_RUN=$((CASES_RUN + 1))
+	_el_a="$(TMPDIR="$CONC/tmp-na"; export TMPDIR; ci_engine_export_lock_path 2>/dev/null)"
+	_el_b="$(TMPDIR="$CONC/tmp-nb"; export TMPDIR; ci_engine_export_lock_path 2>/dev/null)"
+	if [ -n "$_el_a" ] && [ "$_el_a" = "$_el_b" ] &&
+		[ "$_el_a" = "$(ci_engine_temp_dir)/$CI_ENGINE_EXPORT_LOCK_NAME" ]; then
+		_ok=yes
+		CASES_OK=$((CASES_OK + 1))
+	else
+		_ok=no
+	fi
+	log "case $CASES_RUN: the engine export lock is one path in the engine temp directory, whatever TMPDIR says -> $_ok"
+	[ "$_ok" = "yes" ] || log "  got '$_el_a' and '$_el_b'" >&2
+
+	# The engine runs while ci.sh holds that lock. A private lock path keeps the
+	# probe deterministic: another run's export cannot make it look held.
+	case "$(command -v flock lockf 2>/dev/null | head -n 1)" in
+		*/flock)
+			_el_probe='flock -n "$CI_EXPORT_ENGINE_LOCK" true'
+			_el_hold='flock -x -w 5'
+			;;
+		*)
+			_el_probe='lockf -k -s -t 0 "$CI_EXPORT_ENGINE_LOCK" true'
+			_el_hold='lockf -k -s -t 5'
+			;;
+	esac
+	EL_GODOT="$CONC/godot-engine-lock-probe"
+	cat >"$EL_GODOT" <<EOF
+#!/bin/sh
+_real="$_e2e_bin"
+case " \$* " in
+	*" --export-"*)
+		if $_el_probe; then
+			echo free >"$CONC/engine-lock-state"
+		else
+			echo held >"$CONC/engine-lock-state"
+		fi
+		exit 0
+		;;
+esac
+"\$_real" "\$@"
+exit "\$?"
+EOF
+	chmod +x "$EL_GODOT"
+	rm -rf "$CONC/el-cwd" "$CONC/engine-lock-state"
+	mkdir -p "$CONC/el-cwd"
+	( export TMPDIR="$CONC/tmp-na" CI_EXPORT_ENGINE_LOCK="$CONC/el-private.ci-lock"
+		ci_rel_at_home "$CONC/el-cwd" "$CONC/home-na" "$SPROJ" --godot "$EL_GODOT" --out "$CONC/el-out" \
+			export --export "Linux x86-64" --out "$CONC/el-cwd/package" ) >"$CONC/el.log" 2>&1
+	CASES_RUN=$((CASES_RUN + 1))
+	if [ "$(cat "$CONC/engine-lock-state" 2>/dev/null)" = "held" ] &&
+		CI_EXPORT_ENGINE_LOCK="$CONC/el-private.ci-lock" sh -c "$_el_probe"; then
+		_ok=yes
+		CASES_OK=$((CASES_OK + 1))
+	else
+		_ok=no
+	fi
+	log "case $CASES_RUN: the engine export runs under the engine export lock, released afterwards -> $_ok"
+	[ "$_ok" = "yes" ] || sed 's/^/  | /' "$CONC/el.log" >&2
+
+	# A live holder makes the export wait and then fail closed with ci.sh's own
+	# structured verdict, before the engine is entered.
+	rm -f "$CONC/el-hold-ready" "$CONC/el-hold-done" "$CONC/engine-lock-state"
+	CI_EXPORT_ENGINE_LOCK="$CONC/el-private.ci-lock" $_el_hold "$CONC/el-private.ci-lock" \
+		sh -c ': >"$1"; while [ ! -e "$2" ]; do sleep 0.2 2>/dev/null || sleep 1; done' sh \
+		"$CONC/el-hold-ready" "$CONC/el-hold-done" &
+	_el_hold_pid=$!
+	_n=0
+	while [ ! -e "$CONC/el-hold-ready" ]; do
+		kill -0 "$_el_hold_pid" 2>/dev/null || break
+		_n=$((_n + 1)); [ "$_n" -ge 100 ] && break
+		sleep 0.2 2>/dev/null || sleep 1
+	done
+	rm -rf "$CONC/el-cwd"
+	mkdir -p "$CONC/el-cwd"
+	( export TMPDIR="$CONC/tmp-na" CI_EXPORT_ENGINE_LOCK="$CONC/el-private.ci-lock" CI_EXPORT_ENGINE_LOCK_WAIT=1
+		ci_rel_at_home "$CONC/el-cwd" "$CONC/home-na" "$SPROJ" --godot "$EL_GODOT" --out "$CONC/el-out-held" \
+			export --export "Linux x86-64" --out "$CONC/el-cwd/package" ) >"$CONC/el-held.log" 2>&1
+	_el_held_rc=$?
+	: >"$CONC/el-hold-done"
+	wait "$_el_hold_pid" 2>/dev/null
+	CASES_RUN=$((CASES_RUN + 1))
+	if [ "$_el_held_rc" -ne 0 ] && [ -e "$CONC/el-hold-ready" ] && [ ! -e "$CONC/engine-lock-state" ] &&
+		grep -q "timed out after 1s waiting for lock $CONC/el-private.ci-lock" "$CONC/el-held.log" &&
+		grep -q 'reason=lock-timeout' "$CONC/el-out-held/reports/"export-linux-x86-64-*.txt 2>/dev/null; then
+		_ok=yes
+		CASES_OK=$((CASES_OK + 1))
+	else
+		_ok=no
+	fi
+	log "case $CASES_RUN: a held engine export lock fails closed with reason=lock-timeout before the engine runs -> $_ok"
+	[ "$_ok" = "yes" ] || sed 's/^/  | /' "$CONC/el-held.log" >&2
+
+	# Regression for the false failures: two ci.sh runs exporting the macOS
+	# preset of one project at the same time, each with its own TMPDIR, HOME,
+	# CI_OUT and destination. The engine stages both bundles in
+	# <engine temp dir>/<config/name>/ and both fat-binary extractions in
+	# <engine temp dir>/_lipo/; without the lock they erased each other mid-
+	# signing ("CodeSign: Failed to process nested resources",
+	# "rename_error != 0"). Both must now pass.
+	rm -rf "$CONC/mac-a" "$CONC/mac-b"
+	mkdir -p "$CONC/mac-a" "$CONC/mac-b"
+	( export TMPDIR="$CONC/tmp-na"; ci_rel_at_home "$CONC/mac-a" "$CONC/home-na" "$SPROJ" --godot "$_e2e_bin" --out "$CONC/mac-a/out" \
+		export --export "macOS Apple Silicon" --out "$CONC/mac-a/package.zip" ) >"$CONC/mac-a.log" 2>&1 &
+	_mac_a=$!
+	( export TMPDIR="$CONC/tmp-nb"; ci_rel_at_home "$CONC/mac-b" "$CONC/home-nb" "$SPROJ" --godot "$_e2e_bin" --out "$CONC/mac-b/out" \
+		export --export "macOS Apple Silicon" --out "$CONC/mac-b/package.zip" ) >"$CONC/mac-b.log" 2>&1 &
+	_mac_b=$!
+	wait "$_mac_a" 2>/dev/null; _mac_a_rc=$?
+	wait "$_mac_b" 2>/dev/null; _mac_b_rc=$?
+	CASES_RUN=$((CASES_RUN + 1))
+	if [ "$_mac_a_rc" -eq 0 ] && [ "$_mac_b_rc" -eq 0 ] &&
+		[ -s "$CONC/mac-a/package.zip" ] && [ -s "$CONC/mac-b/package.zip" ] &&
+		grep -q 'export result=pass' "$CONC/mac-a/out/reports/"export-macos-apple-silicon-*.txt 2>/dev/null &&
+		grep -q 'export result=pass' "$CONC/mac-b/out/reports/"export-macos-apple-silicon-*.txt 2>/dev/null; then
+		_ok=yes
+		CASES_OK=$((CASES_OK + 1))
+	else
+		_ok=no
+	fi
+	log "case $CASES_RUN: two concurrent macOS exports of one project both pass -> $_ok"
+	[ "$_ok" = "yes" ] || {
+		sed 's/^/  | MAC-A: /' "$CONC/mac-a.log" >&2
+		sed 's/^/  | MAC-B: /' "$CONC/mac-b.log" >&2
+	}
+
 	# Sol 482069e finding 1: a destination may not live inside the reserved
 	# .ci-lock namespace. Wrapper proves engine entry if the guard fails.
 	NS_GODOT="$CONC/godot-ns-check"
@@ -3108,7 +3415,10 @@ EOF
 	_A_COPY_OK=no; _A_LOG_SHA_BEFORE=""
 	if [ -n "$_A_COPY" ] && [ -f "$_A_COPY/project.godot" ]; then _A_COPY_OK=yes; fi
 	if [ -n "$_A_LOG" ] && [ -s "$_A_LOG" ]; then _A_LOG_SHA_BEFORE="$(ci_sha256 "$_A_LOG")"; fi
-	( export TMPDIR="$CONC/tmp-ha-b"; ci_rel_at_home "$CONC/ha-b" "$CONC/home-sb" "$SPROJ" --godot "$_e2e_bin" \
+	# A holds the shared engine export lock while it is parked, which already
+	# keeps every other exporter out of the engine's temp directory, so B uses
+	# a private engine lock instead of waiting for A forever.
+	( export TMPDIR="$CONC/tmp-ha-b" CI_EXPORT_ENGINE_LOCK="$CONC/ha-b-engine.ci-lock"; ci_rel_at_home "$CONC/ha-b" "$CONC/home-sb" "$SPROJ" --godot "$_e2e_bin" \
 		--out "$SHARED_OUT" export --export "Linux x86-64" --out "$CONC/ha-b/package-two" ) >"$CONC/ha-b.log" 2>&1
 	_ha_b_rc=$?
 	_B_COPY="$(ls -1dt "$SHARED_OUT/attempts/"*/project-copy 2>/dev/null | head -n 1)"
@@ -4657,7 +4967,7 @@ EOF
 _real="$_e2e_bin"
 case " \$* " in
 	*" --export-"*)
-		exec 9>&- 8>&-
+		exec 9>&- 8>&- 6>&-
 		( sleep 6 ) &
 		exit 0
 		;;

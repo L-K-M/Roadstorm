@@ -110,7 +110,11 @@ es_run_bounded() {
 	fi
 	( "$@" ) >>"$_log" 2>&1 &
 	_pid=$!
+	# The watchdog closes fd 6, the engine export lock (ci_engine_export_lock_take
+	# in tools/ci/lib/common.sh): its sleep outlives `kill "$_watch"` and would
+	# otherwise keep the lock for up to $_secs after the caller released it.
 	(
+		exec 6>&-
 		sleep "$_secs" 2>/dev/null
 		kill -TERM "$_pid" 2>/dev/null
 		sleep 3 2>/dev/null

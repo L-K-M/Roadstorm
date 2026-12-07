@@ -35,11 +35,17 @@
 #   5. push_warning() in _ready, --strict-warnings
 #                                         -> exit 1: a warning the project has
 #                                            not accepted is not silently passed
-#   6. a Jolt physics warning in _ready   -> exit 1: the pinned engine's Jolt
-#                                            warnings all mean contacts were
-#                                            ignored or a slower allocator was
-#                                            used, so one must never pass
-#                                            unnoticed (open item R7)
+#   6. a Jolt physics warning in _ready   -> exit 1: an unaccepted pinned-
+#                                            engine Jolt warning means contacts
+#                                            were ignored or a slower allocator
+#                                            was used, so one must never pass
+#                                            unnoticed
+#   7. the Jolt job-system wait in _ready -> exit 0 AND surfaced as accepted:
+#                                            the exact engine message is
+#                                            accepted in warnings.allow (R7,
+#                                            docs/evidence/
+#                                            ci-reliability-20261207.md) and
+#                                            counted as jolt_job_waits=
 #
 # The injected defects are runtime errors: the script still parses, the scene
 # still loads, the boot handoff still completes and the engine exits 0. Only the
@@ -79,7 +85,7 @@
 # step grow by six check runs per new test, and hosted CI hit the job
 # timeout at fa16ebb. The main Test step still runs the whole suite once.
 # A filter that selects a check which never loads the target fails loudly:
-# cases 2, 3, 5 and 6 require the injected engine line in the output.
+# cases 2, 3, 5, 6 and 7 require the injected engine line in the output.
 #
 # Exit codes: 0 = every case behaved as expected, 1 = a case misbehaved,
 # 2 = the harness could not run.
@@ -439,16 +445,28 @@ run_gate_case "push_warning() with --strict-warnings fails" fail \
 	--strict-warnings test --filter "$GATE_TEST_FILTER" --require-tests
 
 # 6. A warning that names the physics backend is a physics result, not noise: the
-#    pinned engine emits exactly five Jolt warnings and every one means contacts
-#    were ignored or a slower allocator was used (see ci_log_jolt_warning_lines).
-#    The open R7 item is the job-system one, so it must never pass silently.
-#    This uses the real engine message shape, injected through push_warning().
+#    pinned engine emits exactly five Jolt warnings (see
+#    ci_log_jolt_warning_lines). This one means contacts were ignored, so it
+#    must never pass silently. It uses the real engine message shape
+#    (jolt_space_3d.cpp:213), injected through push_warning().
 make_snapshot || die 2 "could not prepare a snapshot of $PROJECT_DIR"
-inject_statement 'push_warning("Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this.")' ||
+inject_statement 'push_warning("Jolt Physics contact constraint buffer exceeded capacity and contacts were ignored. Consider increasing maximum number of contact constraints in project settings. Maximum number of contact constraints is currently set to 20480.")' ||
 	die 2 "could not inject the Jolt warning control"
 run_gate_case "a Jolt physics warning fails ci.sh test" fail \
-	"test: FAIL;Jolt Physics job system exceeded the maximum number of jobs" \
+	"test: FAIL;Jolt Physics contact constraint buffer exceeded capacity" \
 	"result=fail" \
+	test --filter "$GATE_TEST_FILTER" --require-tests
+
+# 7. The job-system wait (R7) is the one Jolt warning the project accepts: the
+#    engine retries the same job allocation after a 100 us sleep and drops
+#    nothing (jolt_job_system.cpp:115-128). The exact engine message must pass,
+#    be printed and labelled as accepted, and be counted in the report.
+make_snapshot || die 2 "could not prepare a snapshot of $PROJECT_DIR"
+inject_statement 'push_warning("Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...")' ||
+	die 2 "could not inject the Jolt job-system wait control"
+run_gate_case "the accepted Jolt job-system wait passes ci.sh test but is surfaced" pass \
+	"test: PASS;WARNING: Jolt Physics job system exceeded the maximum number of jobs;accepted in warnings.allow" \
+	"jolt_job_waits=1" \
 	test --filter "$GATE_TEST_FILTER" --require-tests
 
 # --- isolation verification ---------------------------------------------------

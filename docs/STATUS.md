@@ -2545,3 +2545,21 @@ coordinator reproduced the 72 races and every digest. StepFun and
 DeepSeek passed round 1 with minors; one evidence wording fix was applied
 and the rest are recorded as open.
 [Evidence](evidence/jolt-defects-20261207.md).
+
+CI reliability: two sources of false `ci.sh` failures on a busy host are
+fixed in `tools/ci/` only. Jolt's "waiting for jobs to become available"
+message, an engine wait for a free job slot, no longer fails a lab; it is
+accepted by its exact text, printed and counted per lab as
+`jolt_job_waits`, and the other Jolt warnings stay fatal. Concurrent
+engine exports shared the engine's temp directory, which ignores `TMPDIR`
+and `HOME`; `ci.sh`, the self-test and `tools/export_smoke` now take one
+engine export lock (8 of 10 paired macOS exports failed before, 0 of 10
+after). `ci.sh` keeps the full self-test output of every run, and the
+hosted extended tier runs as five balanced shards plus the quarantine
+leg. The sharded hosted run has not run yet. Older checkouts on the same
+host do not take the lock, so they can still collide. The coordinator
+reran every check on `c951beb`; three `ci.sh all` runs passed. StepFun
+(rerun once after its first session stopped on a mistyped path) and
+DeepSeek passed round 1 with minors; two comment and wording fixes were
+applied and four minors are recorded as open.
+[Evidence](evidence/ci-reliability-20261207.md).

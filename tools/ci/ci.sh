@@ -100,7 +100,8 @@ Commands:
                           captured engine log: a runtime error that leaves the
                           engine running (exit 0) fails the check, exactly as
                           tools/smoke/run_boot_smoke.sh does.
-  labs --tier <tier[,tier]> [--list] [--filter <substr>] [--registry <file>]
+  labs --tier <tier[,tier]> [--list] [--filter <substr>] [--shard <k>/<n>]
+       [--registry <file>]
                           Run registered labs (tools/ci/labs.list) of the given
                           tiers: fast, extended, quarantine (desktop: --list
                           only). Each lab runs with its own user:// directory
@@ -114,7 +115,11 @@ Commands:
                           vacuous, failing, hung and erroring labs fail and
                           that allowed error lines must match exactly.
                           --in-place is refused: labs only run on a scratch
-                          copy.
+                          copy. --shard k/n runs only shard k of n: the
+                          selected tiers' rows are split into n disjoint,
+                          deterministic shards balanced on registry timeouts
+                          (before --filter), so the n shards together run
+                          every row exactly once.
   capture --check | --list | --probe | --target <res://path>
                           Deterministic movie capture (AVI) driver. The requested
                           resolution is applied to the scratch copy's viewport
@@ -1232,42 +1237,6 @@ ci_tooling_selfcheck() {
 	return "$_self_rc"
 }
 
-# ci_tooling_selftest : run the tooling's own hermetic self-test.
-#
-# `validate` proves the project is sound and `test` proves the engine checks
-# fail correctly, but neither covers the tooling's own logic -- the pin parser,
-# the digest comparison, the capture viewport override and the argument
-# validation. Those are exactly where a silent no-op would let an unverified
-# artifact through (M0.1) or report a capture at the wrong resolution as a
-# success (M0.6). The suite is hermetic: no network, no engine, no display, no
-# Git, and it runs from a private temporary directory.
-ci_tooling_selftest() {
-	_runner="$CI_TOOLS_DIR/tests/run_tests.sh"
-	if [ ! -f "$_runner" ]; then
-		ci_fail "missing tooling self-test: $(ci_relpath "$_runner")"
-		return "$CI_FAIL"
-	fi
-	# Forward GODOT_BIN so the suite uses the same editor this command already
-	# resolved (on CI that is the digest-verified downloaded binary). Without it
-	# the hosted self-test cannot discover an engine and silently skips every
-	# engine-backed export --check case even though the runner has one.
-	_out="$(PROJECT_DIR="$CI_PROJECT" TOOLS_CI_DIR="$CI_TOOLS_DIR" GODOT_BIN="$GODOT_BIN" sh "$_runner" 2>&1)"
-	_status=$?
-	# Failures, notes and the summary line; the passing case lines stay in the
-	# self-test's own output so `validate` remains readable.
-	printf '%s\n' "$_out" | grep -E '^\[ci-selftest\] (.*-> no|summary|note|PASS|FAIL)' | sed 's/^/    /'
-	if [ "$_status" -ne 0 ]; then
-		ci_fail "tooling self-test exited $_status"
-		ci_note "re-run directly for the full case list: sh tools/ci/tests/run_tests.sh"
-		ci_report "tooling-selftest result=fail exit=$_status"
-		return "$CI_FAIL"
-	fi
-	_summary="$(printf '%s\n' "$_out" | grep -E '^\[ci-selftest\] summary' | tail -n 1)"
-	ci_ok "tooling self-test passed${_summary:+ ($_summary)}"
-	ci_report "tooling-selftest result=pass"
-	return "$CI_OK"
-}
-
 # Content-contract inventory. This is deliberately an inventory, not a
 # validation: content validation (T09/T15) is not implemented and is not
 # claimed here. Entries marked `required` in contracts.list must exist; entries
@@ -1433,8 +1402,9 @@ ci_discover_tests() {
 #   1. the exit status;
 #   2. the captured engine log, gated on error lines exactly as the supported
 #      wrapper tools/smoke/run_boot_smoke.sh gates it;
-#   3. Jolt physics warnings in that log, which mean the physics step ignored
-#      contacts or fell back to a slower allocator (finding R7').
+#   3. unaccepted Jolt physics warnings in that log, which mean the physics
+#      step ignored contacts or fell back to a slower allocator (finding R7').
+#      The accepted job-system wait is printed and counted as jolt_job_waits=.
 # Signal 2 is what makes `ci.sh test` at least as strong as the wrapper: a
 # runtime error in any boot script (a missing dictionary key, push_error(), ...)
 # leaves the shell running, so the exit code alone reports a pass.
@@ -1486,7 +1456,7 @@ ci_run_one_test() {
 		ci_log_error_lines "$CI_LAST_LOG" | tail -n 20 | sed 's/^/    /'
 		CI_TEST_FAIL=$((CI_TEST_FAIL + 1))
 		ci_count_check_warnings "$CI_LAST_LOG"
-		ci_report "check=$_res result=fail exit=$CI_LAST_EXIT errors=$(ci_log_error_count "$CI_LAST_LOG") warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=$(ci_log_jolt_warning_count "$CI_LAST_LOG")"
+		ci_report "check=$_res result=fail exit=$CI_LAST_EXIT errors=$(ci_log_error_count "$CI_LAST_LOG") warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=$(ci_log_jolt_warning_count "$CI_LAST_LOG") jolt_job_waits=$(ci_log_jolt_job_wait_count "$CI_LAST_LOG")"
 		ci_log_warning_gate "$CI_LAST_LOG" "$_res" || CI_TEST_FAIL=$((CI_TEST_FAIL + 1))
 		return "$CI_OK"
 	fi
@@ -1499,21 +1469,22 @@ ci_run_one_test() {
 		ci_log_error_lines "$CI_LAST_LOG" | tail -n 20 | sed 's/^/    /'
 		CI_TEST_FAIL=$((CI_TEST_FAIL + 1))
 		ci_count_check_warnings "$CI_LAST_LOG"
-		ci_report "check=$_res result=fail exit=0 reason=engine-errors errors=$_errs warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=$(ci_log_jolt_warning_count "$CI_LAST_LOG")"
+		ci_report "check=$_res result=fail exit=0 reason=engine-errors errors=$_errs warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=$(ci_log_jolt_warning_count "$CI_LAST_LOG") jolt_job_waits=$(ci_log_jolt_job_wait_count "$CI_LAST_LOG")"
 		ci_log_warning_gate "$CI_LAST_LOG" "$_res" || CI_TEST_FAIL=$((CI_TEST_FAIL + 1))
 		return "$CI_OK"
 	fi
 
-	# Signal 3, before the pass is recorded: a Jolt warning is a physics result,
-	# not noise (see ci_log_jolt_warning_lines for the five shapes the pinned
-	# engine emits), so it turns an exit-0 check into a failure.
+	# Signal 3, before the pass is recorded: an unaccepted Jolt warning is a
+	# physics result, not noise (see ci_log_jolt_warning_lines for the five
+	# shapes the pinned engine emits), so it turns an exit-0 check into a
+	# failure.
 	_jolt="$(ci_log_jolt_warning_count "$CI_LAST_LOG")"
 	if [ "$_jolt" != "0" ]; then
 		ci_fail "FAIL: $_res reported $_jolt Jolt physics warning line(s); the engine ignores contacts or falls back to a slower allocator when these appear"
 		ci_log_jolt_warning_lines "$CI_LAST_LOG" | sed 's/^/    /'
 		CI_TEST_FAIL=$((CI_TEST_FAIL + 1))
 		ci_count_check_warnings "$CI_LAST_LOG"
-		ci_report "check=$_res result=fail exit=0 reason=jolt-warning errors=0 warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=$_jolt"
+		ci_report "check=$_res result=fail exit=0 reason=jolt-warning errors=0 warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=$_jolt jolt_job_waits=$(ci_log_jolt_job_wait_count "$CI_LAST_LOG")"
 		return "$CI_OK"
 	fi
 
@@ -1526,14 +1497,14 @@ ci_run_one_test() {
 		ci_fail "FAIL: $_res (strict warnings: an unaccepted engine warning is fatal)"
 		CI_TEST_FAIL=$((CI_TEST_FAIL + 1))
 		ci_count_check_warnings "$CI_LAST_LOG"
-		ci_report "check=$_res result=fail exit=0 reason=strict-warnings errors=0 warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=$(ci_log_jolt_warning_count "$CI_LAST_LOG")"
+		ci_report "check=$_res result=fail exit=0 reason=strict-warnings errors=0 warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=$(ci_log_jolt_warning_count "$CI_LAST_LOG") jolt_job_waits=$(ci_log_jolt_job_wait_count "$CI_LAST_LOG")"
 		return "$CI_OK"
 	fi
 
 	ci_ok "PASS: $_res"
 	CI_TEST_PASS=$((CI_TEST_PASS + 1))
 	ci_count_check_warnings "$CI_LAST_LOG"
-	ci_report "check=$_res result=pass exit=0 errors=0 warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=0"
+	ci_report "check=$_res result=pass exit=0 errors=0 warnings=$(ci_log_warning_count "$CI_LAST_LOG") unexpected_warnings=$(ci_log_unexpected_warning_count "$CI_LAST_LOG") jolt_warnings=0 jolt_job_waits=$(ci_log_jolt_job_wait_count "$CI_LAST_LOG")"
 	return "$CI_OK"
 }
 
@@ -1607,6 +1578,7 @@ CI_LABS_RUN=0
 CI_LABS_PASS=0
 CI_LABS_FAIL=0
 CI_LABS_WARN=0
+CI_LABS_JOLT_WAITS=0
 CI_LABS_REASON=""
 CI_LABS_SELECTED=""
 CI_LABS_SUMMARY=""
@@ -1619,6 +1591,7 @@ cmd_labs() {
 	_labs_tiers=""
 	_labs_list_only=0
 	_labs_filter=""
+	_labs_shard=""
 	_labs_registry="$CI_TOOLS_DIR/labs.list"
 	while [ $# -gt 0 ]; do
 		case "$1" in
@@ -1635,6 +1608,12 @@ cmd_labs() {
 				shift
 				;;
 			--filter=*) _labs_filter="${1#--filter=}" ;;
+			--shard)
+				[ $# -ge 2 ] || ci_die "labs: --shard needs <k>/<n>"
+				_labs_shard="$2"
+				shift
+				;;
+			--shard=*) _labs_shard="${1#--shard=}" ;;
 			--registry)
 				[ $# -ge 2 ] || ci_die "labs: --registry needs a file"
 				_labs_registry="$2"
@@ -1658,6 +1637,10 @@ cmd_labs() {
 		_labs_tag="${_labs_tag:+$_labs_tag-}$_t"
 	done
 	[ -n "$_labs_tag" ] || ci_die "labs: --tier is required (one or more of: $CI_LABS_TIERS)"
+	if [ -n "$_labs_shard" ]; then
+		ci_labs_shard_valid "$_labs_shard" || ci_die "labs: --shard must be <k>/<n> with 1 <= k <= n, got '$_labs_shard'"
+		_labs_tag="$_labs_tag-shard${_labs_shard%/*}of${_labs_shard#*/}"
+	fi
 	if [ "$_labs_list_only" -eq 0 ]; then
 		case " $_labs_tiers " in
 			*" desktop "*) ci_die "labs: desktop labs need a window, GPU, audio device or hardware; this runner only runs headless labs. List them with --tier desktop --list and run each lab's own wrapper on a desktop session." ;;
@@ -1668,14 +1651,14 @@ cmd_labs() {
 	CI_LABS_RUN_ID="${CI_LABS_RUN_DIR##*/}"
 
 	ci_step "lab registry: $(ci_relpath "$_labs_registry") (tiers: $_labs_tiers)"
-	if ! ci_labs_select "$_labs_registry" "$_labs_tiers" "$_labs_filter"; then
+	if ! ci_labs_select "$_labs_registry" "$_labs_tiers" "$_labs_filter" "$_labs_shard"; then
 		ci_report "labs result=fail reason=registry registry=$(ci_relpath "$_labs_registry")"
 		rm -rf "$CI_LABS_RUN_DIR"
 		return "$CI_FAIL"
 	fi
 
 	if ! grep -q . "$CI_LABS_SELECTED" 2>/dev/null; then
-		ci_fail "labs: no registered lab matches tiers '$_labs_tiers'${_labs_filter:+ and filter '$_labs_filter'}; an empty selection is not a pass"
+		ci_fail "labs: no registered lab matches tiers '$_labs_tiers'${_labs_filter:+ and filter '$_labs_filter'}${_labs_shard:+ in shard $_labs_shard}; an empty selection is not a pass"
 		ci_report "labs result=fail reason=no-labs tiers=$_labs_tag"
 		rm -rf "$CI_LABS_RUN_DIR"
 		return "$CI_FAIL"
@@ -1744,7 +1727,7 @@ cmd_labs() {
 	else
 		ci_info "lab outputs kept: $CI_LABS_RUN_DIR/labs"
 	fi
-	ci_report "labs result=$_labs_result tiers=$_labs_tag run=$CI_LABS_RUN pass=$CI_LABS_PASS fail=$CI_LABS_FAIL proof=$_labs_proof warnings=$CI_LABS_WARN seconds=$_labs_secs"
+	ci_report "labs result=$_labs_result tiers=$_labs_tag run=$CI_LABS_RUN pass=$CI_LABS_PASS fail=$CI_LABS_FAIL proof=$_labs_proof warnings=$CI_LABS_WARN jolt_job_waits=$CI_LABS_JOLT_WAITS seconds=$_labs_secs"
 	if [ "$_labs_result" = fail ]; then
 		ci_fail "labs: FAIL ($CI_LABS_FAIL of $CI_LABS_RUN lab(s) failed; runner proof $_labs_proof)"
 		return "$CI_FAIL"
@@ -1772,11 +1755,14 @@ ci_labs_select() {
 	_ls_registry="$1"
 	_ls_tiers="$2"
 	_ls_filter="$3"
+	_ls_shard="${4:-}"
 	_ls_rc="$CI_OK"
 	CI_LABS_SELECTED="$CI_LABS_RUN_DIR/selected.txt"
 	_ls_seen="$CI_LABS_RUN_DIR/seen.txt"
+	_ls_tier_rows="$CI_LABS_RUN_DIR/tier-rows.txt"
 	: >"$CI_LABS_SELECTED"
 	: >"$_ls_seen"
+	: >"$_ls_tier_rows"
 	_ls_line=0
 	while IFS='|' read -r _ls_id _ls_tier _ls_timeout _ls_expect _ls_script _ls_args _ls_marker || [ -n "$_ls_id" ]; do
 		_ls_line=$((_ls_line + 1))
@@ -1871,6 +1857,7 @@ ci_labs_select() {
 			*" $_ls_tier "*) : ;;
 			*) continue ;;
 		esac
+		printf '%s|%s\n' "$_ls_id" "$_ls_timeout" >>"$_ls_tier_rows"
 		case "$_ls_id" in
 			*"$_ls_filter"*) : ;;
 			*) continue ;;
@@ -1882,8 +1869,72 @@ ci_labs_select() {
 		ci_fail "the lab registry is malformed; fix the lines above"
 		return "$CI_FAIL"
 	fi
+	if [ -n "$_ls_shard" ]; then
+		_ls_k="${_ls_shard%/*}"
+		_ls_n="${_ls_shard#*/}"
+		_ls_ids="$CI_LABS_RUN_DIR/shard-ids.txt"
+		ci_labs_shard_ids "$_ls_tier_rows" "$_ls_k" "$_ls_n" >"$_ls_ids"
+		awk -F'|' 'NR == FNR { keep[$0] = 1; next } ($1 in keep)' "$_ls_ids" "$CI_LABS_SELECTED" >"$CI_LABS_SELECTED.tmp" &&
+			mv "$CI_LABS_SELECTED.tmp" "$CI_LABS_SELECTED"
+		ci_note "shard $_ls_shard: $(ci_count_lines <"$_ls_ids") of $(ci_count_lines <"$_ls_tier_rows") row(s) of tiers '$_ls_tiers', balanced on registry timeouts ($(ci_labs_shard_weight "$_ls_tier_rows" "$_ls_k" "$_ls_n")s of timeout)"
+	fi
+	rm -f "$_ls_tier_rows" 2>/dev/null
 	ci_ok "registry: every line is well formed; $(ci_count_lines <"$CI_LABS_SELECTED") lab(s) selected"
 	return "$CI_OK"
+}
+
+# Sharding (`labs --shard k/n`). The hosted extended tier outgrew one job, so
+# it runs as n parallel jobs. The split is a pure function of the rows of the
+# selected tiers (id and timeout_s), computed before --filter:
+#   1. sort the rows by timeout_s, largest first, then by id (C locale);
+#   2. give each row to the shard with the smallest timeout total so far, the
+#      lowest-numbered shard on a tie (longest-processing-time-first).
+# Every row lands in exactly one shard, so shards 1..n together run the tier
+# exactly once (tests/run_tests.sh checks this on the real registry), and the
+# same registry always gives the same split. The registry timeout is the
+# weight because it is the only per-row cost the registry records; it is an
+# upper bound, not a measured duration, so a shard's real time varies with the
+# labs in it. Adding or retiming a row can move other rows between shards.
+
+# ci_labs_shard_valid <k/n> : true for positive integers with k <= n.
+ci_labs_shard_valid() {
+	case "$1" in
+		*/*/* | /* | */ | *[!0-9/]*) return 1 ;;
+		*/*) : ;;
+		*) return 1 ;;
+	esac
+	_lsv_k="${1%/*}"
+	_lsv_n="${1#*/}"
+	case "$_lsv_k$_lsv_n" in
+		0* | *[!0-9]*) return 1 ;;
+	esac
+	case "$_lsv_n" in
+		0*) return 1 ;;
+	esac
+	[ "$_lsv_k" -ge 1 ] && [ "$_lsv_k" -le "$_lsv_n" ]
+}
+
+# ci_labs_shard_assign <tier-rows> <n> : prints "<shard>|<id>|<timeout>" for
+# every row of <tier-rows> ("<id>|<timeout>" lines), in assignment order.
+ci_labs_shard_assign() {
+	LC_ALL=C sort -t'|' -k2,2nr -k1,1 "$1" | awk -F'|' -v n="$2" '
+		BEGIN { for (s = 1; s <= n; s++) load[s] = 0 }
+		{
+			best = 1
+			for (s = 2; s <= n; s++) if (load[s] < load[best]) best = s
+			load[best] += $2
+			print best "|" $1 "|" $2
+		}'
+}
+
+# ci_labs_shard_ids <tier-rows> <k> <n> : the ids of shard k.
+ci_labs_shard_ids() {
+	ci_labs_shard_assign "$1" "$3" | awk -F'|' -v k="$2" '$1 == k { print $2 }'
+}
+
+# ci_labs_shard_weight <tier-rows> <k> <n> : shard k's timeout total.
+ci_labs_shard_weight() {
+	ci_labs_shard_assign "$1" "$3" | awk -F'|' -v k="$2" '$1 == k { t += $3 } END { print t + 0 }'
 }
 
 ci_labs_list() {
@@ -2223,6 +2274,8 @@ ci_labs_run_one() {
 
 	_lr_warn="$(ci_log_warning_count "$CI_LAST_LOG")"
 	CI_LABS_WARN=$((CI_LABS_WARN + _lr_warn))
+	_lr_waits="$(ci_log_jolt_job_wait_count "$CI_LAST_LOG")"
+	CI_LABS_JOLT_WAITS=$((CI_LABS_JOLT_WAITS + _lr_waits))
 	_lr_allow="$(ci_labs_allowance "$6")"
 	if ci_labs_judge "$CI_LAST_LOG" "$CI_LAST_EXIT" "$_lr_expect" "$_lr_marker" "${_lr_allow:+$CI_PROJECT/$_lr_allow}"; then
 		ci_ok "PASS: lab $_lr_id (${CI_LABS_SECS}s)"
@@ -2252,7 +2305,7 @@ ci_labs_run_one() {
 	# applied the strict-warnings rule, so the gate's status is not reused.
 	ci_log_warning_gate "$CI_LAST_LOG" "lab $_lr_id" || :
 	printf '%s\t%s\t%s\t%s\t%s\n' "$(printf '%s' "$_lr_result" | tr '[:lower:]' '[:upper:]')" "$_lr_id" "$_lr_tier" "$CI_LABS_SECS" "${CI_LABS_REASON}" >>"$CI_LABS_SUMMARY"
-	ci_report "lab=$_lr_id tier=$_lr_tier result=$_lr_result reason=${CI_LABS_REASON:-none} exit=$CI_LAST_EXIT expected_exit=$_lr_expect seconds=$CI_LABS_SECS errors=$(ci_log_error_count "$CI_LAST_LOG") warnings=$_lr_warn log=$CI_LAST_LOG"
+	ci_report "lab=$_lr_id tier=$_lr_tier result=$_lr_result reason=${CI_LABS_REASON:-none} exit=$CI_LAST_EXIT expected_exit=$_lr_expect seconds=$CI_LABS_SECS errors=$(ci_log_error_count "$CI_LAST_LOG") warnings=$_lr_warn jolt_job_waits=$_lr_waits log=$CI_LAST_LOG"
 	return "$CI_OK"
 }
 
@@ -2267,8 +2320,8 @@ ci_labs_run_one() {
 # which must then appear exactly its declared number of times
 # (error-allowance otherwise); an entry registered with a nonzero exit may
 # report its deliberate failure through push_error(), so for it the exit
-# status and the marker decide. Jolt physics warnings always fail, and
-# unaccepted warnings fail with --strict-warnings, exactly as in `test`.
+# status and the marker decide. Unaccepted Jolt physics warnings always fail,
+# and unaccepted warnings fail with --strict-warnings, exactly as in `test`.
 ci_labs_judge() {
 	CI_LABS_REASON=""
 	CI_ALLOW_DETAIL=""
@@ -2876,14 +2929,8 @@ ci_export_list() {
 # path is ever deleted or unlinked by this tool. Pre-existing regular files at
 # a lock path are preserved byte-for-byte and merely locked; a pre-existing
 # symlink or non-regular path is refused, never followed or removed.
-_CI_LOCK_TOOL=""
+_CI_LOCK_TOOL="$(ci_lock_tool)" || _CI_LOCK_TOOL=""
 _CI_LOCK_HELD=""
-for _cand in flock lockf; do
-	if command -v "$_cand" >/dev/null 2>&1; then
-		_CI_LOCK_TOOL="$_cand"
-		break
-	fi
-done
 
 ci_export_build() {
 	_mode="$1"
@@ -3094,6 +3141,37 @@ _ci_lock_acquire_fd() {
 	return "$CI_OK"
 }
 
+# Engine export lock. The destination locks above keep two exports off one
+# output, but the engine also stages every export in its own temp directory,
+# which ignores TMPDIR and HOME (ci_engine_temp_dir): tmpproject.binary for all
+# platforms, <config/name>/ and _lipo/ for macOS, _tmp.ico for Windows. Two
+# concurrent exports by one user therefore erased each other's macOS bundle
+# mid-signing ("CodeSign: Failed to process nested resources",
+# "rename_error != 0"; docs/evidence/ci-reliability-20261207.md). The engine
+# call is serialized by the shared ci_engine_export_lock_take (lib/common.sh),
+# which tools/export_smoke/run_export_smoke.sh uses too. Like the destination
+# locks, fd 6 is listed in _CI_LOCK_HELD so the watchdog closes it.
+_ci_engine_export_lock_take() {
+	if ! ci_engine_export_lock_take; then
+		ci_fail "export --export: $CI_ENGINE_LOCK_DETAIL"
+		ci_report "export result=fail preset=$1 mode=$2 reason=$CI_ENGINE_LOCK_REASON lock=${CI_ENGINE_LOCK_FILE:-none} wait=$CI_ENGINE_LOCK_WAIT tool=${CI_ENGINE_LOCK_TOOL:-none}"
+		return "$CI_FAIL"
+	fi
+	_CI_LOCK_HELD="$_CI_LOCK_HELD 6"
+	[ "$CI_ENGINE_LOCK_WAITED" -gt 0 ] &&
+		ci_note "export: waited ${CI_ENGINE_LOCK_WAITED}s for the engine export lock $CI_ENGINE_LOCK_FILE (another export was using the engine's temp directory)"
+	return "$CI_OK"
+}
+
+_ci_engine_export_lock_release() {
+	ci_engine_export_lock_release
+	_el_left=""
+	for _el_fd in $_CI_LOCK_HELD; do
+		[ "$_el_fd" = 6 ] || _el_left="$_el_left $_el_fd"
+	done
+	_CI_LOCK_HELD="$_el_left"
+}
+
 # ci_print_export_failure_log <logfile> : print the whole captured engine log,
 # indented. Godot's export configuration errors are multi-line and indented;
 # filtering to anchored ERROR lines alone hid the reason in hosted run
@@ -3246,7 +3324,9 @@ EOF
 	_flag="--export-release"
 	[ "$_mode" = "debug" ] && _flag="--export-debug"
 	ci_step "export: preset '$_preset' ($_mode) -> $_out"
+	_ci_engine_export_lock_take "$_preset" "$_mode" || return "$CI_FAIL"
 	ci_run_godot export --headless --path "$CI_PROJECT_COPY" "$_flag" "$_preset" "$_out"
+	_ci_engine_export_lock_release
 	if [ "$CI_LAST_EXIT" -ne 0 ]; then
 		ci_fail "export exited $CI_LAST_EXIT"
 		ci_print_export_failure_log "$CI_LAST_LOG"

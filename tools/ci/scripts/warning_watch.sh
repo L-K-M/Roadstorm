@@ -21,9 +21,10 @@
 #     printed, never filtered;
 #   * a line the project has accepted is labelled as accepted;
 #   * an unaccepted line matching one of the five known Jolt physics warnings
-#     fails (exit 1): every one means contacts were ignored or a slower
-#     allocator was used, so such a run is not a clean pass (the open R7 item
-#     is the job-system one). The match is on those message shapes, not on the
+#     fails (exit 1): such a run is not a clean pass. The job-system wait (R7)
+#     is accepted in warnings.allow on recorded evidence, so it is printed and
+#     labelled accepted; the other four mean contacts were ignored or a slower
+#     allocator was used. The match is on those message shapes, not on the
 #     substring "jolt": a benign nested-project path such as
 #     res://tools/jolt_inventory is reported, not failed;
 #   * any other warning is reported, not fatal -- a warning is not an error, and
@@ -157,11 +158,10 @@ done <"$LABELLED"
 
 if [ -n "$_jolt" ]; then
 	printf '[warning-watch] FAIL: a Jolt physics warning appeared in the engine logs.\n' >&2
-	printf '  the pinned engine Jolt warnings all mean contacts were ignored\n' >&2
-	printf '  or a slower allocator was used, so this run is not a clean pass\n' >&2
-	printf '  (the open R7 item is the job-system one).\n' >&2
+	printf '  an unaccepted pinned-engine Jolt warning means contacts were ignored\n' >&2
+	printf '  or a slower allocator was used, so this run is not a clean pass.\n' >&2
 	if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-		echo "::error::a Jolt physics warning appeared in the engine logs. The pinned engine's Jolt warnings all mean contacts were ignored or a slower allocator was used, so this run is not a clean pass."
+		echo "::error::a Jolt physics warning appeared in the engine logs. An unaccepted pinned-engine Jolt warning means contacts were ignored or a slower allocator was used, so this run is not a clean pass."
 	fi
 	printf '%s\n' "$_jolt" | sed 's/^/  /' >&2
 	exit 1

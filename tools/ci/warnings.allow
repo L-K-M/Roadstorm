@@ -9,8 +9,7 @@
 #     `--strict-warnings` only stops failing on the listed shapes;
 #   * add an entry only with a reason, in the comment above it, that says why
 #     the warning is benign for this project. A warning whose cause is unknown
-#     (the open R7 item: "Jolt Physics job system exceeded the maximum number of
-#     jobs ...") must NOT be accepted here -- it is exactly what CI has to see;
+#     must NOT be accepted here -- it is exactly what CI has to see;
 #   * keep the patterns narrow. A pattern that matches a whole class of engine
 #     output would silently disable the strict mode for that class.
 
@@ -22,3 +21,19 @@
 # of the five Jolt physics warnings (hosted run 45921573623).
 ^WARNING: Detected another project\.godot at res://tools/tick_probe\. The folder will be ignored\.$
 ^WARNING: Detected another project\.godot at res://tools/jolt_inventory\. The folder will be ignored\.$
+
+# The Jolt job-system wait (R7), pinned engine
+# modules/jolt_physics/spaces/jolt_job_system.cpp:115-128. When all 2,048 job
+# slots (JPH::cMaxPhysicsJobs) are taken, CreateJob prints this once per
+# process, sleeps 100 us, reclaims finished jobs and retries the same
+# allocation: no job is dropped, run inline or reordered. Slots run out under
+# CPU contention because a job is reclaimed only after its WorkerThreadPool
+# task has run, while the physics thread may already have executed the job
+# through the barrier and moved on. Reproduced on purpose: labs that printed
+# it gave output identical to runs without it. No race lab printed it under
+# the same load, so race-trace identity rests on the mechanism; evidence and
+# limits in docs/evidence/ci-reliability-20261207.md. Only this exact engine
+# message is accepted; the other four Jolt warnings stay fatal. Each completed
+# lab's report counts this one as jolt_job_waits= (a lab whose run fails, for
+# example on a timeout, has no such count).
+^WARNING: Jolt Physics job system exceeded the maximum number of jobs\. This should not happen\. Please report this\. Waiting for jobs to become available\.\.\.$

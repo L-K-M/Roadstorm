@@ -237,11 +237,13 @@ jobs:
           tools/ci/scripts/runtime_error_gate.sh
 
       # Warning watch. Every WARNING line the checks printed is written to the
-      # run summary -- printed, never filtered -- and a warning matching one of
-      # the five known Jolt physics warning shapes fails the job: every one
-      # means contacts were ignored or a slower allocator was used, so a run that
-      # printed one must not be reported as a clean pass (the open R7 item is the
-      # job-system one). Other warnings are reported, not fatal -- including a
+      # run summary -- printed, never filtered -- and an unaccepted warning
+      # matching one of the five known Jolt physics warning shapes fails the
+      # job: such a run must not be reported as a clean pass. The job-system
+      # wait (R7) is accepted in tools/ci/warnings.allow on recorded evidence
+      # (docs/evidence/ci-reliability-20261207.md); the other four mean contacts
+      # were ignored or a slower allocator was used. Other warnings are
+      # reported, not fatal -- including a
       # warning that merely mentions "jolt" without being one of those shapes,
       # such as the nested-project path res://tools/jolt_inventory. The ones the
       # project has accepted live in tools/ci/warnings.allow and are labelled as
@@ -301,13 +303,24 @@ jobs:
   # a separate job, so a red nightly never blocks a pull request; the fast tier
   # in `checks` is the blocking set. The quarantine leg runs the known failures
   # without failing the workflow, so a fix shows up as a PASS to promote.
-  # Desktop labs never run here. The extended tier took about 64 minutes
-  # locally as one run. Hosted runners ran the existing tests 1.8x to 2.6x
-  # slower, so expect roughly 2 to 3 hours; no hosted lab run exists yet. This is
+  # Desktop labs never run here.
+  #
+  # Measured on 4c1fccf, hosted run 47819258067: the extended tier as one job
+  # ran 89 labs in 16,708 s (4.6 h) of lab time, 86 passed and 3 timed out
+  # (race_world 900 s, controller_input 900 s, local_cup_rounds 2,400 s).
+  # Against two local extended runs most labs ran 2.4x to 3.7x slower; the
+  # multi-seat local-race labs ran 5x to 7x slower (local_exhibition 527 s
+  # against 76 to 84 s; the three timeouts at 4.9x to 6.5x or more). One job
+  # was too close to the 300-minute limit, so the extended tier runs as five
+  # shards (`labs --shard k/5`): deterministic, every extended row in exactly
+  # one shard, balanced on the registry timeouts. On 47819258067's durations
+  # the shards hold 44 to 63 minutes of lab time each (about 78 at most if the
+  # three timed-out labs ran to completion at 6.9x), and no shard's lab phase
+  # can outlast its sum of per-lab timeouts, 145 to 147 minutes. This is
   # the only job with a job-level condition; the tooling self-test
   # (tools/ci/tests/run_tests.sh) requires that export-preparation has none.
   labs-extended:
-    name: ${{ matrix.tier }} labs (nightly or on demand)
+    name: ${{ matrix.leg }} labs (nightly or on demand)
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.extended_labs)
     runs-on: ubuntu-latest
     timeout-minutes: 300
@@ -315,7 +328,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tier: [extended, quarantine]
+        include:
+          - { leg: extended-1-of-5, tier: extended, shard: 1/5 }
+          - { leg: extended-2-of-5, tier: extended, shard: 2/5 }
+          - { leg: extended-3-of-5, tier: extended, shard: 3/5 }
+          - { leg: extended-4-of-5, tier: extended, shard: 4/5 }
+          - { leg: extended-5-of-5, tier: extended, shard: 5/5 }
+          - { leg: quarantine, tier: quarantine, shard: '' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -347,19 +366,28 @@ jobs:
           fi
           echo "bin=$bin" >> "$GITHUB_OUTPUT"
 
-      - name: Labs - ${{ matrix.tier }} tier of the lab registry
-        run: tools/ci/ci.sh --godot "${{ steps.godot.outputs.bin }}" --source-sha "${{ github.sha }}" labs --tier "${{ matrix.tier }}"
+      - name: Labs - ${{ matrix.leg }} of the lab registry
+        shell: bash
+        env:
+          LAB_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          shard_args=()
+          if [ -n "$LAB_SHARD" ]; then
+            shard_args=(--shard "$LAB_SHARD")
+          fi
+          tools/ci/ci.sh --godot "${{ steps.godot.outputs.bin }}" --source-sha "${{ github.sha }}" labs --tier "${{ matrix.tier }}" "${shard_args[@]}"
 
       - name: Warning watch - surface engine warnings, fail on physics ones (R7)
         if: always()
         shell: bash
         run: tools/ci/scripts/warning_watch.sh tools/ci/out/logs
 
-      - name: Upload ${{ matrix.tier }} lab logs and reports
+      - name: Upload ${{ matrix.leg }} lab logs and reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: labs-${{ matrix.tier }}-logs
+          name: labs-${{ matrix.leg }}-logs
           path: |
             tools/ci/out/logs/
             tools/ci/out/reports/

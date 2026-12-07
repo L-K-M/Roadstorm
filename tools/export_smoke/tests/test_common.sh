@@ -100,6 +100,11 @@ if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1
 	exit 2
 fi
 
+# Every runner case exports through a fake engine, so it takes a private
+# engine export lock instead of the per-user one real exports share.
+CI_EXPORT_ENGINE_LOCK="$WORK/engine-export.ci-lock"
+export CI_EXPORT_ENGINE_LOCK
+
 TEST_SH="${EXPORT_SMOKE_TEST_SHELL:-sh}"
 command -v "$TEST_SH" >/dev/null 2>&1 || { printf 'EXPORT_SMOKE_TEST_SHELL is not runnable: %s\n' "$TEST_SH" >&2; exit 2; }
 
@@ -580,6 +585,67 @@ assert_eq "runner reports live presets match commit" "true" "$_rep_live_match"
 _rep_src="$(sed -n 's/^presets_source=//p' "$RREP" | head -n 1)"
 assert_eq "runner reports commit-bound presets source" "head-commit" "$_rep_src"
 
+# --- 17b. engine export lock -------------------------------------------------
+# The runner enters the engine only while it holds the engine export lock that
+# ci.sh export also takes (ci_engine_export_lock_take), and releases it when
+# the engine returns. A held lock fails the platform closed before the engine
+# runs. CI_EXPORT_ENGINE_LOCK keeps these probes private.
+case "$(command -v flock lockf 2>/dev/null | head -n 1)" in
+	*/flock)
+		EL_PROBE='flock -n "$CI_EXPORT_ENGINE_LOCK" true'
+		EL_HOLD='flock -x -w 5'
+		;;
+	*)
+		EL_PROBE='lockf -k -s -t 0 "$CI_EXPORT_ENGINE_LOCK" true'
+		EL_HOLD='lockf -k -s -t 5'
+		;;
+esac
+EL_GODOT_DIR="$WORK/fake-godot-lock-bin"
+mkdir -p "$EL_GODOT_DIR"
+cat >"$EL_GODOT_DIR/godot" <<EOF
+#!/bin/sh
+[ -n "\${FAKE_GODOT_LOG:-}" ] && printf '%s\n' "\$*" >> "\$FAKE_GODOT_LOG"
+if [ "\$1" = "--version" ]; then printf '%s\n' "$PINNED"; exit 0; fi
+if $EL_PROBE; then echo free >"$WORK/engine-lock-state"; else echo held >"$WORK/engine-lock-state"; fi
+exit 1
+EOF
+chmod +x "$EL_GODOT_DIR/godot"
+rm -f "$WORK/engine-lock-state"
+_out="$( PROJECT_DIR="$REPO" GODOT_BIN="$EL_GODOT_DIR/godot" "$TEST_SH" "$RUNNER" --platform Linux --out "$WORK/out-engine-lock" 2>&1 )"; _rc=$?
+assert_file_eq "the engine export runs under the engine export lock" "held" "$WORK/engine-lock-state"
+if sh -c "$EL_PROBE"; then
+	ok "the engine export lock is free once the runner returns"
+else
+	bad "the engine export lock is still held after the runner returned"
+fi
+
+rm -f "$WORK/engine-lock-state" "$WORK/el-hold-ready" "$WORK/el-hold-done" "$WORK/el-godot.log"
+$EL_HOLD "$CI_EXPORT_ENGINE_LOCK" sh -c ': >"$1"; while [ ! -e "$2" ]; do sleep 0.2 2>/dev/null || sleep 1; done' sh \
+	"$WORK/el-hold-ready" "$WORK/el-hold-done" &
+_el_hold_pid=$!
+_n=0
+while [ ! -e "$WORK/el-hold-ready" ]; do
+	kill -0 "$_el_hold_pid" 2>/dev/null || break
+	_n=$((_n + 1)); [ "$_n" -ge 100 ] && break
+	sleep 0.2 2>/dev/null || sleep 1
+done
+_out="$( PROJECT_DIR="$REPO" GODOT_BIN="$EL_GODOT_DIR/godot" CI_EXPORT_ENGINE_LOCK_WAIT=1 FAKE_GODOT_LOG="$WORK/el-godot.log" \
+	"$TEST_SH" "$RUNNER" --platform Linux --out "$WORK/out-engine-lock-held" 2>&1 )"; _rc=$?
+: >"$WORK/el-hold-done"
+wait "$_el_hold_pid" 2>/dev/null
+assert_exists "the engine export lock holder was live" "$WORK/el-hold-ready"
+assert_eq "a held engine export lock fails the runner" "1" "$_rc"
+assert_absent "a held engine export lock keeps the engine from exporting" "$WORK/engine-lock-state"
+if grep -q -- '--export-release' "$WORK/el-godot.log" 2>/dev/null; then
+	bad "the engine was asked to export while the lock was held"
+else
+	ok "the engine was never asked to export while the lock was held"
+fi
+_el_rep="$(cat "$WORK/out-engine-lock-held/export-smoke-report.txt" 2>/dev/null)"
+assert_contains "the report records the Linux platform as failed" "$_el_rep" "status=FAILED"
+assert_contains "the report names reason=lock-timeout" "$_el_rep" "reason=lock-timeout"
+assert_contains "the report keeps the fail-closed wait text" "$_el_rep" "timed out after 1s waiting for lock $CI_EXPORT_ENGINE_LOCK"
+
 # --- 18. Sol adversarial repros ---------------------------------------------
 # (a) An archive-provided symlink must be rejected before extraction.
 ADV_REPO="$WORK/adv-symlink-repo"
@@ -1039,6 +1105,9 @@ mkdir -p "$RC/lib"
 cp "$RUNNER" "$RC/run_export_smoke.sh"
 cp "$TESTS_DIR/../lib/common.sh" "$RC/lib/common.sh"
 cp "$TESTS_DIR/../lib/pack_inventory.py" "$RC/lib/pack_inventory.py"
+# The runner also sources tools/ci/lib/common.sh for the engine export lock.
+mkdir -p "$WORK/ci/lib"
+cp "$TESTS_DIR/../../ci/lib/common.sh" "$WORK/ci/lib/common.sh"
 cat >"$RC/launch_macos_app.sh" <<'RC_LAUNCH_EOF'
 #!/bin/sh
 if [ "${FAKE_LAUNCH_PRINT_PASS:-0}" = "1" ]; then

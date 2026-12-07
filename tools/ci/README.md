@@ -113,7 +113,7 @@ path there still fails.
 | `import [--in-place]` | Headless `--import` of the scratch copy (T01). | the engine exits nonzero, the log contains engine errors, or no `.godot/` cache is produced. |
 | `validate` | Engine pin, project settings, resource/script scan, tooling self-check, tooling self-test, content-contract inventory (T01). | any of those fail. |
 | `test [--list] [--filter S] [--require-tests]` | Runs the discovered headless checks and the exit-code proof (M0.4). | a check exits nonzero, no checks are discovered with `--require-tests`, or the exit-code proof fails. |
-| `labs --tier T[,T] [--list] [--filter S] [--registry F]` | Runs the registered labs of the given tiers (`labs.list`; see [Lab registry](#lab-registry)) and the runner proof. `desktop` is `--list` only. | the registry is malformed, nothing is selected, a lab misses its exit status, log gate or marker, or the runner proof fails. |
+| `labs --tier T[,T] [--list] [--filter S] [--shard K/N] [--registry F]` | Runs the registered labs of the given tiers (`labs.list`; see [Lab registry](#lab-registry)) and the runner proof; `--shard` runs one of N deterministic, disjoint shards (see *Shards*). `desktop` is `--list` only. | the registry is malformed, nothing is selected, a lab misses its exit status, log gate or marker, or the runner proof fails. |
 | `capture --check` | Capture readiness report: display availability, the project viewport size, `ffprobe` availability and available scenes. | the engine does not match the pin. |
 | `capture --list` | Lists scenes usable as capture targets. | — |
 | `capture --probe` | Runs a short deterministic capture of the first available scene to prove the pipeline. | the capture fails, produces no file, or records a resolution other than the requested one. |
@@ -177,6 +177,11 @@ never reported as a pass.
    a rejected package leaves exactly one failing verdict, and overlapping
    destination invocations serialize instead of claiming each other's bytes.
 
+   The console shows only failing cases, notes and the summary. The full
+   output, with each failing case's captured command output, is kept on every
+   run in `<out>/logs/tooling-selftest/<command>-<attempt>.log` (outside the
+   20-log prune) and named in the step's verdict and report line.
+
    Hosted coverage: `ci_tooling_selftest` forwards `GODOT_BIN`, so the runner's
    digest-verified editor is used for the engine-backed `export --check` cases.
    The export job additionally runs the full self-test after its verified
@@ -212,8 +217,8 @@ judged only the exit status, and passed a tree where the supported wrapper
    documents (`SCRIPT ERROR`, `Failed to load script`, `Parse Error`, `ERROR:`,
    `USER ERROR:`). A check that exits 0 while the engine reported an error line
    fails with `reason=engine-errors`;
-3. **Jolt physics warnings**, which mean the physics step ignored contacts or
-   fell back to a slower allocator — see *Engine warnings* below.
+3. **Unaccepted Jolt physics warnings**, which mean the physics step ignored
+   contacts or fell back to a slower allocator — see *Engine warnings* below.
 
 `tools/ci/scripts/runtime_error_gate.sh` proves these signals on every run: it
 injects a missing dictionary key, a `push_error()` and a Jolt warning into
@@ -239,7 +244,8 @@ unnoticed. Three levels:
 | any warning | printed, and counted in the report as `warnings=` / `unexpected_warnings=` |
 | a warning the project has accepted, listed in `tools/ci/warnings.allow` | printed and labelled `(N accepted in warnings.allow)`; never fatal, even with `--strict-warnings` |
 | an unexpected warning | not fatal by default; fatal with `--strict-warnings` (or `CI_STRICT_WARNINGS=1`) |
-| a warning matching one of the five pinned-engine **Jolt physics** messages | **fatal**: every one means contacts were ignored or a slower allocator was used, so a run that printed one is not a clean pass. A warning that merely mentions "jolt" (for example a nested-project path such as `res://tools/jolt_inventory`) is reported, not failed |
+| a warning matching one of the five pinned-engine **Jolt physics** messages | **fatal** unless accepted: four of them mean contacts were ignored or a slower allocator was used, so a run that printed one is not a clean pass. A warning that merely mentions "jolt" (for example a nested-project path such as `res://tools/jolt_inventory`) is reported, not failed |
+| the exact Jolt **job-system wait** message (R7) | accepted in `warnings.allow`: printed, labelled accepted and counted as `jolt_job_waits=` in every check, lab and labs report line, never fatal. The engine sleeps 100 µs and retries the same job allocation; nothing is dropped (evidence and limits: `docs/evidence/ci-reliability-20261207.md`) |
 
 Strict warnings are opt-in because a warning is not an error, and failing a check
 for a warning the project has not decided about would be failing for the wrong
@@ -286,7 +292,8 @@ script fails the gate, because the engine lines are required:
 | `push_error()` in `_ready()` | `push_error("…")` | 1 |
 | `push_warning()` in `_ready()` | `push_warning("…")` | 0, **and the warning is printed** |
 | `push_warning()` with `--strict-warnings` | `push_warning("…")` | 1 |
-| a Jolt physics warning | the real `Jolt Physics job system exceeded …` message | 1 |
+| a Jolt physics warning | the real `Jolt Physics contact constraint buffer exceeded …` message | 1 |
+| the accepted Jolt job-system wait | the exact `Jolt Physics job system exceeded … Waiting for jobs to become available...` message | 0, **printed as accepted and counted as `jolt_job_waits=1`** |
 
 Both injected runtime errors are deliberate: the script still parses, the scene
 still loads, the boot handoff still completes and the engine exits 0, so only
@@ -337,7 +344,7 @@ local_exhibition|extended|600|0|tools/local_exhibition_lab/validate_local_exhibi
 | tier | where it runs | blocking |
 | --- | --- | --- |
 | `fast` | `checks` job on every push and pull request | yes |
-| `extended` | `labs-extended` job, `extended` leg: nightly, or a manual dispatch with `extended_labs` | its own job only |
+| `extended` | `labs-extended` job, five `extended-k-of-5` legs (`--shard k/5`): nightly, or a manual dispatch with `extended_labs` | its own job only |
 | `desktop` | never by `ci.sh` (needs a window, GPU, audio device or hardware); `--list` only, run the lab's own wrapper on a desktop session | no |
 | `quarantine` | `labs-extended` job, `quarantine` leg with `continue-on-error`, or on request; labs that failed on the classified revision | no |
 
@@ -345,7 +352,8 @@ A lab passes only when it exits with its registered status, its log has no
 engine error lines (checked when the expected exit is `0`; an entry that
 expects a nonzero exit may report its deliberate failure as an error) other
 than those its error allowance names, no
-Jolt physics warning (and no unaccepted warning with `--strict-warnings`), and
+unaccepted Jolt physics warning (and no unaccepted warning with
+`--strict-warnings`), and
 a log line matches its marker. A timeout or signal status (`124`, or above
 `128`) always fails, and the registry refuses such expected exits. The marker
 is an extended regular expression and should prove a positive check count
@@ -442,10 +450,24 @@ tools/ci/ci.sh labs --tier fast --list                 # what CI runs
 tools/ci/ci.sh labs --tier fast                        # run it locally
 tools/ci/ci.sh labs --tier fast,extended --filter save # a subset by id
 tools/ci/ci.sh labs --tier quarantine                  # recheck known failures
+tools/ci/ci.sh labs --tier extended --shard 2/5 --list # one hosted shard
 ```
 
-Logs go to `tools/ci/out/logs/labs-<tiers>/`, with a `summary.tsv` of verdicts
-and run times; the workflow's warning watch and log artifact include them.
+Logs go to `tools/ci/out/logs/labs-<tiers>/` (`labs-<tiers>-shard<k>of<n>/`
+for a shard), with a `summary.tsv` of verdicts and run times; the workflow's
+warning watch and log artifact include them.
+
+**Shards.** `--shard k/n` runs shard `k` of `n`. The split is computed from the
+selected tiers' rows before `--filter`: rows sorted by `timeout_s` (largest
+first, then id), each given to the shard with the smallest timeout total so
+far (lowest number on a tie). It is deterministic, every row is in exactly one
+shard, and the tooling self-test checks that on the real registry. The weight
+is the registry timeout because that is the only per-row cost recorded; it
+bounds a shard's lab time (no shard can run longer than its timeout total)
+but does not measure it, and adding or retiming a row can move other rows.
+The hosted extended tier outgrew one 300-minute job (hosted run 47819258067
+on 4c1fccf: 16,708 s of lab time, three timeouts), so it runs as five shards;
+the workflow comment above `labs-extended` has the measured numbers.
 
 **Adding a lab.** Give its validator a `SceneTree` entry script (or a probe
 scene that judges itself; `.tscn` entries run with `--scene`) that prints a
@@ -529,6 +551,35 @@ A successful `--export` produces a **local package**, not a verified release:
 launching it on each target OS (M9.2) and signing/notarization (M9.3) are
 separate steps that this tooling does not perform.
 
+### The engine export lock
+
+The engine stages every export in its own temp directory, and that directory
+ignores both `TMPDIR` and `HOME`: `NSTemporaryDirectory()` (the per-user
+`DARWIN_USER_TEMP_DIR`) on macOS and the fixed `/tmp` on other Unix hosts
+(`ci_engine_temp_dir`). Every export writes `tmpproject.binary` there, a macOS
+export stages its bundle in `<temp>/<config/name>/` and extracts fat binaries
+into `<temp>/_lipo/`, and a Windows export writes `<temp>/_tmp.ico`. Two
+concurrent `ci.sh` runs by one user therefore broke each other's macOS export
+("CodeSign: Failed to process nested resources", `rename_error != 0`, "MachO:
+Can't open file"): 8 of 10 paired exports failed on this host before the lock,
+0 of 10 after.
+
+Every export path in the repo therefore holds
+`<temp>/roadstorm-ci-engine-export.ci-lock` (on fd 6) from just before the
+engine starts until it returns, through one helper,
+`ci_engine_export_lock_take` in `lib/common.sh`: `export --export` (after the
+destination locks and the stale-output check) and
+`tools/export_smoke/run_export_smoke.sh` (per platform). The lock file follows
+the destination-lock rules: never written or deleted, symlinks refused,
+inherited by the engine child, and closed by every watchdog so a timer cannot
+keep it. A wait is reported (`waited Ns for the engine export lock`); after
+`CI_EXPORT_ENGINE_LOCK_WAIT` seconds (default 900) the export fails closed
+with `reason=lock-timeout` before the engine runs. `CI_EXPORT_ENGINE_LOCK`
+replaces the path for a caller that already excludes other exporters (the
+self-test's held-export case, the export-smoke suite's fake engine); anywhere
+else it removes the protection. The lock only orders exports that take it: a
+checkout without it can still collide with one that has it.
+
 ## What this tooling does not do
 
 Stated plainly, so nothing here is mistaken for a completed gate:
@@ -582,10 +633,12 @@ generation-service account:
   (exit-code proof **and** the engine-error gate), `labs --tier fast` (the
   blocking lab tier and its runner proof), the runtime-error gate
   regression, a warning watch that surfaces every `WARNING:` line in the run
-  summary and fails on a Jolt physics warning, asset manifest validation, and a
+  summary and fails on an unaccepted Jolt physics warning, asset manifest
+  validation, and a
   report-only `capture --check` (a GitHub-hosted runner has no display). Logs and
   reports are uploaded as an artifact.
-- **labs-extended** — the `extended` lab tier and, in a second matrix leg
+- **labs-extended** — the `extended` lab tier as five matrix legs
+  (`--shard 1/5` to `5/5`, each with its own log artifact) and, in a sixth leg
   that cannot fail the workflow, the `quarantine` tier; nightly (`schedule`)
   or on a manual dispatch with `extended_labs` checked. It is the only job
   with a job-level condition, and a red nightly never blocks a pull request.

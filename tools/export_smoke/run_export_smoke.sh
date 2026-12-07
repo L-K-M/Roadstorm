@@ -105,7 +105,8 @@
 #   (.candidate-snapshot.stage.*) and the evidence/digest inputs are retained
 #   for inspection (see README "Failure evidence and cleanup").
 #
-# Environment: GODOT_BIN, OUT_DIR. NO_COLOR.
+# Environment: GODOT_BIN, OUT_DIR. NO_COLOR. CI_EXPORT_ENGINE_LOCK_WAIT (engine
+#              export lock wait, default 900s; tools/ci/README.md).
 # Exit codes: 0 = every requested platform exported (and macOS launched),
 #             1 = a requested platform was blocked/failed,
 #             2 = the tool could not run.
@@ -116,6 +117,11 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$SCRIPT_DIR/lib/common.sh"
+# For ci_engine_export_lock_take only: every export path in the repo orders
+# itself on that one per-user lock (tools/ci/README.md "The engine export
+# lock").
+# shellcheck source=../ci/lib/common.sh
+. "$SCRIPT_DIR/../ci/lib/common.sh"
 
 PROJECT_DIR="${PROJECT_DIR:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
 PINNED_VERSION_STRING="$(es_pinned_version "$PROJECT_DIR")"
@@ -529,12 +535,26 @@ for plat in $PLATFORMS; do
 	fi
 
 	log "export $plat: preset '$preset' -> $outname"
-	es_run_bounded "$EXPORT_TIMEOUT" "$elog" -- "$GODOT_BIN" --headless --path "$SNAP" --export-release "$preset" "$out"
-	estatus=$?
+	# The engine stages every export in one per-user temp directory, so this
+	# export and any concurrent ci.sh or export-smoke export must not overlap.
+	# The lock wait is not part of EXPORT_TIMEOUT; a held lock fails closed
+	# after CI_EXPORT_ENGINE_LOCK_WAIT (default 900s) without running Godot.
+	estatus=""
+	if ci_engine_export_lock_take; then
+		[ "$CI_ENGINE_LOCK_WAITED" -gt 0 ] &&
+			log "export $plat: waited ${CI_ENGINE_LOCK_WAITED}s for the engine export lock $CI_ENGINE_LOCK_FILE"
+		es_run_bounded "$EXPORT_TIMEOUT" "$elog" -- "$GODOT_BIN" --headless --path "$SNAP" --export-release "$preset" "$out"
+		estatus=$?
+		ci_engine_export_lock_release
+	else
+		warn "export $plat: $CI_ENGINE_LOCK_DETAIL"
+	fi
 
 	status="FAILED"
 	reason=""
-	if [ "$estatus" -eq 0 ] && [ -e "$out" ]; then
+	if [ -z "$estatus" ]; then
+		reason="engine export lock unavailable, reason=$CI_ENGINE_LOCK_REASON: $CI_ENGINE_LOCK_DETAIL"
+	elif [ "$estatus" -eq 0 ] && [ -e "$out" ]; then
 		status="EXPORTED"
 	elif [ "$estatus" -eq 124 ]; then
 		reason="export timed out after ${EXPORT_TIMEOUT}s"

@@ -621,14 +621,20 @@ ci_log_unexpected_warning_count() {
 #     "Jolt Physics contact constraint buffer exceeded capacity and contacts were ignored. ..."
 #   modules/jolt_physics/spaces/jolt_temp_allocator.cpp:89
 #     "Jolt Physics temporary memory allocator exceeded capacity of %d MiB. ..."
-# Each one reports a simulation limit being exceeded -- contacts were ignored or
-# a slower allocator was used -- so a run that printed one must not be reported
-# as a clean pass (Opus recheck finding R7'). The match is on those message
-# shapes, NOT on the substring "jolt": a benign warning about a nested project
-# path such as res://tools/jolt_inventory mentions Jolt without being a physics
-# failure, and failing for that reason is exactly the false positive hosted run
-# 45921573623 hit. A Jolt warning the project has decided to accept belongs in
-# tools/ci/warnings.allow, which keeps the acceptance explicit instead of hidden.
+# Each one reports a simulation limit being exceeded, so a run that printed one
+# must not be reported as a clean pass unless the project has accepted it with
+# evidence (Opus recheck finding R7'). Four of them mean contacts were ignored
+# or a slower allocator was used. The job-system one means the creating thread
+# waited for a free job slot (no job is dropped); tools/ci/warnings.allow
+# accepts that exact message on the evidence in
+# docs/evidence/ci-reliability-20261207.md, so it is printed, labelled and
+# counted (ci_log_jolt_job_wait_count) but not fatal. The match is on those
+# message shapes, NOT on the substring "jolt": a benign warning about a nested
+# project path such as res://tools/jolt_inventory mentions Jolt without being a
+# physics failure, and failing for that reason is exactly the false positive
+# hosted run 45921573623 hit. A Jolt warning the project has decided to accept
+# belongs in tools/ci/warnings.allow, which keeps the acceptance explicit
+# instead of hidden.
 ci_is_jolt_physics_warning() {
 	case "$1" in
 		*"Jolt Physics job system exceeded"* | *"Jolt Physics manifold cache exceeded"* | *"Jolt Physics body pair cache exceeded"* | *"Jolt Physics contact constraint buffer exceeded"* | *"Jolt Physics temporary memory allocator exceeded"*)
@@ -651,6 +657,14 @@ ci_log_jolt_warning_lines() {
 # ci_log_jolt_warning_count <logfile>
 ci_log_jolt_warning_count() {
 	ci_log_jolt_warning_lines "$1" | ci_count_lines
+}
+
+# ci_log_jolt_job_wait_count <logfile> : warning lines carrying the Jolt
+# job-system message, accepted or not. The engine prints it at most once per
+# process (WARN_PRINT_ONCE), so this counts runs that hit the wait, not waits.
+# Reports carry it as jolt_job_waits= so the accepted R7 rate stays visible.
+ci_log_jolt_job_wait_count() {
+	ci_log_warning_lines "$1" | grep -F 'Jolt Physics job system exceeded' | ci_count_lines
 }
 
 # ci_log_warning_gate <logfile> [context]
@@ -868,6 +882,59 @@ ci_prune_logs() {
 			rm -f "$CI_LOG_DIR/$_old" 2>/dev/null
 		done
 	fi
+}
+
+# ci_tooling_selftest : run the tooling's own self-test (tests/run_tests.sh)
+# for `validate`.
+#
+# `validate` proves the project is sound and `test` proves the engine checks
+# fail correctly, but neither covers the tooling's own logic -- the pin parser,
+# the digest comparison, the capture viewport override and the argument
+# validation. Those are exactly where a silent no-op would let an unverified
+# artifact through (M0.1) or report a capture at the wrong resolution as a
+# success (M0.6). The suite runs from a private temporary directory.
+#
+# The console shows only failures, notes and the summary, so the full output,
+# including each failing case's captured command output, is kept on every run
+# in $CI_LOG_DIR/tooling-selftest/<run>-<attempt>.log and named in the
+# verdict. The subdirectory keeps it out of ci_prune_logs, which removes all
+# but the newest 20 top-level logs; an `all` run writes about 40.
+ci_tooling_selftest() {
+	_runner="$CI_TOOLS_DIR/tests/run_tests.sh"
+	if [ ! -f "$_runner" ]; then
+		ci_fail "missing tooling self-test: $(ci_relpath "$_runner")"
+		return "$CI_FAIL"
+	fi
+	_st_log="$CI_LOG_DIR/tooling-selftest/${CI_RUN_NAME}-${CI_ATTEMPT_ID:-$$}.log"
+	if ! mkdir -p "$CI_LOG_DIR/tooling-selftest" || [ -e "$_st_log" ] || [ -L "$_st_log" ]; then
+		ci_fail "tooling self-test: cannot create a fresh log at $_st_log"
+		ci_report "tooling-selftest result=fail reason=log-unavailable"
+		return "$CI_FAIL"
+	fi
+	# Forward GODOT_BIN so the suite uses the same editor this command already
+	# resolved (on CI that is the digest-verified downloaded binary). Without it
+	# the hosted self-test cannot discover an engine and silently skips every
+	# engine-backed export --check case even though the runner has one.
+	_out="$(PROJECT_DIR="$CI_PROJECT" TOOLS_CI_DIR="$CI_TOOLS_DIR" GODOT_BIN="$GODOT_BIN" sh "$_runner" 2>&1)"
+	_status=$?
+	if ! printf '%s\n' "$_out" >"$_st_log"; then
+		ci_fail "tooling self-test: cannot write its full output to $_st_log"
+		ci_report "tooling-selftest result=fail reason=log-unavailable exit=$_status"
+		return "$CI_FAIL"
+	fi
+	# Failures, notes and the summary line; the passing case lines stay in the
+	# self-test's own output so `validate` remains readable.
+	printf '%s\n' "$_out" | grep -E '^\[ci-selftest\] (.*-> no|summary|note|PASS|FAIL)' | sed 's/^/    /'
+	if [ "$_status" -ne 0 ]; then
+		ci_fail "tooling self-test exited $_status; full output: $(ci_relpath "$_st_log")"
+		ci_note "re-run directly for the full case list: sh tools/ci/tests/run_tests.sh"
+		ci_report "tooling-selftest result=fail exit=$_status log=$_st_log"
+		return "$CI_FAIL"
+	fi
+	_summary="$(printf '%s\n' "$_out" | grep -E '^\[ci-selftest\] summary' | tail -n 1)"
+	ci_ok "tooling self-test passed${_summary:+ ($_summary)}; full output: $(ci_relpath "$_st_log")"
+	ci_report "tooling-selftest result=pass log=$_st_log"
+	return "$CI_OK"
 }
 
 # ---------------------------------------------------------------------------
@@ -1124,6 +1191,139 @@ ci_templates_engine_dir() {
 		*) return 1 ;;
 	esac
 	return 0
+}
+
+# ci_engine_temp_dir : prints the directory the pinned engine stages exports in
+# (EditorPaths::get_temp_dir(), which is OS::get_temp_path()). It honours
+# neither TMPDIR nor HOME, so a per-run TMPDIR or HOME does not separate two
+# exports:
+#   * macOS: NSTemporaryDirectory() (platform/macos/os_macos.mm), the per-user
+#     DARWIN_USER_TEMP_DIR. Measured: with TMPDIR set to a private directory,
+#     OS.get_temp_dir() still returned /var/folders/.../T;
+#   * other Unix hosts: the fixed "/tmp" (drivers/unix/os_unix.cpp).
+# Every export writes <dir>/tmpproject.binary; macOS exports also stage the
+# bundle in <dir>/<config/name>/ and extract fat binaries into <dir>/_lipo/,
+# and Windows exports write <dir>/_tmp.ico. Two concurrent exports by one user
+# therefore share these paths. Prints nothing and returns 1 when the directory
+# cannot be determined (Windows hosts are not supported here).
+ci_engine_temp_dir() {
+	case "$(uname -s 2>/dev/null)" in
+		Darwin)
+			_etd="$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null)" || return 1
+			_etd="${_etd%/}"
+			[ -n "$_etd" ] || return 1
+			printf '%s\n' "$_etd"
+			;;
+		Linux | *BSD) printf '/tmp\n' ;;
+		*) return 1 ;;
+	esac
+	return 0
+}
+
+# ci_engine_export_lock_path : the advisory lock file that serializes engine
+# exports sharing ci_engine_temp_dir (see ci_export_build_inner). The lock
+# lives in that directory, so its scope is exactly the engine's collision
+# domain. CI_EXPORT_ENGINE_LOCK replaces the path; it exists for a caller
+# that already excludes other exporters, such as the self-test case whose
+# first export holds the shared lock while a second one runs. Pointing it
+# anywhere else removes the protection.
+CI_ENGINE_EXPORT_LOCK_NAME="roadstorm-ci-engine-export.ci-lock"
+ci_engine_export_lock_path() {
+	if [ -n "${CI_EXPORT_ENGINE_LOCK:-}" ]; then
+		printf '%s\n' "$CI_EXPORT_ENGINE_LOCK"
+		return 0
+	fi
+	_eld="$(ci_engine_temp_dir)" || return 1
+	printf '%s/%s\n' "$_eld" "$CI_ENGINE_EXPORT_LOCK_NAME"
+}
+
+# ci_lock_tool : prints the advisory lock tool this host offers, flock(1) or
+# lockf(1), and returns 1 when it has neither.
+ci_lock_tool() {
+	for _clt in flock lockf; do
+		if command -v "$_clt" >/dev/null 2>&1; then
+			printf '%s\n' "$_clt"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# ci_engine_export_lock_take : the one way every export path in the repo
+# (ci.sh export, tools/export_smoke/run_export_smoke.sh) enters the engine.
+# Opens ci_engine_export_lock_path on fd 6 without truncating it and takes an
+# exclusive advisory lock, waiting at most CI_EXPORT_ENGINE_LOCK_WAIT seconds
+# (default 900), then failing closed. The caller runs the engine while fd 6 is
+# open and calls ci_engine_export_lock_release afterwards. The engine child
+# inherits fd 6 on purpose: a writer that outlives a killed caller keeps the
+# temp directory locked until it exits. Any other long-lived child started
+# while the lock is held (a timeout watchdog, say) must close fd 6, or it
+# keeps the lock after the release.
+#
+# On success sets CI_ENGINE_LOCK_FILE and CI_ENGINE_LOCK_WAITED (seconds).
+# On failure returns 1 with fd 6 closed, CI_ENGINE_LOCK_REASON set to
+# engine-lock-path, lock-path-invalid, lock-tool-missing, lock-open-failed or
+# lock-timeout, and CI_ENGINE_LOCK_DETAIL a one-line explanation for the
+# caller to print in its own format.
+CI_ENGINE_EXPORT_LOCK_WAIT_DEFAULT=900
+CI_ENGINE_LOCK_FILE=""
+CI_ENGINE_LOCK_WAIT=""
+CI_ENGINE_LOCK_TOOL=""
+CI_ENGINE_LOCK_WAITED=0
+CI_ENGINE_LOCK_REASON=""
+CI_ENGINE_LOCK_DETAIL=""
+ci_engine_export_lock_take() {
+	CI_ENGINE_LOCK_FILE=""
+	CI_ENGINE_LOCK_TOOL=""
+	CI_ENGINE_LOCK_WAITED=0
+	CI_ENGINE_LOCK_REASON=""
+	CI_ENGINE_LOCK_DETAIL=""
+	CI_ENGINE_LOCK_WAIT="${CI_EXPORT_ENGINE_LOCK_WAIT:-$CI_ENGINE_EXPORT_LOCK_WAIT_DEFAULT}"
+	if ! CI_ENGINE_LOCK_FILE="$(ci_engine_export_lock_path)"; then
+		CI_ENGINE_LOCK_FILE=""
+		CI_ENGINE_LOCK_REASON="engine-lock-path"
+		CI_ENGINE_LOCK_DETAIL="cannot determine the engine's export staging directory on $(uname -s); refusing to export without the engine export lock"
+		return 1
+	fi
+	if [ -L "$CI_ENGINE_LOCK_FILE" ] || { [ -e "$CI_ENGINE_LOCK_FILE" ] && [ ! -f "$CI_ENGINE_LOCK_FILE" ]; }; then
+		CI_ENGINE_LOCK_REASON="lock-path-invalid"
+		CI_ENGINE_LOCK_DETAIL="refusing a symlink or non-regular engine export lock path: $CI_ENGINE_LOCK_FILE (remove or replace it manually)"
+		return 1
+	fi
+	if ! CI_ENGINE_LOCK_TOOL="$(ci_lock_tool)"; then
+		CI_ENGINE_LOCK_TOOL=""
+		CI_ENGINE_LOCK_REASON="lock-tool-missing"
+		CI_ENGINE_LOCK_DETAIL="neither flock(1) nor lockf(1) is available; refusing to export without the engine export lock"
+		return 1
+	fi
+	# Probe the open in a subshell first: a failed redirection on `exec` exits
+	# dash, and `command exec` inside a function crashes macOS /bin/sh (bash
+	# 3.2.57, measured: abort before the next command).
+	if ! ( : >>"$CI_ENGINE_LOCK_FILE" ) 2>/dev/null; then
+		CI_ENGINE_LOCK_REASON="lock-open-failed"
+		CI_ENGINE_LOCK_DETAIL="cannot open the engine export lock $CI_ENGINE_LOCK_FILE"
+		return 1
+	fi
+	exec 6>>"$CI_ENGINE_LOCK_FILE"
+	_elt_t0="$(date +%s)"
+	if [ "$CI_ENGINE_LOCK_TOOL" = flock ]; then
+		_elt_err="$(flock -x -w "$CI_ENGINE_LOCK_WAIT" 6 2>&1)"
+	else
+		_elt_err="$(lockf -s -t "$CI_ENGINE_LOCK_WAIT" 6 2>&1)"
+	fi
+	_elt_rc=$?
+	if [ "$_elt_rc" -ne 0 ]; then
+		exec 6>&-
+		CI_ENGINE_LOCK_REASON="lock-timeout"
+		CI_ENGINE_LOCK_DETAIL="timed out after ${CI_ENGINE_LOCK_WAIT}s waiting for lock $CI_ENGINE_LOCK_FILE (tool $CI_ENGINE_LOCK_TOOL rc $_elt_rc); another export is still active or the lock path is not writable${_elt_err:+: $_elt_err}"
+		return 1
+	fi
+	CI_ENGINE_LOCK_WAITED=$(($(date +%s) - _elt_t0))
+	return 0
+}
+
+ci_engine_export_lock_release() {
+	exec 6>&-
 }
 
 # ci_templates_env_dir : prints $GODOT_TEMPLATES_DIR when it names an existing
