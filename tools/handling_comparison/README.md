@@ -1,5 +1,22 @@
 # M1.7 handling-comparison laboratory
 
+> **Retired on 0d73387, not registered in `tools/ci/labs.list`.** This lab
+> maps 13 motor fields without the J07 friction group, so since `e9729b2` it
+> measures a tuning no product path uses; its drift and slip schedules hold
+> a speed setpoint of drift damping times corner radius, a premise the J07
+> model removed (`docs/evidence/m1-handling-model-decision-20261203.md`,
+> problem 3), and its surge legs expect DriveLab's pre-J26 clean-exit
+> trigger (`1c6a1b7`). On 0d73387 107 of 557 checks failed. The J39
+> laboratory (`tools/grip_drift_comparison/`, registry row
+> `grip_drift_full`) measures grip, drift, slip band and surge on the same
+> fixtures with the product tuning and controllers built for the J07 model.
+> Its no-handbrake drift controls, full-blend and repeat checks run on the
+> product tuning in `calibration_hairpin_sustained`
+> (`tools/calibration_hairpin_physical_lab/`). The side-by-side check list
+> is in
+> `docs/evidence/quarantine-handling-20261206.md`. The text below describes
+> the lab as it was before retirement.
+
 A headless laboratory that runs the three stock starter cars through the
 authored sweeper and hairpin fixtures on the real `DriveLab`
 `ArcadeMotor`/`AutomaticGearbox`/`MotorBodyAdapter` commit path, and reports

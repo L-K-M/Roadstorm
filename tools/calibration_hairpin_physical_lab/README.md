@@ -12,7 +12,9 @@ committed 60 Hz physical ticks through the ordinary
   reconciliation, ground contact and the committed state.
 - `hairpin_sustained_run_probe.gd` / `.tscn` drive the whole manoeuvre: a
   sustained drift line through the 180-degree corner and a matched grip line,
-  each followed onto the authored exit straight, with per-tick telemetry.
+  each followed onto the authored exit straight, with per-tick telemetry. The
+  same probe repeats the drift line for an exact repeat check and runs the
+  no-handbrake controls for the three starters on the sweeper and hairpin bays.
 
 Neither case is a turn, handling, lap-time, pace, fixture-performance, drift/grip
 parity or M1.7 acceptance test. The handling comparison and the
@@ -23,13 +25,13 @@ capability-labelled motion/control review remain separate work.
 | Path | Role |
 | --- | --- |
 | `hairpin_first_tick_probe.gd` / `.tscn` | committed one-tick first-tick diagnostic |
-| `hairpin_sustained_run_probe.gd` / `.tscn` | sustained drift/grip physical run and measurement |
+| `hairpin_sustained_run_probe.gd` / `.tscn` | sustained drift/grip physical run and measurement, drift repeat, no-handbrake controls |
 | `failure_probe.gd` | deliberate failing-check control for the first-tick reporting path |
 | `sustained_failure_probe.gd` | deliberate failing-check control for the sustained reporting path |
 | `run_validation.sh` | isolated frozen-source runner, engine gate and output gate |
 
 Helper logic lives under `tools/calibration_hairpin_path_lab/` and
-`tools/handling_comparison/`; those directories are read-only inputs here and
+`tools/grip_drift_comparison/`; those directories are read-only inputs here and
 are never modified by this lab.
 
 ## Authored input
@@ -47,26 +49,67 @@ only a bounded window around the previous station.
 ## Sustained case
 
 The sustained case maps `content/cars/starter/comet.json`
-(`car.balanced_starter`) through the committed `HandlingRecipeMapper` into an
-`ArcadeMotor.MotorTuning` and installs it through `DriveLab.configure()`. Every
-motor field asserted against the recipe is copied unchanged; this lab tunes,
-scales or substitutes no coefficient. The committed `DriftPhaseModel` and its
-laboratory tuning remain the committed DriveLab ownership described in
-`src/laboratory/drive_lab.gd`.
+(`car.balanced_starter`) through the committed `HandlingRecipeMapper` and
+`RaceRecipeTuning.from_handling`, with the declared stock top speed as surge
+cap, exactly as Practice does (`DriveLab.apply_selected_car`), and installs it
+through `DriveLab.configure()`. Every projected motor field, including the J07
+friction group (`lateral_grip`, `drift.rotation`, stability ceiling), is
+asserted against the typed handling and the recipe; this lab tunes, scales or
+substitutes no coefficient. The committed `DriftPhaseModel` and its laboratory
+tuning remain the committed DriveLab ownership described in
+`src/laboratory/drive_lab.gd`. No route qualification context is supplied, so
+DriveLab grants no surge.
 
-Two matched lines share one spawn pose, one committed `CalibrationDriver`, one
-ordered station stream and one real 60 Hz tick loop:
+Two matched lines share one spawn pose, one ordered station stream and one
+real 60 Hz tick loop:
 
-- **drift**: `HandlingSlipSchedule` requests one true handbrake rising edge and
-  holds a signed 20 degree slip target inside the authored 12-40 degree useful
-  band. Its sustained cornering setpoint is the authored drift lateral damping
-  times the authored 30 m corner radius (`0.28 rad/s * 30 m = 8.4 m/s`),
-  because the committed motor rotates the travel direction at exactly the drift
-  damping rate once the slip exceeds the one-tick correction cap. The 18 m/s
-  authored speed is the rolling start at station 0; the schedule manages speed
-  down to the sustainable cornering point before the corner.
+- **drift**: the committed J39 drift controller
+  (`tools/grip_drift_comparison/style_controller.gd` 1.0.0) on the authored
+  centerline with the speed-profile parameter J39 selected for stock Comet on
+  this hairpin (`a = 8.25 m/s^2`, usage 0;
+  `docs/evidence/grip-drift-comparison-20261206.md`). It taps the handbrake
+  with full steer into the turn 0.2 s before the corner, holds the nose 25
+  degrees inside the travel direction while the drift model is in ENTRY or
+  SUSTAINED, steers the line with throttle, and unwinds at the corner's exit
+  heading.
 - **grip**: the ordinary calibration follower only. No handbrake tap reaches
   the committed drift model, so it stays in `GRIP` with zero peak blend.
+
+The drift line must also reach full drift influence (peak blend at least
+0.99), and a second drift line in the same process must commit an identical
+per-tick trace (`drift_repeat_agreement`).
+
+## No-handbrake controls
+
+The `no_handbrake_controls` case replaces the retired handling comparison's
+`DRIFT_CONTROL` cells on the product tuning. For each starter (Comet, Sparrow,
+Slidewinder) on the J39 sweeper and hairpin tracks in their DriveLab bays, the
+car is installed by Practice's own `DriveLab.apply_selected_car` (checked equal
+to the J39 car-setup projection) and driven by the committed J39 grip
+controller at J39's stock grip selection (line usage 0.5; `a` from
+`docs/evidence/grip-drift-comparison-20261206.md`) with no handbrake. The
+control holds when the run reaches the authored finish clean (whole rotated
+hull on the road, grounded every tick, no contact) and the drift model never
+leaves `GRIP`: no entry event, no `ENTRY` or `SUSTAINED` tick, peak blend
+exactly zero, final phase `GRIP`, no refusal.
+
+Each control has a forced-drift twin: the same car and start driven by the
+J39 drift controller at J39's stock drift selection (one handbrake tap, then a
+held drift). The twin must enter on the handbrake, sustain at least 30 ticks
+at full blend and recover to `GRIP`, and the control predicate must reject it,
+so a control cannot pass by measuring nothing.
+
+Until `e9729b2` the drift line used the handling comparison's slip schedule,
+whose sustained speed setpoint was the drift lateral damping times the corner
+radius (0.28 rad/s x 30 m = 8.4 m/s), and a tuning of 13 hand-copied motor
+fields without the friction group. The J07 model
+(`docs/evidence/m1-handling-model-decision-20261203.md`) removed the premise
+that the travel direction turns at exactly the drift damping rate, and the
+J25 recipes (`docs/evidence/wave3-j25-20261203.md`) raised Comet's drift
+damping to 3.0 rad/s, so the setpoint became 90 m/s and the legacy tuning
+held zero slip; the drift line left the road. The case now uses the product
+tuning and the controller built for the J07 model
+(`docs/evidence/quarantine-handling-20261206.md`).
 
 Per committed tick the case records station, speed, forward speed, slip angle,
 drift phase and phase name, drift blend, advisory stability factor, transition
@@ -181,11 +224,14 @@ including successful runs.
 
 ## Limits
 
-- Two bounded local physical cases: one committed tick, and two complete
-  scripted lines at one stock car recipe. No turn-quality, handling, grip/drift
+- Bounded local physical cases: one committed tick, the drift line (twice)
+  and grip line at one stock car recipe, and the controls and twins at the
+  three stock starters on two fixtures. No turn-quality, handling, grip/drift
   parity, lap-time, pace, fixture-performance or M1.7 acceptance claim.
-- The 18 m/s profile is the authored rolling start; the sustained drift
-  operating point follows the authored drift lateral damping and corner radius.
+- The 18 m/s profile is the authored rolling start; the drift line's speed
+  follows the J39 controller's profile, and the grip line is the calibration
+  follower at the authored 18 m/s, so the reported elapsed-time and speed
+  deltas are not a grip-versus-drift pace comparison (J39 is).
 - One pinned local engine; no cross-version or cross-host determinism claim.
 - The private `_sample_bay` / spawn-field bridge and the ordered-station tracker
   are labelled provisional seams, not stable production APIs.

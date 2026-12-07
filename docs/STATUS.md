@@ -2358,3 +2358,18 @@ collision; race traces are unchanged and only Riviera's RaceWorld scene
 digest changes. StepFun and DeepSeek found no important issues (GLM failed
 twice to finish). No human has reviewed the captures.
 [Evidence](evidence/spectacles-riviera-20261206.md).
+
+Quarantined handling labs: all four leave quarantine without product
+changes. `car_content_mapping` and `calibration_hairpin_sustained` were
+stale after the J25 friction projection (`e9729b2`) and now pass in the
+fast tier; the hairpin probe drives the Practice projection with the J39
+controllers and adds product-tuning no-handbrake controls for all three
+starters on the sweeper and hairpin, each with a forced-drift twin that
+must be rejected. `wall_impact` was stale after the lateral grip motor
+(`e066ea2`): its three real-Jolt cases were re-picked from an 18,944
+scenario sweep with tolerances unchanged, and it runs in the extended tier
+because the intermittent Jolt job-system warning (R7) can still fail it.
+`handling_comparison` is retired: its valid checks are covered by the J39
+comparison, the mapping and starter-grip labs and the handling tests.
+StepFun's important finding was applied; DeepSeek found none.
+[Evidence](evidence/quarantine-handling-20261206.md).

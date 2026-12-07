@@ -9,17 +9,38 @@ extends Node
 ## content/cars/starter/comet.json through the committed HandlingRecipeMapper
 ## into an ArcadeMotor.MotorTuning, then installs that tuning through
 ## DriveLab.configure(). No product coefficient is tuned, scaled or substituted.
+## The tuning is the complete Practice projection (`DriveLab.apply_selected_car`:
+## `RaceRecipeTuning.from_handling` with the J07 friction group and the stock
+## top speed as surge cap), not a hand-picked subset of fields.
 ##
-## Two matched lines share one start pose, one committed CalibrationDriver,
-## one ordered station stream and one real 60 Hz tick loop:
-##   * drift: HandlingSlipSchedule requests a true handbrake rising edge and
-##     holds a signed 20 degree slip target inside the useful 12-40 degree band;
-##     its sustained cornering setpoint is the authored drift lateral damping
-##     times the authored 30 m corner radius, because the committed motor
-##     rotates the travel direction at exactly the drift damping rate once the
-##     slip exceeds the one-tick correction cap.
-##   * grip: the ordinary calibration follower only; no handbrake tap, so the
-##     committed DriftPhaseModel never leaves GRIP.
+## Two matched lines share one start pose, one ordered station stream and one
+## real 60 Hz tick loop:
+##   * drift: the committed J39 drift controller
+##     (tools/grip_drift_comparison/style_controller.gd 1.0.0) on the authored
+##     centerline with the speed-profile parameter J39 selected for stock Comet
+##     on this hairpin. It taps the handbrake with full steer into the turn
+##     0.2 s before the corner, holds the nose 25 degrees inside the travel
+##     direction while the drift model is in ENTRY or SUSTAINED, and unwinds
+##     at the corner's exit heading. The line previously used the handling
+##     comparison's slip schedule, whose sustained speed setpoint (drift
+##     lateral damping times corner radius) relied on the pre-J07 motor
+##     rotating the travel direction at exactly the drift damping rate; J07
+##     (docs/evidence/m1-handling-model-decision-20261203.md) replaced that
+##     model and e9729b2 recalibrated the recipes, so from then on the
+##     setpoint was 90 m/s and the drift line left the road.
+##   * grip: the ordinary CalibrationDriver follower only; no handbrake tap, so
+##     the committed DriftPhaseModel never leaves GRIP.
+## The drift line runs a second time and must commit an identical trace.
+##
+## No-handbrake controls (they replace the retired handling comparison's
+## `DRIFT_CONTROL` cells on the product tuning): each starter, installed by
+## `DriveLab.apply_selected_car`, drives the J39 sweeper and hairpin tracks in
+## their DriveLab bays with the J39 grip controller at J39's stock grip
+## selection and no handbrake. Each must finish clean (whole hull on the road,
+## grounded, no contact) with the drift model never leaving GRIP: no entry
+## event, no ENTRY or SUSTAINED tick, peak blend exactly zero. A forced twin
+## per control drives the same car and start with the J39 drift controller;
+## it must sustain a full-blend drift and the same predicate must reject it.
 ##
 ## Progress is caller-ordered. The committed hairpin source refuses a nearest
 ## point route lookup because the exit leg runs back parallel to the approach;
@@ -36,16 +57,24 @@ const SourceScript := preload(
 const DriverScript := preload("res://src/calibration/calibration_driver.gd")
 const AdapterScript := preload("res://src/simulation/motor_body_adapter.gd")
 const DriveLabScript := preload("res://src/laboratory/drive_lab.gd")
-const MotorScript := preload("res://src/simulation/arcade_motor.gd")
 const HandlingMapperScript := preload("res://src/data/handling_recipe_mapper.gd")
+const RecipeTuningScript := preload("res://src/race/race_recipe_tuning.gd")
 const DriftPhaseModelScript := preload("res://src/simulation/drift_phase_model.gd")
-const SlipScheduleScript := preload(
-	"res://tools/handling_comparison/slip_schedule.gd"
-)
+const TrackFactoryScript := preload("res://tools/grip_drift_comparison/track_factory.gd")
+const LineScript := preload("res://tools/grip_drift_comparison/limit_line.gd")
+const ControllerScript := preload("res://tools/grip_drift_comparison/style_controller.gd")
+const FixtureRunnerScript := preload("res://tools/grip_drift_comparison/fixture_runner.gd")
+const CarSetupScript := preload("res://tools/grip_drift_comparison/car_setup.gd")
 
 const DRIVE_LAB_SCENE_PATH := "res://scenes/laboratory/drive_lab.tscn"
 const CAR_RECIPE_PATH := "res://content/cars/starter/comet.json"
 const HAIRPIN_BAY_ID := "hairpin"
+## J39 selection for stock Comet on the hairpin: drift line usage 0 (the
+## authored centerline) and speed-profile parameter a = 8.25 m/s^2
+## (docs/evidence/grip-drift-comparison-20261206.md, hairpin Comet stock row).
+const DRIFT_CONTROLLER_VERSION := "1.0.0"
+const DRIFT_LINE_USAGE := 0.0
+const DRIFT_PROFILE_A_M_S2 := 8.25
 
 ## Authored rolling-start speed from fixtures/handling/hairpin.json.
 const ENTRY_SPEED_M_S := 18.0
@@ -60,8 +89,8 @@ const SETTLE_FRAMES := 10
 const CLEANUP_FRAMES := 8
 ## Mirrors DriveLab.HULL_REST_CLEARANCE_M (0.02 m).
 const HULL_REST_CLEARANCE_M := 0.02
-## Hard bound for one line. The authored course is ~154 m; at the drift
-## operating point the run needs roughly 1000 committed ticks.
+## Hard bound for one line. The authored course is ~154 m; both lines need
+## under 600 committed ticks.
 const RUN_TICK_BUDGET := 2400
 ## Stop this far before the authored finish sample so the final committed state
 ## is still on the authored exit straight.
@@ -76,6 +105,27 @@ const MIN_SUSTAINED_BAND_FRACTION := 0.9
 ## A retained exit speed must keep at least this fraction of the corner-entry
 ## speed. It is a reporting bound, not a tuning target.
 const MIN_EXIT_SPEED_FRACTION := 0.5
+## A sustained drift must reach full drift influence (the retired handling
+## comparison's `peak_blend_at_sustained` bound).
+const MIN_SUSTAINED_PEAK_BLEND := 0.99
+
+## No-handbrake controls: every starter through the Practice projection on the
+## J39 sweeper and hairpin tracks, driven by the committed J39 grip controller
+## at the grip selection J39 recorded for that stock car and fixture (line
+## usage 0.5 and speed-profile parameter a in m/s^2). Each forced-drift twin
+## uses the committed J39 drift controller at J39's drift selection (line usage
+## 0). Both from docs/evidence/grip-drift-comparison-20261206.md, stock rows.
+const CONTROL_FIXTURES: Array = ["sweeper", "hairpin"]
+const CONTROL_GRIP_LINE_USAGE := 0.5
+const CONTROL_GRIP_A_M_S2 := {
+	"sweeper": {"car.balanced_starter": 14.25, "car.sparrow": 15.5, "car.slidewinder": 16.5},
+	"hairpin": {"car.balanced_starter": 13.5, "car.sparrow": 14.0, "car.slidewinder": 13.25},
+}
+const FORCED_DRIFT_LINE_USAGE := 0.0
+const FORCED_DRIFT_A_M_S2 := {
+	"sweeper": {"car.balanced_starter": 9.0, "car.sparrow": 9.75, "car.slidewinder": 8.25},
+	"hairpin": {"car.balanced_starter": 8.25, "car.sparrow": 9.0, "car.slidewinder": 7.5},
+}
 
 const SUMMARY_SCHEMA := "roadstorm.m17_hairpin_sustained_run.summary.v1"
 
@@ -157,6 +207,17 @@ func _run() -> void:
 	_compare_lines(drift_case, drift_run, grip_run)
 	_record_case(drift_case)
 	_record_case(grip_case)
+
+	var repeat_case := SustainedCase.new()
+	repeat_case.name = "drift_repeat_agreement"
+	var repeat_run := await _run_line(repeat_case, "drift_repeat", prepared, true)
+	_check_repeat(repeat_case, drift_run, repeat_run)
+	_record_case(repeat_case)
+
+	var control_case := SustainedCase.new()
+	control_case.name = "no_handbrake_controls"
+	await _case_no_handbrake_controls(control_case)
+	_record_case(control_case)
 	_finish_summary()
 
 
@@ -187,7 +248,8 @@ func _finish_summary() -> void:
 		"scope": (
 			"one real DriveLab car through the authored HandlingLab hairpin bay "
 			+ "with the committed product drift coefficients and DriftPhaseModel; "
-			+ "drift and grip lines only"
+			+ "drift, drift repeat and grip lines, plus no-handbrake controls and "
+			+ "forced-drift twins for the three starters on the sweeper and hairpin bays"
 		),
 		"car": "car.balanced_starter",
 		"bay_id": HAIRPIN_BAY_ID,
@@ -310,31 +372,22 @@ func _case_identity(c: SustainedCase) -> Dictionary:
 		"identity.recipe_max_yaw_rate_exact"
 	)
 
-	var curve: Array = []
-	for point in handling.get_acceleration_points():
-		curve.append(
-			MotorScript.SpeedAccelerationPoint.make(
-				float(point.speed_m_s), float(point.acceleration_m_s2)
-			)
-		)
-	var tuning := MotorScript.MotorTuning.make(
-		curve,
-		float(handling.braking_acceleration_m_s2),
-		float(handling.drag_aerodynamic),
-		float(handling.drag_rolling),
-		float(handling.yaw_gain_grip),
-		float(handling.max_yaw_rate_rad_s),
-		float(handling.lateral_damping_grip_per_s),
-		float(handling.reverse_trigger_speed_m_s),
-		float(handling.reverse_hold_time_s),
-		float(handling.reverse_acceleration_m_s2),
-		float(handling.reverse_top_speed_m_s),
-		float(handling.yaw_gain_drift),
-		float(handling.lateral_damping_drift_per_s),
-	)
+	# The Practice projection (DriveLab.apply_selected_car): every motor field
+	# of the typed handling, including the J07 friction group, plus the stock
+	# top speed as surge cap.
+	var tuning = RecipeTuningScript.from_handling(handling)
 	c.check(tuning != null and tuning.is_valid(), "identity.motor_tuning_valid")
 	if tuning == null or not tuning.is_valid():
 		return {}
+	var top_speed_m_s := float(recipe["engine"]["top_speed_kmh"]) / 3.6
+	tuning.surge_speed_cap_m_s = top_speed_m_s
+	var projected: Dictionary = handling.to_motor_tuning_fields()
+	projected.erase("acceleration_curve")
+	for field in projected:
+		c.close(
+			float(tuning.get(field)), float(projected[field]), 0.0,
+			"identity.motor_%s_matches_handling" % field
+		)
 	c.close(
 		float(tuning.yaw_gain_grip), authored_yaw_gain_grip, 0.0,
 		"identity.motor_yaw_gain_grip_matches_recipe"
@@ -351,26 +404,44 @@ func _case_identity(c: SustainedCase) -> Dictionary:
 		float(tuning.lateral_damping_drift_per_s), authored_lateral_drift, 0.0,
 		"identity.motor_lateral_damping_drift_matches_recipe"
 	)
+	var recipe_friction: Dictionary = recipe_handling["lateral_grip"]
+	c.close(
+		float(tuning.lateral_accel_grip_m_s2), float(recipe_friction["grip_m_s2"]), 0.0,
+		"identity.motor_lateral_accel_grip_matches_recipe"
+	)
+	c.close(
+		float(tuning.lateral_accel_drift_m_s2), float(recipe_friction["drift_m_s2"]), 0.0,
+		"identity.motor_lateral_accel_drift_matches_recipe"
+	)
+	c.check(tuning.has_lateral_limits(), "identity.motor_friction_model_active")
 
-	var corner_radius := SourceScript.EXPECTED_ARC_RADIUS_M
-	var drift_operating_speed := authored_lateral_drift * corner_radius
-	var plan: Dictionary = SlipScheduleScript.make_plan(
-		path,
-		SourceScript.EXPECTED_APPROACH_LENGTH_M,
-		SourceScript.EXPECTED_APPROACH_LENGTH_M + SourceScript.EXPECTED_ARC_LENGTH_M,
-		drift_operating_speed
+	# The drift line: the committed J39 controller on the J39 hairpin track,
+	# which samples the same authored fixture at 1 m in the bay's frame.
+	var built_track: Dictionary = TrackFactoryScript.build(HAIRPIN_BAY_ID)
+	c.check(bool(built_track.get("ok", false)), "identity.drift_track_built")
+	if not bool(built_track.get("ok", false)):
+		return {}
+	var track = built_track["track"]
+	var track_origin: Vector2 = TrackFactoryScript.drive_lab_origin(HAIRPIN_BAY_ID)
+	c.close(
+		track_origin.distance_to(AdapterScript.world_vector_to_road(SourceScript.EXPECTED_ORIGIN)),
+		0.0, 1e-9, "identity.drift_track_origin_is_hairpin_spawn"
 	)
 	c.close(
-		absf(float(plan.get("target_slip_deg", 0.0))),
-		SlipScheduleScript.TARGET_SLIP_DEG,
-		0.0,
-		"identity.slip_target_inside_useful_band"
+		float(track.finish_s_m), SourceScript.EXPECTED_TOTAL_LENGTH_M, 1e-3,
+		"identity.drift_track_length_matches_path"
 	)
-	c.close(
-		float(plan.get("target_speed_m_s", NAN)),
-		drift_operating_speed,
-		1e-9,
-		"identity.slip_speed_setpoint_equals_drift_damping_times_radius"
+	c.equal(int(track.corners.size()), 1, "identity.drift_track_has_one_corner")
+	var line = LineScript.new()
+	line.build(track, DRIFT_LINE_USAGE)
+	c.equal(
+		String(ControllerScript.VERSION), DRIFT_CONTROLLER_VERSION,
+		"identity.drift_controller_version"
+	)
+	c.check(
+		ControllerScript.TARGET_SLIP_DEG >= SLIP_BAND_MIN_DEG
+			and ControllerScript.TARGET_SLIP_DEG <= SLIP_BAND_MAX_DEG,
+		"identity.drift_controller_slip_target_inside_useful_band"
 	)
 
 	c.measurements["car_id"] = String(recipe.get("car_id", ""))
@@ -383,9 +454,24 @@ func _case_identity(c: SustainedCase) -> Dictionary:
 		"lateral_damping_drift_per_s": authored_lateral_drift,
 		"max_yaw_rate_rad_s": float(handling.max_yaw_rate_rad_s),
 	}
-	c.measurements["drift_operating_speed_m_s"] = drift_operating_speed
-	c.measurements["slip_plan"] = plan.duplicate(true)
-	return {"path": path, "tuning": tuning, "plan": plan}
+	c.measurements["friction"] = {
+		"lateral_accel_grip_m_s2": float(tuning.lateral_accel_grip_m_s2),
+		"lateral_accel_drift_m_s2": float(tuning.lateral_accel_drift_m_s2),
+		"understeer_scrub_m_s2": float(tuning.understeer_scrub_m_s2),
+		"drift_rotation_base": float(tuning.drift_rotation_base),
+		"stability_slip_ceiling_deg": float(tuning.stability_slip_ceiling_deg),
+		"surge_speed_cap_m_s": float(tuning.surge_speed_cap_m_s),
+	}
+	c.measurements["drift_controller"] = {
+		"version": DRIFT_CONTROLLER_VERSION,
+		"line_usage": DRIFT_LINE_USAGE,
+		"profile_a_m_s2": DRIFT_PROFILE_A_M_S2,
+		"target_slip_deg": ControllerScript.TARGET_SLIP_DEG,
+	}
+	return {
+		"path": path, "tuning": tuning, "track": track, "line": line,
+		"track_origin": track_origin,
+	}
 
 
 # --- Cases 2 and 3: the two matched physical lines -------------------------
@@ -408,10 +494,15 @@ func _run_line(
 	}
 	var path = prepared["path"]
 	var tuning = prepared["tuning"]
-	var schedule = null
+	var controller = null
+	var track_origin: Vector2 = prepared["track_origin"]
 	if drift_enabled:
-		schedule = SlipScheduleScript.new(prepared["plan"])
-	out["schedule"] = SlipScheduleScript.SCHEDULE_ID if drift_enabled else "calibration_driver"
+		controller = ControllerScript.new()
+		controller.setup(
+			ControllerScript.Style.DRIFT, prepared["track"], prepared["line"],
+			DRIFT_PROFILE_A_M_S2
+		)
+	out["schedule"] = "j39_drift_controller" if drift_enabled else "calibration_driver"
 
 	var packed: PackedScene = load(DRIVE_LAB_SCENE_PATH)
 	c.check(packed != null, label + ".drive_lab_scene_loaded")
@@ -526,8 +617,14 @@ func _run_line(
 			break
 		accepted_decisions += 1
 		var command = decision.command
-		if drift_enabled and schedule != null:
-			var scheduled = schedule.command_from_state(state, decision, before_station)
+		if drift_enabled and controller != null:
+			# The controller works in the J39 track frame, the bay frame
+			# translated to the hairpin spawn.
+			var local_state = state.copy()
+			local_state.position_m -= track_origin
+			var scheduled = controller.decide(
+				local_state, before_station, int(lab.drift_phase), ticks
+			)
 			if scheduled == null:
 				c.check(false, label + ".drift_schedule_command_tick_%d" % ticks)
 				stop_reason = "drift_schedule_refused"
@@ -802,6 +899,10 @@ func _check_drift_line(
 		is_finite(float(stats["peak_abs_slip_deg"])) and float(stats["peak_abs_slip_deg"]) > 0.0,
 		label + ".peak_sustained_slip_positive"
 	)
+	c.check(
+		float(stats["peak_blend"]) >= MIN_SUSTAINED_PEAK_BLEND,
+		label + ".peak_blend_full_at_sustained"
+	)
 	c.check(bool(stats["grip_restored"]), label + ".grip_restored_after_drift")
 	c.equal(
 		int(stats["final_phase"]), DriftPhaseModelScript.Phase.GRIP,
@@ -877,6 +978,331 @@ func _compare_lines(c: SustainedCase, drift_run: Dictionary, grip_run: Dictionar
 		float(grip_run.get("max_abs_lateral_error_m", INF)) <= ROAD_HALF_WIDTH_M
 		and int(grip_run.get("wall_contact_ticks", -1)) == 0
 	)
+
+
+# --- Repeat agreement ------------------------------------------------------
+
+
+## The drift line run a second time in the same process must commit the same
+## per-tick trace (the retired handling comparison's repeat check, here exact).
+func _check_repeat(c: SustainedCase, first: Dictionary, second: Dictionary) -> void:
+	c.check(
+		bool(first.get("completed", false)) and bool(second.get("completed", false)),
+		"repeat.both_drift_runs_completed"
+	)
+	c.equal(int(second.get("ticks", -1)), int(first.get("ticks", -2)), "repeat.same_tick_count")
+	var first_digest := _trace_digest(first.get("trace", []))
+	var second_digest := _trace_digest(second.get("trace", []))
+	c.equal(second_digest, first_digest, "repeat.identical_committed_trace")
+	c.close(
+		float(second.get("logical_drive_time_s", NAN)),
+		float(first.get("logical_drive_time_s", NAN)),
+		1e-6,
+		"repeat.elapsed_time_within_tolerance"
+	)
+	c.measurements.erase("trace")
+	c.measurements["first_trace_sha256"] = first_digest
+	c.measurements["second_trace_sha256"] = second_digest
+
+
+func _trace_digest(trace: Array) -> String:
+	var context := HashingContext.new()
+	context.start(HashingContext.HASH_SHA256)
+	context.update(var_to_bytes(trace))
+	return context.finish().hex_encode()
+
+
+# --- No-handbrake controls -------------------------------------------------
+
+
+## Replaces the retired handling comparison's `DRIFT_CONTROL` cells on the
+## product tuning. Each starter, installed by the Practice path
+## (`DriveLab.apply_selected_car`), drives the J39 sweeper and hairpin with the
+## committed J39 grip controller and no handbrake. The control holds when the
+## run is clean and the drift model never leaves GRIP: no entry event, no ENTRY
+## or SUSTAINED tick, peak blend exactly zero, final phase GRIP, no refusal.
+## A forced twin drives the same car, fixture and start with the committed J39
+## drift controller (one handbrake tap with full steer into the corner, then a
+## held drift); it must enter, sustain at least half a second at full blend and
+## recover, and the same predicate must reject it, so a control cannot pass
+## because it measures nothing.
+func _case_no_handbrake_controls(c: SustainedCase) -> void:
+	var loaded: Dictionary = CarSetupScript.load_cars()
+	c.check(bool(loaded.get("ok", false)), "controls.starter_projections_loaded")
+	if not bool(loaded.get("ok", false)):
+		c.measurements["car_setup_error"] = String(loaded.get("error", ""))
+		return
+	var cars: Dictionary = loaded["cars"]
+	var runs := {}
+	for fixture_id in CONTROL_FIXTURES:
+		var built: Dictionary = TrackFactoryScript.build(fixture_id)
+		c.check(bool(built.get("ok", false)), "controls.%s.track_built" % fixture_id)
+		if not bool(built.get("ok", false)):
+			continue
+		var track = built["track"]
+		c.equal(int(track.corners.size()), 1, "controls.%s.track_has_one_corner" % fixture_id)
+		var grip_line = LineScript.new()
+		grip_line.build(track, CONTROL_GRIP_LINE_USAGE)
+		var drift_line = LineScript.new()
+		drift_line.build(track, FORCED_DRIFT_LINE_USAGE)
+		for car_id in CarSetupScript.CAR_ORDER:
+			var grip_a := float(CONTROL_GRIP_A_M_S2[fixture_id][car_id])
+			var drift_a := float(FORCED_DRIFT_A_M_S2[fixture_id][car_id])
+			var stock = cars[car_id]["stock"]
+			var prefix := "controls.%s.%s." % [fixture_id, car_id]
+			var control := await _run_control(
+				c, prefix + "control.", fixture_id, car_id, stock, track,
+				grip_line, grip_a, ControllerScript.Style.GRIP
+			)
+			_check_control(c, prefix + "control.", control)
+			var forced := await _run_control(
+				c, prefix + "forced.", fixture_id, car_id, stock, track,
+				drift_line, drift_a, ControllerScript.Style.DRIFT
+			)
+			_check_forced_twin(c, prefix + "forced.", forced)
+			runs["%s.%s" % [fixture_id, car_id]] = {
+				"grip_line_usage": CONTROL_GRIP_LINE_USAGE, "grip_a_m_s2": grip_a,
+				"drift_line_usage": FORCED_DRIFT_LINE_USAGE, "drift_a_m_s2": drift_a,
+				"control": control, "forced": forced,
+			}
+	c.measurements["runs"] = runs
+
+
+## Control predicate shared by the control and its forced twin.
+func _control_holds(run: Dictionary) -> bool:
+	return (
+		bool(run.get("clean", false))
+		and int(run.get("entry_event", -1)) == DriftPhaseModelScript.Event.NONE
+		and int(run.get("entry_ticks", -1)) == 0
+		and int(run.get("sustained_ticks", -1)) == 0
+		and float(run.get("peak_blend", NAN)) == 0.0
+		and int(run.get("final_phase", -1)) == DriftPhaseModelScript.Phase.GRIP
+		and int(run.get("refusals", -1)) == 0
+	)
+
+
+func _check_control(c: SustainedCase, prefix: String, run: Dictionary) -> void:
+	c.equal(int(run.get("handbrake_ticks", -1)), 0, prefix + "no_handbrake_input")
+	c.equal(String(run.get("stop_reason", "")), "finish_reached", prefix + "reached_authored_finish")
+	c.check(bool(run.get("grounded_every_tick", false)), prefix + "grounded_every_tick")
+	c.equal(int(run.get("contact_ticks", -1)), 0, prefix + "no_contacts")
+	c.equal(int(run.get("wall_contact_ticks", -1)), 0, prefix + "no_wall_contacts")
+	c.check(float(run.get("min_hull_margin_m", NAN)) >= 0.0, prefix + "whole_hull_on_road")
+	c.equal(
+		int(run.get("entry_event", -1)), DriftPhaseModelScript.Event.NONE,
+		prefix + "no_drift_entry_event"
+	)
+	c.equal(int(run.get("entry_ticks", -1)), 0, prefix + "never_in_drift_entry")
+	c.equal(int(run.get("sustained_ticks", -1)), 0, prefix + "never_sustained")
+	c.check(float(run.get("peak_blend", NAN)) == 0.0, prefix + "peak_blend_zero")
+	c.equal(
+		int(run.get("final_phase", -1)), DriftPhaseModelScript.Phase.GRIP,
+		prefix + "final_phase_grip"
+	)
+	c.equal(int(run.get("refusals", -1)), 0, prefix + "no_drift_refusals")
+	c.check(_control_holds(run), prefix + "control_predicate_holds")
+
+
+func _check_forced_twin(c: SustainedCase, prefix: String, run: Dictionary) -> void:
+	c.check(int(run.get("tap_tick", -1)) >= 0, prefix + "handbrake_tap_issued")
+	c.equal(int(run.get("handbrake_ticks", -1)), 1, prefix + "exactly_one_handbrake_tick")
+	c.equal(
+		int(run.get("entry_event", -1)), DriftPhaseModelScript.Event.DRIFT_ENTRY_HANDBRAKE,
+		prefix + "entry_is_handbrake"
+	)
+	c.check(
+		int(run.get("sustained_ticks", 0)) >= MIN_SUSTAINED_TICKS,
+		prefix + "sustained_at_least_half_second"
+	)
+	c.check(
+		float(run.get("peak_blend", 0.0)) >= MIN_SUSTAINED_PEAK_BLEND,
+		prefix + "peak_blend_full_at_sustained"
+	)
+	c.equal(
+		int(run.get("final_phase", -1)), DriftPhaseModelScript.Phase.GRIP,
+		prefix + "recovered_to_grip"
+	)
+	c.check(not _control_holds(run), prefix + "control_predicate_rejects_forced_drift")
+
+
+func _run_control(
+	c: SustainedCase, prefix: String, fixture_id: String, car_id: String, stock,
+	track, line, a_param: float, style: int
+) -> Dictionary:
+	var out := {
+		"completed": false, "stop_reason": "not_started", "ticks": 0,
+		"clean": false, "tap_tick": -1, "handbrake_ticks": 0,
+		"entry_event": DriftPhaseModelScript.Event.NONE, "entry_ticks": 0,
+		"sustained_ticks": 0, "peak_blend": 0.0,
+		"final_phase": DriftPhaseModelScript.Phase.GRIP, "refusals": 0,
+	}
+	var packed: PackedScene = load(DRIVE_LAB_SCENE_PATH)
+	var lab = packed.instantiate() if packed != null else null
+	c.check(lab != null, prefix + "drive_lab_instantiated")
+	if lab == null:
+		return out
+	var configured: bool = lab.configure(stock, lab.make_laboratory_config(), [])
+	c.check(configured, prefix + "drive_lab_configured")
+	if not configured:
+		lab.free()
+		return out
+	_holder.add_child(lab)
+	await _settle()
+	lab.set_auto_tick(false)
+	c.equal(int(lab.steps_called), 0, prefix + "settle_made_no_adapter_calls")
+	# The Practice path itself installs the car; it must equal the projection
+	# the J39 car setup builds (recipe, mapper, from_handling, surge cap).
+	var selected: bool = lab.apply_selected_car(car_id)
+	c.check(selected, prefix + "practice_selected_car_applied")
+	c.check(
+		selected and CarSetupScript.describe_tuning(lab.tuning) == CarSetupScript.describe_tuning(stock),
+		prefix + "practice_tuning_equals_projection"
+	)
+	if not selected or lab.failed or lab.halted:
+		await _teardown(lab)
+		return out
+
+	var origin: Vector2 = TrackFactoryScript.drive_lab_origin(fixture_id)
+	var spec = FixtureRunnerScript.RunSpec.new()
+	spec.track = track
+	var local: CarState = FixtureRunnerScript.make_tick0_state(spec)
+	var start_road: Vector2 = origin + local.position_m
+	lab.state.position_m = start_road
+	lab.state.heading_rad = local.heading_rad
+	lab.state.velocity_m_s = local.velocity_m_s
+	lab.state.grounded = true
+	lab.state.reverse_engaged = false
+	lab.state.reverse_hold_s = 0.0
+	lab.start_position_m = start_road
+	var support_y: float = lab.hull_shape.size.y * 0.5 + HULL_REST_CLEARANCE_M
+	var world_start: Vector3 = AdapterScript.road_vector_to_world(start_road)
+	lab.body.global_transform = Transform3D(
+		AdapterScript.basis_from_heading(local.heading_rad),
+		Vector3(world_start.x, support_y, world_start.z)
+	)
+	await get_tree().physics_frame
+	var start_ground := _ray_ground(lab.body, lab.body.global_transform.origin + Vector3.UP * 2.0)
+	c.equal(
+		String(start_ground.get("bay_id", "")), String(TrackFactoryScript.DRIVE_LAB_BAYS[fixture_id]),
+		prefix + "start_ground_is_fixture_bay"
+	)
+
+	var controller = ControllerScript.new()
+	controller.setup(style, track, line, a_param)
+	var station := 0.0
+	var index := 0
+	var ticks := 0
+	var grounded_ticks := 0
+	var contact_ticks := 0
+	var wall_contact_ticks := 0
+	var min_margin := INF
+	var max_abs_lateral := 0.0
+	var min_speed := INF
+	var max_speed := 0.0
+	var max_abs_slip := 0.0
+	var assisted_brake_edges := 0
+	var previous_brake := 0.0
+	var stop_reason := "budget_exhausted"
+	for tick in range(FixtureRunnerScript.tick_budget(spec)):
+		if lab.failed or lab.halted:
+			stop_reason = "laboratory_stopped"
+			break
+		var committed: CarState = lab.state.copy()
+		committed.position_m -= origin
+		var command: DriverCommand = controller.decide(committed, station, int(lab.drift_phase), tick)
+		if command == null:
+			stop_reason = "controller_refused"
+			break
+		if command.handbrake > 0.0:
+			out["handbrake_ticks"] = int(out["handbrake_ticks"]) + 1
+			if int(out["tap_tick"]) < 0:
+				out["tap_tick"] = tick
+		# Diagnostic only: Standard assist also enters on a rising brake edge
+		# while steering, so a failed control can be traced to its input.
+		if command.brake >= 0.5 and previous_brake < 0.5 and absf(command.steer) >= 0.5:
+			assisted_brake_edges += 1
+		previous_brake = command.brake
+		lab.set_measurement_axis(lab.state.forward_vector(), lab.state.position_m)
+		var result = lab.step_once(command)
+		if result == null or int(result.status) != int(AdapterScript.Status.COMMITTED):
+			stop_reason = "physical_refusal"
+			break
+		ticks += 1
+		var post: CarState = lab.state.copy()
+		post.position_m -= origin
+		if not post.is_finite():
+			stop_reason = "nonfinite_state"
+			break
+		var projected: Array = track.project(post.position_m, index)
+		if not is_finite(float(projected[0])):
+			stop_reason = "nonfinite_projection"
+			break
+		station = float(projected[0])
+		var lateral := float(projected[1])
+		index = int(projected[2])
+		var relative := wrapf(post.heading_rad - float(track.heading_at(station)), -PI, PI)
+		var extent := (
+			FixtureRunnerScript.HULL_HALF_WIDTH_M * absf(cos(relative))
+			+ FixtureRunnerScript.HULL_HALF_LENGTH_M * absf(sin(relative))
+		)
+		min_margin = minf(min_margin, float(track.half_width_at(station)) - absf(lateral) - extent)
+		max_abs_lateral = maxf(max_abs_lateral, absf(lateral))
+		min_speed = minf(min_speed, post.speed_m_s())
+		max_speed = maxf(max_speed, post.speed_m_s())
+		max_abs_slip = maxf(max_abs_slip, absf(post.slip_deg()))
+		if post.grounded:
+			grounded_ticks += 1
+		if result.contact:
+			contact_ticks += 1
+		if result.wall_contact:
+			wall_contact_ticks += 1
+		var phase := int(lab.drift_phase)
+		var event := int(lab.drift_event)
+		out["peak_blend"] = maxf(float(out["peak_blend"]), float(lab.drift_blend))
+		if phase == DriftPhaseModelScript.Phase.ENTRY:
+			out["entry_ticks"] = int(out["entry_ticks"]) + 1
+		if phase == DriftPhaseModelScript.Phase.SUSTAINED:
+			out["sustained_ticks"] = int(out["sustained_ticks"]) + 1
+		if (
+			int(out["entry_event"]) == DriftPhaseModelScript.Event.NONE
+			and (
+				event == DriftPhaseModelScript.Event.DRIFT_ENTRY_HANDBRAKE
+				or event == DriftPhaseModelScript.Event.DRIFT_ENTRY_ASSIST_BRAKE
+			)
+		):
+			out["entry_event"] = event
+		await get_tree().physics_frame
+		if station >= float(track.finish_s_m):
+			stop_reason = "finish_reached"
+			break
+
+	out["completed"] = stop_reason == "finish_reached"
+	out["stop_reason"] = stop_reason
+	out["ticks"] = ticks
+	out["logical_drive_time_s"] = float(ticks) / 60.0
+	out["grounded_every_tick"] = ticks > 0 and grounded_ticks == ticks
+	out["contact_ticks"] = contact_ticks
+	out["wall_contact_ticks"] = wall_contact_ticks
+	out["min_hull_margin_m"] = min_margin if min_margin != INF else NAN
+	out["max_abs_lateral_m"] = max_abs_lateral
+	out["min_speed_m_s"] = min_speed if min_speed != INF else NAN
+	out["max_speed_m_s"] = max_speed
+	out["max_abs_slip_deg"] = max_abs_slip
+	out["assisted_brake_edges"] = assisted_brake_edges
+	out["final_phase"] = int(lab.drift_phase)
+	out["refusals"] = int(lab.drift_refusals)
+	out["assist_mode"] = int(lab.drift_tuning.assist_mode) if lab.drift_tuning != null else -1
+	out["clean"] = (
+		bool(out["completed"])
+		and bool(out["grounded_every_tick"])
+		and contact_ticks == 0
+		and wall_contact_ticks == 0
+		and min_margin >= 0.0
+		and not lab.failed
+		and not lab.halted
+	)
+	await _teardown(lab)
+	return out
 
 
 # --- Telemetry helpers -----------------------------------------------------

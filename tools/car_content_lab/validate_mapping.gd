@@ -9,7 +9,25 @@ const MOTOR_FIELDS := [
 	"lateral_damping_grip_per_s", "lateral_damping_drift_per_s",
 	"reverse_trigger_speed_m_s", "reverse_hold_time_s",
 	"reverse_acceleration_m_s2", "reverse_top_speed_m_s",
+	# J07 opt-in friction group, added to the projection by e9729b2
+	# (docs/evidence/wave3-j25-20261203.md, "Units and mapping").
+	"lateral_accel_grip_m_s2", "lateral_accel_drift_m_s2",
+	"understeer_scrub_m_s2", "drift_rotation_base",
+	"drift_rotation_steer_gain", "drift_rotation_throttle_gain",
+	"drift_rotation_min", "stability_slip_ceiling_deg",
 ]
+## Inert values a recipe that omits `lateral_grip` and `drift.rotation` must
+## keep, so its prior motor behaviour is preserved (wave3-j25 evidence).
+const LEGACY_FRICTION_FIELDS := {
+	"lateral_accel_grip_m_s2": INF,
+	"lateral_accel_drift_m_s2": INF,
+	"understeer_scrub_m_s2": 0.0,
+	"drift_rotation_base": 1.0,
+	"drift_rotation_steer_gain": 0.0,
+	"drift_rotation_throttle_gain": 0.0,
+	"drift_rotation_min": 1.0,
+	"stability_slip_ceiling_deg": 180.0,
+}
 
 var checks := 0
 var failed := 0
@@ -60,6 +78,7 @@ func _initialize() -> void:
 			"reverse_acceleration_m_s2", "reverse_top_speed_m_s",
 		]:
 			check(is_finite(float(fields[field])), path + " finite " + field)
+		_check_friction_fields(path, document["handling"], fields)
 		var draft_result = CarMapper.map_draft(document, handling)
 		check(draft_result.ok, path + " car draft mapper")
 		if not draft_result.ok:
@@ -91,6 +110,12 @@ func _initialize() -> void:
 	check(not curve_result.ok, "negative unordered curve refused")
 	check(str(curve_result.diagnostics).contains("motor-input-order"), "negative curve order diagnostic")
 
+	var half_group = source.duplicate(true)
+	half_group["handling"]["drift"].erase("rotation")
+	var half_group_result = HandlingMapper.map_handling(half_group)
+	check(not half_group_result.ok, "negative half friction group refused")
+	check(str(half_group_result.diagnostics).contains("missing-friction-group"), "negative half friction group diagnostic")
+
 	var wrong_envelope = source.duplicate(true)
 	wrong_envelope["dimensions"]["length_m"] = 5.0
 	var wrong_handling = HandlingMapper.map_handling(wrong_envelope)
@@ -104,3 +129,30 @@ func _initialize() -> void:
 	output.close()
 	print("CHECKS_TOTAL=%d CHECKS_FAILED=%d MAPPED=%d" % [checks, failed, mapped.size()])
 	quit(0 if failed == 0 and mapped.size() == 12 else 1)
+
+
+## A recipe that authors the friction group must reach the motor projection
+## exactly and finitely; one that omits it must keep the inert legacy values.
+func _check_friction_fields(path: String, handling: Dictionary, fields: Dictionary) -> void:
+	if not handling.has("lateral_grip"):
+		for field in LEGACY_FRICTION_FIELDS:
+			check(float(fields[field]) == float(LEGACY_FRICTION_FIELDS[field]),
+				path + " legacy inert " + field)
+		return
+
+	var limits: Dictionary = handling["lateral_grip"]
+	var drift: Dictionary = handling["drift"]
+	var rotation: Dictionary = drift["rotation"]
+	var authored := {
+		"lateral_accel_grip_m_s2": limits["grip_m_s2"],
+		"lateral_accel_drift_m_s2": limits["drift_m_s2"],
+		"understeer_scrub_m_s2": limits["understeer_scrub_m_s2"],
+		"drift_rotation_base": rotation["base"],
+		"drift_rotation_steer_gain": rotation["steer_gain"],
+		"drift_rotation_throttle_gain": rotation["throttle_gain"],
+		"drift_rotation_min": rotation["min"],
+		"stability_slip_ceiling_deg": drift["stability_assist_max_slip_deg"],
+	}
+	for field in authored:
+		check(is_finite(float(fields[field])), path + " finite " + field)
+		check(float(fields[field]) == float(authored[field]), path + " authored " + field)

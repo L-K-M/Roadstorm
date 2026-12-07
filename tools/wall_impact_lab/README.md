@@ -41,28 +41,45 @@ transition streams and three 1.2 m wall-end envelope streams through
 `tools/body_lab/body_lab_world.gd`. In both steering directions, the old
 point-only rule labels 28 continuing front-corner witnesses as a side; the
 response-normal rule labels all 29 witnesses FRONT. The speed 20 m/s, heading
-0.9 rad, zero-throttle continuing contact produces 33 witnesses, all LEFT with
-a stable left-dominant local normal, including 27 outside the old 0.01
-normalized tie band. The speed 35 m/s, heading 1.1 rad, steer +1 first hit is
-LEFT with severity 26.346 m/s while the old point rule names FRONT.
+0.9 rad, zero-throttle continuing contact produces 34 witnesses, all LEFT with
+a stable left-dominant local normal, one of them outside the old 0.01
+normalized tie band. The speed 30 m/s, heading 1.1 rad, steer +1 first hit is
+LEFT with severity 28.349 m/s while the old point rule names FRONT.
 
-The 0.6 m cases use speed 20 m/s, heading 0.785398 rad and steer -1, with
-throttle 0 and 1. They produce 24 and 26 witnesses. After 21 and 24 preceding
-LEFT contacts, the measured wall-end edge contacts at ticks 27 and 30 sit
-(0.01598, 0.02822) m and (0.01576, 0.02880) m inside the side/end planes, have
-clearly left-dominant normals (0.917, 0.399) and (0.914, 0.406), and have
-severities 5.381 and 6.401 m/s. The point rule names FRONT there, but the
-corner-normal rule correctly publishes LEFT; the next tick in each stream is a
-genuine clearly front-normal FRONT contact at 9.179 and 11.122 m/s.
+The narrow-wall and wall-end rows were re-measured on `0d73387`. The
+independent reviewer's rows (20 m/s at 0.785 rad on the 0.6 m wall, 35 m/s at
+0.9 rad and 8 m/s at 0.785 and 0.3 rad on the 1.2 m wall, and 35 m/s at
+1.1 rad on the flat wall) were measured before the motor's lateral-grip model
+(`e066ea2`). Since then the velocity lags the nose, so those runs either miss
+the wall end or reach a different contact sequence. The replacement rows come
+from sweeps of the same scenario family (speed, heading, steer and throttle
+from the shared start) and keep every structural check;
+[`docs/evidence/quarantine-handling-20261206.md`](../../docs/evidence/quarantine-handling-20261206.md)
+records the sweep and the selection.
 
-The 1.2 m cases pin the independent-review counterexamples. The material
-speed 35 m/s, heading 0.9 rad, steer -1, throttle 1 stream must keep ticks
-30-32 LEFT and reach the genuine front-normal FRONT at tick 33; tick 31 has
-severity 4.573 m/s, a clearly left-dominant normal and measured plane insets
-of 0.01926 m in X and 0.03957 m in Z. Two lower-speed rows pin the deeper
-front and rear envelope at 0.03688 m and 0.04928 m end-plane insets. The rear
-row has only 0.082 m/s severity and is envelope evidence, not an independent
-material-impact verdict.
+The 0.6 m cases use steer -1 at speed 26 m/s, heading 0.58 rad, throttle 0 and
+speed 29 m/s, heading 0.56 rad, throttle 1. They produce 22 and 8 witnesses.
+After 20 and 5 preceding LEFT contacts, the measured wall-end edge contacts at
+ticks 25 and 9 sit (0.01727, 0.02613) m and (0.01534, 0.02971) m inside the
+side/end planes, have clearly left-dominant normals (0.855, 0.519) and
+(0.925, 0.380), and have severities 12.772 and 11.867 m/s. The point rule
+names FRONT there, but the corner-normal rule correctly publishes LEFT; the
+next tick in each stream is a genuine clearly front-normal FRONT contact at
+16.911 and 20.188 m/s.
+
+The 1.2 m cases pin three corner witnesses where the point rule names the end
+but a clearly left normal names the side. The material speed 25 m/s, heading
+0.7 rad, steer -1, throttle 0 stream must keep ticks 9-11 LEFT and reach the
+genuine front-normal FRONT at tick 12; tick 11 has severity 9.822 m/s and
+measured plane insets of 0.02757 m in X and 0.01809 m in Z. The speed 20 m/s,
+heading 0.7 rad row pins the deepest front-end side-plane inset found in the
+sweep, 0.02770 m (0.0308 normalized), at 8.196 m/s. No 40-tick run from the
+shared start reaches the rear corner any more, so the rear row starts beside
+the wall end (offset (1.475, 3.0) m), steers +1 away from it at 10 m/s and
+swings the rear-left corner into the end: 0.02985 m (0.0332 normalized) X
+inset, 0.03921 m Z inset, zero severity. It is envelope evidence, not an
+independent material-impact verdict. No stream may publish LEFT, FRONT, LEFT
+on three consecutive witnesses, whether or not their ticks are adjacent.
 
 The former synthetic 40 mm absolute end-inset guard conflicted with this real
 physical evidence. It is retained in inverted form as an explicit contract
@@ -84,7 +101,12 @@ corner-classification capture width, not a solver tolerance. The independent
 0.0139 m in Z, independent of `orientation_contact_tolerance_m` across its
 validated 0-0.1 m range. In the 0.3-2.4 m wall-end sweep, the deepest
 sign-compatible disagreement reached normalized plane distances of 0.0374 in
-X and 0.0259 in Z. Other hulls, wall shapes or tolerances need fresh pinned
+X and 0.0259 in Z. A repeat sweep after the lateral-grip motor change
+(18,944 scenarios, 102,138 witnesses on 0.6 m, 1.2 m and 60 m walls, three
+initial-velocity conventions, `0d73387`; `scenario_sweep.gd` reproduces each
+convention) found no witness whose clearly dominant, sign-compatible normal
+disagreed with the published region, and its deepest point-rule disagreement
+reached 0.0370 in X and 0.0284 in Z, inside the 0.04 band. Other hulls, wall shapes or tolerances need fresh pinned
 measurements before reusing it. Car-car production, sustained-contact policy,
 presentation wiring and cosmetic damage remain later work.
 
@@ -96,6 +118,7 @@ presentation wiring and cosmetic damage remain later work.
 | `wall_impact_lab_driver.gd` | cases, assertions, JSON result lines |
 | `wall_impact_lab_checks.gd` | assertion collectors and synthetic fixtures |
 | `failure_probe.gd` | deliberate failing-check proof (exit 3) |
+| `scenario_sweep.gd` | real-Jolt scenario sweep used to re-measure the pinned rows (data, not a check) |
 | `run_wall_impact_lab.sh` | isolated staging, pinned engine, lock, timeouts |
 
 ## Running

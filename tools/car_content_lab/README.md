@@ -38,14 +38,20 @@ recipe, Git state, mesh, asset manifest or central scene is modified.
   canonical values with the canonical content hash recomputed.
 - Pinned Godot runs `HandlingRecipeMapper.map_handling`,
   `HandlingDefinition.validate`, `CarRecipeMapper.map_draft` and
-  `CarDefinition.validate` on all twelve. Every motor tuning field is present
-  and finite.
+  `CarDefinition.validate` on all twelve. All 21 motor tuning fields are
+  present, including the J07 friction group that `e9729b2` added to the
+  projection (`docs/evidence/wave3-j25-20261203.md`). The original motor
+  inputs are finite; a recipe that authors `lateral_grip` and
+  `drift.rotation` (the three starters) projects them finitely and exactly,
+  and one that omits them (the nine new recipes) keeps the inert legacy
+  values (unlimited lateral limits, neutral rotation, 180 degree ceiling).
 
 Negative controls cover duplicate IDs, duplicate/descending/negative curve
 points, NaN and binary64 overflow, missing required handling and garage
 metadata, stale hashes, plus actual mapper refusals for missing metadata, NaN,
-unordered curves and out-of-envelope dimensions. A negative control must name
-its expected path in the diagnostics; rejection alone is insufficient.
+unordered curves, a half friction group and out-of-envelope dimensions. A
+negative control must name its expected path in the diagnostics; rejection
+alone is insufficient.
 
 ## Output
 

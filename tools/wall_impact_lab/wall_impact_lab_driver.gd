@@ -1906,6 +1906,12 @@ func _case_real_jolt_nonzero_heading_corner() -> Dictionary:
 	d = ChecksScript.new()
 	measurements = {}
 	var body_checks := BodyLabChecksScript.new()
+	# The steer +1 row was the reviewer's 35 m/s witness. Since the motor's
+	# lateral-grip model (e066ea2) lets the velocity lag the nose, that run
+	# rebounds and re-contacts eight ticks later after yawing about 9 degrees,
+	# a second contact episode whose local normal legitimately differs. At
+	# 30 m/s the same heading, steer and throttle give one first hit on tick 4
+	# with the original witness's local normal (0.934434, 0.356136).
 	var scenarios := [
 		{
 			"label": "v20_h0.900_s0_t0",
@@ -1915,8 +1921,8 @@ func _case_real_jolt_nonzero_heading_corner() -> Dictionary:
 			"throttle": 0.0,
 		},
 		{
-			"label": "v35_h1.100_s1_t0",
-			"speed": 35.0,
+			"label": "v30_h1.100_s1_t0",
+			"speed": 30.0,
 			"heading": 1.1,
 			"steer": 1.0,
 			"throttle": 0.0,
@@ -2016,7 +2022,7 @@ func _case_real_jolt_nonzero_heading_corner() -> Dictionary:
 				"%s.continuing_contact_stream_observed" % label
 			)
 		if not first.is_empty():
-			if label == "v35_h1.100_s1_t0":
+			if label == "v30_h1.100_s1_t0":
 				d.check(
 					first["severity_m_s"] > 20.0,
 					"%s.first_hit_is_high_speed" % label
@@ -2054,32 +2060,35 @@ func _case_real_jolt_narrow_wall_end() -> Dictionary:
 	d = ChecksScript.new()
 	measurements = {}
 	var body_checks := BodyLabChecksScript.new()
-	# The independent reviewer's two wall-centred narrow-wall witnesses. The
-	# vertical end of a 0.6 m wall slides along the left face, reaches the
-	# measured near-nose side contact, then transitions to a genuine front
-	# contact on the next tick.
+	# Two wall-centred narrow-wall witnesses. The vertical end of a 0.6 m wall
+	# slides along the left face, reaches the measured near-nose side contact,
+	# then transitions to a genuine front contact on the next tick. The
+	# independent reviewer's 20 m/s, 0.785 rad rows no longer touch the wall
+	# since the lateral-grip motor (e066ea2) lets the velocity lag the nose;
+	# these rows were re-measured from a sweep of the same scenario family on
+	# 0d73387 (docs/evidence/quarantine-handling-20261206.md).
 	var scenarios := [
 		{
-			"label": "v20_h0.785_s-1_t0",
-			"speed": 20.0,
-			"heading": 0.785398,
+			"label": "v26_h0.580_s-1_t0",
+			"speed": 26.0,
+			"heading": 0.58,
 			"steer": -1.0,
 			"throttle": 0.0,
-			"edge_tick": 27,
-			"edge_inset_x_m": 0.0159773,
-			"edge_inset_z_m": 0.0282234,
-			"edge_severity_m_s": 5.3809494,
+			"edge_tick": 25,
+			"edge_inset_x_m": 0.0172731,
+			"edge_inset_z_m": 0.0261348,
+			"edge_severity_m_s": 12.7722646,
 		},
 		{
-			"label": "v20_h0.785_s-1_t1",
-			"speed": 20.0,
-			"heading": 0.785398,
+			"label": "v29_h0.560_s-1_t1",
+			"speed": 29.0,
+			"heading": 0.56,
 			"steer": -1.0,
 			"throttle": 1.0,
-			"edge_tick": 30,
-			"edge_inset_x_m": 0.0157603,
-			"edge_inset_z_m": 0.0287956,
-			"edge_severity_m_s": 6.4013944,
+			"edge_tick": 9,
+			"edge_inset_x_m": 0.0153383,
+			"edge_inset_z_m": 0.0297092,
+			"edge_severity_m_s": 11.8666693,
 		},
 	]
 	for scenario in scenarios:
@@ -2301,67 +2310,83 @@ func _case_real_jolt_wall_width_end_envelope() -> Dictionary:
 	d = ChecksScript.new()
 	measurements = {}
 	var body_checks := BodyLabChecksScript.new()
-	# Independent-review 1.2 m wall-end regressions. The material stream must
-	# not publish LEFT -> FRONT -> LEFT while the selected response normal
-	# remains sign-compatible and clearly left-dominant. The two low-speed rows
-	# bracket the deeper normalized solver insets measured at the front and
-	# rear ends; the rear row is low severity and is retained as envelope
-	# evidence rather than as an independent material-impact verdict.
+	# 1.2 m wall-end regressions. A stream must not publish
+	# LEFT -> FRONT -> LEFT while the selected response normal remains
+	# sign-compatible and clearly left-dominant. Each focus witness is a corner
+	# contact where the point rule names the end (FRONT or REAR) but the
+	# clearly left normal names the side, so only the normalized corner band
+	# publishes LEFT. The material row carries real severity just before the
+	# genuine front contact; the other two rows bracket the deepest normalized
+	# side-plane insets of such witnesses at the front and rear ends; the rear
+	# row has zero severity and is envelope evidence rather than an independent
+	# material-impact verdict.
+	#
+	# The independent reviewer's rows (35 m/s at 0.9 rad, 8 m/s at 0.785 and
+	# 0.3 rad) no longer reach these contacts since the lateral-grip motor
+	# (e066ea2) lets the velocity lag the nose. The rows below were
+	# re-measured on 0d73387 from sweeps of the same scenario family; no
+	# 40-tick run from the shared start reaches the rear corner any more, so
+	# the rear row starts beside the wall end (`start_offset_m`) and steers
+	# away to swing the rear-left corner into it
+	# (docs/evidence/quarantine-handling-20261206.md).
 	var scenarios := [
 		{
-			"label": "v35_h0.900_s-1_t1",
-			"speed": 35.0,
-			"heading": 0.9,
-			"steer": -1.0,
-			"throttle": 1.0,
-			"expectations": {
-				30: ImpactEvent.ContactRegion.LEFT,
-				31: ImpactEvent.ContactRegion.LEFT,
-				32: ImpactEvent.ContactRegion.LEFT,
-				33: ImpactEvent.ContactRegion.FRONT,
-			},
-			"focus_tick": 31,
-			"focus_inset_x_m": 0.0192550,
-			"focus_inset_z_m": 0.0395654,
-			"focus_severity_m_s": 4.5728713,
-			"severity_tolerance": 0.25,
-		},
-		{
-			"label": "v8_h0.785_s-1_t0",
-			"speed": 8.0,
-			"heading": 0.785398,
+			"label": "v25_h0.700_s-1_t0",
+			"speed": 25.0,
+			"heading": 0.7,
 			"steer": -1.0,
 			"throttle": 0.0,
 			"expectations": {
-				19: ImpactEvent.ContactRegion.LEFT,
+				9: ImpactEvent.ContactRegion.LEFT,
+				10: ImpactEvent.ContactRegion.LEFT,
+				11: ImpactEvent.ContactRegion.LEFT,
+				12: ImpactEvent.ContactRegion.FRONT,
 			},
-			"focus_tick": 19,
-			"focus_inset_x_m": 0.0193685,
-			"focus_inset_z_m": 0.0368828,
-			"focus_severity_m_s": 1.0318913,
+			"genuine_front_tick": 12,
+			"focus_tick": 11,
+			"focus_inset_x_m": 0.0275739,
+			"focus_inset_z_m": 0.0180944,
+			"focus_severity_m_s": 9.8218,
+			"severity_tolerance": 0.25,
+		},
+		{
+			"label": "v20_h0.700_s-1_t0",
+			"speed": 20.0,
+			"heading": 0.7,
+			"steer": -1.0,
+			"throttle": 0.0,
+			"expectations": {
+				14: ImpactEvent.ContactRegion.LEFT,
+			},
+			"focus_tick": 14,
+			"focus_inset_x_m": 0.0277041,
+			"focus_inset_z_m": 0.0192589,
+			"focus_severity_m_s": 8.1960,
 			"severity_tolerance": 0.15,
 		},
 		{
-			"label": "v8_h0.300_s1_t1",
-			"speed": 8.0,
-			"heading": 0.3,
+			"label": "v10_h0.100_s1_t0_beside_end",
+			"speed": 10.0,
+			"heading": 0.1,
 			"steer": 1.0,
-			"throttle": 1.0,
+			"throttle": 0.0,
+			"start_offset_m": Vector2(1.475, 3.0),
 			"expectations": {
-				34: ImpactEvent.ContactRegion.LEFT,
+				14: ImpactEvent.ContactRegion.LEFT,
 			},
-			"focus_tick": 34,
-			"focus_inset_x_m": 0.0336717,
-			"focus_inset_z_m": 0.0492767,
-			"focus_severity_m_s": 0.0823506,
+			"focus_tick": 14,
+			"focus_inset_x_m": 0.0298489,
+			"focus_inset_z_m": 0.0392059,
+			"focus_severity_m_s": 0.0,
 			"severity_tolerance": 0.08,
 		},
 	]
 	for scenario in scenarios:
 		var label: String = scenario["label"]
 		var heading: float = scenario["heading"]
+		var start_offset: Vector2 = scenario.get("start_offset_m", Vector2.ZERO)
 		var report: Dictionary = await _run_steering_scenario(
-			label, _nonzero_heading_probe_start(heading),
+			label, _nonzero_heading_probe_start(heading) + start_offset,
 			Vector2(0.0, scenario["speed"]), heading,
 			body_checks.make_steer_command(
 				scenario["steer"], scenario["throttle"]
@@ -2404,19 +2429,22 @@ func _case_real_jolt_wall_width_end_envelope() -> Dictionary:
 					"%s.tick_%d.expected_region" % [label, tick]
 				)
 
-		if label == "v35_h0.900_s-1_t1" \
-				and events.has(30) and events.has(31) and events.has(32):
-			var tick30: ImpactEvent = events[30]
-			var tick31: ImpactEvent = events[31]
-			var tick32: ImpactEvent = events[32]
-			d.check(
-				not (
-					tick30.region == ImpactEvent.ContactRegion.LEFT
-					and tick31.region == ImpactEvent.ContactRegion.FRONT
-					and tick32.region == ImpactEvent.ContactRegion.LEFT
-				),
-				"%s.no_left_front_left_pulse" % label
-			)
+		# Every three consecutive witnesses of the stream, not only the focus
+		# window, must be free of a LEFT -> FRONT -> LEFT pulse. Consecutive
+		# means adjacent in the witness stream, so a tick without contact
+		# between two witnesses does not hide a pulse.
+		var witness_ticks: Array = events.keys()
+		witness_ticks.sort()
+		var pulse_count := 0
+		for witness_index in range(witness_ticks.size() - 2):
+			var first_event: ImpactEvent = events[witness_ticks[witness_index]]
+			var middle_event: ImpactEvent = events[witness_ticks[witness_index + 1]]
+			var last_event: ImpactEvent = events[witness_ticks[witness_index + 2]]
+			if first_event.region == ImpactEvent.ContactRegion.LEFT \
+					and middle_event.region == ImpactEvent.ContactRegion.FRONT \
+					and last_event.region == ImpactEvent.ContactRegion.LEFT:
+				pulse_count += 1
+		d.check(pulse_count == 0, "%s.no_left_front_left_pulse" % label)
 
 		var focus_tick := int(scenario["focus_tick"])
 		d.check(events.has(focus_tick), "%s.focus_witness_present" % label)
@@ -2444,6 +2472,14 @@ func _case_real_jolt_wall_width_end_envelope() -> Dictionary:
 				focus_normal.x > 0.0 and x_dominance > 0.25,
 				"%s.focus_normal_is_clearly_left" % label
 			)
+			var focus_point_region := _baseline_point_only_region(
+				focus_point, config.hull_size_m
+			)
+			d.check(
+				focus_point_region == ImpactEvent.ContactRegion.FRONT
+					or focus_point_region == ImpactEvent.ContactRegion.REAR,
+				"%s.focus_point_rule_names_the_end" % label
+			)
 			d.check(
 				_normalized_plane_distance(focus_point.x, half_extents.x)
 					<= LAB_REGION_CORNER_BAND_NORMALIZED
@@ -2457,13 +2493,14 @@ func _case_real_jolt_wall_width_end_envelope() -> Dictionary:
 			measurements[label + "_focus_inset_z_m"] = inset_z
 			measurements[label + "_focus_local_point"] = focus_point
 			measurements[label + "_focus_local_normal"] = focus_normal
-		if label == "v35_h0.900_s-1_t1" and events.has(33):
-			var genuine_front_normal: Vector3 = local_normals[33]
+		var genuine_front_tick := int(scenario.get("genuine_front_tick", -1))
+		if genuine_front_tick >= 0 and events.has(genuine_front_tick):
+			var genuine_front_normal: Vector3 = local_normals[genuine_front_tick]
 			d.check(
 				genuine_front_normal.z > 0.0
 					and absf(genuine_front_normal.z)
 						> absf(genuine_front_normal.x) + 0.25,
-				"%s.tick_33.normal_is_genuinely_front" % label
+				"%s.tick_%d.normal_is_genuinely_front" % [label, genuine_front_tick]
 			)
 		measurements[label + "_scenario"] = {
 			"speed_m_s": scenario["speed"],
@@ -2471,6 +2508,7 @@ func _case_real_jolt_wall_width_end_envelope() -> Dictionary:
 			"steer": scenario["steer"],
 			"throttle": scenario["throttle"],
 			"wall_width_m": WALL_END_WIDTH_M,
+			"start_offset_m": start_offset,
 		}
 		measurements[label + "_witnesses"] = witnesses.size()
 	return {

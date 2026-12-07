@@ -93,6 +93,13 @@ sliding_sparks|fast|120|0|tools/sliding_sparks_lab/validate_sliding_sparks_lab.g
 two_car|fast|120|0|tools/two_car_lab/validate_two_car_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 eight_car_stress|fast|120|0|tools/eight_car_stress_lab/validate_eight_car_stress_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 car_draft|fast|120|0|tools/car_draft_lab/validate_car_draft_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+# Promoted from quarantine after updating stale expectations (measured on
+# 8f8eaf8: car_content_mapping under 1 s; calibration_hairpin_sustained
+# about 6 s, including the no-handbrake controls for the three starters that
+# replace handling_comparison's drift controls). Each passed twice through
+# `ci.sh labs`; see docs/evidence/quarantine-handling-20261206.md.
+car_content_mapping|fast|120|0|tools/car_content_lab/validate_mapping.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0 MAPPED=[1-9][0-9]*$
+calibration_hairpin_sustained|fast|120|0|tools/calibration_hairpin_physical_lab/hairpin_sustained_run_probe.tscn||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 
 # Saves, profiles and progression (under 6 s each locally, except
 # loadout_garage 11 s).
@@ -315,6 +322,14 @@ career_wrong_token|extended|300|0|tools/career_race_lab/career_wrong_token_probe
 guest_binding_precedence|extended|300|0|tools/guest_result_lab/guest_binding_precedence_probe.gd||^GUEST_BINDING_PRECEDENCE \{.*"pass":true,
 guest_result|extended|300|0|tools/guest_result_lab/guest_result_probe.gd||^GUEST_RESULT_PROBE \{"evidence":"[^"]*","failures":\[\],"pass":true\}$
 record_entry_guard|extended|300|0|tools/record_entry_lab/guard_probe.gd||^RECORD_GUARD_PROBE \{"cases":[1-9][0-9]*,"failures":\[\],"pass":true,
+# Wall impact publication lab (1 s), moved from quarantine on 0d73387 after
+# re-measuring its real-Jolt rows (docs/evidence/quarantine-handling-20261206.md).
+# Its checks are deterministic, but about 1-2% of runs on a loaded macOS host
+# print the open R7 Jolt job-system warning, which the runner fails (1 of 2
+# `ci.sh labs` runs; 2 of 90 direct runs of the unmodified 0d73387 lab and
+# 1 of 60 of the pre-e066ea2 lab show it too), so it stays off the per-push
+# fast tier.
+wall_impact|extended|120|0|tools/wall_impact_lab/validate_wall_impact_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 
 # ---------------------------------------------------------------------------
 # quarantine: known failures. Each entry failed on unmodified d85e97e and
@@ -328,23 +343,14 @@ record_entry_guard|extended|300|0|tools/record_entry_lab/guard_probe.gd||^RECORD
 # cause.
 # ---------------------------------------------------------------------------
 
-# 12 of 416 checks fail, "motor field count" for every car: the lab's
-# MOTOR_FIELDS lists 13 fields while HandlingDefinition
-# to_motor_tuning_fields() returns 21. Log car_content_lab__validate_mapping.log
-car_content_mapping|quarantine|120|0|tools/car_content_lab/validate_mapping.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0 MAPPED=[1-9][0-9]*$
-# 25 of 1258 checks fail, identically in two runs, in three real-Jolt
-# cases: real_jolt_nonzero_heading_corner (1), real_jolt_narrow_wall_end (12)
-# and real_jolt_1_2_wall_end_envelope (12). Logs
-# wall_impact_lab__validate_wall_impact_lab{,_rerun}.log
-wall_impact|quarantine|120|0|tools/wall_impact_lab/validate_wall_impact_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
-# 107 of 557 checks fail, among them motor_drift_coefficient_probe,
-# hairpin_drift_comparison, sweeper_slip and hairpin_slip (157 s). Log
-# handling_comparison__validate_handling_comparison.log
-handling_comparison|quarantine|600|0|tools/handling_comparison/validate_handling_comparison.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
-# 14 of 110 checks fail in sustained_drift_physical_run, for example
-# drift.validated_hairpin_station_tick_124. Log
-# calibration_hairpin_physical_lab__hairpin_sustained_run_probe.log
-calibration_hairpin_sustained|quarantine|300|0|tools/calibration_hairpin_physical_lab/hairpin_sustained_run_probe.tscn||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+# handling_comparison (tools/handling_comparison) is retired, not
+# registered: it measures a 13-field tuning without the J07 friction group
+# and scripted schedules built on the pre-J07 drift model (e9729b2, 1c6a1b7;
+# 107 of 557 checks failed). Its still-valid checks are covered by
+# grip_drift_full (J39), calibration_hairpin_sustained (no-handbrake
+# controls), car_content_mapping, starter_grip, drive and tests/handling;
+# side-by-side list in
+# docs/evidence/quarantine-handling-20261206.md.
 # Exit 1 with the Dummy driver its README documents: AUDIO_STRESS_RESULT
 # pass=false, live_streams 100 and live_playbacks 100 retained after 50
 # cycles. Log audio_shutdown_lab__stress.log
