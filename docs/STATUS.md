@@ -2405,3 +2405,15 @@ while a race's audio is live leaves 28 AudioServer playback objects at
 exit. Only the two learning labs remain quarantined. StepFun's important
 finding was applied; DeepSeek found none.
 [Evidence](evidence/quarantine-raceworld-20261207.md).
+
+Development pre-release `v0.1.0-dev.1`: the owner-authorized tag on
+`4c1fccf` ran the release workflow (dry run 47811805838, tag run
+47818329667, both green) and published a GitHub pre-release with macOS
+universal (ad-hoc signed, not notarized), Windows x86-64 and Linux x86-64
+archives, the release manifest, notes and `SHA256SUMS`. The packed
+self-test journey passed on hosted Ubuntu 24.04 and Windows Server 2025.
+It is a development pre-release, not the finished game: target-platform
+verification (M9.2), the quarantined-download test (M9.3) and the rights
+audit (M8.6) remain open, and no Windows 11 or desktop Linux machine ran
+it. The same commit's Linux build was pushed to the Steam Deck, which is
+not platform verification.
