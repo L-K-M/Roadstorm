@@ -2417,3 +2417,18 @@ verification (M9.2), the quarantined-download test (M9.3) and the rights
 audit (M8.6) remain open, and no Windows 11 or desktop Linux machine ran
 it. The same commit's Linux build was pushed to the Steam Deck, which is
 not platform verification.
+
+Four-view RaceWorld budget (J53, M3.5): each car now casts its shadow
+through one merged shadow-only proxy instead of one draw per material
+surface, cutting four-view shadow draws by 7 to 30 percent per course with
+unchanged triangles and main-pass draws. A RaceWorld budget lab drives real
+local exhibitions on all six courses in the four-view, alternate-camera
+four-view and one-view layouts and checks frozen per-course ceilings in
+desktop rows (a lowered-ceiling row must fail); headless rows check the
+inventory (transparent surfaces, hidden geometry), refused measurement
+options, the ceiling checker and lap completion. Measured on one
+development Mac, not reference hardware; no human reviewed the captures.
+StepFun's important findings over three rounds were applied or refuted
+with evidence (the last, a scene-mode seat check, applied by the
+coordinator with a negative control); DeepSeek approved.
+[Evidence](evidence/four-view-budget-20261206.md).

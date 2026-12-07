@@ -304,6 +304,24 @@ economy_sim_intentional_failure|extended|600|1|tools/economy_pacing_lab/run_econ
 # chain is an exploratory case outside pass/fail.
 grip_drift_full|extended|2400|0|tools/grip_drift_comparison/validate_grip_drift.gd|--mode=full --proposals|^GRIP_DRIFT_SUMMARY \{"checks":[1-9][0-9]*,"failed":0,"pass":true,"mode":"full",
 
+# Four-view budget content guard (J53, PLAN M3.5; 47 s locally on 5dbf8ad).
+# Headless, so it counts content, not frames: it builds the six four-player
+# RaceWorlds and compares their counts and per-view duplication guards with
+# budget_ceilings.json. The second entry runs it against the deliberately
+# lowered copy and must fail. The third asks for a ceiling check with
+# options that change what is measured; the lab must refuse it before
+# building anything (no renderer needed) and exit 1. The fourth feeds the
+# ceiling checker synthetic results at the frozen ceilings and one change at
+# a time (missing course or metric, other run settings, an incomplete lap,
+# a maximum above its ceiling, ...); each must fail (under 1 s). The fifth
+# binds the lab to a real four-player RaceWorld and empties, shortens or
+# corrupts its seat map; the lab must refuse "every seat lapped" each time.
+race_world_budget_inventory|extended|300|0|tools/four_view_budget_lab/race_world_budget_inventory_check.gd||^RACE_WORLD_BUDGET_INVENTORY \{"ceilings":"res://tools/four_view_budget_lab/budget_ceilings\.json","checks":[1-9][0-9]*,"courses":6,"elapsed_ms":[0-9]+,"failed":0,"failures":\[\],"measures_frames":false,"pass":true,
+race_world_budget_inventory_lowered|extended|300|1|tools/four_view_budget_lab/race_world_budget_inventory_check.gd|--ceilings=res://tools/four_view_budget_lab/budget_ceilings_lowered.json --courses=riviera_run|^RACE_WORLD_BUDGET_INVENTORY \{"ceilings":"res://tools/four_view_budget_lab/budget_ceilings_lowered\.json","checks":[1-9][0-9]*,"courses":1,"elapsed_ms":[0-9]+,"failed":[1-9][0-9]*,.*"pass":false,
+race_world_budget_refused_options|extended|120|1|tools/four_view_budget_lab/race_world_budget_entry.gd|--courses=all --layout=four_view --mode=scene --shadows=off --shadow-splits=2 --tpf=2 --max-ticks=1500 --camera-modes=hood,hood,hood,hood --ceilings=res://tools/four_view_budget_lab/budget_ceilings.json|^RACE_WORLD_BUDGET_RESULT \{"ceiling_check":\{"checked":0,"courses":0,"layout":"four_view","pass":false,"path":"res://tools/four_view_budget_lab/budget_ceilings\.json","refused_settings":\["camera_modes","max_ticks","mode","shadow_pairs","shadow_splits_override","shadows_enabled","ticks_per_frame"\],
+race_world_budget_ceilings_check|extended|120|0|tools/four_view_budget_lab/validate_ceilings_check.gd||^RACE_WORLD_BUDGET_CEILINGS_CHECK \{"cases":[1-9][0-9]*,"checks":[1-9][0-9]*,"failed":0,"failures":\[\],"pass":true\}$
+race_world_budget_lap_completion|extended|180|0|tools/four_view_budget_lab/validate_lap_completion.gd||^RACE_WORLD_BUDGET_LAP_COMPLETION \{"cases":[1-9][0-9]*,"checks":[1-9][0-9]*,"failed":0,"failures":\[\],"pass":true\}$
+
 # Learning bridge, episode and evaluation tooling (1-313 s each; not
 # gameplay).
 learning_bridge|extended|300|0|tools/learning_bridge_lab/validate_learning_bridge_lab.gd||^LEARNING_BRIDGE_SUMMARY \{"pass":true,"cases":[1-9][0-9]*,"checks":[1-9][0-9]*,"failures":0\}$
@@ -421,6 +439,17 @@ ui_flow_render|desktop|300|0|tools/ui_flow_lab/render_flow.gd|--output-dir={out}
 licenses_render|desktop|300|0|tools/licenses_lab/licenses_render.gd|--output-dir={out}|^LICENSES_RENDER_RESULT \{.*"status":"pass"
 menu_visual|desktop|300|0|tools/menu_visual_lab/menu_visual_lab.gd|--output-dir={out}|^MENU_VISUAL_RESULT \{.*"status":"pass"
 four_view_budget|desktop|600|0|tools/four_view_budget_lab/four_view_budget_entry.gd|--frames=120|^FOUR_VIEW_BUDGET_RESULT \{.*"pass":true
+# The frozen M3.5 budget (J53): real RaceWorld laps judged against
+# budget_ceilings.json, one row per frozen layout, each over all six courses
+# (a check fails for any frozen course the run did not measure). Engine
+# flags the registry cannot carry: --rendering-method gl_compatibility
+# --fullscreen --audio-driver Dummy --disable-vsync (see
+# tools/four_view_budget_lab/README.md). The lowered entry is the deliberate
+# failure and must exit 1 with exceeded ceilings.
+race_world_four_view_budget|desktop|1500|0|tools/four_view_budget_lab/race_world_budget_entry.gd|--courses=all --layout=four_view --ceilings=res://tools/four_view_budget_lab/budget_ceilings.json --output-dir={out}|^RACE_WORLD_BUDGET_RESULT \{"ceiling_check":\{"checked":[1-9][0-9]*,"courses":6,"layout":"four_view","pass":true,"path":"[^"]*","violations":\[\]\},
+race_world_four_view_alt_budget|desktop|1500|0|tools/four_view_budget_lab/race_world_budget_entry.gd|--courses=all --layout=four_view_alt --ceilings=res://tools/four_view_budget_lab/budget_ceilings.json --output-dir={out}|^RACE_WORLD_BUDGET_RESULT \{"ceiling_check":\{"checked":[1-9][0-9]*,"courses":6,"layout":"four_view_alt","pass":true,"path":"[^"]*","violations":\[\]\},
+race_world_one_view_budget|desktop|900|0|tools/four_view_budget_lab/race_world_budget_entry.gd|--courses=all --layout=one_view --ceilings=res://tools/four_view_budget_lab/budget_ceilings.json --output-dir={out}|^RACE_WORLD_BUDGET_RESULT \{"ceiling_check":\{"checked":[1-9][0-9]*,"courses":6,"layout":"one_view","pass":true,"path":"[^"]*","violations":\[\]\},
+race_world_four_view_budget_lowered|desktop|600|1|tools/four_view_budget_lab/race_world_budget_entry.gd|--courses=riviera_run --layout=four_view --ceilings=res://tools/four_view_budget_lab/budget_ceilings_lowered.json --output-dir={out}|^RACE_WORLD_BUDGET_RESULT \{"ceiling_check":\{"checked":[1-9][0-9]*,"courses":0,"layout":"four_view","pass":false,.*exceeds the frozen ceiling
 practice_preset_macos_labels|desktop|120|0|tools/practice_preset_lab/macos_label_probe.gd||^DISPLAY_PROBE \{"display":"macOS",.*"pass":true\}$
 
 # ---------------------------------------------------------------------------

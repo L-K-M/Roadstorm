@@ -1,0 +1,614 @@
+{
+  "schema": "roadstorm.race_world_budget.ceilings.v1",
+  "frozen": "2026-12-07, J53 round 1 (PLAN M3.5) on main 5dbf8ad plus the J53 patch",
+  "record": "docs/evidence/four-view-budget-20261206.md",
+  "renderer": "gl_compatibility",
+  "host_note": "Measured on one Apple M4 Max development Mac, not on reference hardware. Counts are renderer-specific.",
+  "margin_rule": "ceiling = ceil(1.10 x the layout's lap maximum on the course), never above a design cap",
+  "metrics": {
+    "sum_draws": "main-pass draw calls summed over the views (shadowless frame of a pair)",
+    "sum_triangles": "main-pass triangles summed over the views (shadowless frame of a pair)",
+    "max_view_draws": "main-pass draw calls of the busiest view",
+    "max_view_triangles": "main-pass triangles of the busiest view",
+    "sum_draws_with_shadows": "all draw calls including the directional shadow passes, summed",
+    "max_view_draws_with_shadows": "all draw calls including shadow passes, busiest view",
+    "sum_shadow_triangles": "directional shadow pass triangles summed over the views",
+    "sum_canvas_draws": "HUD canvas draw calls summed over the panels"
+  },
+  "design_caps": {
+    "four_view": {
+      "sum_draws": 650,
+      "sum_triangles": 900000,
+      "max_view_draws": 250,
+      "max_view_triangles": 350000
+    },
+    "four_view_alt": {
+      "sum_draws": 650,
+      "sum_triangles": 900000,
+      "max_view_draws": 250,
+      "max_view_triangles": 350000
+    },
+    "one_view": {
+      "max_view_draws": 250,
+      "max_view_triangles": 350000
+    }
+  },
+  "layouts": {
+    "four_view": {
+      "run": {
+        "backend": "kinematic",
+        "camera_modes": [],
+        "car_id": "car.sparrow",
+        "cosmetic_debris_enabled": false,
+        "deadzone": 0.0,
+        "effective_camera_modes": [
+          "chase",
+          "chase",
+          "chase",
+          "chase"
+        ],
+        "layout": "four_view",
+        "max_ticks": 15000,
+        "mode": "lap",
+        "players": 4,
+        "rear_hold_ticks": 180,
+        "rear_period_ticks": 1200,
+        "rear_seats": [
+          2
+        ],
+        "shadow_pairs": true,
+        "shadow_splits_override": 0,
+        "shadows_enabled": true,
+        "stagger_ticks": 600,
+        "ticks_per_frame": 3,
+        "warmup_frames": 60
+      },
+      "panel_size": [
+        960,
+        540
+      ],
+      "courses": {
+        "course.alpine_switchback": {
+          "sum_draws": 538,
+          "sum_triangles": 189260,
+          "max_view_draws": 147,
+          "max_view_triangles": 52102,
+          "sum_draws_with_shadows": 1044,
+          "max_view_draws_with_shadows": 308,
+          "sum_shadow_triangles": 516860,
+          "sum_canvas_draws": 71
+        },
+        "course.canyon_voltage": {
+          "sum_draws": 316,
+          "sum_triangles": 187232,
+          "max_view_draws": 108,
+          "max_view_triangles": 51615,
+          "sum_draws_with_shadows": 629,
+          "max_view_draws_with_shadows": 193,
+          "sum_shadow_triangles": 341258,
+          "sum_canvas_draws": 71
+        },
+        "course.emerald_rally": {
+          "sum_draws": 354,
+          "sum_triangles": 162996,
+          "max_view_draws": 131,
+          "max_view_triangles": 45556,
+          "sum_draws_with_shadows": 687,
+          "max_view_draws_with_shadows": 227,
+          "sum_shadow_triangles": 328216,
+          "sum_canvas_draws": 71
+        },
+        "course.metro_sunset": {
+          "sum_draws": 304,
+          "sum_triangles": 170450,
+          "max_view_draws": 107,
+          "max_view_triangles": 47419,
+          "sum_draws_with_shadows": 693,
+          "max_view_draws_with_shadows": 230,
+          "sum_shadow_triangles": 331855,
+          "sum_canvas_draws": 71
+        },
+        "course.riviera_run": {
+          "sum_draws": 389,
+          "sum_triangles": 195856,
+          "max_view_draws": 131,
+          "max_view_triangles": 53907,
+          "sum_draws_with_shadows": 841,
+          "max_view_draws_with_shadows": 254,
+          "sum_shadow_triangles": 390932,
+          "sum_canvas_draws": 71
+        },
+        "course.stormpeak_finale": {
+          "sum_draws": 393,
+          "sum_triangles": 202632,
+          "max_view_draws": 130,
+          "max_view_triangles": 55465,
+          "sum_draws_with_shadows": 841,
+          "max_view_draws_with_shadows": 284,
+          "sum_shadow_triangles": 406829,
+          "sum_canvas_draws": 71
+        }
+      },
+      "measured_maxima": {
+        "course.alpine_switchback": {
+          "sum_draws": 489,
+          "sum_triangles": 172054,
+          "max_view_draws": 133,
+          "max_view_triangles": 47365,
+          "sum_draws_with_shadows": 949,
+          "max_view_draws_with_shadows": 280,
+          "sum_shadow_triangles": 469872,
+          "sum_canvas_draws": 64
+        },
+        "course.canyon_voltage": {
+          "sum_draws": 287,
+          "sum_triangles": 170210,
+          "max_view_draws": 98,
+          "max_view_triangles": 46922,
+          "sum_draws_with_shadows": 571,
+          "max_view_draws_with_shadows": 175,
+          "sum_shadow_triangles": 310234,
+          "sum_canvas_draws": 64
+        },
+        "course.emerald_rally": {
+          "sum_draws": 321,
+          "sum_triangles": 148178,
+          "max_view_draws": 119,
+          "max_view_triangles": 41414,
+          "sum_draws_with_shadows": 624,
+          "max_view_draws_with_shadows": 206,
+          "sum_shadow_triangles": 298378,
+          "sum_canvas_draws": 64
+        },
+        "course.metro_sunset": {
+          "sum_draws": 276,
+          "sum_triangles": 154954,
+          "max_view_draws": 97,
+          "max_view_triangles": 43108,
+          "sum_draws_with_shadows": 630,
+          "max_view_draws_with_shadows": 209,
+          "sum_shadow_triangles": 301686,
+          "sum_canvas_draws": 64
+        },
+        "course.riviera_run": {
+          "sum_draws": 353,
+          "sum_triangles": 178050,
+          "max_view_draws": 119,
+          "max_view_triangles": 49006,
+          "sum_draws_with_shadows": 764,
+          "max_view_draws_with_shadows": 230,
+          "sum_shadow_triangles": 355392,
+          "sum_canvas_draws": 64
+        },
+        "course.stormpeak_finale": {
+          "sum_draws": 357,
+          "sum_triangles": 184210,
+          "max_view_draws": 118,
+          "max_view_triangles": 50422,
+          "sum_draws_with_shadows": 764,
+          "max_view_draws_with_shadows": 258,
+          "sum_shadow_triangles": 369844,
+          "sum_canvas_draws": 64
+        }
+      }
+    },
+    "four_view_alt": {
+      "run": {
+        "backend": "kinematic",
+        "camera_modes": [
+          "near_chase",
+          "hood",
+          "chase",
+          "chase"
+        ],
+        "car_id": "car.sparrow",
+        "cosmetic_debris_enabled": false,
+        "deadzone": 0.0,
+        "effective_camera_modes": [
+          "near_chase",
+          "hood",
+          "chase",
+          "chase"
+        ],
+        "layout": "four_view_alt",
+        "max_ticks": 15000,
+        "mode": "lap",
+        "players": 4,
+        "rear_hold_ticks": 180,
+        "rear_period_ticks": 1200,
+        "rear_seats": [
+          0,
+          3
+        ],
+        "shadow_pairs": true,
+        "shadow_splits_override": 0,
+        "shadows_enabled": true,
+        "stagger_ticks": 600,
+        "ticks_per_frame": 3,
+        "warmup_frames": 60
+      },
+      "panel_size": [
+        960,
+        540
+      ],
+      "courses": {
+        "course.alpine_switchback": {
+          "sum_draws": 530,
+          "sum_triangles": 184857,
+          "max_view_draws": 147,
+          "max_view_triangles": 52102,
+          "sum_draws_with_shadows": 1013,
+          "max_view_draws_with_shadows": 300,
+          "sum_shadow_triangles": 447357,
+          "sum_canvas_draws": 71
+        },
+        "course.canyon_voltage": {
+          "sum_draws": 315,
+          "sum_triangles": 181105,
+          "max_view_draws": 98,
+          "max_view_triangles": 51615,
+          "sum_draws_with_shadows": 598,
+          "max_view_draws_with_shadows": 184,
+          "sum_shadow_triangles": 334946,
+          "sum_canvas_draws": 71
+        },
+        "course.emerald_rally": {
+          "sum_draws": 352,
+          "sum_triangles": 158169,
+          "max_view_draws": 131,
+          "max_view_triangles": 45556,
+          "sum_draws_with_shadows": 685,
+          "max_view_draws_with_shadows": 216,
+          "sum_shadow_triangles": 321152,
+          "sum_canvas_draws": 71
+        },
+        "course.metro_sunset": {
+          "sum_draws": 326,
+          "sum_triangles": 165170,
+          "max_view_draws": 107,
+          "max_view_triangles": 47419,
+          "sum_draws_with_shadows": 690,
+          "max_view_draws_with_shadows": 233,
+          "sum_shadow_triangles": 330680,
+          "sum_canvas_draws": 71
+        },
+        "course.riviera_run": {
+          "sum_draws": 384,
+          "sum_triangles": 184466,
+          "max_view_draws": 131,
+          "max_view_triangles": 53907,
+          "sum_draws_with_shadows": 813,
+          "max_view_draws_with_shadows": 246,
+          "sum_shadow_triangles": 375268,
+          "sum_canvas_draws": 71
+        },
+        "course.stormpeak_finale": {
+          "sum_draws": 383,
+          "sum_triangles": 197534,
+          "max_view_draws": 130,
+          "max_view_triangles": 55465,
+          "sum_draws_with_shadows": 839,
+          "max_view_draws_with_shadows": 284,
+          "sum_shadow_triangles": 408541,
+          "sum_canvas_draws": 71
+        }
+      },
+      "measured_maxima": {
+        "course.alpine_switchback": {
+          "sum_draws": 481,
+          "sum_triangles": 168051,
+          "max_view_draws": 133,
+          "max_view_triangles": 47365,
+          "sum_draws_with_shadows": 920,
+          "max_view_draws_with_shadows": 272,
+          "sum_shadow_triangles": 406688,
+          "sum_canvas_draws": 64
+        },
+        "course.canyon_voltage": {
+          "sum_draws": 286,
+          "sum_triangles": 164640,
+          "max_view_draws": 89,
+          "max_view_triangles": 46922,
+          "sum_draws_with_shadows": 543,
+          "max_view_draws_with_shadows": 167,
+          "sum_shadow_triangles": 304496,
+          "sum_canvas_draws": 64
+        },
+        "course.emerald_rally": {
+          "sum_draws": 320,
+          "sum_triangles": 143790,
+          "max_view_draws": 119,
+          "max_view_triangles": 41414,
+          "sum_draws_with_shadows": 622,
+          "max_view_draws_with_shadows": 196,
+          "sum_shadow_triangles": 291956,
+          "sum_canvas_draws": 64
+        },
+        "course.metro_sunset": {
+          "sum_draws": 296,
+          "sum_triangles": 150154,
+          "max_view_draws": 97,
+          "max_view_triangles": 43108,
+          "sum_draws_with_shadows": 627,
+          "max_view_draws_with_shadows": 211,
+          "sum_shadow_triangles": 300618,
+          "sum_canvas_draws": 64
+        },
+        "course.riviera_run": {
+          "sum_draws": 349,
+          "sum_triangles": 167696,
+          "max_view_draws": 119,
+          "max_view_triangles": 49006,
+          "sum_draws_with_shadows": 739,
+          "max_view_draws_with_shadows": 223,
+          "sum_shadow_triangles": 341152,
+          "sum_canvas_draws": 64
+        },
+        "course.stormpeak_finale": {
+          "sum_draws": 348,
+          "sum_triangles": 179576,
+          "max_view_draws": 118,
+          "max_view_triangles": 50422,
+          "sum_draws_with_shadows": 762,
+          "max_view_draws_with_shadows": 258,
+          "sum_shadow_triangles": 371400,
+          "sum_canvas_draws": 64
+        }
+      }
+    },
+    "one_view": {
+      "run": {
+        "backend": "kinematic",
+        "camera_modes": [],
+        "car_id": "car.sparrow",
+        "cosmetic_debris_enabled": false,
+        "deadzone": 0.0,
+        "effective_camera_modes": [
+          "chase"
+        ],
+        "layout": "one_view",
+        "max_ticks": 15000,
+        "mode": "lap",
+        "players": 1,
+        "rear_hold_ticks": 180,
+        "rear_period_ticks": 1200,
+        "rear_seats": [],
+        "shadow_pairs": true,
+        "shadow_splits_override": 0,
+        "shadows_enabled": true,
+        "stagger_ticks": 600,
+        "ticks_per_frame": 3,
+        "warmup_frames": 60
+      },
+      "panel_size": [
+        1920,
+        1080
+      ],
+      "courses": {
+        "course.alpine_switchback": {
+          "sum_draws": 128,
+          "sum_triangles": 47237,
+          "max_view_draws": 128,
+          "max_view_triangles": 47237,
+          "sum_draws_with_shadows": 316,
+          "max_view_draws_with_shadows": 316,
+          "sum_shadow_triangles": 127711,
+          "sum_canvas_draws": 18
+        },
+        "course.canyon_voltage": {
+          "sum_draws": 79,
+          "sum_triangles": 45448,
+          "max_view_draws": 79,
+          "max_view_triangles": 45448,
+          "sum_draws_with_shadows": 172,
+          "max_view_draws_with_shadows": 172,
+          "sum_shadow_triangles": 85809,
+          "sum_canvas_draws": 18
+        },
+        "course.emerald_rally": {
+          "sum_draws": 101,
+          "sum_triangles": 39411,
+          "max_view_draws": 101,
+          "max_view_triangles": 39411,
+          "sum_draws_with_shadows": 206,
+          "max_view_draws_with_shadows": 206,
+          "sum_shadow_triangles": 81966,
+          "sum_canvas_draws": 18
+        },
+        "course.metro_sunset": {
+          "sum_draws": 106,
+          "sum_triangles": 41261,
+          "max_view_draws": 106,
+          "max_view_triangles": 41261,
+          "sum_draws_with_shadows": 219,
+          "max_view_draws_with_shadows": 219,
+          "sum_shadow_triangles": 97674,
+          "sum_canvas_draws": 18
+        },
+        "course.riviera_run": {
+          "sum_draws": 100,
+          "sum_triangles": 49602,
+          "max_view_draws": 100,
+          "max_view_triangles": 49602,
+          "sum_draws_with_shadows": 229,
+          "max_view_draws_with_shadows": 229,
+          "sum_shadow_triangles": 96521,
+          "sum_canvas_draws": 18
+        },
+        "course.stormpeak_finale": {
+          "sum_draws": 96,
+          "sum_triangles": 49294,
+          "max_view_draws": 96,
+          "max_view_triangles": 49294,
+          "sum_draws_with_shadows": 266,
+          "max_view_draws_with_shadows": 266,
+          "sum_shadow_triangles": 122730,
+          "sum_canvas_draws": 18
+        }
+      },
+      "measured_maxima": {
+        "course.alpine_switchback": {
+          "sum_draws": 116,
+          "sum_triangles": 42942,
+          "max_view_draws": 116,
+          "max_view_triangles": 42942,
+          "sum_draws_with_shadows": 287,
+          "max_view_draws_with_shadows": 287,
+          "sum_shadow_triangles": 116100,
+          "sum_canvas_draws": 16
+        },
+        "course.canyon_voltage": {
+          "sum_draws": 71,
+          "sum_triangles": 41316,
+          "max_view_draws": 71,
+          "max_view_triangles": 41316,
+          "sum_draws_with_shadows": 156,
+          "max_view_draws_with_shadows": 156,
+          "sum_shadow_triangles": 78008,
+          "sum_canvas_draws": 16
+        },
+        "course.emerald_rally": {
+          "sum_draws": 91,
+          "sum_triangles": 35828,
+          "max_view_draws": 91,
+          "max_view_triangles": 35828,
+          "sum_draws_with_shadows": 187,
+          "max_view_draws_with_shadows": 187,
+          "sum_shadow_triangles": 74514,
+          "sum_canvas_draws": 16
+        },
+        "course.metro_sunset": {
+          "sum_draws": 96,
+          "sum_triangles": 37510,
+          "max_view_draws": 96,
+          "max_view_triangles": 37510,
+          "sum_draws_with_shadows": 199,
+          "max_view_draws_with_shadows": 199,
+          "sum_shadow_triangles": 88794,
+          "sum_canvas_draws": 16
+        },
+        "course.riviera_run": {
+          "sum_draws": 90,
+          "sum_triangles": 45092,
+          "max_view_draws": 90,
+          "max_view_triangles": 45092,
+          "sum_draws_with_shadows": 208,
+          "max_view_draws_with_shadows": 208,
+          "sum_shadow_triangles": 87746,
+          "sum_canvas_draws": 16
+        },
+        "course.stormpeak_finale": {
+          "sum_draws": 87,
+          "sum_triangles": 44812,
+          "max_view_draws": 87,
+          "max_view_triangles": 44812,
+          "sum_draws_with_shadows": 241,
+          "max_view_draws_with_shadows": 241,
+          "sum_shadow_triangles": 111572,
+          "sum_canvas_draws": 16
+        }
+      }
+    }
+  },
+  "inventory": {
+    "growth_tolerance": 0.05,
+    "courses": {
+      "course.alpine_switchback": {
+        "triangles": 136475,
+        "shadow_caster_triangles": 108935,
+        "draw_units": 428,
+        "geometry_instances": 391,
+        "unranged_triangles": 67466,
+        "hidden_geometry_instances": 3,
+        "hidden_triangles": 2572,
+        "transparent_surfaces": 0,
+        "alpha_clip_surfaces": 0,
+        "unmeasured_geometry_instances": 0,
+        "omni_and_spot_lights": 0,
+        "sun_shadow_enabled": true,
+        "sun_shadow_splits": 4,
+        "sun_shadow_max_distance_m": 250.0
+      },
+      "course.canyon_voltage": {
+        "triangles": 141406,
+        "shadow_caster_triangles": 112150,
+        "draw_units": 412,
+        "geometry_instances": 378,
+        "unranged_triangles": 68862,
+        "hidden_geometry_instances": 4,
+        "hidden_triangles": 2548,
+        "transparent_surfaces": 0,
+        "alpha_clip_surfaces": 0,
+        "unmeasured_geometry_instances": 0,
+        "omni_and_spot_lights": 0,
+        "sun_shadow_enabled": true,
+        "sun_shadow_splits": 4,
+        "sun_shadow_max_distance_m": 250.0
+      },
+      "course.emerald_rally": {
+        "triangles": 127142,
+        "shadow_caster_triangles": 99302,
+        "draw_units": 422,
+        "geometry_instances": 385,
+        "unranged_triangles": 65098,
+        "hidden_geometry_instances": 3,
+        "hidden_triangles": 2228,
+        "transparent_surfaces": 0,
+        "alpha_clip_surfaces": 0,
+        "unmeasured_geometry_instances": 0,
+        "omni_and_spot_lights": 0,
+        "sun_shadow_enabled": true,
+        "sun_shadow_splits": 4,
+        "sun_shadow_max_distance_m": 250.0
+      },
+      "course.metro_sunset": {
+        "triangles": 132904,
+        "shadow_caster_triangles": 104556,
+        "draw_units": 402,
+        "geometry_instances": 355,
+        "unranged_triangles": 63632,
+        "hidden_geometry_instances": 3,
+        "hidden_triangles": 2100,
+        "transparent_surfaces": 0,
+        "alpha_clip_surfaces": 0,
+        "unmeasured_geometry_instances": 0,
+        "omni_and_spot_lights": 0,
+        "sun_shadow_enabled": true,
+        "sun_shadow_splits": 4,
+        "sun_shadow_max_distance_m": 250.0
+      },
+      "course.riviera_run": {
+        "triangles": 139720,
+        "shadow_caster_triangles": 112378,
+        "draw_units": 416,
+        "geometry_instances": 360,
+        "unranged_triangles": 73544,
+        "hidden_geometry_instances": 6,
+        "hidden_triangles": 2848,
+        "transparent_surfaces": 0,
+        "alpha_clip_surfaces": 0,
+        "unmeasured_geometry_instances": 0,
+        "omni_and_spot_lights": 0,
+        "sun_shadow_enabled": true,
+        "sun_shadow_splits": 4,
+        "sun_shadow_max_distance_m": 250.0
+      },
+      "course.stormpeak_finale": {
+        "triangles": 143042,
+        "shadow_caster_triangles": 113036,
+        "draw_units": 454,
+        "geometry_instances": 415,
+        "unranged_triangles": 72994,
+        "hidden_geometry_instances": 3,
+        "hidden_triangles": 2452,
+        "transparent_surfaces": 0,
+        "alpha_clip_surfaces": 0,
+        "unmeasured_geometry_instances": 0,
+        "omni_and_spot_lights": 0,
+        "sun_shadow_enabled": true,
+        "sun_shadow_splits": 4,
+        "sun_shadow_max_distance_m": 250.0
+      }
+    }
+  }
+}

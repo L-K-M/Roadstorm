@@ -1082,6 +1082,10 @@ func _make_visual(id: String, is_human: bool, human_car: Dictionary, manifest_by
 		visual.set_meta(&"visual_kind", "starter_lod")
 		visual.set_meta(&"mesh_path", str(lod[0]["path"]))
 		visual.set_meta(&"visual_dimensions", declared.duplicate())
+		# One shadow draw per car per shadow split instead of one per surface.
+		# Development cosmetic damage edits the car meshes, so it keeps them.
+		if not cosmetic_damage_development_enabled:
+			CarShadowProxy.attach(visual, str(lod[0]["path"]))
 	else:
 		if dimensions.is_empty():
 			setup_error = "starter mesh manifest has no entry for " + car_id
