@@ -88,6 +88,9 @@ wall_contact_policy|fast|120|0|tools/wall_contact_policy_lab/validate_wall_conta
 car_car_impact|fast|120|0|tools/car_car_impact_lab/validate_car_car_impact_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 car_car_jolt_paired_contact|fast|120|0|tools/car_car_impact_lab/validate_jolt_paired_contact_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 car_car_resolver|fast|120|0|tools/car_car_resolver_lab/validate_car_car_resolver_lab.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+# Resolver no-contact shortcut and single-scan correction against a frozen
+# full-solve reference (added 2026-12-07, jolt-budget-2).
+car_car_resolver_no_contact_shortcut|fast|120|0|tools/car_car_resolver_lab/validate_no_contact_shortcut.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 attributed_impact|fast|120|0|tools/attributed_impact_lab/attributed_impact_lab_entry.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 impact_feed|fast|120|0|tools/impact_feed_lab/impact_feed_lab_entry.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 impact_feed_yaw_wall_frame|fast|120|0|tools/impact_feed_lab/yaw_wall_contact_frame_lab_entry.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
@@ -95,6 +98,9 @@ contact_witness_response_operation|fast|120|0|tools/contact_witness_lab/response
 race_backend_motion|fast|120|0|tools/race_backend_lab/motion_lab_entry.gd||^SLICE_SUMMARY \{"cases":[1-9][0-9]*,"checks":[1-9][0-9]*,"failed":0,"pass":true,
 race_motion_tick|fast|120|0|tools/race_motion_tick_lab/race_motion_tick_lab_entry.gd||^RACE_MOTION_TICK_SUMMARY \{"cases":[1-9][0-9]*,"checks":[1-9][0-9]*,"engine":"[^"]*","failed":0,"pass":true,
 race_motion_heading_reuse|fast|120|0|tools/race_motion_tick_lab/heading_reuse_lab_entry.gd||^HEADING_REUSE_SUMMARY \{"cases":[1-9][0-9]*,"checks":[1-9][0-9]*,"engine":"[^"]*","failed":0,"pass":true,
+# Final-phase slide-leg reuse after REFUSED_FINAL_PLAN on one coordinator,
+# byte-compared with fresh plans (added 2026-12-07, jolt-budget-2).
+race_motion_final_reuse|fast|120|0|tools/race_motion_tick_lab/final_reuse_lab_entry.gd||^FINAL_REUSE_SUMMARY \{"cases":[1-9][0-9]*,"checks":[1-9][0-9]*,"engine":"[^"]*","failed":0,"pass":true,
 jolt_tick_checkpoints|fast|120|0|tools/jolt_tick_transaction_lab/validate_checkpoints.gd||^CHECKPOINT_FIELDS_SUMMARY \{"car_fields":[0-9]+,"checks":[1-9][0-9]*,"failed":0,"failures":\[\],"pass":true,
 wall_witness_identity|fast|120|0|tools/wall_witness_identity_lab/validate_wall_witness_identity.gd||^WALL_IDENTITY_SUMMARY \{"checks":[1-9][0-9]*,"engine_version":"[^"]*","failed":0,"failures":\[\],
 wall_witness_impact_shapes|fast|120|0|tools/wall_witness_identity_lab/impact_shapes.gd||^WALL_SHAPES_IMPACT_SUMMARY \{"checks":[1-9][0-9]*,"failed":0,"pass":true\}$

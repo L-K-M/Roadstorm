@@ -761,6 +761,8 @@ func resolve(participants: Array, world: CarContactWorldProbe) -> Result:
 		result.response_trace = ResponseTrace.new()
 	if world == null:
 		return _refuse(result, "missing world probe")
+	if _emit_apart(participants, result):
+		return _accept(result)
 	var bodies: Array[WorkBody] = []
 	var input_error := _build_bodies(participants, bodies)
 	if not input_error.is_empty():
@@ -776,12 +778,119 @@ func resolve(participants: Array, world: CarContactWorldProbe) -> Result:
 	var final_overlaps := _correct_positions(bodies, contacts, world, result)
 	_final_inward_safety(contacts, final_overlaps, result)
 	_emit(bodies, contacts, walls, result)
+	return _accept(result)
+
+
+# Final witness validation of an emitted result.
+func _accept(result: Result) -> Result:
 	if config.capture_response_witnesses:
 		var witness_error := result.response_trace.validation_error(result.outcomes)
 		if not witness_error.is_empty():
 			return _refuse(result, "response witness validation failed: " + witness_error)
 	result.ok = true
 	return result
+
+
+# --- No-contact shortcut ------------------------------------------------------
+
+
+## Exact shortcut for a tick on which no two enabled cars can interact.
+##
+## The full solve rejects a pair early when the bounding circles of the two
+## hulls cannot meet under their relative motion (`_sweep_pair()`), and
+## ignores a pair at the end poses when the hulls are at different heights or
+## their bounding circles are apart (`_end_overlaps()`). When every enabled
+## pair takes both rejections, the full solve finds no contact and no
+## overlap, queries no world probe, moves nothing and emits every proposal
+## unchanged. This emits that same result without building work bodies,
+## using the same arithmetic on the same values for both rejections.
+##
+## Returns false and leaves `result` untouched when any pair is within reach
+## or any participant needs the full path's validation; the caller then runs
+## the full solve, which also produces every refusal. Most ticks have a pair
+## within reach, so the pair test runs first, in input order, and the
+## validation and ID sort only run once it passes. Both rejections are
+## symmetric in the two cars (negated differences, commutative sums), so the
+## pair order does not change the outcome.
+func _emit_apart(participants: Array, result: Result) -> bool:
+	var count := participants.size()
+	if count > MAX_PARTICIPANTS:
+		return false
+	for raw: Variant in participants:
+		if not (raw is Participant):
+			return false
+	# The WorkBody fields of _build_bodies(), computed the same way.
+	var reach := PackedFloat64Array()
+	reach.resize(count)
+	for index in range(count):
+		var participant: Participant = participants[index]
+		var half_width := participant.hull_size_m.x * 0.5
+		var half_length := participant.hull_size_m.z * 0.5
+		reach[index] = sqrt(half_width * half_width + half_length * half_length)
+	for i in range(count):
+		var a: Participant = participants[i]
+		if not a.contact_enabled:
+			continue
+		var a_cx: float = a.start_origin_m.x
+		var a_cz: float = a.start_origin_m.z
+		var a_dx: float = a.proposed_displacement_m.x
+		var a_dz: float = a.proposed_displacement_m.z
+		var a_y: float = a.start_origin_m.y + a.proposed_displacement_m.y
+		var a_half_height: float = a.hull_size_m.y * 0.5
+		for j in range(i + 1, count):
+			var b: Participant = participants[j]
+			if not b.contact_enabled:
+				continue
+			var b_cx: float = b.start_origin_m.x
+			var b_cz: float = b.start_origin_m.z
+			var b_dx: float = b.proposed_displacement_m.x
+			var b_dz: float = b.proposed_displacement_m.z
+			# _sweep_pair(): swept bounding circles.
+			var pair_reach := reach[i] + reach[j]
+			var gap_x := b_cx - a_cx
+			var gap_z := b_cz - a_cz
+			var rel_x := b_dx - a_dx
+			var rel_z := b_dz - a_dz
+			var relative_travel := sqrt(rel_x * rel_x + rel_z * rel_z)
+			if not (sqrt(gap_x * gap_x + gap_z * gap_z) > (
+				pair_reach + relative_travel + config.speculative_margin_m
+			)):
+				return false
+			# _end_overlaps() at the unmoved end poses.
+			var b_y: float = b.start_origin_m.y + b.proposed_displacement_m.y
+			if absf(b_y - a_y) >= a_half_height + b.hull_size_m.y * 0.5:
+				continue
+			var offset_x := (b_cx + b_dx) - (a_cx + a_dx)
+			var offset_z := (b_cz + b_dz) - (a_cz + a_dz)
+			if not (offset_x * offset_x + offset_z * offset_z >= pair_reach * pair_reach):
+				return false
+	var ordered: Array[Participant] = []
+	var seen := {}
+	for raw: Variant in participants:
+		var participant: Participant = raw
+		if participant.id.is_empty() or seen.has(participant.id) \
+				or not _participant_error(participant).is_empty():
+			return false
+		seen[participant.id] = true
+		ordered.append(participant)
+	ordered.sort_custom(func(left: Participant, right: Participant) -> bool: return left.id < right.id)
+	# _emit() for unmoved bodies with no contact, correction or residual.
+	for participant in ordered:
+		var outcome := ParticipantOutcome.new()
+		outcome.id = participant.id
+		outcome.hull_size_m = participant.hull_size_m
+		outcome.start_origin_m = participant.start_origin_m
+		outcome.proposed_displacement_m = participant.proposed_displacement_m
+		outcome.pre_response_velocity_m_s = participant.proposed_velocity_m_s
+		outcome.final_heading_rad = participant.proposed_heading_rad
+		outcome.needs_recovery = 0.0 > config.recovery_overlap_m
+		outcome.accepted_displacement_m = participant.proposed_displacement_m
+		outcome.final_velocity_m_s = participant.proposed_velocity_m_s
+		outcome.imparted_motion_m = (
+			outcome.accepted_displacement_m - outcome.proposed_displacement_m
+		)
+		result.outcomes.append(outcome)
+	return true
 
 
 # --- Input -------------------------------------------------------------------
@@ -1738,10 +1847,22 @@ func _correct_positions(
 	var contact_by_pair := {}
 	for contact in contacts:
 		contact_by_pair[_pair_key(contact.a, contact.b)] = contact
+	# One scan of the current poses serves a pass and, when that pass has
+	# nothing to correct, the residual report below: overlaps deeper than the
+	# slop are exactly the deeper part of the depth > 0 scan, in the same
+	# physical order, and no body has moved in between.
+	var remaining: Array[WorkContact] = []
+	var remaining_current := false
 	for correction_pass in range(config.max_correction_passes):
-		var overlaps := _end_overlaps(bodies, config.contact_slop_m)
+		remaining = _end_overlaps(bodies, 0.0)
+		remaining_current = true
+		var overlaps: Array[WorkContact] = []
+		for overlap in remaining:
+			if overlap.depth > config.contact_slop_m:
+				overlaps.append(overlap)
 		if overlaps.is_empty():
 			break
+		remaining_current = false
 		result.correction_passes = correction_pass + 1
 		if correction_pass == 0:
 			for overlap in overlaps:
@@ -1815,7 +1936,8 @@ func _correct_positions(
 			body.max_pass_correction = maxf(body.max_pass_correction, length)
 			body.moved = true
 
-	var remaining := _end_overlaps(bodies, 0.0)
+	if not remaining_current:
+		remaining = _end_overlaps(bodies, 0.0)
 	for overlap in remaining:
 		overlap.a.residual = maxf(overlap.a.residual, overlap.depth)
 		overlap.b.residual = maxf(overlap.b.residual, overlap.depth)

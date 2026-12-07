@@ -156,6 +156,11 @@ class _Prepared extends RefCounted:
 	var car_result: CarResult
 	var travel_plans: Array[RaceWorldPhysics.Plan] = []
 	var correction_plans: Array[RaceWorldPhysics.Plan] = []
+	# True once the travel and correction slide legs are planned.
+	var final_planned := false
+	# _final_leg_key() of the inputs those legs were planned from, kept when
+	# the submission is refused in its final phase.
+	var final_key := PackedByteArray()
 
 var world_config: RaceWorldPhysics.Config
 var resolver_config: CarCarResolver.Config
@@ -164,6 +169,10 @@ var _last_plan_error := ""
 var _profiler: TickProfiler = null
 var _reuse_initial_plans := false
 var _initial_plan_cache := {}
+# The cars of the latest submission refused in its final phase, kept while
+# plan reuse is enabled. Holding the existing records costs nothing on the
+# first submission of a tick.
+var _refused_final_items: Array[_Prepared] = []
 
 func _init(
 	p_world_config: RaceWorldPhysics.Config,
@@ -181,15 +190,24 @@ func _init(
 func set_tick_profiler(p_profiler: TickProfiler) -> void:
 	_profiler = p_profiler
 
-## Reuse initial static plans across resubmissions of one race tick, such as
-## a yaw retry or an invalid-world recovery. While enabled, the caller
-## guarantees that static geometry and `world_config` do not change. A car
-## whose body, pose, hull or proposed transform differs is planned again, so
-## a reused plan is the plan the same query sequence would return. Plans are
-## not mutated after planning. Disabling clears the cache.
+## Reuse static plans across resubmissions of one race tick, such as a yaw
+## retry or an invalid-world recovery. While enabled, the caller guarantees
+## that static geometry and `world_config` do not change. Plans are not
+## mutated after planning, including by a commit. Disabling clears what was
+## kept.
+## - Initial plans are reused while the body, hull, body pose and proposed
+##   transform equal (`==`) those the plan was computed from.
+## - The final-phase slide legs of a submission refused in its final phase
+##   are reused for a car whose body, hull and hull size, tick-start
+##   transform, start heading, resolver travel, correction and final heading
+##   are bit-identical to those its legs were planned from
+##   (`_final_leg_key()`; a signed-zero difference counts). The proposed
+##   transform is not compared: the legs are planned from the resolver
+##   outcome.
 func set_initial_plan_reuse(p_enabled: bool) -> void:
 	_reuse_initial_plans = p_enabled
 	_initial_plan_cache.clear()
+	_refused_final_items = []
 
 func validation_error() -> String:
 	if world_config == null or not world_config.is_valid():
@@ -286,6 +304,8 @@ func tick(
 		for item in prepared:
 			var final_error := _plan_final_phases(item, result.resolver_result)
 			if not final_error.is_empty():
+				if _reuse_initial_plans:
+					_keep_refused_final(prepared)
 				return _refuse(result, Status.REFUSED_FINAL_PLAN, final_error)
 		if _profiler != null:
 			_profiler.lap(TickProfiler.Phase.FINAL_PLAN)
@@ -432,11 +452,20 @@ func _plan_final_phases(item: _Prepared, resolved: CarCarResolver.Result) -> Str
 		car_result.final_transform = item.initial_plan.accepted_transform
 		return ""
 
-	var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
+	# A resubmission reuses this car's legs from the refused submission when
+	# their inputs are unchanged. _travel_legs() yields at most one leg, so
+	# the earlier travel plans are exactly that leg's plans.
+	var reused: _Prepared = null
+	if not _refused_final_items.is_empty():
+		reused = _matching_refused_final(item, outcome)
+	var session: RaceWorldPhysics.Session = null
+	if reused == null:
+		session = RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
 	var cursor := car.tick_start_transform
 	var legs := _travel_legs(item, resolved)
 	for leg in legs:
-		var planned := _plan_slide_leg(session, cursor, leg[0], leg[1])
+		var planned := reused.travel_plans if reused != null \
+			else _plan_slide_leg(session, cursor, leg[0], leg[1])
 		if planned.is_empty():
 			return "%s: %s" % [car.id, _last_plan_error]
 		item.travel_plans.append_array(planned)
@@ -451,7 +480,8 @@ func _plan_final_phases(item: _Prepared, resolved: CarCarResolver.Result) -> Str
 	car_result.accepted_travel_m = planned_travel
 
 	var final_basis := MotorBodyAdapter.basis_from_heading(outcome.final_heading_rad)
-	var correction := _plan_slide_leg(session, cursor, outcome.correction_m, final_basis)
+	var correction := reused.correction_plans if reused != null \
+		else _plan_slide_leg(session, cursor, outcome.correction_m, final_basis)
 	if correction.is_empty():
 		return "%s: %s" % [car.id, _last_plan_error]
 	item.correction_plans.append_array(correction)
@@ -468,6 +498,7 @@ func _plan_final_phases(item: _Prepared, resolved: CarCarResolver.Result) -> Str
 	car_result.travel_plans = item.travel_plans
 	car_result.correction_plans = item.correction_plans
 	car_result.final_transform = cursor
+	item.final_planned = true
 	return ""
 
 ## The resolver publishes an authoritative travel endpoint, not its internal
@@ -480,6 +511,48 @@ func _travel_legs(item: _Prepared, resolved: CarCarResolver.Result) -> Array:
 	if travel == Vector3.ZERO:
 		return []
 	return [[travel, MotorBodyAdapter.basis_from_heading(item.input.start_heading_rad)]]
+
+## Keeps a submission refused in its final phase for the resubmission, with
+## the key of the inputs each planned car's legs were planned from. The keys
+## are taken here, before tick() returns: nothing changes a CarInput between
+## planning and this point, while the caller edits the same CarInput objects
+## in place before it resubmits. A first submission that commits pays
+## nothing.
+func _keep_refused_final(prepared: Array[_Prepared]) -> void:
+	for item in prepared:
+		if item.final_planned:
+			item.final_key = _final_leg_key(item.input, item.car_result.resolver_outcome)
+	_refused_final_items = prepared
+
+## The refused submission's record of this car when its final legs were
+## planned from bit-identical inputs. The legs then start from the same pose
+## and sweep the same motions with the same bases, so they are the plans a
+## new query would return.
+func _matching_refused_final(
+	item: _Prepared, outcome: CarCarResolver.ParticipantOutcome
+) -> _Prepared:
+	var car := item.input
+	for previous in _refused_final_items:
+		if previous.input.id != car.id:
+			continue
+		if previous.final_planned and previous.final_key == _final_leg_key(car, outcome):
+			return previous
+		return null
+	return null
+
+## Every input of the final slide legs, as bytes so that the comparison is
+## bit-exact: body and hull identity, hull size, the tick-start transform and
+## start heading (start pose and travel basis), the resolver travel, the
+## correction and the final heading (correction basis).
+static func _final_leg_key(
+	car: CarInput, outcome: CarCarResolver.ParticipantOutcome
+) -> PackedByteArray:
+	return var_to_bytes([
+		car.body.get_instance_id(), car.hull_shape.get_instance_id(), car.hull_shape.size,
+		car.tick_start_transform, car.start_heading_rad,
+		outcome.accepted_displacement_m - outcome.correction_m, outcome.correction_m,
+		outcome.final_heading_rad,
+	])
 
 ## One resolver-style bounded slide: sweep, keep the reachable fraction, drop
 ## the into-wall component, then sweep the remainder once. No body is moved.

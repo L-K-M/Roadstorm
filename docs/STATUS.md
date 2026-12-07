@@ -2460,3 +2460,26 @@ M8 two-hour mixed session has not been run. StepFun and DeepSeek found no
 important issue; the lobby's double router tick per poll and kept refused
 join requests are deferred to the controls work.
 [Evidence](evidence/race-memory-20261207.md).
+
+Jolt tick budget, round 2 (J24 step 1): the car-car resolver now answers a
+tick in which no car pair is in reach without a world query, and corrects
+positions with one overlap scan per pass. A resubmission after a
+final-phase refusal reuses the unchanged cars' slide legs, matched on an
+exact byte key. Both are bit-identical: the six-course budget traces and
+the 172 digests of the Jolt, AI and race consumer labs are unchanged. The
+budget lab gained tick classes, resubmission reports, a RaceWorld
+attribution replica and an interleaved budget-table runner. The 4 ms p99
+eight-car Jolt budget is still not met: the best run per course was about
+4.5 to 5.3 ms on a shared host, the slowest 1% of ticks are contact ticks,
+and RaceWorld work outside the backend costs about 0.9 to 1.0 ms per tick,
+0.7 ms of it audio. Staggered 5 Hz planning was measured and declined: no
+measurable p99 gain, every Jolt trace would move, and staggered races
+covered less distance. Jolt stays opt-in. Four existing defects were
+reproduced for a follow-up job, among them that no AI car finishes a lap
+under Jolt on Metro Sunset or Stormpeak Finale. StepFun's round-1 claim
+that vertical separation could skip a contact was refuted (the planar
+swept test rejects first; the stacked case is now in the lab); its other
+important findings (planar-only lab, a final-leg match that compared an
+input with itself and ignored signed zero, stale runs mixed into the
+table) were applied. Both reviewers passed round 2.
+[Evidence](evidence/jolt-budget-2-20261207.md).

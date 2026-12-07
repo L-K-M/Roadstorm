@@ -631,6 +631,8 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 				retry_heading = true
 				break
 			if retry_heading:
+				if _profiler != null:
+					_profiler.note_resubmission(last_result.status, true)
 				probe = TrackedProbe.new()
 				probe.configure(proposals, motion.world_config)
 				last_result = motion.tick(proposals, sim.state.race_ticks, probe)
@@ -641,6 +643,8 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		var error := _prepare_invalid_world_recovery(failed_id)
 		if not error.is_empty():
 			return _refuse("Jolt invalid-world recovery refused: " + error)
+		if _profiler != null:
+			_profiler.note_resubmission(last_result.status, false)
 		recovered[failed_id] = true
 		last_invalid_world_recoveries.append(failed_id)
 		invalid_world_recoveries += 1

@@ -44,7 +44,14 @@ var _active := false
 var _samples: Array[PackedInt64Array] = []
 var _totals := PackedInt64Array()
 var _replan_ticks := PackedByteArray()
-var _current_replan := false
+# Planner calls per recorded tick; nonzero exactly where _replan_ticks is 1.
+var _replan_counts := PackedByteArray()
+var _current_replans := 0
+# Resubmissions per recorded tick, and run totals keyed by
+# "<refused RaceMotionTick.Status>:<yaw|recovery>".
+var _resubmission_counts := PackedByteArray()
+var _current_resubmissions := 0
+var _resubmission_kinds := {}
 
 
 func _init() -> void:
@@ -60,7 +67,8 @@ static func phase_name(p_phase: int) -> String:
 
 func begin_tick() -> void:
 	_current.fill(0)
-	_current_replan = false
+	_current_replans = 0
+	_current_resubmissions = 0
 	_active = true
 	_tick_start_us = Time.get_ticks_usec()
 	_mark_us = _tick_start_us
@@ -73,8 +81,17 @@ func lap(p_phase: int) -> void:
 	_mark_us = now
 
 
+## Count one planner call on the current tick.
 func note_replan() -> void:
-	_current_replan = true
+	_current_replans += 1
+
+
+## Count one same-tick resubmission after a motion refusal with status
+## `p_refused_status` (a RaceMotionTick.Status value).
+func note_resubmission(p_refused_status: int, p_yaw_retry: bool) -> void:
+	_current_resubmissions += 1
+	var key := "%d:%s" % [p_refused_status, "yaw" if p_yaw_retry else "recovery"]
+	_resubmission_kinds[key] = int(_resubmission_kinds.get(key, 0)) + 1
 
 
 ## Records a completed or refused tick. Unattributed time after the last
@@ -87,7 +104,9 @@ func end_tick() -> void:
 	for phase in range(PHASE_COUNT):
 		_samples[phase].append(_current[phase])
 	_totals.append(_mark_us - _tick_start_us)
-	_replan_ticks.append(1 if _current_replan else 0)
+	_replan_ticks.append(1 if _current_replans > 0 else 0)
+	_replan_counts.append(mini(_current_replans, 255))
+	_resubmission_counts.append(mini(_current_resubmissions, 255))
 
 
 func tick_count() -> int:
@@ -104,3 +123,19 @@ func phase_samples_us(p_phase: int) -> PackedInt64Array:
 
 func replan_flags() -> PackedByteArray:
 	return _replan_ticks
+
+
+## Planner calls per recorded tick, saturated at 255.
+func replan_counts() -> PackedByteArray:
+	return _replan_counts
+
+
+## Resubmissions per recorded tick, saturated at 255.
+func resubmission_counts() -> PackedByteArray:
+	return _resubmission_counts
+
+
+## Run totals of resubmissions by refused status and kind; see
+## note_resubmission().
+func resubmission_kinds() -> Dictionary:
+	return _resubmission_kinds.duplicate()
