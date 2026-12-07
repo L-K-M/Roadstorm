@@ -42,10 +42,11 @@ on:
 permissions:
   contents: read
 
-# A scheduled run gets its own group so a long nightly lab run never holds a
-# push to main in the queue behind it.
+# A scheduled run, and a manual run with the extended labs, each get their
+# own group so a long lab run never holds a push to main in the queue behind
+# it. Sharing one group also let the next push cancel a pending manual run.
 concurrency:
-  group: ci-${{ github.event_name == 'schedule' && 'nightly-' || '' }}${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'nightly-' || (github.event_name == 'workflow_dispatch' && inputs.extended_labs) && 'extended-' || '' }}${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
