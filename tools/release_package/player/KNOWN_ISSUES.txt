@@ -47,8 +47,7 @@ Gameplay and content
   with assumed finishing places, not from playtest data. It stays until
   the owner has playtested it.
 - Only the Riviera course shows its scenery spectacles (aircraft, flags,
-  boats, spectators). The boats are small and the spectators are mostly
-  hidden by trees from the chase camera.
+  boats, spectators). The boats are small.
 - Some scenery is misplaced: terrain over bridges floats, beach and marina
   water sit above the open sea on Riviera, and Metro's docks sit on a slope.
 
