@@ -27,6 +27,8 @@ var _handed_off: bool = false
 
 func _ready() -> void:
 	print("[boot] Roadstorm Racer!")
+	# Every later quit, including a window close request, releases audio first.
+	AppQuit.install(get_tree())
 	var user_args := OS.get_cmdline_user_args()
 	if user_args.is_empty() or user_args[0] != JOURNEY_FLAG:
 		return

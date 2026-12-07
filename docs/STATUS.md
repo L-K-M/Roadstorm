@@ -2402,7 +2402,7 @@ allowance for deliberate engine error lines (`ERRORS:` files with exact
 counts; script and parse errors are never allowable), used by the race
 audio and the two selection labs. Real finding, not fixed here: quitting
 while a race's audio is live leaves 28 AudioServer playback objects at
-exit. Only the two learning labs remain quarantined. StepFun's important
+exit (fixed for the game's quit paths by the race audio cleanup below). Only the two learning labs remain quarantined. StepFun's important
 finding was applied; DeepSeek found none.
 [Evidence](evidence/quarantine-raceworld-20261207.md).
 
@@ -2483,3 +2483,23 @@ important findings (planar-only lab, a final-leg match that compared an
 input with itself and ignored signed zero, stale runs mixed into the
 table) were applied. Both reviewers passed round 2.
 [Evidence](evidence/jolt-budget-2-20261207.md).
+
+Race audio cleanup: RaceWorld no longer rebuilds the audio targets or
+re-applies the mix on ticks where nothing changed, and players get a
+volume or pitch write only when the value changes. On two courses the
+per-tick RaceWorld work outside the physics backend fell from about 0.9 to
+about 0.5 ms (median p50), the audio part from 0.73 to 0.34 ms, with
+per-voice audio state, the music player and race traces identical over
+full scripted races. A refused apply of a pause, mute or focus change is
+retried on every sync until it succeeds. Quitting no longer leaks the
+race's audio playbacks: a new `AppQuit` node handles the window close
+request (also how macOS delivers Cmd+Q), the menu's Quit button and the
+export journey's quits, frees the scene, waits up to 500 ms for the audio
+thread to release live playbacks, then quits with the requested code.
+Tests and labs that call `quit()` themselves can still print the leak
+warning. Nobody has listened to the result, and Windows, Linux and Steam
+Deck audio drivers were not run. StepFun's round-1 finding (a refused
+pause apply was never retried) was applied with a regression test;
+DeepSeek's claim that a real window close would bypass `AppQuit` was
+refuted from the engine source. Both passed round 2.
+[Evidence](evidence/race-audio-cleanup-20261207.md).

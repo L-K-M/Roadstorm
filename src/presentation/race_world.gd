@@ -226,11 +226,17 @@ var _audio_engine_streams: Array[int] = []
 var _audio_director: Director = null
 var _audio_mix: MixPlayer = null
 var _music_player: AudioStreamPlayer = null
+## Music volume last written to _music_player, NAN before the first write.
+var _music_volume_db := NAN
 var _course_music: AudioStreamWAV
 var _results_music: AudioStreamWAV
 var _audio_focused := true
 var _audio_revisions := 0
 var _audio_error := ""
+## True while the last apply in _sync_audio_state() was refused. Pause and
+## mute rebuild the director targets without a new revision, so the revision
+## check alone would never retry the refused change.
+var _audio_apply_failed := false
 var _drift_style_zones: DriftZones
 var _withdraw_confirm_slot := -1
 var _withdraw_confirm_actor := -1
@@ -889,7 +895,8 @@ func _initialize_audio() -> bool:
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "RaceTheme"
 	_music_player.stream = _course_music
-	_music_player.volume_db = MusicLoop.volume_db(music)
+	_music_volume_db = MusicLoop.volume_db(music)
+	_music_player.volume_db = _music_volume_db
 	add_child(_music_player)
 	_music_player.play()
 	if flow != null:
@@ -995,17 +1002,31 @@ func _sync_audio_state() -> void:
 	var state: int = Flow.State.MENU if flow == null else flow.snapshot()["state"]
 	var racing := state == Flow.State.RACING
 	var results := state == Flow.State.RESULTS
+	var muted := not _audio_focused or not racing
+	# Apply the mix only when pause or mute changes the targets, when the
+	# director holds a revision the mix has not applied (the multi-view tick
+	# updates the director without applying), or when the last apply here was
+	# refused: the retry repeats on every sync until an apply here succeeds.
+	# The single-view tick has applied its own update already.
+	var stale := _audio_apply_failed or _audio_director.is_paused() != paused \
+		or _audio_director.is_muted() != muted \
+		or _audio_mix.get_last_revision() != _audio_director.get_revision()
 	_audio_director.set_paused(paused)
-	_audio_director.set_muted(not _audio_focused or not racing)
-	if not _audio_mix.apply():
-		_audio_error = _audio_mix.get_last_error()
+	_audio_director.set_muted(muted)
+	if stale:
+		_audio_apply_failed = not _audio_mix.apply()
+		if _audio_apply_failed:
+			_audio_error = _audio_mix.get_last_error()
 	var theme := _results_music if results else _course_music
 	if _music_player.stream != theme:
 		_music_player.stop()
 		_music_player.stream = theme
 		_music_player.play()
 	_music_player.stream_paused = paused or not _audio_focused or not (racing or results)
-	_music_player.volume_db = MusicLoop.volume_db(_profile_volume("music_volume", DEFAULT_MUSIC_VOLUME))
+	var music_db := MusicLoop.volume_db(_profile_volume("music_volume", DEFAULT_MUSIC_VOLUME))
+	if music_db != _music_volume_db:
+		_music_player.volume_db = music_db
+		_music_volume_db = music_db
 
 
 func _audio_reject(reason: String) -> bool:
@@ -1023,6 +1044,8 @@ func _teardown_audio() -> void:
 		remove_child(_music_player)
 		_music_player.free()
 		_music_player = null
+	_music_volume_db = NAN
+	_audio_apply_failed = false
 	_course_music = null
 	_results_music = null
 	if _audio_director != null:

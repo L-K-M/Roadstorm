@@ -365,6 +365,12 @@ race_world_course_selection|extended|300|0|tools/race_world_course_lab/validate_
 race_world_car_selection|extended|900|0|tools/race_world_car_lab/validate_car_selection.gd|--summary-out={out}/summary.json ERRORS:tools/ci/lab_errors/race_world_car_selection.allow|^RACE_WORLD_CAR_RESULT \{.*"checks":[1-9][0-9]*,"checks_failed":0,.*"pass":true,
 race_world_audio|extended|300|0|tools/race_world_audio_lab/validate_race_world_audio.gd|--case=integration ERRORS:tools/ci/lab_errors/race_world_audio.allow|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 audio_shutdown_stress|extended|120|0|tools/audio_shutdown_lab/stress.gd||^AUDIO_STRESS_RESULT \{.*"pass":true,
+# Quitting with live race or menu audio: boot, race, then a window close
+# request, the menu Quit button, a direct SceneTree.quit() control and a
+# stalled audio thread, each in a child engine process (about 40 s locally;
+# docs/evidence/race-audio-cleanup-20261207.md). Its pass needs the audio
+# thread to mix within wall-clock waits, so it is not in the blocking tier.
+audio_quit|extended|300|0|tools/audio_quit_lab/audio_quit_lab.gd|--out-dir={out}|^AUDIO_QUIT_RESULT \{"cases":\[.*\],"checks":[1-9][0-9]*,"driver":"Dummy","failed":0,"failures":\[\],"pass":true\}$
 
 # Jolt bridge, contact and scenario probes (14-30 s each).
 jolt_contact_wall|extended|300|0|tools/jolt_bridge_contact_probe/validate_contact_probe.gd|--control=wall|^JOLT_CONTACT_SUMMARY \{"checks":[1-9][0-9]*,"expected_control_failures":\[\],"failed":0,"failures":\[\],

@@ -1262,4 +1262,4 @@ func _on_quit_pressed() -> void:
 		_refresh_pending_banner("Quitting now loses this unsaved result. Export Result keeps a copy; press %s to quit anyway." % PENDING_QUIT_CONFIRM_TEXT)
 		_quit_button.grab_focus()
 		return
-	get_tree().quit()
+	AppQuit.request(get_tree())

@@ -464,12 +464,20 @@ func update(listener, cars) -> bool:
 	return true
 
 
+## Pause and mute rebuild the targets only when they change. Every other input
+## of _rebuild_targets() rebuilds them when it changes, so a rebuild for an
+## unchanged flag would recompute the same targets. It would also drop the
+## backend's live stream report, which only a later apply() sends again.
 func set_paused(value: bool) -> void:
+	if value == _paused:
+		return
 	_paused = value
 	_rebuild_targets()
 
 
 func set_muted(value: bool) -> void:
+	if value == _muted:
+		return
 	_muted = value
 	_rebuild_targets()
 

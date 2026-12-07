@@ -81,6 +81,11 @@ var _pending_volume_db: Array[float] = []
 var _committed_active: Array[bool] = []
 var _committed_paused: Array[bool] = []
 var _committed_streams: Array[int] = []
+## Pitch and volume last written to each player, NAN before the first write.
+## Every volume_db write sends the AudioServer a new bus volume record for the
+## playback, so apply() writes only values that changed.
+var _written_pitch: Array[float] = []
+var _written_volume_db: Array[float] = []
 var _setup_complete := false
 var _last_error := ""
 var _last_revision := -1
@@ -100,6 +105,8 @@ func _init() -> void:
 		_pending_throttle.append(0.0)
 		_pending_streams.append(0)
 		_committed_streams.append(0)
+		_written_pitch.append(NAN)
+		_written_volume_db.append(NAN)
 	for _car in range(Director.MAX_CARS):
 		_engine_voices.append(null)
 		_layer_playbacks.append(null)
@@ -158,6 +165,8 @@ func setup(director: AudioDirector, assignments: Array, engine_voices: Array = [
 		_players[token] = player
 		_streams[token] = stream
 		_committed_active[token] = false
+		_written_pitch[token] = NAN
+		_written_volume_db[token] = NAN
 	_director = director
 	_last_revision = -1
 	_setup_complete = true
@@ -252,8 +261,13 @@ func _commit_validated_targets() -> void:
 	for token in range(VOICE_COUNT):
 		var player := _players[token]
 		var layered := _is_layered(token)
-		player.pitch_scale = 1.0 if layered else _pending_pitch[token]
-		player.volume_db = _pending_volume_db[token]
+		var pitch := 1.0 if layered else _pending_pitch[token]
+		if pitch != _written_pitch[token]:
+			player.pitch_scale = pitch
+			_written_pitch[token] = pitch
+		if _pending_volume_db[token] != _written_volume_db[token]:
+			player.volume_db = _pending_volume_db[token]
+			_written_volume_db[token] = _pending_volume_db[token]
 		player.stream_paused = _pending_paused[token]
 		if _pending_active[token] and not _pending_paused[token] and (not _committed_active[token] or _committed_paused[token]):
 			player.play()
@@ -288,6 +302,8 @@ func teardown() -> void:
 		_committed_paused[token] = true
 		_committed_streams[token] = 0
 		_pending_active[token] = false
+		_written_pitch[token] = NAN
+		_written_volume_db[token] = NAN
 	for car in range(Director.MAX_CARS):
 		_release_layers(car)
 		_engine_voices[car] = null

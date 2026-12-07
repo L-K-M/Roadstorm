@@ -80,7 +80,7 @@ func _ready() -> void:
 	var options := _parse(OS.get_cmdline_user_args())
 	if options.has("error"):
 		printerr("[journey] usage error: %s" % options["error"])
-		get_tree().quit(2)
+		AppQuit.request(get_tree(), 2)
 		return
 	_result = {"schema": "roadstorm.native_journey.v1", "phase": options["phase"],
 		"engine": Engine.get_version_info()["string"], "os": OS.get_name(),
@@ -95,7 +95,7 @@ func _ready() -> void:
 	_result["checks"] = _checks
 	_result["failed"] = _failures
 	print("JOURNEY_RESULT %s" % JSON.stringify(_result))
-	get_tree().quit(0 if _failures == 0 else 1)
+	AppQuit.request(get_tree(), 0 if _failures == 0 else 1)
 
 
 func _parse(args: PackedStringArray) -> Dictionary:
