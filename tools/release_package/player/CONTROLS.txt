@@ -9,7 +9,8 @@ Menus
 -----
 - Arrow keys move between items and Enter selects. Escape goes back where a
   screen has a back action; in the local lobby it leaves your joined seat.
-  The mouse also works in menus. In the local lobby, W/A/S/D and Space work too.
+  The mouse also works in menus, except in the local lobby (see "Joining
+  local multiplayer"). In the local lobby, W/A/S/D and Space work too.
 - Use the keyboard or mouse for menus. A controller joins and drives in the
   local lobby and in races; full controller navigation of every menu is not
   claimed for this build.
@@ -85,6 +86,15 @@ Joining local multiplayer
 - The keyboard counts as one player. Arrow keys and W/A/S/D drive the same
   car; they are not two separate players.
 - Every joined player chooses a car and readies up before the race starts.
+- Each player changes only their own seat's settings (assists, camera,
+  field of view, HUD size), with their own controller or the keyboard:
+  move with the D-pad, arrows or W/A/S/D, change a setting with left and
+  right, and press A, Enter or Space on buttons. Only the host (the first
+  player to join, unless the host hands over) changes the course, mode and
+  cup and starts the race. The host's seat settings are saved to the
+  profile; other players start from the defaults each time.
+- The mouse works in the lobby only on "Back to main menu", and only
+  before anyone has joined.
 
 The game uses automatic gears.
 

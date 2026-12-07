@@ -6,14 +6,20 @@ const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const CupCore := preload("res://src/progression/local_cup.gd")
 const CupCatalog := preload("res://src/progression/cup_catalog.gd")
 const Loadout := preload("res://src/progression/loadout.gd")
+const PendingResults := preload("res://src/save/pending_result_store.gd")
 
-## Process-only persistence. Nothing in this room writes a profile.
+## Process-only state. The only profile write in this room is the host's own
+## slot settings, through `profile_session` (see `set_slot_settings()`).
 static var active_cup: LocalCup
 static var cup_controls: LocalRaceControls
 static var cup_config: LocalRaceConfig
 static var cup_event: Dictionary = {}
 static var cup_selection := "cup.coastal"
 static var cup_seed := 50
+## The menu's session for the selected saved profile, set before it opens the
+## lobby; null for Guest or a profile that is not saved. It carries the
+## generation baseline, so a write from elsewhere is refused, never overwritten.
+static var profile_session: ProfileSession
 
 ## Deterministic local-lobby rules above J29 InputRouter and J28 profile v2.
 ## These rule methods read no scene tree, clock or input device. The presentation
@@ -26,7 +32,7 @@ const PROFILE_FINGERPRINT_PREFIX := "device:"
 enum Code {
 	NONE, INVALID_CATALOG, INVALID_PROFILE, UNKNOWN_DEVICE, NOT_HOST,
 	INVALID_SLOT, EMPTY_SLOT, INVALID_CAR, INVALID_COURSE, NOT_READY,
-	INVALID_FRAME, ROSTER_REFUSED, INVALID_CONFIG,
+	INVALID_FRAME, ROSTER_REFUSED, INVALID_CONFIG, INVALID_SETTINGS,
 }
 
 const CODE_NAMES := {
@@ -36,7 +42,7 @@ const CODE_NAMES := {
 	Code.EMPTY_SLOT: "empty_slot", Code.INVALID_CAR: "invalid_car",
 	Code.INVALID_COURSE: "invalid_course", Code.NOT_READY: "not_ready",
 	Code.INVALID_FRAME: "invalid_frame", Code.ROSTER_REFUSED: "roster_refused",
-	Code.INVALID_CONFIG: "invalid_config",
+	Code.INVALID_CONFIG: "invalid_config", Code.INVALID_SETTINGS: "invalid_settings",
 }
 
 var router: InputRouter
@@ -53,13 +59,16 @@ var _config: LocalRaceConfig
 var _cup_mode := false
 var _cup_garage_mode := "stock"
 var _has_saved_profile := false
+var _profile_session: ProfileSession = null
 
 
 func _has_pending_cup() -> bool:
 	return active_cup != null and not active_cup.is_complete()
 
 
-func initialize_model(p_profile: Dictionary, p_courses: Array, p_cars: Array, p_has_saved_profile := false) -> bool:
+## `p_profile_session` must be the session that loaded `p_profile`; without one
+## (or without a saved profile) the host's settings apply but are never saved.
+func initialize_model(p_profile: Dictionary, p_courses: Array, p_cars: Array, p_has_saved_profile := false, p_profile_session: ProfileSession = null) -> bool:
 	if not _valid_catalog(p_courses, "course_id", "revision") or not _valid_catalog(p_cars, "car_id", "revision"):
 		return false
 	if p_profile.is_empty():
@@ -70,6 +79,7 @@ func initialize_model(p_profile: Dictionary, p_courses: Array, p_cars: Array, p_
 			return false
 		profile = checked.profile
 	_has_saved_profile = p_has_saved_profile and not p_profile.is_empty()
+	_profile_session = p_profile_session if _has_saved_profile else null
 	_courses = p_courses.duplicate(true)
 	_cars = p_cars.duplicate(true)
 	selected_revision = _revision_for(_courses, "course_id", selected_course, "revision")
@@ -159,6 +169,50 @@ func select_car(p_slot: int, p_car_id: String) -> Dictionary:
 		cup_event = active_cup.event()["event"]
 	_car_choices[p_slot] = p_car_id
 	return _success("car selected", p_slot)
+
+
+## Change one joined seat's slot settings. Only that seat changes: the router
+## applies its steering smoothing at once and the race reads the rest from the
+## lineup. A guest's settings last for this lobby only. The host's are also
+## saved to the selected profile, unless no saved profile is active or a race
+## result is waiting to be saved; then the result says so and `saved` is
+## false. A refused or failed save never reports success.
+func set_slot_settings(p_slot: int, p_settings: PlayerRoster.SlotSettings) -> Dictionary:
+	if not _owned(p_slot):
+		return _failure(Code.EMPTY_SLOT, "choose a joined slot")
+	if _has_pending_cup() and active_cup.controller_for("cup.slot.%d" % p_slot) != "human":
+		return _failure(Code.ROSTER_REFUSED, "a withdrawn slot keeps its settings")
+	if router.set_slot_settings(p_slot, p_settings) != InputRouter.Refusal.NONE:
+		return _failure(Code.INVALID_SETTINGS, "slot settings are out of range")
+	if p_slot != router.roster().host_slot():
+		return _settings_result(false, "P%d settings apply in this lobby. Guest settings are not saved." % (p_slot + 1), p_slot)
+	return _save_host_settings(p_slot)
+
+
+func _save_host_settings(p_slot: int) -> Dictionary:
+	var settings: PlayerRoster.SlotSettings = router.roster().slot_settings(p_slot)
+	if _profile_session == null:
+		return _settings_result(false, "Host settings apply in this lobby. No saved profile is selected, so nothing was saved.", p_slot)
+	if ProfileSchemaV2.host_slot_settings(profile).to_dictionary() == settings.to_dictionary():
+		return _settings_result(true, "Host settings match the saved profile.", p_slot)
+	if PendingResults.has_pending():
+		return _settings_result(false, "Host settings apply in this lobby but were not saved: a race result is waiting to be saved. Retry or discard it in the main menu first.", p_slot)
+	var checked := ProfileStore.serialize_profile(ProfileSchemaV2.with_host_slot_settings(profile, settings))
+	if not checked.ok:
+		return _settings_result(false, "Host settings apply in this lobby but were not saved: " + checked.message, p_slot)
+	var saved := _profile_session.save(checked.profile)
+	if not saved.ok:
+		return _settings_result(false, "Host settings apply in this lobby but were not saved: " + saved.message, p_slot)
+	profile = saved.profile
+	FlowSceneScript.profile_snapshot = saved.profile.duplicate(true)
+	return _settings_result(true, "Host settings saved to the profile.", p_slot)
+
+
+func _settings_result(p_saved: bool, p_message: String, p_slot: int) -> Dictionary:
+	var result := _success(p_message, p_slot)
+	result["saved"] = p_saved
+	notice = p_message
+	return result
 
 
 func set_ready(p_slot: int, p_ready: bool) -> Dictionary:
@@ -398,16 +452,12 @@ func car_ids() -> Array[String]:
 	return _catalog_car_ids.duplicate()
 
 
+## A new seat starts from defaults (the roster's join already set them). The
+## seat that becomes host by joining an empty lobby takes the profile's saved
+## host settings instead (docs/GAME_DESIGN.md:15).
 func _apply_profile_slot(p_slot: int) -> void:
-	var stored: Dictionary = profile["slot_preferences"][p_slot]["settings"]
-	var settings := PlayerRoster.SlotSettings.new()
-	settings.stability_assist = stored["stability_assist"]
-	settings.auto_accelerate = stored["auto_accelerate"]
-	settings.steering_smoothing = stored["steering_smoothing"]
-	settings.camera_mode = stored["camera_mode"]
-	settings.fov_deg = stored["fov_deg"]
-	settings.hud_scale = stored["hud_scale"]
-	router.roster().set_slot_settings(p_slot, settings)
+	if p_slot == router.roster().host_slot():
+		router.set_slot_settings(p_slot, ProfileSchemaV2.host_slot_settings(profile))
 	var choices := car_ids()
 	_car_choices[p_slot] = choices[0] if _cup_mode and _cup_garage_mode == "garage" else DEFAULT_CAR_ID
 
@@ -470,9 +520,33 @@ const COURSE_CATALOG_PATH := "res://content/courses/catalog.json"
 const CAR_CATALOG_PATH := "res://content/cars/catalog.json"
 const MAIN_MENU_PATH := "res://scenes/main_menu.tscn"
 const RACE_PATH := "res://scenes/race.tscn"
+## Seat settings rows in display order, with their player-facing labels.
+const SETTING_LABELS := {
+	"stability_assist": "Stability assist", "auto_accelerate": "Auto-accelerate",
+	"steering_smoothing": "Steering smoothing", "camera_mode": "Camera",
+	"fov_deg": "Field of view", "hud_scale": "HUD scale",
+}
+## Smoothing slows the digital steering ramp only (`InputRouter`).
+const STEERING_SMOOTHING_HELP := "Steering smoothing slows key and button steering only; analog sticks are unchanged."
+const STABILITY_NAMES := {PlayerRoster.STABILITY_STANDARD: "Standard", PlayerRoster.STABILITY_STRONG: "Strong"}
+const CAMERA_NAMES := {PlayerRoster.CAMERA_CHASE: "Chase", PlayerRoster.CAMERA_NEAR_CHASE: "Near chase", PlayerRoster.CAMERA_HOOD: "Hood"}
+const SMOOTHING_STEPS: Array[float] = [0.0, 0.25, 0.5, 0.75, 1.0]
+const FOV_STEP_DEG := 5.0
+const HUD_SCALE_STEPS: Array[float] = [1.0, 1.1, 1.2, 1.3, 1.4, 1.5]
+## Godot's built-in GUI actions that press a focused button, open an option
+## list or move focus.
+const NATIVE_GUI_ACTIONS: Array[StringName] = [
+	&"ui_accept", &"ui_select", &"ui_left", &"ui_right", &"ui_up", &"ui_down", &"ui_focus_next", &"ui_focus_prev",
+]
 
 var model
 var _device_list: Array[PlayerRoster.Device] = []
+## Seat slot -> true while that seat's settings section is open. Cleared when
+## the slot empties so the next player starts folded.
+var _settings_open: Dictionary = {}
+## Seat of the device whose lobby frame `_handle_menu` is applying, NO_HOST
+## outside one. Host-only callbacks act for this seat.
+var _acting_slot := PlayerRoster.NO_HOST
 var _slots_box: VBoxContainer
 var _course_option: OptionButton
 var _cup_option: OptionButton
@@ -502,7 +576,7 @@ func _ready() -> void:
 		return
 	model = self
 	var named_profile := FlowSceneScript.has_valid_profile and FlowSceneScript.selected_profile_slot > 0
-	if not initialize_model(FlowSceneScript.profile_snapshot, courses["entries"], cars["entries"], named_profile):
+	if not initialize_model(FlowSceneScript.profile_snapshot, courses["entries"], cars["entries"], named_profile, profile_session):
 		model = null
 	if model == null:
 		_load_error = "Profile v2 or catalog validation refused the lobby."
@@ -513,6 +587,55 @@ func _ready() -> void:
 		_restore_cup_roster()
 	_refresh()
 	_back_button.grab_focus()
+
+
+## Native GUI input carries no seat: a mouse click, or ui_accept, ui_left and
+## the other `NATIVE_GUI_ACTIONS` Godot applies to the focused control, can come
+## from any keyboard or pad. Every lobby control therefore ignores the mouse
+## (`_own_for_seat`, `_own_for_host`), and these native actions are consumed
+## here, before GUI input, while a lobby control has focus. Devices drive the
+## lobby only through the polled frames in `_handle_menu`, which check that the
+## acting device owns the seat, or is the host for host-only controls.
+## This includes Back with nobody joined: the help says "Join with A or Enter",
+## so Enter or Space on the focused Back must not leave the lobby. Back keeps
+## the mouse while nobody has joined (`_refresh`). A keyboard-only player
+## joins with Enter and then presses Back as host through `_handle_menu`.
+func _input(p_event: InputEvent) -> void:
+	if p_event is InputEventMouse:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or not is_ancestor_of(focus):
+		return
+	for action: StringName in NATIVE_GUI_ACTIONS:
+		if p_event.is_action(action):
+			get_viewport().set_input_as_handled()
+			return
+
+
+## Marks a control as owned by one seat: only that seat's polled lobby frames
+## may focus or change it (`_device_can_act`), never the mouse or native GUI
+## actions (`_input`).
+func _own_for_seat(p_control: Control, p_action: Dictionary) -> void:
+	p_control.set_meta("lobby_action", p_action)
+	p_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## Marks a host-only control: only the host seat's polled lobby frames may
+## change it (`_device_can_act`), never the mouse or native GUI actions.
+func _own_for_host(p_control: Control) -> void:
+	p_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## True, with a notice, when the device acting through `_handle_menu` is not
+## the host. That route checks ownership before acting; this keeps each
+## host-only callback tied to its actor. With no acting device the signal
+## came from code (labs), since the mouse and native GUI cannot reach these
+## controls.
+func _non_host_acting() -> bool:
+	if model == null or _acting_slot == PlayerRoster.NO_HOST or _acting_slot == model.router.roster().host_slot():
+		return false
+	_notice.text = "Only the host can change that."
+	return true
 
 
 func _process(delta: float) -> void:
@@ -598,23 +721,30 @@ func _build_ui() -> void:
 	settings.add_child(course_label)
 	_course_option = OptionButton.new()
 	_course_option.item_selected.connect(_on_course_selected)
+	_own_for_host(_course_option)
 	settings.add_child(_course_option)
 	var mode_row := HBoxContainer.new()
 	settings.add_child(mode_row)
 	_exhibition_button = Button.new()
 	_exhibition_button.text = "Exhibition"
 	_exhibition_button.pressed.connect(func():
+		if _non_host_acting():
+			return
 		if select_exhibition()["ok"]:
 			reset_cup()
 		_refresh()
 	)
+	_own_for_host(_exhibition_button)
 	mode_row.add_child(_exhibition_button)
 	_cup_button = Button.new()
 	_cup_button.text = "Local Cup"
 	_cup_button.pressed.connect(func():
+		if _non_host_acting():
+			return
 		select_cup(cup_selection)
 		_refresh()
 	)
+	_own_for_host(_cup_button)
 	mode_row.add_child(_cup_button)
 	_cup_option = OptionButton.new()
 	for id in CupCatalog.local_cup_available_cup_ids(_load_cup_catalog()):
@@ -622,7 +752,12 @@ func _build_ui() -> void:
 		_cup_option.set_item_metadata(_cup_option.item_count - 1, id)
 		if id == cup_selection:
 			_cup_option.select(_cup_option.item_count - 1)
-	_cup_option.item_selected.connect(func(index: int): select_cup(_cup_option.get_item_metadata(index)); _refresh())
+	_cup_option.item_selected.connect(func(index: int):
+		if not _non_host_acting():
+			select_cup(_cup_option.get_item_metadata(index))
+		_refresh()
+	)
+	_own_for_host(_cup_option)
 	settings.add_child(_cup_option)
 	_garage_option = OptionButton.new()
 	_garage_option.add_item("Stock (default)")
@@ -630,6 +765,7 @@ func _build_ui() -> void:
 	_garage_option.add_item("Garage")
 	_garage_option.set_item_metadata(1, "garage")
 	_garage_option.item_selected.connect(_on_garage_selected)
+	_own_for_host(_garage_option)
 	settings.add_child(_garage_option)
 	_availability = Label.new()
 	_availability.text = "Classic Only, 8 cars, 3 laps. Garage shares the selected profile's unlocked cars and saved loadouts."
@@ -640,6 +776,7 @@ func _build_ui() -> void:
 	settings.add_child(transfer_label)
 	_transfer_option = OptionButton.new()
 	_transfer_option.item_selected.connect(_on_host_selected)
+	_own_for_host(_transfer_option)
 	settings.add_child(_transfer_option)
 	_notice = Label.new()
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -648,10 +785,14 @@ func _build_ui() -> void:
 	_start_button = Button.new()
 	_start_button.text = "Confirm lineup"
 	_start_button.pressed.connect(_on_start_pressed)
+	_own_for_host(_start_button)
 	settings.add_child(_start_button)
 	_back_button = Button.new()
 	_back_button.text = "Back to main menu"
-	_back_button.pressed.connect(func(): get_tree().change_scene_to_file(MAIN_MENU_PATH))
+	_back_button.pressed.connect(func():
+		if not _non_host_acting():
+			get_tree().change_scene_to_file(MAIN_MENU_PATH)
+	)
 	settings.add_child(_back_button)
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -691,6 +832,7 @@ func _refresh() -> void:
 	for slot in range(PlayerRoster.MAX_PLAYERS):
 		var device: PlayerRoster.Device = roster.device_at(slot)
 		if device == null:
+			_settings_open.erase(slot)
 			var empty := PanelContainer.new()
 			var label := Label.new()
 			label.text = "Slot %d: empty" % [slot + 1] if pending_cup else "Slot %d: press A / Enter to join" % [slot + 1]
@@ -725,20 +867,21 @@ func _refresh() -> void:
 			car.set_item_metadata(car.item_count - 1, car_id)
 			if car_id == model.selected_car(slot):
 				car.select(car.item_count - 1)
-		car.set_meta("lobby_action", {"kind": "car", "slot": slot})
+		_own_for_seat(car, {"kind": "car", "slot": slot})
 		car.item_selected.connect(_on_car_selected.bind(slot))
 		column.add_child(car)
+		_add_seat_settings(column, slot, roster)
 		var actions := HBoxContainer.new()
 		column.add_child(actions)
 		var ready := Button.new()
 		ready.text = "Unready" if roster.is_ready(slot) else "Ready"
-		ready.set_meta("lobby_action", {"kind": "ready", "slot": slot})
+		_own_for_seat(ready, {"kind": "ready", "slot": slot})
 		ready.pressed.connect(_on_ready_pressed.bind(slot))
 		actions.add_child(ready)
 		var leave_button := Button.new()
 		leave_button.text = "Leave"
 		leave_button.visible = not pending_cup
-		leave_button.set_meta("lobby_action", {"kind": "leave", "slot": slot})
+		_own_for_seat(leave_button, {"kind": "leave", "slot": slot})
 		leave_button.pressed.connect(_on_leave_pressed.bind(slot))
 		actions.add_child(leave_button)
 		_transfer_option.add_item("Slot %d" % [slot + 1])
@@ -746,6 +889,8 @@ func _refresh() -> void:
 		if slot == roster.host_slot():
 			_transfer_option.select(_transfer_option.item_count - 1)
 	_transfer_option.disabled = not host_controls
+	# Back keeps the mouse only while nobody has joined (see `_input`).
+	_back_button.mouse_filter = Control.MOUSE_FILTER_STOP if roster.host_slot() == PlayerRoster.NO_HOST else Control.MOUSE_FILTER_IGNORE
 	_start_button.disabled = not model._ready_to_start() or (_cup_mode and not pending_cup and roster.player_count() < 2)
 	_start_button.text = "Next cup round" if pending_cup else ("Start cup" if _cup_mode else "Confirm lineup")
 	_status.text = "%d/4 joined. %s. No unlocks or Career rewards." % [roster.player_count(), "Local Cup Garage uses saved upgrades and paint" if _cup_garage_mode == "garage" else ("Local Cup Stock loaners 0/0/0" if _cup_mode else "Exhibition stock loaners 0/0/0")]
@@ -760,6 +905,126 @@ func _refresh() -> void:
 		_focus_action(focus_meta)
 	else:
 		_back_button.grab_focus()
+
+
+## Seat settings start folded to one summary line so four joined seats still
+## fit the lobby; each seat opens its own section. One option per setting,
+## owned by that seat: only its own device can focus or change them
+## (`_device_can_act`). Left/right cycles the choices.
+func _add_seat_settings(p_column: VBoxContainer, p_slot: int, p_roster: PlayerRoster) -> void:
+	var settings := p_roster.slot_settings(p_slot).to_dictionary()
+	var is_open := bool(_settings_open.get(p_slot, false))
+	var toggle := Button.new()
+	toggle.text = "Hide seat settings" if is_open else "Seat settings"
+	_own_for_seat(toggle, {"kind": "settings_toggle", "slot": p_slot})
+	toggle.pressed.connect(_on_settings_toggled.bind(p_slot))
+	p_column.add_child(toggle)
+	if not is_open:
+		var summary := Label.new()
+		summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		summary.text = _settings_summary(settings)
+		p_column.add_child(summary)
+		return
+	# A flow wraps the label/option pairs to the panel width, so 150% menu
+	# text and narrow windows add rows instead of overflowing sideways.
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 16)
+	p_column.add_child(flow)
+	for field: String in SETTING_LABELS:
+		var cell := HBoxContainer.new()
+		flow.add_child(cell)
+		var label := Label.new()
+		label.text = SETTING_LABELS[field]
+		label.custom_minimum_size.x = 190
+		cell.add_child(label)
+		var option := OptionButton.new()
+		option.custom_minimum_size.x = 140
+		for choice: Array in _setting_choices(field, settings[field]):
+			option.add_item(choice[1])
+			option.set_item_metadata(option.item_count - 1, choice[0])
+			if choice[0] == settings[field]:
+				option.select(option.item_count - 1)
+		_own_for_seat(option, {"kind": "setting", "field": field, "slot": p_slot})
+		option.item_selected.connect(_on_setting_selected.bind(p_slot, field, option))
+		cell.add_child(option)
+	var digital := Label.new()
+	digital.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	digital.text = STEERING_SMOOTHING_HELP
+	p_column.add_child(digital)
+	var saving := Label.new()
+	saving.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if p_slot != p_roster.host_slot():
+		saving.text = "Guest settings: start from defaults, not saved."
+	elif _profile_session != null:
+		saving.text = "Host settings: saved to this profile."
+	else:
+		saving.text = "Host settings: not saved (no saved profile)."
+	p_column.add_child(saving)
+
+
+func _settings_summary(p_settings: Dictionary) -> String:
+	return "%s assist, auto-accelerate %s, key steering smoothing %s, %s camera, FOV %s, HUD %s" % [
+		STABILITY_NAMES[p_settings["stability_assist"]],
+		"on" if p_settings["auto_accelerate"] else "off",
+		_setting_label("steering_smoothing", p_settings["steering_smoothing"]).to_lower(),
+		CAMERA_NAMES[p_settings["camera_mode"]],
+		_setting_label("fov_deg", p_settings["fov_deg"]),
+		_setting_label("hud_scale", p_settings["hud_scale"]),
+	]
+
+
+func _on_settings_toggled(p_slot: int) -> void:
+	_settings_open[p_slot] = not bool(_settings_open.get(p_slot, false))
+	_refresh()
+
+
+## Choices for one setting as [value, label] pairs. A saved number between the
+## steps keeps its own entry so opening the lobby never changes it.
+func _setting_choices(p_field: String, p_current: Variant) -> Array:
+	var choices: Array = []
+	match p_field:
+		"stability_assist":
+			for level: String in PlayerRoster.STABILITY_LEVELS:
+				choices.append([level, STABILITY_NAMES[level]])
+		"auto_accelerate":
+			choices = [[false, "Off"], [true, "On"]]
+		"camera_mode":
+			for mode: String in PlayerRoster.CAMERA_MODES:
+				choices.append([mode, CAMERA_NAMES[mode]])
+		"steering_smoothing":
+			for step in SMOOTHING_STEPS:
+				choices.append([step, _setting_label(p_field, step)])
+		"fov_deg":
+			var fov := PlayerRoster.MIN_FOV_DEG
+			while fov <= PlayerRoster.MAX_FOV_DEG:
+				choices.append([fov, _setting_label(p_field, fov)])
+				fov += FOV_STEP_DEG
+		"hud_scale":
+			for step in HUD_SCALE_STEPS:
+				choices.append([step, _setting_label(p_field, step)])
+	if p_current is float and not choices.any(func(choice: Array) -> bool: return choice[0] == p_current):
+		choices.append([p_current, _setting_label(p_field, p_current)])
+		choices.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	return choices
+
+
+func _setting_label(p_field: String, p_value: float) -> String:
+	if p_field == "fov_deg":
+		return "%d" % roundi(p_value)
+	if p_field == "steering_smoothing" and p_value == 0.0:
+		return "Off"
+	return "%d%%" % roundi(p_value * 100.0)
+
+
+func _on_setting_selected(index: int, slot: int, field: String, option: OptionButton) -> void:
+	if model == null or index < 0:
+		return
+	var settings: PlayerRoster.SlotSettings = model.router.roster().slot_settings(slot)
+	if settings == null:
+		return
+	settings.set(field, option.get_item_metadata(index))
+	var result: Dictionary = model.set_slot_settings(slot, settings)
+	_notice.text = result["message"]
 
 
 func _focus_action(meta: Dictionary) -> void:
@@ -798,10 +1063,12 @@ func _handle_menu(frames: Dictionary) -> void:
 				continue
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus is Button and not focus.disabled and _device_can_act(focus, slot, roster.host_slot()):
+			_acting_slot = slot
 			if activate and not bool(previous.get("activate", false)) and not focus is OptionButton:
 				focus.pressed.emit()
 			if (left and not bool(previous.get("left", false))) or (right and not bool(previous.get("right", false))):
 				_move_focus_horizontal(left)
+			_acting_slot = PlayerRoster.NO_HOST
 		if back and not bool(previous.get("back", false)):
 			_on_leave_pressed(slot)
 			return
@@ -937,6 +1204,9 @@ func _on_car_selected(index: int, slot: int) -> void:
 func _on_garage_selected(index: int) -> void:
 	if model == null or index < 0:
 		return
+	if _non_host_acting():
+		_refresh()
+		return
 	var host: int = model.router.roster().host_slot()
 	var result: Dictionary = model.select_garage_mode(host, String(_garage_option.get_item_metadata(index)))
 	_refresh()
@@ -962,25 +1232,27 @@ func _on_leave_pressed(slot: int) -> void:
 func _on_course_selected(index: int) -> void:
 	if model == null or index < 0:
 		return
+	if _non_host_acting():
+		_refresh()
+		return
 	var slot: int = model.router.roster().host_slot()
 	var result: Dictionary = model.select_course(slot, String(_course_option.get_item_metadata(index)))
 	_notice.text = result["message"]
 
 
+## Hosting moves only for an acting host device: the requester is the seat
+## whose lobby frame selected the option, never inferred from the roster.
 func _on_host_selected(index: int) -> void:
 	if model == null or index < 0:
 		return
-	var host: int = model.router.roster().host_slot()
 	var target := int(_transfer_option.get_item_metadata(index))
-	if host < 0:
-		return
-	var result: Dictionary = model.transfer_host(target, host)
+	var result: Dictionary = model.transfer_host(target, _acting_slot)
 	_notice.text = result["message"]
 	_refresh()
 
 
 func _on_start_pressed() -> void:
-	if _race_pending:
+	if _race_pending or _non_host_acting():
 		return
 	if _cup_mode and active_cup != null and active_cup.is_complete():
 		reset_cup()

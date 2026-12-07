@@ -15,6 +15,10 @@ extends RefCounted
 ## seat. Device loss and focus are explicit notifications routed through the
 ## existing SessionLifecycle. Reconnect requires fresh neutral input before a
 ## slot can drive; no disconnected sample is retained.
+##
+## Each slot's settings apply to that slot only: steering smoothing sets its
+## digital steering ramp (through InputRouter) and auto-accelerate fills the
+## throttle of its authorized commands. Neither reads another slot.
 
 const SCHEMA := "roadstorm.local_race_controls.result.v1"
 
@@ -55,14 +59,10 @@ static func from_config(p_config: LocalRaceConfig) -> Result:
 		refusal = controls._router.accept_join(device, slot)
 		if refusal != InputRouter.Refusal.NONE:
 			return _fail(result, "join_" + InputRouter.refusal_name(refusal), "could not claim configured slot")
-		var settings := PlayerRoster.SlotSettings.new()
-		settings.stability_assist = String(data["settings"]["stability_assist"])
-		settings.auto_accelerate = bool(data["settings"]["auto_accelerate"])
-		settings.steering_smoothing = float(data["settings"]["steering_smoothing"])
-		settings.camera_mode = String(data["settings"]["camera_mode"])
-		settings.fov_deg = float(data["settings"]["fov_deg"])
-		settings.hud_scale = float(data["settings"]["hud_scale"])
-		if controls._roster.set_slot_settings(slot, settings) != PlayerRoster.Refusal.NONE:
+		# Through the router, so the slot's steering smoothing reaches its
+		# normalizer as well as the roster.
+		var settings := PlayerRoster.SlotSettings.from_dictionary(data["settings"])
+		if settings == null or controls._router.set_slot_settings(slot, settings) != InputRouter.Refusal.NONE:
 			return _fail(result, "invalid_settings", "could not restore configured slot settings")
 		if controls._roster.set_ready(slot, true) != PlayerRoster.Refusal.NONE:
 			return _fail(result, "not_ready", "could not restore ready state")
@@ -347,6 +347,12 @@ func _finish_tick(p_dt: float) -> Dictionary:
 			reason = "neutral_required"
 		if reason != "allowed":
 			authorized = false
+		# Auto-accelerate is this slot's own assist. It applies only to an
+		# authorized command, so pause, focus loss and the fresh-neutral rule
+		# still hold every seat at neutral input.
+		var slot_settings := _roster.slot_settings(slot)
+		if authorized and slot_settings != null and slot_settings.auto_accelerate:
+			command = OneSlotControls.with_auto_accelerate(command)
 		records.append({
 			"slot": slot,
 			"command": command,

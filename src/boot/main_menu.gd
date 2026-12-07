@@ -210,6 +210,9 @@ func _on_local_lobby_pressed() -> void:
 			_profile_status.text = "Local lobby refused: " + checked.message
 			return
 		FlowSceneScript.profile_snapshot = checked.profile
+	# The host's lobby seat settings save through this same session, so the
+	# lobby inherits its generation baseline. Guest and unsaved profiles get none.
+	LocalLobbyScreen.profile_session = _session if _has_valid_profile and not _guest and not _profile_write_refused else null
 	get_tree().change_scene_to_file(LOBBY_SCENE_PATH)
 
 

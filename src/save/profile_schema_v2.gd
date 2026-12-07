@@ -76,6 +76,12 @@ const CUP_TRACK_KEYS := ["completed_event_ids", "points", "roster", "status", "h
 const CUP_BEST_KEY := "best_completed"
 const RECORD_KEYS := ["car_id", "configuration_hash", "assists", "course_revision", "handling_revision", "timer_rule_revision", "style_rule_revision", "time_ms", "event_sequence"]
 const GHOST_KEYS := ["path", "course_id", "car_id", "configuration_hash", "assists", "duration_ms"]
+## `slot_preferences[HOST_SLOT_PREFERENCE_INDEX]` holds the slot settings the
+## host saves in this profile (docs/GAME_DESIGN.md:15). Guests start from
+## defaults and are never saved, so the other three entries are kept only for
+## the v2 shape: nothing reads or writes them. Before seat assists were applied
+## the lobby loaded entry N into roster slot N; no editor ever wrote them.
+const HOST_SLOT_PREFERENCE_INDEX := 0
 const BindingPresetScript := preload("res://src/input/binding_preset.gd")
 const PlayerRosterScript := preload("res://src/input/player_roster.gd")
 const CupStandingsScript := preload("res://src/progression/cup_standings.gd")
@@ -104,6 +110,29 @@ static func default_profile(profile_id := "player_one", display_name := "Racer O
 		"control_presets": {}, "slot_preferences": _default_slots(),
 		"checksum": "",
 	}
+
+
+## The host's saved slot settings from a profile. A profile without a valid
+## entry, such as the empty snapshot of a scene started without the menu,
+## gives the defaults; loaded profiles were validated already.
+static func host_slot_settings(profile: Variant) -> PlayerRosterScript.SlotSettings:
+	var slots: Variant = (profile as Dictionary).get("slot_preferences") if profile is Dictionary else null
+	if slots is Array and (slots as Array).size() > HOST_SLOT_PREFERENCE_INDEX and slots[HOST_SLOT_PREFERENCE_INDEX] is Dictionary:
+		var saved := PlayerRosterScript.SlotSettings.from_dictionary(slots[HOST_SLOT_PREFERENCE_INDEX].get("settings"))
+		if saved != null:
+			return saved
+	return PlayerRosterScript.SlotSettings.new()
+
+
+## An unsealed next-generation candidate that differs from `profile` only in
+## the host slot settings. The caller seals it through ProfileStore and saves
+## it through its ProfileSession, like any other profile edit.
+static func with_host_slot_settings(profile: Dictionary, settings: PlayerRosterScript.SlotSettings) -> Dictionary:
+	var next := profile.duplicate(true)
+	next["slot_preferences"][HOST_SLOT_PREFERENCE_INDEX]["settings"] = settings.to_dictionary()
+	next["generation"] = int(profile["generation"]) + 1
+	next["checksum"] = ""
+	return next
 
 
 static func migrate_v1(value: Dictionary) -> Result:

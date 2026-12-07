@@ -23,6 +23,8 @@ extends RefCounted
 ## to PlayerRoster's persistent ControlPreference; sensitivity remains in the
 ## router preset. Reassignment keeps the preset with the device and slot
 ## settings with the slot. See docs/evidence/wave2-j29-20261203.md for J37/J52.
+## A slot's digital steering ramp comes from its settings' steering smoothing,
+## so a replacement device inherits the slot's smoothing with its own preset.
 
 const COMMAND_TICKS := 2
 const JOIN_BUTTON := JOY_BUTTON_A
@@ -43,6 +45,7 @@ enum Refusal {
 	ROSTER_FULL,
 	SLOT_OCCUPIED,
 	NO_COMMAND,
+	INVALID_SETTINGS,
 }
 
 const REFUSAL_NAMES := {
@@ -60,6 +63,7 @@ const REFUSAL_NAMES := {
 	Refusal.ROSTER_FULL: "roster_full",
 	Refusal.SLOT_OCCUPIED: "slot_occupied",
 	Refusal.NO_COMMAND: "no_command",
+	Refusal.INVALID_SETTINGS: "invalid_settings",
 }
 
 ## Complete neutral frame. Axes: stick x, RT/LT. Buttons is a bit set using
@@ -256,9 +260,25 @@ func set_preset(p_device: PlayerRoster.Device, p_preset: BindingPreset) -> int:
 		preference.deadzone = p_preset.deadzone
 		if _roster.set_preference(p_device, preference) != PlayerRoster.Refusal.NONE:
 			return Refusal.FINGERPRINT_MISMATCH
-		if not _controls[slot].configure(p_preset.deadzone, p_preset.sensitivity, OneSlotControls.DEFAULT_DIGITAL_RAMP_PER_SECOND):
+		if not _controls[slot].configure(p_preset.deadzone, p_preset.sensitivity, _digital_ramp_for_slot(slot)):
 			return Refusal.INVALID_PRESET
 	_presets[p_device.id()] = p_preset.copy()
+	return Refusal.NONE
+
+
+## Store validated settings for an occupied slot and apply its steering
+## smoothing to that slot's controls at once. Other slots are untouched. A
+## refusal changes nothing. This is the one path that keeps the stored settings
+## and the slot's normalizer in step; calling `PlayerRoster.set_slot_settings()`
+## directly leaves the ramp stale until the next join or preset change.
+func set_slot_settings(p_slot: int, p_settings: PlayerRoster.SlotSettings) -> int:
+	if not _valid_slot(p_slot) or _roster.device_at(p_slot) == null:
+		return Refusal.INVALID_SLOT
+	if _roster.set_slot_settings(p_slot, p_settings) != PlayerRoster.Refusal.NONE:
+		return Refusal.INVALID_SETTINGS
+	var device := _roster.device_at(p_slot)
+	if _presets.has(device.id()):
+		_configure_slot(p_slot, device)
 	return Refusal.NONE
 
 
@@ -382,7 +402,16 @@ func telemetry() -> Dictionary:
 
 func _configure_slot(p_slot: int, p_device: PlayerRoster.Device) -> void:
 	var preset := _presets[p_device.id()] as BindingPreset
-	_controls[p_slot].configure(preset.deadzone, preset.sensitivity, OneSlotControls.DEFAULT_DIGITAL_RAMP_PER_SECOND)
+	_controls[p_slot].configure(preset.deadzone, preset.sensitivity, _digital_ramp_for_slot(p_slot))
+
+
+## The slot's steering smoothing decides its digital ramp; a free slot keeps
+## the default. Slot settings, not the device preset, own this value.
+func _digital_ramp_for_slot(p_slot: int) -> float:
+	var settings := _roster.slot_settings(p_slot)
+	if settings == null:
+		return OneSlotControls.DEFAULT_DIGITAL_RAMP_PER_SECOND
+	return OneSlotControls.digital_ramp_for_smoothing(settings.steering_smoothing)
 
 
 func _apply_tuning(p_device: PlayerRoster.Device, p_preset: BindingPreset) -> void:

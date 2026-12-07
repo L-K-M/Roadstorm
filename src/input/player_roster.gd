@@ -61,6 +61,10 @@ extends RefCounted
 ## slot carries one `SlotSettings`; a newly joined slot starts from defaults and
 ## `set_slot_settings()` validates and stores a copy atomically. The value set
 ## and ranges are provisional pending the M3 lobby and M5 camera/HUD work.
+## This roster only stores them. `InputRouter` applies steering smoothing,
+## `LocalRaceControls` auto-accelerate, `RaceSimulation` the stability level
+## and the race presentation camera, FOV and HUD scale, each for its own slot
+## (docs/evidence/seat-assists-20261206.md).
 ##
 ## Host. The initiating slot is host: the first join into an empty roster makes
 ## that slot host. `transfer_host()` hands hosting to another occupied slot.
@@ -147,6 +151,23 @@ const MAX_HUD_SCALE := 1.5
 const DEFAULT_HUD_SCALE := 1.0
 ## Provisional steering smoothing in [0, 1]; 0 applies none.
 const DEFAULT_STEERING_SMOOTHING := 0.0
+## Field names of the slot settings dictionary shape, shared by profiles and
+## the lobby handoff.
+const SETTINGS_KEYS: Array[String] = [
+	"stability_assist", "auto_accelerate", "steering_smoothing", "camera_mode", "fov_deg", "hud_scale",
+]
+## Suffix that `SlotSettings.assists_identity()` appends for auto-accelerate.
+const AUTO_ACCELERATE_SUFFIX := "+auto_accelerate"
+## Revision of the non-Standard assist behaviour: the Strong stability tuning
+## (`RaceDriftPhase.STRONG_*`) and auto-accelerate (`OneSlotControls`
+## `with_auto_accelerate`). Every non-Standard assist label carries it, so a
+## retune that bumps it gives new record and ghost keys instead of reusing
+## old ones. `tests/modes/test_assist_record_identity.gd` pins the behaviour
+## of each revision and fails when it changes without a bump. Standard is the
+## stock tuning every driver shares and stays exactly `standard`.
+const ASSIST_TUNING_REVISION := 1
+## Joins an assist label to its tuning revision, e.g. `strong.r1`.
+const ASSIST_REVISION_SEPARATOR := ".r"
 
 ## Stable refusal codes returned by every mutating method. New codes are
 ## appended so earlier numeric values stay stable.
@@ -380,6 +401,43 @@ class SlotSettings extends RefCounted:
 	var camera_mode := PlayerRoster.CAMERA_CHASE
 	var fov_deg := PlayerRoster.DEFAULT_FOV_DEG
 	var hud_scale := PlayerRoster.DEFAULT_HUD_SCALE
+
+	## Settings from the six-field dictionary shape used by profiles and the
+	## lobby handoff, or null when a field is missing, extra, mistyped or out
+	## of range. Integer numbers are accepted because JSON has one number type.
+	static func from_dictionary(p_value: Variant) -> SlotSettings:
+		if not p_value is Dictionary or (p_value as Dictionary).size() != PlayerRoster.SETTINGS_KEYS.size():
+			return null
+		var value: Dictionary = p_value
+		for key in PlayerRoster.SETTINGS_KEYS:
+			if not value.has(key):
+				return null
+		if not value["stability_assist"] is String or not value["camera_mode"] is String or not value["auto_accelerate"] is bool:
+			return null
+		for key in ["steering_smoothing", "fov_deg", "hud_scale"]:
+			if not (value[key] is float or value[key] is int):
+				return null
+		var settings := SlotSettings.new()
+		settings.stability_assist = value["stability_assist"]
+		settings.auto_accelerate = value["auto_accelerate"]
+		settings.steering_smoothing = float(value["steering_smoothing"])
+		settings.camera_mode = value["camera_mode"]
+		settings.fov_deg = float(value["fov_deg"])
+		settings.hud_scale = float(value["hud_scale"])
+		return settings if PlayerRoster._settings_valid(settings) else null
+
+	## Stable assist label for record identities: the stability level, plus
+	## `+auto_accelerate` when that assist is on, plus the assist tuning
+	## revision for anything but Standard (`strong.r1`,
+	## `standard+auto_accelerate.r1`). Default settings give exactly
+	## `standard`, the label every record used before slot assists applied.
+	## Steering smoothing is an input ramp preference, not an assist, and is
+	## deliberately absent.
+	func assists_identity() -> String:
+		var label := stability_assist + (PlayerRoster.AUTO_ACCELERATE_SUFFIX if auto_accelerate else "")
+		if label == PlayerRoster.STABILITY_STANDARD:
+			return label
+		return label + PlayerRoster.ASSIST_REVISION_SEPARATOR + str(PlayerRoster.ASSIST_TUNING_REVISION)
 
 	func copy() -> SlotSettings:
 		var settings := SlotSettings.new()

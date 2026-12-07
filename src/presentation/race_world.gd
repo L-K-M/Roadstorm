@@ -154,6 +154,10 @@ var _ghost_node: MeshInstance3D = null
 var _ghost_playback: TimeAttackGhostPlayback = null
 var _ghost_samples: Array[Transform3D] = []
 var _ghost_enabled := true
+## The solo human's slot settings: the host settings saved in the bound
+## profile, defaults for Guest or a scene without a profile. Local races read
+## each seat's settings from `local_config` instead.
+var _solo_settings := PlayerRoster.SlotSettings.new()
 var _solo_profile_session: ProfileSession = null
 var _solo_profile: Dictionary = {}
 var _solo_profile_persistence := Flow.ProfilePersistence.SAVED
@@ -284,6 +288,7 @@ func _ensure_input_actions() -> void:
 
 func _initialize() -> bool:
 	_active_event = event_config if event_config != null else EventConfig.default_config()
+	_solo_settings = ProfileSchemaV2.host_slot_settings(_solo_profile if not _solo_profile.is_empty() else Presentation.profile_snapshot)
 	if not local_cup_context.is_empty():
 		if local_config == null:
 			setup_error = "Local Cup requires its lobby handoff"
@@ -371,7 +376,7 @@ func _initialize() -> bool:
 		if backend_mode != BackendMode.KINEMATIC:
 			setup_error = "Arcade Rush requires the kinematic timing path"
 			return false
-		var measured := ArcadeRushReferences.for_event(entry, human_car, _active_event.difficulty)
+		var measured := ArcadeRushReferences.for_event(entry, human_car, _active_event.difficulty, _solo_settings.assists_identity())
 		if not measured["ok"]:
 			setup_error = measured["error"]
 			return false
@@ -558,6 +563,9 @@ func _initialize() -> bool:
 		var is_human := bool(row["is_human"])
 		var selected_car: Dictionary = row["car"]
 		participants.append({"participant_id": id, "display_name": str(row["label"]), "is_human": is_human, "grid_slot": int(row["slot"]), "personality": int(row["personality"])})
+		var stability := _seat_settings(id).stability_assist if is_human else PlayerRoster.STABILITY_STANDARD
+		if stability != PlayerRoster.STABILITY_STANDARD:
+			participants[-1]["stability_assist"] = stability
 		if is_human or _cup_session != null:
 			tuning_by_id[id] = selected_car["tuning"]
 		elif _active_event.mode == "career":
@@ -618,7 +626,7 @@ func _initialize() -> bool:
 		camera_rig.name = "HumanChaseRig"
 		add_child(camera_rig)
 		camera_rig.attach_to_viewport(get_viewport())
-		camera_rig.select_mode(Rig.Mode.CHASE)
+		_apply_solo_settings()
 		camera_rig.set_target(_car_nodes[HUMAN_ID])
 	elif not _initialize_local_view():
 		return false
@@ -807,6 +815,30 @@ func _initialize_local_view() -> bool:
 	_hud_layer.layer = 20
 	get_viewport().size_changed.connect(_resize_local_view)
 	return true
+
+
+## A human participant's slot settings: its lobby seat's settings in a local
+## race, otherwise the solo settings. AI never reach this.
+func _seat_settings(p_participant_id: String) -> PlayerRoster.SlotSettings:
+	if local_config == null:
+		return _solo_settings
+	var slot := int(_slot_for_participant.get(p_participant_id, PlayerRoster.NO_HOST))
+	for player: Dictionary in local_config.players:
+		if int(player["slot"]) == slot:
+			return PlayerRoster.SlotSettings.from_dictionary(player["settings"])
+	return PlayerRoster.SlotSettings.new()
+
+
+## Solo camera, HUD scale and digital steering smoothing from the solo slot
+## settings, as LocalRacePresentation and InputRouter do for each local seat.
+## The slot FOV applies to every camera mode.
+func _apply_solo_settings() -> void:
+	for mode in range(Rig.MODE_COUNT):
+		camera_rig.set_fov_preference(mode, _solo_settings.fov_deg)
+	camera_rig.select_mode(maxi(0, Rig.MODE_NAMES.find(_solo_settings.camera_mode)) as Rig.Mode)
+	speed_hud.set_hud_scale(_solo_settings.hud_scale)
+	_keyboard_slot.configure(SlotControls.DEFAULT_STEER_DEADZONE, SlotControls.DEFAULT_STEER_SENSITIVITY,
+		SlotControls.digital_ramp_for_smoothing(_solo_settings.steering_smoothing))
 
 
 func _resize_local_view() -> void:
@@ -1418,6 +1450,8 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 			# Sample both adapters exactly once. Controller mapping is pure;
 			# the resulting command is read-only input to the simulation.
 			_held = _keyboard_command()
+			if _solo_settings.auto_accelerate:
+				_held = SlotControls.with_auto_accelerate(_held)
 		inputs[HUMAN_ID] = _command_record(_held)
 	var step := simulation._step_tick(inputs)
 	if not bool(step.get("ok", false)):
@@ -2154,7 +2188,7 @@ func _time_attack_identity() -> Dictionary:
 	return {
 		"mode": "time_attack", "car_id": _active_event.car_id, "configuration": configuration,
 		"configuration_hash": configuration_hash,
-		"assists": "standard", "course_id": _active_event.course_id, "course_revision": _course_entry["revision"],
+		"assists": _solo_settings.assists_identity(), "course_id": _active_event.course_id, "course_revision": _course_entry["revision"],
 		"handling_revision": "%s-drift.%d" % [_human_car["revision"], RaceDriftPhase.RULE_REVISION],
 		"engine_revision": str(Engine.get_version_info()["string"]),
 	}

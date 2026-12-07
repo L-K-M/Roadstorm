@@ -55,8 +55,13 @@ extends RefCounted
 ## `configure()` applies a validated set atomically and returns false without
 ## changing anything when any value is invalid.
 ##
+## Two pure static helpers serve the slot settings: `digital_ramp_for_smoothing()`
+## maps steering smoothing to the ramp passed to `configure()`, and
+## `with_auto_accelerate()` transforms a finished command. Callers that own the
+## slot settings decide when to use them; `sample()` itself never reads them.
+##
 ## Scope limits: no device enumeration, player-slot ownership, joining,
-## remapping, saved presets, assists, reverse/brake rules, gears or camera/
+## remapping, saved presets, reverse/brake rules, gears or camera/
 ## menu actions. Those belong to later M1/M3 slices and adapters.
 
 ## Provisional default analog deadzone in [0, 1).
@@ -65,6 +70,37 @@ const DEFAULT_STEER_DEADZONE := 0.15
 const DEFAULT_STEER_SENSITIVITY := 1.0
 ## Provisional default digital steering ramp rate in full-lock units/second.
 const DEFAULT_DIGITAL_RAMP_PER_SECOND := 4.0
+## Ramp rate at the slot's maximum steering smoothing (1.0): full lock takes
+## one second instead of a quarter second. Provisional, pending play testing.
+const MAX_SMOOTHING_DIGITAL_RAMP_PER_SECOND := 1.0
+## Brake at or below this level counts as released for auto-accelerate, so
+## trigger noise cannot cancel it. Matches the lifecycle neutral pedal level.
+## Changing auto-accelerate changes its records: bump
+## `PlayerRoster.ASSIST_TUNING_REVISION` with it.
+const AUTO_ACCELERATE_BRAKE_RELEASE := 0.05
+
+
+## Digital ramp rate for a slot's steering smoothing in [0, 1]. Zero keeps
+## `DEFAULT_DIGITAL_RAMP_PER_SECOND` exactly; 1 gives the slowest ramp.
+## Analog steering is unaffected: its feel belongs to the device preset's
+## deadzone and sensitivity. Values outside [0, 1] are clamped.
+static func digital_ramp_for_smoothing(p_smoothing: float) -> float:
+	if not _is_finite(p_smoothing):
+		return DEFAULT_DIGITAL_RAMP_PER_SECOND
+	return lerpf(DEFAULT_DIGITAL_RAMP_PER_SECOND, MAX_SMOOTHING_DIGITAL_RAMP_PER_SECOND, clampf(p_smoothing, 0.0, 1.0))
+
+
+## Auto-accelerate assist: a copy of `p_command` with full throttle while the
+## brake is released. Braking (and therefore reversing) still works because
+## any brake input above `AUTO_ACCELERATE_BRAKE_RELEASE` keeps the driver's own
+## throttle. Steering, handbrake and reset flags are unchanged.
+static func with_auto_accelerate(p_command: DriverCommand) -> DriverCommand:
+	if p_command == null:
+		return null
+	var assisted := p_command.copy()
+	if assisted.brake <= AUTO_ACCELERATE_BRAKE_RELEASE:
+		assisted.throttle = 1.0
+	return assisted
 
 var _steer_deadzone := DEFAULT_STEER_DEADZONE
 var _steer_sensitivity := DEFAULT_STEER_SENSITIVITY

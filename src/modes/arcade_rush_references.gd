@@ -14,7 +14,12 @@ static func lookup(course_id: String, car_id: String) -> Dictionary:
 	return entry if entry is Dictionary else {}
 
 
-static func for_event(course: Dictionary, car: Dictionary, difficulty: String) -> Dictionary:
+## `assists` is the driver's slot assist label (`SlotSettings.assists_identity()`).
+## The measured sector times and margins are the same for every label: they come
+## from the reference driver, which uses Standard. The label only enters the
+## event binding, so each assist combination keeps its own record key and the
+## Standard key is unchanged.
+static func for_event(course: Dictionary, car: Dictionary, difficulty: String, assists := PlayerRoster.STABILITY_STANDARD) -> Dictionary:
 	var entry := lookup(course["course_id"], car["car_id"])
 	if entry.is_empty():
 		return {"ok": false, "error": "Arcade Rush timing is unavailable for this course and car."}
@@ -33,7 +38,7 @@ static func for_event(course: Dictionary, car: Dictionary, difficulty: String) -
 	var binding := {
 		"mode": "arcade_rush", "course_id": course["course_id"], "car_id": car["car_id"],
 		"laps": 1, "configuration": "stock", "difficulty": difficulty, "start": "standing",
-		"assists": "standard", "engine_revision": engine_revision, "handling_revision": car["revision"],
+		"assists": assists, "engine_revision": engine_revision, "handling_revision": car["revision"],
 		"course_revision": course["revision"], "reference_driver_revision": entry.get("driver_revision", ""),
 	}
 	return {"ok": true, "reference": {

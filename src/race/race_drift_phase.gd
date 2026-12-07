@@ -5,8 +5,34 @@ extends RefCounted
 const DriftPhaseModel := preload("res://src/simulation/drift_phase_model.gd")
 const RULE_REVISION := 1
 
+## Stronger stability for a human slot's optional `strong` assist
+## (docs/GAME_DESIGN.md:13, "an optional stronger stability setting limits
+## extreme yaw"). It starts at the top of the 12-40 degree useful slip band, so
+## ordinary drifts are untouched, and ramps to a lower floor over a shorter
+## span than Standard's 50-90 degrees. Standard stays the stock tuning that AI
+## and calibration drivers use. Changing these values changes Strong records:
+## bump `PlayerRoster.ASSIST_TUNING_REVISION` with them.
+const STRONG_STABILITY_START_DEG := 40.0
+const STRONG_STABILITY_FULL_DEG := 70.0
+const STRONG_STABILITY_FLOOR_FACTOR := 0.1
+
+
 static func tuning() -> DriftPhaseModel.Tuning:
 	return DriftPhaseModel.Tuning.new()
+
+
+## Tuning for a slot stability level, or null for an unknown level. Standard is
+## exactly `tuning()`; only the stability fields differ for Strong.
+static func tuning_for_assist(p_level: String) -> DriftPhaseModel.Tuning:
+	if p_level == PlayerRoster.STABILITY_STANDARD:
+		return tuning()
+	if p_level != PlayerRoster.STABILITY_STRONG:
+		return null
+	var strong := tuning()
+	strong.stability_start_deg = STRONG_STABILITY_START_DEG
+	strong.stability_full_deg = STRONG_STABILITY_FULL_DEG
+	strong.stability_floor_factor = STRONG_STABILITY_FLOOR_FACTOR
+	return strong
 
 
 static func reset(p_handbrake: float = 0.0, p_brake: float = 0.0) -> DriftPhaseModel.State:

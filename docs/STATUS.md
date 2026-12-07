@@ -2432,3 +2432,20 @@ StepFun's important findings over three rounds were applied or refuted
 with evidence (the last, a scene-mode seat check, applied by the
 coordinator with a negative control); DeepSeek approved.
 [Evidence](evidence/four-view-budget-20261206.md).
+
+Per-seat assists and slot settings: each human seat's stability assist,
+auto-accelerate, steering smoothing, camera, field of view and HUD scale
+now drive that seat's race, from the profile in solo modes and per seat in
+the local lobby. A seat edits only its own section with its own device;
+the host's settings save to the active profile and guests are never
+saved. Once a seat has joined, lobby controls ignore the mouse and native
+GUI actions are consumed, so the lobby is driven only by per-device
+polling (no Tab focus movement); Back keeps the mouse while the lobby is
+empty, and keyboard Enter or Space never leaves an empty lobby. Time
+Attack and Arcade Rush records carry the assist level used, with the
+assist tuning revisions pinned. The solo field of view default changes
+from 70 to 75 to match local races. Default race traces are unchanged.
+The player controls document describes the lobby rules. No human has
+played it and no controller hardware was used. StepFun's important
+findings over three rounds were applied and its fourth round passed; GLM
+found none. [Evidence](evidence/seat-assists-20261206.md).

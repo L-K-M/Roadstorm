@@ -10,6 +10,13 @@ extends RefCounted
 ## only. There are no collision impulses, force fidelity or rendering claims.
 ## The caller supplies committed recipes already resolved to MotorTuning.
 ##
+## Stability assist. A human participant record may carry `stability_assist`
+## (`standard` or `strong`, PlayerRoster's slot levels); it selects that car's
+## drift tuning through RaceDriftPhase and nothing else. AI participants are
+## refused anything but Standard. The field appears in `initial_state()` only
+## when it is not Standard, so default captures are unchanged; RaceReplay's
+## fixed participant shape therefore refuses a Strong capture.
+##
 ## Route coordinates. `distance_m` is the signed, continuous race distance from
 ## the start line (gate 0) and is never rebased. Grid slots sit behind the line,
 ## so every car starts with a negative distance: `slot.station_s -
@@ -81,6 +88,9 @@ class CarRuntime extends RefCounted:
 	var drift_phase: int = DriftPhase.DriftPhaseModel.Phase.GRIP
 	var drift_blend := 0.0
 	var drift_tuning: DriftPhase.DriftPhaseModel.Tuning
+	## Slot stability level behind `drift_tuning`. Only a human participant
+	## may differ from Standard.
+	var stability_assist := PlayerRoster.STABILITY_STANDARD
 	var previous_forward_speed_m_s := 0.0
 	var drift_contact := false
 	var style_state: DriftStyle.State
@@ -204,9 +214,20 @@ static func build(
 		var runtime := CarRuntime.new()
 		runtime.car.surface_id = record.get("surface_id", &"asphalt")
 		runtime.drift_phase_state = DriftPhase.reset()
-		runtime.drift_tuning = stock_drift_tuning
-		if tuning.drift_exit_blend_time_s != stock_drift_tuning.recovery_blend_time_s:
-			runtime.drift_tuning = stock_drift_tuning.copy()
+		var assist: Variant = record.get("stability_assist", PlayerRoster.STABILITY_STANDARD)
+		var assist_tuning: DriftPhase.DriftPhaseModel.Tuning = DriftPhase.tuning_for_assist(assist) if assist is String else null
+		if assist_tuning == null:
+			return _refuse(Refusal.BAD_PARTICIPANTS, "unknown stability_assist for '%s'" % id)
+		if assist != PlayerRoster.STABILITY_STANDARD:
+			# AI and calibration drivers always use Standard.
+			if not bool(record.get("is_human", false)):
+				return _refuse(Refusal.BAD_PARTICIPANTS, "only a human participant may change its stability assist")
+			if sim.drift_phase_revision == 0:
+				return _refuse(Refusal.BAD_OPTIONS, "a stability assist requires the drift phase revision")
+		runtime.stability_assist = assist
+		runtime.drift_tuning = stock_drift_tuning if assist == PlayerRoster.STABILITY_STANDARD else assist_tuning
+		if tuning.drift_exit_blend_time_s != runtime.drift_tuning.recovery_blend_time_s:
+			runtime.drift_tuning = runtime.drift_tuning.copy()
 			runtime.drift_tuning.recovery_blend_time_s = tuning.drift_exit_blend_time_s
 		runtime.previous_forward_speed_m_s = runtime.car.forward_speed_m_s()
 		var requested_slot := int(requested_slots[id])
@@ -341,14 +362,20 @@ func initial_state() -> Dictionary:
 func _participant_records() -> Array:
 	var records: Array = []
 	for participant in state.participants:
-		records.append({
+		var runtime: CarRuntime = cars[participant.participant_id]
+		var record := {
 			"participant_id": participant.participant_id,
 			"display_name": participant.display_name,
 			"is_human": participant.is_human,
 			"grid_slot": participant.grid_slot,
-			"requested_grid_slot": cars[participant.participant_id].requested_grid_slot,
-			"personality": cars[participant.participant_id].personality,
-		})
+			"requested_grid_slot": runtime.requested_grid_slot,
+			"personality": runtime.personality,
+		}
+		# Present only when it differs from Standard, so default captures, their
+		# digests and the replay shape stay exactly as before.
+		if runtime.stability_assist != PlayerRoster.STABILITY_STANDARD:
+			record["stability_assist"] = runtime.stability_assist
+		records.append(record)
 	return records
 
 

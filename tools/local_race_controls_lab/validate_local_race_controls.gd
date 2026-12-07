@@ -28,8 +28,10 @@ func player(slot: int, device: PlayerRoster.Device, sensitivity: float = 1.0) ->
 		"slot": slot, "device_id": device.id(), "device_kind": kind,
 		"device_index": device.index, "device_guid": device.guid, "device_name": device.name,
 		"car_id": "car.sparrow", "car_revision": "r1", "ready": true,
+		# Auto-accelerate now rewrites throttle, so it stays off here: these
+		# checks follow each seat's raw throttle through routing.
 		"settings": {
-			"stability_assist": PlayerRoster.STABILITY_STRONG, "auto_accelerate": true,
+			"stability_assist": PlayerRoster.STABILITY_STRONG, "auto_accelerate": false,
 			"steering_smoothing": 0.25, "camera_mode": PlayerRoster.CAMERA_HOOD,
 			"fov_deg": 90.0, "hud_scale": 1.25,
 		},
