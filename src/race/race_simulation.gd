@@ -34,6 +34,14 @@ extends RefCounted
 ## on the legal road. A shortcut reset returns to the rules' reset anchor in the
 ## car's current lap when that anchor is behind the car, otherwise in place.
 ##
+## Manual reset. `request_manual_reset()` asks for one human car's reset on the
+## next running tick. That tick takes the same `_recover()` path as a stuck
+## car, on both backends, instead of the car's proposed motion, so a manual
+## reset is never ahead of the committed position and never skips a gate. AI
+## participants are refused. A request is runtime input only: it is not part
+## of `run()` overrides, so a simulation that used one reports
+## `has_replay_telemetry()` false.
+##
 ## Frames. RaceRules reads car records in the world road plane (x = world +X,
 ## y = world -Z). The motor integrates in the route-local tangent frame, so
 ## heading, velocity and position are rotated by the route yaw at the car's own
@@ -125,6 +133,10 @@ var _drift_style_zones: CourseDriftZones
 # Packed copy of `progress` samples for per-tick route lookups; rebuilt if a
 # caller replaces `progress`.
 var _route_samples: RouteSamples = null
+## Participant ids with a manual reset due on the next running tick.
+var _manual_reset_requests: Dictionary = {}
+## Manual resets committed so far, all participants together.
+var manual_reset_count := 0
 
 func attach_jolt_backend(p_world: World3D) -> Dictionary:
 	if jolt_backend != null:
@@ -403,7 +415,34 @@ func set_live_telemetry_limit(p_limit: int) -> bool:
 ## Live-only events and discarded diagnostics are absent when restoring the
 ## standalone replay schema, even if a caller later removes the live limit.
 func has_replay_telemetry() -> bool:
-	return not _has_used_live_telemetry and _style_driver_id.is_empty()
+	return not _has_used_live_telemetry and _style_driver_id.is_empty() and manual_reset_count == 0
+
+
+## Queue one manual reset for a human participant that is still racing. It
+## is applied on the next running tick through `_recover()`; a repeated
+## request before then is the same single reset. Refused for unknown ids,
+## AI participants and cars that are not racing.
+func request_manual_reset(p_participant_id: String) -> Dictionary:
+	if state == null or not cars.has(p_participant_id):
+		return {"ok": false, "error": "unknown participant '%s'" % p_participant_id}
+	var participant: RaceState.RaceParticipant = state.participant(p_participant_id)
+	if participant == null or not participant.is_human:
+		return {"ok": false, "error": "only a human driver can request a reset"}
+	if state.phase != RaceState.Phase.RUNNING or participant.status != RaceState.ParticipantStatus.ACTIVE:
+		return {"ok": false, "error": "the car is not racing"}
+	_manual_reset_requests[p_participant_id] = true
+	return {"ok": true}
+
+
+func has_manual_reset_request(p_participant_id: String) -> bool:
+	return _manual_reset_requests.has(p_participant_id)
+
+
+## Called once a running tick has committed: every request was either applied
+## in that tick or belongs to a car that stopped racing in it.
+func _finish_manual_resets(p_applied: int) -> void:
+	manual_reset_count += p_applied
+	_manual_reset_requests.clear()
 
 
 func _append_telemetry(p_record: Dictionary) -> void:
@@ -471,6 +510,7 @@ func _validate_overrides(p_overrides: Dictionary) -> Dictionary:
 func _step_tick(p_overrides: Dictionary) -> Dictionary:
 	if jolt_backend != null:
 		return jolt_backend.step(p_overrides)
+	var manual_resets := 0
 	var tick_inputs: Dictionary = {}
 	var rules_input: Dictionary = {}
 	var proposed: Dictionary = {}
@@ -536,8 +576,10 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		if drift_phase_revision != 0:
 			_commit_drift(runtime, proposed[id]["drift"])
 		runtime.last_rules = decision.to_dictionary()
-		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck:
+		var manual := _manual_reset_requests.has(id)
+		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck or manual:
 			_recover(participant, runtime, decision)
+			manual_resets += int(manual)
 			tick_inputs[id] = {"progress_m": _lap_progress(runtime.distance_m, participant.lap_index), "gate_indices": []}
 			continue
 		var old_distance := runtime.distance_m
@@ -553,6 +595,7 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 	var advanced := state.advance_tick(tick_inputs)
 	if not bool(advanced["ok"]):
 		return advanced
+	_finish_manual_resets(manual_resets)
 	var proximity := _proximity_pairs()
 	if not _style_driver_id.is_empty() and tick_inputs.has(_style_driver_id):
 		_commit_style(cars[_style_driver_id], proposed[_style_driver_id])

@@ -9,7 +9,7 @@ const Presentation := preload("res://src/presentation/flow_scene.gd")
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 ## A catalog car with no starter mesh, so RaceWorld builds a dimension graybox.
 const REWARD_CAR_ID := "car.thunderbrick"
-const RACING_BUTTONS := ["Pause / Resume (P)", "Return to Menu (Esc)"]
+const RACING_BUTTONS := ["Pause / Resume (Esc)", "Return to Menu"]
 const RESULTS_BUTTONS := ["Rematch (R)", "Return to Menu (Esc)"]
 
 class Case extends RefCounted:
@@ -145,7 +145,7 @@ func _ownership() -> Dictionary:
 	c.equal(world.camera_rig.get_target_state(), world.camera_rig.TargetState.OK, "camera accepts the visual target")
 	c.check(world.speed_hud != null, "SpeedHud scene exists")
 	var action_counts := {}
-	for action in ["race_left", "race_right", "race_throttle", "race_brake", "race_handbrake", "race_pause", "race_menu", "race_rematch"]:
+	for action in ["race_left", "race_right", "race_throttle", "race_brake", "race_handbrake", "race_pause", "race_reset", "race_camera", "race_rear_view", "race_rematch"]:
 		action_counts[action] = InputMap.action_get_events(action).size()
 	world._ensure_input_actions()
 	for action in action_counts:
@@ -586,37 +586,44 @@ func _configured_event_case(p_configuration := "stock") -> void:
 	results.append(c.result())
 
 
-## J03 regression: Esc during RACING opens a confirm instead of abandoning.
+## J03 regression: leaving a RACING race asks first and never abandons on one
+## key. Escape pauses (docs/GAME_DESIGN.md:9); the pause menu's Return to
+## Menu opens the confirm.
 func _esc_abandon_confirm() -> Dictionary:
 	var c := Case.new()
-	c.name = "esc_opens_abandon_confirm"
+	c.name = "esc_pauses_menu_confirms"
 	_ensure_running(fresh)
 	var ticks: int = fresh._ticks_advanced
 	await _key(KEY_ESCAPE)
 	var racing: bool = is_instance_valid(fresh) and fresh.flow.snapshot()["state_name"] == "racing"
 	c.check(racing, "Esc during RACING does not abandon")
-	var open: bool = racing and bool(fresh.ownership_report().get("abandon_confirm_open", false))
-	c.check(open, "Esc during RACING opens a confirm")
+	c.check(racing and fresh.paused and not bool(fresh.ownership_report().get("abandon_confirm_open", false)), "Esc during RACING pauses")
+	var open := false
+	if racing:
+		fresh._on_button("menu")
+		open = bool(fresh.ownership_report().get("abandon_confirm_open", false))
+	c.check(open, "the pause menu's Return to Menu opens a confirm")
 	if open:
-		c.check(fresh.paused, "confirm pauses the race")
+		c.check(fresh.paused, "confirm keeps the race paused")
 		fresh.advance_fixed_tick()
 		c.equal(fresh._ticks_advanced, ticks, "confirm refuses simulation ticks")
 		fresh.toggle_pause()
 		c.check(fresh.paused, "pause toggle cannot resume behind the confirm")
 		await _key(KEY_ESCAPE)
-		c.check(not bool(fresh.ownership_report()["abandon_confirm_open"]), "second Esc keeps racing")
-		c.check(not fresh.paused, "keep racing resumes a running race")
+		c.check(not bool(fresh.ownership_report()["abandon_confirm_open"]) and fresh.paused, "Esc on the confirm returns to the pause menu")
+		await _key(KEY_ESCAPE)
+		c.check(not fresh.paused, "Esc resumes a running race")
 		fresh._on_button("menu")
-		c.check(bool(fresh.ownership_report()["abandon_confirm_open"]), "menu button also asks first")
+		c.check(bool(fresh.ownership_report()["abandon_confirm_open"]), "menu button asks first while racing")
 		fresh._on_button("confirm_keep")
 		c.check(not bool(fresh.ownership_report()["abandon_confirm_open"]) and not fresh.paused, "Keep Racing closes the confirm")
-		await _key(KEY_ESCAPE)
+		fresh._on_button("menu")
 		fresh._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 		fresh._on_button("confirm_keep")
 		c.check(fresh.paused, "focus loss while confirming keeps the race paused")
 		fresh._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
-		await _key(KEY_ESCAPE)
-		c.check(bool(fresh.ownership_report()["abandon_confirm_open"]), "Esc on a paused race asks first")
+		fresh._on_button("menu")
+		c.check(bool(fresh.ownership_report()["abandon_confirm_open"]), "menu button on a paused race asks first")
 		fresh._on_button("confirm_abandon")
 		c.equal(fresh.flow.snapshot()["state_name"], "menu", "confirmed abandon returns to menu")
 		c.equal(fresh.flow.snapshot()["outcome_name"], "abandoned", "confirmed abandon is an abandonment")

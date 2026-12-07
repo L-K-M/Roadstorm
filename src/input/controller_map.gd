@@ -8,30 +8,39 @@ extends RefCounted
 ## direction: outside the circle, the vector is rescaled to reach the unit
 ## circle. Left stick Y and right stick X/Y are intentionally unused.
 ##
-## Buttons follow Godot's standard Xbox-style layout: A handbrake, Start pause,
-## Back menu and Y rematch. While RaceWorld's abandon confirm is open, A accepts
-## the focused choice and Back keeps racing instead. This helper has no Input,
-## device or global state.
+## Buttons follow Godot's standard Xbox-style layout and the design defaults
+## (docs/GAME_DESIGN.md:9, BindingPreset.gamepad_default()): A (south)
+## handbrake, X (west) camera, Y (north) reset, RB rear view and Start (Menu)
+## pause. Back (View) asks to leave. On the results screen a fresh Y press
+## races again. While RaceWorld's abandon confirm or pause menu is open, A
+## accepts the focused choice instead. This helper has no Input, device or
+## global state.
 
 const DEADZONE := 0.15
 const JOY_BUTTON_A := 0
+const JOY_BUTTON_X := 2
 const JOY_BUTTON_Y := 3
 const JOY_BUTTON_START := 6
 const JOY_BUTTON_BACK := 4
+const JOY_BUTTON_RIGHT_SHOULDER := 10
 const ACTION_HANDBRAKE := "race_handbrake"
 const ACTION_PAUSE := "race_pause"
 const ACTION_MENU := "race_menu"
-const ACTION_REMATCH := "race_rematch"
+const ACTION_RESET := "race_reset"
+const ACTION_CAMERA := "race_camera"
+const ACTION_REAR_VIEW := "race_rear_view"
 
 
-## Return the existing RaceWorld action name for a button, or null when the
-## button is unknown. No InputMap lookup or mutation occurs here.
+## Return the RaceWorld action name for a button, or "" when the button is
+## unknown. No InputMap lookup or mutation occurs here.
 static func action_for_button(button: int) -> String:
 	match button:
 		JOY_BUTTON_A: return ACTION_HANDBRAKE
 		JOY_BUTTON_START: return ACTION_PAUSE
 		JOY_BUTTON_BACK: return ACTION_MENU
-		JOY_BUTTON_Y: return ACTION_REMATCH
+		JOY_BUTTON_Y: return ACTION_RESET
+		JOY_BUTTON_X: return ACTION_CAMERA
+		JOY_BUTTON_RIGHT_SHOULDER: return ACTION_REAR_VIEW
 	return ""
 
 

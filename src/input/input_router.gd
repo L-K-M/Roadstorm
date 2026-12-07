@@ -15,8 +15,12 @@ extends RefCounted
 ## Unclaimed A/Enter presses emit `join_request` once per press but NEVER join.
 ## The lobby must call `accept_join(device, slot)`; during a live attempt this
 ## refuses `LOBBY_ONLY` without changing ownership or held input. A claim is a
-## fresh roster join, reset to neutral, and clears the request. Explicit leave,
-## reassignment and replacement go through SessionLifecycle/PlayerRoster.
+## fresh roster join, reset to neutral, and clears the request. A pending
+## request lasts only until the lobby decides it or the next tick: any
+## `accept_join()` outcome for that device, accepted or refused, removes it,
+## and each tick starts with no pending request. Each device has at most one.
+## Explicit leave, reassignment and replacement go through
+## SessionLifecycle/PlayerRoster.
 ##
 ## Presets are per routing device id and validated before any roster, controls
 ## or frame mutation. A rejected remap is atomic. The deadzone is also copied
@@ -84,6 +88,7 @@ var _frames: Dictionary = {} # id -> complete raw frame
 var _presets: Dictionary = {} # id -> BindingPreset copy
 var _join_held: Dictionary = {}
 var _actions_previous: Dictionary = {}
+## Device ids with an undecided join request from the latest tick.
 var _join_requests: Array[String] = []
 var _controls: Array[OneSlotControls] = []
 var _commands: Dictionary = {} # slot -> {tick, command}
@@ -298,6 +303,9 @@ func accept_join(p_device: PlayerRoster.Device, p_slot: int = PlayerRoster.SLOT_
 		return Refusal.FINGERPRINT_MISMATCH
 	if _lifecycle.is_attempt_live():
 		return Refusal.LOBBY_ONLY
+	# The lobby has now decided this device's request, so a refusal below
+	# must not leave it pending.
+	_join_requests.erase(p_device.id())
 	if p_slot != PlayerRoster.SLOT_ANY and not _valid_slot(p_slot):
 		return Refusal.INVALID_SLOT
 	var slot := _roster.slot_index_for_device(p_device)
@@ -314,7 +322,6 @@ func accept_join(p_device: PlayerRoster.Device, p_slot: int = PlayerRoster.SLOT_
 	_controls[slot].clear_lifecycle_state()
 	_configure_slot(slot, p_device)
 	_clear_frame(p_device)
-	_join_requests.erase(p_device.id())
 	_emit("joined", p_device, slot)
 	return Refusal.NONE
 
@@ -326,6 +333,9 @@ func tick(p_dt: float) -> Dictionary:
 	if not is_finite(p_dt) or p_dt < 0.0:
 		return {"ok": false, "code": Refusal.INVALID_FRAME, "tick": _tick, "commands": [], "events": []}
 	_tick += 1
+	# Requests are per-press notifications for this tick's caller. One the
+	# caller did not accept is refused or ignored, never retained.
+	_join_requests.clear()
 	var produced: Array[Dictionary] = []
 	for key in _commands.keys():
 		if _tick - int(_commands[key]["tick"]) >= COMMAND_TICKS:
@@ -434,7 +444,8 @@ func _sample_join(p_device: PlayerRoster.Device) -> void:
 	_join_held[p_device.id()] = held
 	if not held or previously or _lifecycle.is_attempt_live() or _roster.slot_index_for_device(p_device) != -1:
 		return
-	_join_requests.append(p_device.id())
+	if not _join_requests.has(p_device.id()):
+		_join_requests.append(p_device.id())
 	_emit("join_request", p_device, _roster.slot_index_for_device(p_device))
 
 

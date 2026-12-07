@@ -2503,3 +2503,24 @@ pause apply was never retried) was applied with a regression test;
 DeepSeek's claim that a real window close would bypass `AppQuit` was
 refuted from the engine source. Both passed round 2.
 [Evidence](evidence/race-audio-cleanup-20261207.md).
+
+Race controls: solo and local lobby races now share one control set, the
+design defaults. Escape or Start pauses (any local seat pauses, only the
+host resumes), the pause menu's Return to Menu leaves after a confirm, C
+or X switches the camera, Shift or RB holds the rear view, and holding R
+or Y for one second resets the car. A reset goes through the same rule
+recovery as the automatic stuck-car recovery, from the car's committed
+position, so on both backends it never lands ahead or skips a checkpoint.
+Practice also has an immediate Reset Car in its pause menu from GO. In
+Time Attack any reset, manual or automatic, ends the attempt as a reset
+DNF and restarts on the run-up, so a car left standing for three seconds
+restarts the run; Arcade Rush keeps its timer running. The local pad
+default had camera and reset swapped against the design and is
+corrected. The lobby ticks its input router once per poll and no longer
+keeps refused join requests. Race traces without a reset are unchanged.
+No human has played it, no controller hardware was used, and remapping
+and on-screen prompts are still open. In round 1, StepFun's finding that
+a Jolt reset landed one tick ahead was fixed; its held-key re-pause was
+not reproduced and is now covered by a test; its key-echo claim was
+refuted (`is_action_pressed` ignores echo events by default). Both
+reviewers passed round 2. [Evidence](evidence/race-controls-20261207.md).

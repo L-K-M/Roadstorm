@@ -1,9 +1,8 @@
 Roadstorm Racer! controls
 =========================
 
-The controls in this build depend on how you start a race. Solo races and
-local lobby races use different keys today; see "Two control sets" in
-KNOWN_ISSUES.txt. The keys below are the defaults.
+Every race uses the same controls: Quick Race, Career, Time Attack, Arcade
+Rush, Practice and local lobby races. The keys below are the defaults.
 
 Menus
 -----
@@ -15,69 +14,72 @@ Menus
   local lobby and in races; full controller navigation of every menu is not
   claimed for this build.
 
-Solo races: Quick Race, Career, Time Attack, Arcade Rush and Practice
----------------------------------------------------------------------
+Racing
+------
 Keyboard:
 - Steer: A and D, or Left and Right arrows
 - Accelerate: W or Up arrow
 - Brake and reverse: S or Down arrow (hold to reverse when stopped)
 - Handbrake (start a drift): Space
-- Pause and resume: P
-- Leave the race: Escape opens a confirm (Escape again keeps racing). On
-  the results screen, Escape returns to the menu.
-- Race again: R on the results screen (not after a finished Career round).
-  During Practice, Time Attack and Arcade Rush, R restarts the run.
-- Show or hide the ghost car in Time Attack: G
-- There is no camera change, look-behind or reset key in solo races.
-
-Controller (the first connected controller, standard Xbox-style layout):
-- Steer: left stick
-- Accelerate: right trigger
-- Brake and reverse: left trigger
-- Handbrake (start a drift): A
-- Pause and resume: Menu (Start)
-- Leave the race: View (Back) opens the confirm; A picks the highlighted
-  choice and View (Back) keeps racing. On the results screen, View (Back)
-  returns to the menu.
-- Race again or restart: Y, as R above
-
-Local lobby races (Local Multiplayer Lobby, up to four players)
----------------------------------------------------------------
-Keyboard player:
-- Steer: A and D, or Left and Right arrows
-- Accelerate: W or Up arrow
-- Brake and reverse: S or Down arrow
-- Handbrake (start a drift): Space
 - Change camera: C
 - Look behind: hold Shift
-- Pause: Escape (any player can pause; only player 1 resumes)
-- R is bound to "reset", but races do not use it yet.
+- Reset the car: hold R for one second
+- Pause: Escape (Escape again resumes)
+- Show or hide the ghost car in Time Attack: G
 
-Controller player (standard Xbox-style layout):
+Controller (standard Xbox-style layout; in a solo race, the first
+connected controller):
 - Steer: left stick
 - Accelerate: right trigger
 - Brake and reverse: left trigger
 - Handbrake (start a drift): A
-- Change camera: Y
+- Change camera: X
 - Look behind: hold RB (right shoulder button)
-- Pause: Menu (Start) (any player can pause; only player 1 resumes)
-- X is bound to "reset", but races do not use it yet.
+- Reset the car: hold Y for one second
+- Pause: Menu (Start) (Menu again resumes)
+- Leave the race: View (Back) opens the leave confirm
 
-Player 1 (the host) also controls the race. On a keyboard: P pauses and
-resumes, Escape also opens the leave-race confirm, and R races again on the
-results screen. On a controller: Menu (Start) resumes, View (Back) opens the
-leave-race confirm, and Y races again on the results screen. Cup rounds
-cannot be raced again.
+The pause menu
+--------------
+Pausing opens the pause menu. Move with the arrow keys or the D-pad; Enter,
+Space or A presses the highlighted button. It has Resume, Return to Menu
+(asks first, then leaves with no result), and, where the mode has them,
+Restart Run (Time Attack, Arcade Rush) or Reset Car and Restart Practice
+(Practice). Reset Car appears once the countdown has ended and puts the car
+back at once, without the one-second hold. On the leave confirm, Escape or
+View (Back) keeps you in the race and returns to the pause menu if you
+came from there.
 
-In every race, a car that is stuck or cuts the course is put back on the
-road automatically.
+Resetting the car
+-----------------
+Holding the reset key for one second puts your car back on the road where
+it is, or behind, never ahead, and resets only your car. Letting go early
+or pausing cancels the hold. A reset in Time Attack, yours or an
+automatic one, makes the lap invalid and starts a new run-up. In Arcade Rush the timer keeps running. In Quick
+Race, Career and local races you keep racing and your result still counts.
+In every race, a car that is stuck or cuts the course is also put back on
+the road automatically.
+
+Results screen
+--------------
+- Race again: R (keyboard) or Y (controller), pressed again after the
+  race. A reset you are still holding when the race ends does not race
+  again. A completed Career round cannot be raced again; when a Career
+  round was not completed, the results screen offers Retry Round instead.
+  Cup rounds cannot be raced again.
+- Return to the menu: Escape (keyboard) or View (Back) (controller).
+
+Local lobby races
+-----------------
+Each player uses the controls above on their own keyboard or controller.
+Any player can pause; only player 1 (the host) resumes, leaves the race
+or races again, with their own pause, reset and View (Back) buttons.
 
 Tutorial
 --------
 The Tutorial is keyboard only and shows its keys on screen. It uses the
-keyboard keys of the local lobby above, and there you hold R for one
-second, or choose Reset Car from the pause menu, to put the car back on
-the road.
+keyboard keys above, and there you hold R for one second, or choose Reset
+Car from the pause menu, to put the car back on the road.
 
 Joining local multiplayer
 -------------------------
@@ -103,4 +105,5 @@ Known limits
 No physical controller has been tested with this build. The mappings above
 come from the game's default bindings and were checked in software only.
 Controllers that do not follow the standard Xbox-style layout may show
-different button names.
+different button names. There is no screen to change the controls in this
+build, and races do not show button prompts on screen.

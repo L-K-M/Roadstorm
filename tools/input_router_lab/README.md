@@ -80,7 +80,7 @@ for event in frame["events"]:
 
 Keyboard defaults follow `docs/GAME_DESIGN.md:9`: WASD and arrows are aliases for
 one slot; Space handbrake, C camera, R reset, Shift rear view, Escape pause.
-Gamepad defaults are left stick, RT/LT, A handbrake, Y camera, X reset, R1 rear
+Gamepad defaults are left stick, RT/LT, A handbrake, X camera, Y reset, R1 rear
 view and Start pause. Enter/A are lobby join requests. `BindingPreset` rejects
 cross-action duplicate bindings, including aliases that collide after remap.
 

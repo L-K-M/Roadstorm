@@ -430,6 +430,14 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 			start = item.body.global_transform
 			proposals.append(_zero_input(str(id), item, start))
 			continue
+		if sim.has_manual_reset_request(str(id)):
+			# A manual reset recovers from the committed pre-tick progress and
+			# pose, as on the kinematic backend: the car proposes no motion this
+			# tick, so like a held car it gains no distance or crossing, and the
+			# rule recovery below places it from there.
+			recovered[id] = true
+			proposals.append(_zero_input(str(id), item, start))
+			continue
 		if _profiler != null:
 			_profiler.lap(TickProfiler.Phase.CAPTURE)
 		# One route pose supplies both the heading and the motor frame below;
@@ -755,12 +763,16 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 	# RaceRules also returns each decision's dictionary. The result is
 	# discarded after this loop, so the dictionary is used without rebuilding.
 	var decision_dicts: Dictionary = rule_result.get("decision_dicts", {})
+	var manual_resets := 0
 	for id in rules_input:
 		var participant = sim.state.participant(id)
 		var runtime = sim.cars[id]
 		var decision = rule_result["decisions"][id]
 		runtime.last_rules = decision_dicts[id] if decision_dicts.has(id) else decision.to_dictionary()
-		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck:
+		# A manual reset is the same rule recovery (RaceSimulation header).
+		var manual: bool = sim.has_manual_reset_request(str(id))
+		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck or manual:
+			manual_resets += int(manual)
 			sim._recover(participant, runtime, decision)
 			var error := place_on_route(str(id), runtime.station_m, runtime.lateral_m)
 			if not error.is_empty():
@@ -781,6 +793,7 @@ func _step_running(p_overrides: Dictionary) -> Dictionary:
 		_profiler.lap(TickProfiler.Phase.STATE_ADVANCE)
 	if not bool(advanced.get("ok", false)):
 		return advanced
+	sim._finish_manual_resets(manual_resets)
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
 	_tick_car_journal.clear()

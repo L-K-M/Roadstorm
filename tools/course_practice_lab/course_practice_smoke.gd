@@ -144,10 +144,13 @@ func _run() -> void:
 		world.advance_fixed_tick()
 		_check(not world.paused and world.simulation.state.race_ticks == paused_ticks + 1, "%s resume did not advance one tick" % course_id)
 		var reset_button: Button = null
+		var has_reset_car := false
 		for child in world._buttons.get_children():
-			if child is Button and child.text == "Reset / Restart (R)":
+			if child is Button and child.text == "Restart Practice":
 				reset_button = child
-		_check(reset_button != null, "%s pause menu has no immediate reset action" % course_id)
+			has_reset_car = has_reset_car or (child is Button and child.text == "Reset Car")
+		_check(has_reset_car, "%s pause menu has no immediate reset action" % course_id)
+		_check(reset_button != null, "%s pause menu has no restart action" % course_id)
 		var previous_attempt := world.attempt_id
 		if reset_button != null:
 			reset_button.emit_signal("pressed")

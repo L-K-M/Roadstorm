@@ -53,7 +53,7 @@ func _check_course(course_id: String) -> void:
 
 func _has_solo_menu(world: RaceWorld) -> bool:
 	var labels := world._flow_button_texts()
-	return "Return to Menu (Esc)" in labels and not labels.any(
+	return "Return to Menu" in labels and not labels.any(
 		func(label: String) -> bool: return "replacement" in label.to_lower() or label.begins_with("Replace P")
 	)
 

@@ -56,7 +56,7 @@ func _run() -> void:
 	_check(world.simulation.cars[world.HUMAN_ID].distance_m <= -80.0, "car spawns with a real approach before the seam")
 	_check(world._time_attack.session.snapshot()["lap_start_us"] == -1, "flying clock has not started in the grid")
 	_check(world._time_attack.session.snapshot()["medal_status"] == "ready", "exact course source and stock recipe bind measured medals")
-	_check(world._flow_button_texts().has("Restart Run (R)"), "race offers a restart action")
+	_check(world._flow_button_texts().has("Restart Run"), "race offers a restart action")
 	for _tick in 240:
 		world.advance_fixed_tick(DriverCommand.create(0.0, 1.0, 0.0, 0.0))
 	world._on_button("restart_time_attack")

@@ -60,8 +60,10 @@ func _pure_checks() -> void:
 	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_A) == "race_handbrake", "A maps existing handbrake action")
 	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_START) == "race_pause", "Start maps pause action")
 	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_BACK) == "race_menu", "Back maps menu action")
-	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_Y) == "race_rematch", "Y maps rematch action")
-	_check(ControllerMap.action_for_button(2).is_empty(), "unknown button refused")
+	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_Y) == "race_reset", "Y (north) maps the reset hold, racing again on results")
+	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_X) == "race_camera", "X (west) maps camera")
+	_check(ControllerMap.action_for_button(ControllerMap.JOY_BUTTON_RIGHT_SHOULDER) == "race_rear_view", "RB maps rear view")
+	_check(ControllerMap.action_for_button(JOY_BUTTON_B).is_empty(), "unknown button refused")
 	for bad in [NAN, INF, -INF]:
 		_check(ControllerMap.command_for_raw(0, bad, 0.0, 0.0, 0.0, false) == null, "nonfinite X refused " + str(bad))
 		_check(ControllerMap.command_for_raw(0, 0.0, bad, 0.0, 0.0, false) == null, "nonfinite Y refused " + str(bad))
@@ -134,6 +136,9 @@ func _runtime_checks() -> void:
 	_check(world.paused, "synthetic Start pauses")
 	_check(world._held.steer == 0.0 and world._held.throttle == 0.0 and world._held.handbrake == 0.0, "pause clears held command")
 	await _button(ControllerMap.JOY_BUTTON_START, false)
+	# A on the focused pause menu presses its button; with no focus it is the
+	# held handbrake this focus-loss check needs.
+	world.get_viewport().gui_release_focus()
 	await _button(ControllerMap.JOY_BUTTON_A, true)
 	world._held = world._controller_command()
 	world._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)

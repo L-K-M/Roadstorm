@@ -98,6 +98,16 @@ const VISUAL_NAMES := ["Sparrow", "Comet", "Slidewinder"]
 ## Flow button sets. Every new attempt (first start or rematch) shows RACING.
 enum ButtonSet { RACING, RESULTS, MENU_ONLY }
 
+## Race controls (docs/GAME_DESIGN.md:9) are one set for solo and local races.
+## Keyboard: Escape pause, C camera, hold Shift rear view, hold R one second to
+## reset. Pad: Start (Menu) pause, X camera, hold RB rear view, hold Y one
+## second to reset; Back asks to leave. Leaving and restarting are in the pause
+## menu (the flow buttons; arrows or D-pad and Enter or A). On the results
+## screen a fresh R / Y press races again and Escape / Back returns to the
+## menu, so a reset hold carried over from the race never races again. A
+## local race reads each seat's own device preset; only the host's device
+## resumes and drives the menus. Solo keys are the InputMap actions below.
+
 var simulation: Simulation = null
 var progress: CourseProgress.Progress = null
 var course_root: Node3D = null
@@ -190,6 +200,10 @@ var _results: Label = null
 var _held := DriverCommand.create()
 ## Keyboard steering is digital; OneSlotControls rate-limits it toward full lock.
 var _keyboard_slot: OneSlotControls = SlotControls.new()
+## Solo manual reset: the keyboard slot's latest sample carries the reset level
+## of R or the pad's Y, and this gate times the one-second hold.
+var _solo_reset_gate := ResetHoldGate.new()
+var _solo_reset_sample := DriverCommand.create()
 var _controller_buttons: Dictionary = {}
 var _controller_last_error := ""
 ## Set by a device-0 disconnect until it reconnects: stale axis values are
@@ -276,11 +290,14 @@ func _ready() -> void:
 
 
 func _ensure_input_actions() -> void:
+	# R is both the in-race reset hold and the results screen's race again;
+	# the two never apply at the same time (see the control set above).
 	var bindings := {
 		"race_left": [KEY_LEFT, KEY_A], "race_right": [KEY_RIGHT, KEY_D],
 		"race_throttle": [KEY_UP, KEY_W], "race_brake": [KEY_DOWN, KEY_S],
-		"race_handbrake": [KEY_SPACE], "race_pause": [KEY_P],
-		"race_menu": [KEY_ESCAPE], "race_rematch": [KEY_R], "race_toggle_ghost": [KEY_G],
+		"race_handbrake": [KEY_SPACE], "race_pause": [KEY_ESCAPE],
+		"race_reset": [KEY_R], "race_camera": [KEY_C], "race_rear_view": [KEY_SHIFT],
+		"race_rematch": [KEY_R], "race_toggle_ghost": [KEY_G],
 	}
 	for action: String in bindings:
 		if not InputMap.has_action(action):
@@ -1267,8 +1284,10 @@ func _add_button(text: String, action: String, parent: Container = null) -> Butt
 	return button
 
 
-## Modal abandon confirmation for a live race. Esc/Back toggles it; the safe
-## "Keep Racing" choice holds focus so Enter/Space/A cannot abandon by accident.
+## Modal abandon confirmation for a live race. Back toggles it, Escape closes
+## it and the menu button opens it; the safe choice (Keep Racing, or Back to
+## Pause Menu when opened from the pause menu) holds focus so Enter/Space/A
+## cannot abandon by accident. `_open_abandon_confirm()` sets its label.
 func _initialize_abandon_confirm() -> void:
 	_confirm = PanelContainer.new()
 	_confirm.name = "AbandonConfirm"
@@ -1434,6 +1453,8 @@ func _physics_process(_delta: float) -> void:
 ## routine as RaceSimulation.run(); the committed class has no public streaming
 ## API. Other participants keep their existing ClassicPlanner path untouched.
 func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_samples: Variant = null) -> void:
+	if _initialized and _local_view == null:
+		_hold_solo_rear_view()
 	if not _initialized or paused or flow.snapshot()["state"] != Flow.State.RACING:
 		return
 	if simulation.state.is_finished:
@@ -1454,6 +1475,10 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 		if _local_controls.lifecycle().is_paused():
 			_apply_local_pause()
 			return
+		if phase_before != Simulation.RaceState.Phase.RUNNING:
+			# A reset applies only while racing, so as in a solo race a hold
+			# carried through GO starts timing at GO.
+			_local_controls.cancel_reset_holds()
 		for local_event: Dictionary in sampled["events"]:
 			if local_event["kind"] == "camera" and _participant_for_slot.has(local_event["slot"]):
 				_local_camera(int(local_event["slot"])).cycle_mode()
@@ -1463,6 +1488,9 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 				continue
 			_local_camera(slot).hold_rear(bool(record["rear_view"]))
 			if phase_before == Simulation.RaceState.Phase.RUNNING:
+				# Each seat's own hold gate resets only that seat's car.
+				if bool(record.get("reset", false)):
+					_request_manual_reset(str(_participant_for_slot[slot]))
 				inputs[_participant_for_slot[slot]] = _command_record(record["command"])
 	elif phase_before == Simulation.RaceState.Phase.RUNNING:
 		if p_command_override != null:
@@ -1475,11 +1503,17 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 			_held = _keyboard_command()
 			if _solo_settings.auto_accelerate:
 				_held = SlotControls.with_auto_accelerate(_held)
+			if _solo_reset_gate.sample(_solo_reset_sample, FIXED_DT):
+				_request_manual_reset(HUMAN_ID)
 		inputs[HUMAN_ID] = _command_record(_held)
 	var step := simulation._step_tick(inputs)
 	if not bool(step.get("ok", false)):
 		last_step_error = str(step.get("error", "step refused"))
 		return
+	if _active_event.mode == "practice" and phase_before != Simulation.RaceState.Phase.RUNNING \
+			and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+		# GO: the pause menu's Reset Car is offered only while racing.
+		_rebuild_buttons(ButtonSet.RACING)
 	_ticks_advanced += 1
 	_previous_poses = _current_poses.duplicate(true)
 	_current_poses = _snapshot_poses()
@@ -1497,6 +1531,13 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 			last_step_error = str(timed.get("error", "Time Attack tick refused"))
 			return
 		_capture_ghost_tick(timed)
+		if timed["state"] == "invalid" and str(timed.get("last_invalidation", "")) == "reset":
+			# A reset, manual or automatic (the same recovery,
+			# docs/GAME_DESIGN.md:125), invalidates the lap and begins a fresh
+			# run-up (:107): the attempt ends as a "reset" DNF and a new attempt
+			# starts from the run-up, as Restart Run does.
+			_restart_time_attack()
+			return
 		if timed["state"] in ["completed", "invalid"] or simulation.state.is_finished:
 			_submit_time_attack_result(timed)
 	elif _arcade_rush != null:
@@ -1521,11 +1562,13 @@ func _keyboard_command() -> DriverCommand:
 		float(Input.is_action_pressed("race_throttle")),
 		float(Input.is_action_pressed("race_brake")),
 		float(Input.is_action_pressed("race_handbrake")),
-		false, FIXED_DT,
+		_solo_reset_pressed(), FIXED_DT,
 		Input.is_action_pressed("race_left"), Input.is_action_pressed("race_right"))
 	if keyboard == null:
 		# Unreachable with finite constant inputs; never feed a null command.
 		keyboard = DriverCommand.create()
+	# The solo seat's reset level, from either device, for the hold gate.
+	_solo_reset_sample = keyboard
 	if _controller_disconnected:
 		return keyboard
 	var controller := _controller_command()
@@ -1537,6 +1580,33 @@ func _keyboard_command() -> DriverCommand:
 			and is_zero_approx(controller.brake) and is_zero_approx(controller.handbrake):
 		return keyboard
 	return controller
+
+
+## The solo seat's reset level: R or, from a connected pad, a held Y.
+func _solo_reset_pressed() -> bool:
+	if Input.is_action_pressed("race_reset"):
+		return true
+	return not _controller_disconnected and bool(_controller_buttons.get(ControllerMap.ACTION_RESET, false))
+
+
+## Solo rear view follows Shift or a held RB while the race is live and
+## unpaused, like a local seat's.
+func _hold_solo_rear_view() -> void:
+	var live: bool = not paused and flow.snapshot()["state"] == Flow.State.RACING
+	var held: bool = Input.is_action_pressed("race_rear_view") \
+		or (not _controller_disconnected and bool(_controller_buttons.get(ControllerMap.ACTION_REAR_VIEW, false)))
+	camera_rig.hold_rear(live and held)
+
+
+## Every manual reset, held or from the Practice pause menu, asks the
+## simulation for the same rule recovery that automatic recovery uses. Only
+## the named human car is affected; AI and other seats are refused there.
+func _request_manual_reset(p_participant_id: String) -> bool:
+	var requested := simulation.request_manual_reset(p_participant_id)
+	if bool(requested.get("ok", false)):
+		return true
+	_local_notice = "Reset refused: " + str(requested.get("error", ""))
+	return false
 
 
 func _controller_command() -> DriverCommand:
@@ -2543,6 +2613,33 @@ func _restart_practice() -> void:
 		_begin_attempt()
 
 
+## Practice pause menu: an immediate reset (no hold) through the same rule
+## recovery, applied on the next tick once racing resumes.
+func _reset_car_from_menu() -> void:
+	if _active_event.mode != "practice" or _confirm_open or flow.snapshot()["state"] != Flow.State.RACING \
+			or not _is_running():
+		return
+	if not _request_manual_reset(HUMAN_ID):
+		_update_status()
+		return
+	if paused:
+		toggle_pause()
+
+
+## The race is past GO, the only phase in which a reset can apply.
+func _is_running() -> bool:
+	return simulation != null and simulation.state != null \
+		and simulation.state.phase == Simulation.RaceState.Phase.RUNNING
+
+
+## A local race whose host plays with a controller shows controller hints.
+func _gamepad_host() -> bool:
+	if _local_controls == null:
+		return false
+	var host_device := _local_controls.device_for_slot(_local_controls.roster().host_slot())
+	return host_device != null and host_device.kind == PlayerRoster.Device.DeviceKind.GAMEPAD
+
+
 func _show_finish_results(entries: Array, human: Dictionary = {}, payout: String = "") -> void:
 	var lines: Array[String] = ["%s - RESULTS" % _course_display_name.to_upper()]
 	if local_config == null and not human.is_empty() and str(human.get("status", "")) != STATUS_FINISHED:
@@ -2700,13 +2797,11 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 	for child in _buttons.get_children():
 		_buttons.remove_child(child)
 		child.queue_free()
-	var host_device: PlayerRoster.Device
-	if _local_controls != null:
-		host_device = _local_controls.device_for_slot(_local_controls.roster().host_slot())
-	var gamepad_host := host_device != null and host_device.kind == PlayerRoster.Device.DeviceKind.GAMEPAD
+	var gamepad_host := _gamepad_host()
 	if button_set == ButtonSet.RACING:
-		var pause_button := _add_button("Pause / Resume (Start)" if gamepad_host else "Pause / Resume (P)", "pause")
-		if paused and _local_controls != null:
+		var pause_button := _add_button("Pause / Resume (Start)" if gamepad_host else "Pause / Resume (Esc)", "pause")
+		# The open leave confirm keeps its own focus.
+		if paused and not _confirm_open:
 			pause_button.grab_focus()
 		if paused and _cup_session != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 			for slot: int in _participant_for_slot:
@@ -2734,14 +2829,19 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 						button.set_meta(&"replacement_slot", slot)
 						if _replace_confirm_slot == slot:
 							button.grab_focus()
+		# R / Y now hold to reset in every race, so restarts are menu actions.
 		if _time_attack != null:
-			_add_button("Restart Run (R)", "restart_time_attack")
+			_add_button("Restart Run", "restart_time_attack")
 			if _ghost_playback.is_visible():
 				_add_button("Hide Ghost (G)" if _ghost_enabled else "Show Ghost (G)", "toggle_ghost")
 		elif _arcade_rush != null:
-			_add_button("Restart Run (R)", "restart_arcade_rush")
+			_add_button("Restart Run", "restart_arcade_rush")
 		elif _active_event.mode == "practice":
-			_add_button("Reset / Restart (R)", "restart_practice")
+			# Practice's immediate reset (docs/GAME_DESIGN.md:49), offered from
+			# GO on: before then the simulation refuses a reset.
+			if _is_running():
+				_add_button("Reset Car", "reset_car")
+			_add_button("Restart Practice", "restart_practice")
 	elif button_set == ButtonSet.RESULTS:
 		if _owns_pending_result():
 			# An unsaved result offers no replay of any kind until it is resolved.
@@ -2758,7 +2858,9 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 	if button_set == ButtonSet.RESULTS and _cup_session != null and not _cup_ended_without_scoring \
 			and not local_cup_context.get("result", {}).is_empty():
 		destination = "Return to Lobby"
-	_add_button(destination + (" (Back)" if gamepad_host else " (Esc)"), "menu")
+	# In a live race Escape pauses; the keyboard leaves through this button.
+	var hint := " (Back)" if gamepad_host else ("" if button_set == ButtonSet.RACING else " (Esc)")
+	_add_button(destination + hint, "menu")
 
 
 func _update_status() -> void:
@@ -2844,6 +2946,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE and _confirm_open:
 		_confirm_pad_input(event)
 		return
+	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE and paused \
+			and event.button_index == ControllerMap.JOY_BUTTON_A and _pause_menu_pad_accept(event):
+		return
 	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE:
 		var action := ControllerMap.action_for_button(event.button_index)
 		if action.is_empty():
@@ -2851,42 +2956,62 @@ func _unhandled_input(event: InputEvent) -> void:
 		_controller_buttons[action] = event.pressed
 		if not event.pressed:
 			_controller_buttons.erase(action)
+		# Y and RB are levels sampled by the fixed tick; only their presses
+		# that mean something else on this screen are handled here.
 		if event.pressed and action == ControllerMap.ACTION_PAUSE:
 			toggle_pause()
 		elif event.pressed and action == ControllerMap.ACTION_MENU:
 			request_menu()
-		elif event.pressed and action == ControllerMap.ACTION_REMATCH:
+		elif event.pressed and action == ControllerMap.ACTION_RESET:
 			if flow.snapshot()["state"] == Flow.State.RESULTS:
 				rematch()
-			elif _active_event.mode == "practice":
-				_restart_practice()
-			elif _arcade_rush != null:
-				_restart_arcade_rush()
-			else:
-				_restart_time_attack()
+		elif event.pressed and action == ControllerMap.ACTION_CAMERA:
+			_cycle_solo_camera()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("race_pause"):
-		toggle_pause()
+		_on_pause_key()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("race_menu"):
-		request_menu()
+	elif event.is_action_pressed("race_rematch") and flow.snapshot()["state"] == Flow.State.RESULTS:
+		# A fresh press only: a reset hold that began in the race has no new
+		# press event here, so it never races again.
+		rematch()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("race_rematch"):
-		if flow.snapshot()["state"] == Flow.State.RESULTS:
-			rematch()
-			get_viewport().set_input_as_handled()
-		elif _active_event.mode == "practice":
-			_restart_practice()
-			get_viewport().set_input_as_handled()
-		elif _arcade_rush != null:
-			_restart_arcade_rush()
-			get_viewport().set_input_as_handled()
-		elif _time_attack != null:
-			_restart_time_attack()
-			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("race_camera"):
+		_cycle_solo_camera()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("race_toggle_ghost") and flow.snapshot()["state"] == Flow.State.RACING:
 		_toggle_ghost()
+
+
+## Keyboard Escape: closes an open leave confirm, toggles the pause menu in a
+## live race and returns to the menu from the results screen.
+func _on_pause_key() -> void:
+	if _confirm_open:
+		_cancel_abandon_confirm()
+	elif flow.snapshot()["state"] == Flow.State.RACING:
+		toggle_pause()
+	else:
+		request_menu()
+
+
+func _cycle_solo_camera() -> void:
+	if not paused and flow.snapshot()["state"] == Flow.State.RACING:
+		camera_rig.cycle_mode()
+
+
+## The project's ui_accept has no joypad binding, so on the pause menu the
+## pad's A (the solo pad, or a local race's host pad) presses the focused flow
+## button; the D-pad moves focus through ui_up/ui_down. Neither its press nor
+## its release is a held handbrake.
+func _pause_menu_pad_accept(event: InputEventJoypadButton) -> bool:
+	var focused := get_viewport().gui_get_focus_owner()
+	if not focused is Button or focused.get_parent() != _buttons:
+		return false
+	get_viewport().set_input_as_handled()
+	if event.pressed:
+		(focused as Button).pressed.emit()
+	return true
 
 
 func _notification(what: int) -> void:
@@ -2923,10 +3048,14 @@ func _exit_tree() -> void:
 func _clear_held_input() -> void:
 	_held = DriverCommand.create()
 	_keyboard_slot.clear_lifecycle_state()
+	_solo_reset_gate.clear_lifecycle_state()
+	_solo_reset_sample = DriverCommand.create()
 	_controller_buttons.clear()
 	_controller_last_error = ""
-	for action in ["race_left", "race_right", "race_throttle", "race_brake", "race_handbrake"]:
+	for action in ["race_left", "race_right", "race_throttle", "race_brake", "race_handbrake", "race_reset", "race_rear_view"]:
 		Input.action_release(action)
+	if _local_view == null and is_instance_valid(camera_rig):
+		camera_rig.hold_rear(false)
 
 
 func toggle_pause() -> void:
@@ -2948,10 +3077,12 @@ func toggle_pause() -> void:
 	_clear_held_input()
 	_sync_audio_state()
 	_update_status()
+	# The pause menu takes focus; resuming drops it so Space stays a handbrake.
+	_rebuild_buttons(ButtonSet.RACING)
 
 
 ## Focus loss and a controller disconnect pause a live race. Resuming is always
-## an explicit player action (P/Start or the Pause button), never automatic.
+## an explicit player action (Escape/Start or the Pause button), never automatic.
 func _pause_for_interruption() -> void:
 	if not _initialized or flow == null:
 		return
@@ -2962,6 +3093,8 @@ func _pause_for_interruption() -> void:
 	paused = true
 	_sync_audio_state()
 	_update_status()
+	if not _confirm_open:
+		_rebuild_buttons(ButtonSet.RACING)
 
 
 func _apply_local_pause() -> void:
@@ -3026,12 +3159,26 @@ func _handle_local_menu_input(event: InputEvent) -> void:
 	var owner := _local_controls.device_for_slot(host)
 	if owner == null:
 		return
+	# The host's menu keys are its own seat's pause and reset bindings
+	# (defaults Escape / Start and R / Y). Any seat pauses through the router;
+	# only the host resumes, races again or leaves.
+	var preset := _local_controls.router().preset_for(owner)
+	if preset == null:
+		return
+	var results: bool = flow.snapshot()["state"] == Flow.State.RESULTS
 	if event is InputEventKey and owner.kind == PlayerRoster.Device.DeviceKind.KEYBOARD:
-		if event.is_action_pressed("race_menu"):
-			request_menu()
-		elif event.is_action_pressed("race_pause"):
-			toggle_pause()
-		elif event.is_action_pressed("race_rematch"):
+		if not event.pressed or event.echo:
+			return
+		var code: int = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+		if preset.is_bound("pause", code):
+			if _confirm_open:
+				_cancel_abandon_confirm()
+			elif results or _cup_ended_without_scoring:
+				request_menu()
+			else:
+				toggle_pause()
+		elif preset.is_bound("reset", code) and results:
+			# A fresh press only, as for a solo race.
 			rematch()
 		else:
 			return
@@ -3040,13 +3187,15 @@ func _handle_local_menu_input(event: InputEvent) -> void:
 		if _confirm_open:
 			_confirm_pad_input(event)
 			return
+		if paused and event.button_index == JOY_BUTTON_A and _pause_menu_pad_accept(event):
+			return
 		if not event.pressed:
 			return
 		if event.button_index == JOY_BUTTON_BACK:
 			request_menu()
-		elif event.button_index == JOY_BUTTON_START and paused:
+		elif preset.is_bound("pause", event.button_index) and paused:
 			toggle_pause()
-		elif event.button_index == JOY_BUTTON_Y:
+		elif preset.is_bound("reset", event.button_index) and results:
 			rematch()
 		else:
 			return
@@ -3120,9 +3269,10 @@ func rematch() -> bool:
 	return last_step_error.is_empty()
 
 
-## Player-facing menu request (Esc, Back or the menu button). A live race asks
-## for confirmation first and a repeated request keeps racing; results return
-## immediately. return_to_menu() stays the confirmed, programmatic transition.
+## Player-facing menu request (Back, the menu button, or Escape on the results
+## screen). A live race asks for confirmation first and a repeated request
+## keeps racing; results return immediately. return_to_menu() stays the
+## confirmed, programmatic transition.
 func request_menu() -> void:
 	if _cup_ended_without_scoring:
 		return_to_menu()
@@ -3144,6 +3294,10 @@ func _open_abandon_confirm() -> void:
 	paused = true
 	_confirm_open = true
 	_clear_held_input()
+	# The safe choice names where it goes: racing, when Back opened the confirm
+	# over a live race, or the pause menu it was opened from.
+	_confirm_keep.text = ("Keep Racing" if _resume_on_confirm_cancel else "Back to Pause Menu") \
+		+ (" (Back)" if _gamepad_host() else " (Esc)")
 	_confirm.visible = true
 	_confirm_keep.grab_focus()
 	_sync_audio_state()
@@ -3164,6 +3318,8 @@ func _cancel_abandon_confirm() -> void:
 	_clear_held_input()
 	_sync_audio_state()
 	_update_status()
+	# Back to the pause menu's focus, or none when racing resumes.
+	_rebuild_buttons(ButtonSet.RACING)
 
 
 ## The project's ui_accept has no joypad binding, so the pad's A accepts the
@@ -3385,6 +3541,7 @@ func _on_button(action: String) -> void:
 		"restart_time_attack": _restart_time_attack()
 		"restart_arcade_rush": _restart_arcade_rush()
 		"restart_practice": _restart_practice()
+		"reset_car": _reset_car_from_menu()
 		"toggle_ghost": _toggle_ghost()
 		"confirm_keep": _cancel_abandon_confirm()
 		"confirm_abandon": _confirm_abandon()

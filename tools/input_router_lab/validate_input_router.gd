@@ -79,7 +79,7 @@ func _run() -> void:
 		if record["slot"] == 0:
 			check(record["command"].steer < 0.0, "arrows steer left in same keyboard slot")
 
-	# Pad defaults: stick, RT/LT, A handbrake, Y camera, X reset, R1 rear view.
+	# Pad defaults: stick, RT/LT, A handbrake, X camera, Y reset, R1 rear view.
 	var pad_frame := router.neutral_frame()
 	pad_frame["steer"] = 0.575
 	pad_frame["throttle"] = 0.8

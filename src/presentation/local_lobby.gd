@@ -119,8 +119,10 @@ func attach_device(p_device) -> Dictionary:
 ## Adopt real or synthetic raw frames, then resolve each explicit join request.
 ## Requests never join by themselves: this method performs the explicit policy
 ## decision for each requesting device and drains lifecycle events.
+## The frames are adopted first and the router ticks exactly once with `p_dt`,
+## so each poll is one sample and one decision per seat. The router's tick
+## count is part of its command-age contract.
 func poll(p_dt: float, p_frames: Dictionary = {}) -> Dictionary:
-	var sampled: Dictionary = router.tick(p_dt)
 	var results: Array[Dictionary] = []
 	for id: Variant in p_frames:
 		var device := _device_by_id(String(id))
@@ -130,11 +132,7 @@ func poll(p_dt: float, p_frames: Dictionary = {}) -> Dictionary:
 		var code: int = router.set_raw(device, p_frames[id])
 		if code != InputRouter.Refusal.NONE:
 			results.append(_failure(Code.INVALID_FRAME, InputRouter.refusal_name(code)))
-	# Frames supplied before tick must be observed in this same poll. Re-sample
-	# once without advancing the public model again; the router's tick count is
-	# intentionally part of its command-age contract.
-	if not p_frames.is_empty():
-		sampled = router.tick(0.0)
+	var sampled: Dictionary = router.tick(p_dt)
 	var events: Array = sampled["events"]
 	for event: Variant in events:
 		if String(event["kind"]) != "join_request":

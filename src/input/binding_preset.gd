@@ -53,13 +53,13 @@ static func keyboard_default() -> BindingPreset:
 	}, DEFAULT_DEADZONE, DEFAULT_SENSITIVITY)
 
 
-## Godot standard Xbox layout: X=2 north, Y=3 west, A=0 south, B=1 east,
+## Godot standard Xbox layout: A=0 south, B=1 east, X=2 west, Y=3 north,
 ## R1=10 right shoulder, Start=6 Menu. Stick and triggers are router raw axes.
 static func gamepad_default() -> BindingPreset:
 	return from_bindings(PlayerRoster.Device.DeviceKind.GAMEPAD, {
 		"handbrake": [JOY_BUTTON_A],
-		"camera": [JOY_BUTTON_Y],
-		"reset": [JOY_BUTTON_X],
+		"camera": [JOY_BUTTON_X],
+		"reset": [JOY_BUTTON_Y],
 		"rear_view": [JOY_BUTTON_RIGHT_SHOULDER],
 		"pause": [JOY_BUTTON_START],
 	}, DEFAULT_DEADZONE, DEFAULT_SENSITIVITY)

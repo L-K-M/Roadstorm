@@ -11,13 +11,6 @@ Not tested by people yet
   difficulty and pacing are development versions and may change a lot.
 - No physical controller has been tested. Keyboard and standard
   gamepad bindings were checked in software only.
-- Two control sets: solo races (Quick Race, Career, Time Attack, Arcade
-  Rush, Practice) and local lobby races use different keys today. Solo
-  races pause with P (Start), have no camera change or look-behind, and
-  use R (Y) to race again or restart. Local lobby races pause with Escape
-  (Start) and have camera change (C, Y) and look-behind (Shift, RB). The
-  reset key (R, X) does nothing in any race yet; stuck cars are put back on
-  the road automatically. CONTROLS.txt lists both sets.
 - Nobody has listened to the music and engine sounds for quality, or
   reviewed the visuals by eye. All art, music and sound were made by LLMs
   or by programs LLMs wrote. The owner approved their use on 2026-12-07;

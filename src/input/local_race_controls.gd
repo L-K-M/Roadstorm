@@ -19,6 +19,13 @@ extends RefCounted
 ## Each slot's settings apply to that slot only: steering smoothing sets its
 ## digital steering ramp (through InputRouter) and auto-accelerate fills the
 ## throttle of its authorized commands. Neither reads another slot.
+##
+## Manual reset. Each configured seat owns one `ResetHoldGate` fed with that
+## seat's own command, so a record's `reset` is true only on the tick where
+## that seat has held its reset binding (R / Y by default) for one continuous
+## second. Unauthorized ticks feed a neutral command, which cancels progress,
+## and every lifecycle input clear also clears the gates. The caller decides
+## what a fired reset does; this adapter never touches a car.
 
 const SCHEMA := "roadstorm.local_race_controls.result.v1"
 
@@ -67,6 +74,7 @@ static func from_config(p_config: LocalRaceConfig) -> Result:
 		if controls._roster.set_ready(slot, true) != PlayerRoster.Refusal.NONE:
 			return _fail(result, "not_ready", "could not restore ready state")
 		controls._configured_slots.append(slot)
+		controls._reset_gates[slot] = ResetHoldGate.new()
 		controls._frame_validator.attach_device(device)
 	if controls._roster.transfer_host(int(checked.config.host_slot)) != PlayerRoster.Refusal.NONE:
 		return _fail(result, "invalid_host", "could not restore host slot")
@@ -84,6 +92,7 @@ var _frame_validator := InputRouter.new(PlayerRoster.new())
 var _fresh_neutral_slots: Dictionary = {}
 var _replacement_slot := -1
 var _replacement_held: Dictionary = {}
+var _reset_gates: Dictionary = {} # slot -> ResetHoldGate
 
 
 func roster() -> PlayerRoster:
@@ -324,9 +333,18 @@ func start_attempt() -> Dictionary:
 	return result
 
 
+## Cancel every seat's reset hold in progress, without the fresh-neutral rule.
+## The race calls this on ticks where a reset cannot apply (the countdown), so
+## a hold carried through GO starts timing at GO, as in a solo race.
+func cancel_reset_holds() -> void:
+	for slot in _configured_slots:
+		(_reset_gates[slot] as ResetHoldGate).clear_lifecycle_state()
+
+
 func _require_neutral_input() -> void:
 	for slot in _configured_slots:
 		_fresh_neutral_slots[slot] = true
+	cancel_reset_holds()
 
 
 func _finish_tick(p_dt: float) -> Dictionary:
@@ -353,12 +371,16 @@ func _finish_tick(p_dt: float) -> Dictionary:
 		var slot_settings := _roster.slot_settings(slot)
 		if authorized and slot_settings != null and slot_settings.auto_accelerate:
 			command = OneSlotControls.with_auto_accelerate(command)
+		# An unauthorized seat feeds the gate a neutral command, so its hold
+		# progress restarts and it cannot fire.
+		var reset_fired := (_reset_gates[slot] as ResetHoldGate).sample(command if authorized else DriverCommand.create(), p_dt)
 		records.append({
 			"slot": slot,
 			"command": command,
 			"authorized": authorized,
 			"reason": reason,
 			"rear_view": authorized and _router.is_rear_view_held(slot),
+			"reset": authorized and reset_fired,
 		})
 	return {
 		"schema": SCHEMA, "ok": true, "tick": int(tick["tick"]),
