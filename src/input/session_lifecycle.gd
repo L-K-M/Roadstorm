@@ -128,6 +128,12 @@ const SNAPSHOT_SCHEMA := "roadstorm.session_lifecycle.snapshot.v2"
 ## Slot argument meaning "no particular slot" (a host-shell pause).
 const NO_SLOT := -1
 
+## Retained decision-log length. A live race samples every human seat once per
+## fixed tick, and the lobby samples between Local Cup rounds, so an unbounded
+## log grew by one record (about 0.9 KB) per seat per tick. Older records are
+## dropped; `decision_count()` and telemetry still count every decision.
+const MAX_DECISION_LOG := 256
+
 ## Pause causes recorded when the shared pause latch opens.
 const PAUSE_CAUSE_PLAYER := "player"
 const PAUSE_CAUSE_FOCUS_LOSS := "focus_loss"
@@ -1142,7 +1148,7 @@ func telemetry() -> Dictionary:
 	var record := {"schema": TELEMETRY_SCHEMA}
 	for key in _telemetry:
 		record[key] = int(_telemetry[key])
-	record["decisions"] = _decisions.size()
+	record["decisions"] = _decision_sequence
 	record["paused"] = _paused
 	record["pause_cause"] = _pause_cause
 	record["focus_lost"] = _focus_lost
@@ -1181,8 +1187,9 @@ func snapshot() -> Dictionary:
 	}
 
 
-## The recorded decision log, oldest first. Each entry is a small record with
-## the decision sequence, name, outcome, code and affected slot/device.
+## The most recent `MAX_DECISION_LOG` decisions, oldest first. Each entry is a
+## small record with the decision sequence, name, outcome, code and affected
+## slot/device; a gap in `sequence` marks dropped older records.
 func decisions() -> Array[Dictionary]:
 	var copy: Array[Dictionary] = []
 	for record in _decisions:
@@ -1190,8 +1197,9 @@ func decisions() -> Array[Dictionary]:
 	return copy
 
 
+## Every decision recorded since construction, including dropped ones.
 func decision_count() -> int:
-	return _decisions.size()
+	return _decision_sequence
 
 
 # --- Internals --------------------------------------------------------------
@@ -1482,4 +1490,6 @@ func _record_decision(p_result: Dictionary) -> void:
 		"slot": int(p_result["slot"]),
 		"device": str(p_result["device"]),
 	}
+	if _decisions.size() >= MAX_DECISION_LOG:
+		_decisions.pop_front()
 	_decisions.append(record)

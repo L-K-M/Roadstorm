@@ -2449,3 +2449,14 @@ The player controls document describes the lobby rules. No human has
 played it and no controller hardware was used. StepFun's important
 findings over three rounds were applied and its fourth round passed; GLM
 found none. [Evidence](evidence/seat-assists-20261206.md).
+
+Race memory: a four-seat local race grew about 800 MB per hour, and a
+Local Cup kept growing across rounds, because the session input log
+recorded every human seat on every tick and was never cleared. It now
+keeps the newest 256 decisions while still counting all of them; measured
+four-seat growth falls to about 2 to 6 MB per hour in headless runs.
+Telemetry was already bounded at 600 records in every RaceWorld mode. The
+M8 two-hour mixed session has not been run. StepFun and DeepSeek found no
+important issue; the lobby's double router tick per poll and kept refused
+join requests are deferred to the controls work.
+[Evidence](evidence/race-memory-20261207.md).
