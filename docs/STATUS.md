@@ -2318,3 +2318,14 @@ and the remaining minors are recorded. Open: terrain over bridges still
 floats, beach and marina water sit above the open sea, and Metro's docks
 sit in a rising slope. Only agents have looked at the captures, not a
 human. [Evidence](evidence/riviera-horizon-20261206.md).
+
+Owner decisions on 2026-12-07: Roadstorm Racer! is the final title, with no
+trademark registration or clearance; the release destination is GitHub
+Releases on the public repository, and the owner authorizes publishing
+builds there (labelled development pre-releases while M9 gates are open).
+Learned opponent training is authorized within the `OPPONENT_AI.md`
+ceilings, once Jolt is the production backend. The owner approves use of
+all LLM-made assets; perceptual reviews remain not done. The first-cup
+length stays as is until the owner's own playtest. Open with the owner: the
+Thunderbrick unlock rule and the uncommitted theme set.
+[Record](evidence/owner-decisions-20261207.md).
