@@ -34,6 +34,8 @@ var menu_transition_expected := false
 var initial_buttons: Array[String] = []
 ## Hands the engine a frame during long tick loops; see race_frame_pacer.gd.
 var pacer: FramePacer
+## One check per RaceWorld the lab creates; see _check_settled().
+var settle_case := Case.new()
 
 
 func _initialize() -> void:
@@ -41,13 +43,18 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	settle_case.name = "settle_frames_run_no_tick"
 	world = RaceScene.instantiate() as RaceWorld
-	world.set_physics_process(false)
 	root.add_child(world)
+	# Only after add_child: NOTIFICATION_READY enables physics processing for a
+	# script that overrides _physics_process, so an earlier call has no effect
+	# and the settle frames would advance the race by a pacing-dependent number
+	# of ticks (docs/evidence/lab-pacing-nan-gate-20261208.md).
+	world.set_physics_process(false)
 	current_scene = world
 	await process_frame
 	await process_frame
-	world.set_physics_process(false)
+	_check_settled(world, "main world")
 	var restored: Dictionary = Simulation.restore_initial(world.simulation.initial_state(),
 		world.progress, world.simulation.tuning_by_id)
 	if not bool(restored.get("ok", false)):
@@ -71,6 +78,7 @@ func _run() -> void:
 		if menu_transition_expected:
 			results.append(await _menu_scene_transition())
 		await _fresh_world_cases()
+		results.append(settle_case.result())
 		results.append(_ticks_paced())
 	else:
 		var c := Case.new()
@@ -99,6 +107,12 @@ func _run() -> void:
 		file.store_string(JSON.stringify(summary, "  ", false, true))
 		file.close()
 	quit(0 if failures == 0 else 1)
+
+
+## Each world must still be on the grid after its settle frames: the lab
+## advances every race tick itself.
+func _check_settled(target: RaceWorld, label: String) -> void:
+	settle_case.equal(target._ticks_advanced, 0, label + " settle frames advance no race tick")
 
 
 ## Regression guard for the hosted Linux timeouts: no frame may carry more
@@ -461,14 +475,14 @@ func _fresh_world_cases() -> void:
 	var saved_car := Presentation.selected_car_id
 	Presentation.selected_car_id = REWARD_CAR_ID
 	fresh = RaceScene.instantiate() as RaceWorld
-	fresh.set_physics_process(false)
 	root.add_child(fresh)
+	fresh.set_physics_process(false) # After add_child; see _run().
 	current_scene = fresh
 	pacer.watch(fresh)
 	await process_frame
 	await process_frame
 	Presentation.selected_car_id = saved_car
-	fresh.set_physics_process(false)
+	_check_settled(fresh, "reward car world")
 	if not fresh.setup_error.is_empty():
 		var setup := Case.new()
 		setup.name = "fresh_reward_car_world_setup"
@@ -584,12 +598,13 @@ func _configured_event_case(p_configuration := "stock") -> void:
 		return
 	fresh = RaceScene.instantiate() as RaceWorld
 	fresh.event_config = built["config"]
-	fresh.set_physics_process(false)
 	root.add_child(fresh)
+	fresh.set_physics_process(false) # After add_child; see _run().
 	current_scene = fresh
 	await process_frame
 	await process_frame
 	Presentation.profile_snapshot = saved_profile
+	_check_settled(fresh, "configured event world")
 	c.check(fresh.setup_error.is_empty(), "configured scene initializes (%s)" % fresh.setup_error)
 	if not fresh.setup_error.is_empty():
 		results.append(c.result())

@@ -9,6 +9,7 @@ const Command := preload("res://src/simulation/driver_command.gd")
 const Support := preload("res://tools/cosmetic_damage_visual_lab/cosmetic_damage_visual_lab_support.gd")
 const SparkPool := preload("res://src/presentation/sliding_spark_pool.gd")
 const RUN_TICKS := 120
+const SETTLE_CHECK := "settle frames advance no race tick"
 
 class Case extends RefCounted:
 	var name := ""
@@ -85,19 +86,25 @@ func _new_world(cosmetic: bool, practice: bool = false, kinematic: bool = false)
 		config.finish_policy = "free_run"
 		config.seeded_grid = false
 		created.event_config = config
-	created.set_physics_process(false)
 	root.add_child(created)
+	# Only after add_child: NOTIFICATION_READY enables physics processing for a
+	# script that overrides _physics_process, so an earlier call has no effect
+	# and the settle frames would advance the race by a pacing-dependent number
+	# of ticks (docs/evidence/lab-pacing-nan-gate-20261208.md).
+	created.set_physics_process(false)
 	return created
 
 
-func _settle_world(target: RaceWorld) -> void:
+## Waits out setup and reports whether the race is still untouched on the
+## grid: the lab advances every race tick itself.
+func _settle_world(target: RaceWorld) -> bool:
 	if target == null or not is_instance_valid(target):
-		return
+		return false
 	await process_frame
 	await physics_frame
 	await physics_frame
-	if is_instance_valid(target):
-		target.set_physics_process(false)
+	return is_instance_valid(target) and target.simulation != null and target._ticks_advanced == 0 \
+		and target.simulation.state.phase == Simulation.RaceState.Phase.GRID
 
 
 func _release_world(target: RaceWorld) -> void:
@@ -124,9 +131,10 @@ func _run() -> void:
 		_finish()
 		return
 	current_scene = world
-	await _settle_world(world)
+	var settled := await _settle_world(world)
 	var setup := Case.new()
 	setup.name = "jolt_scene_setup"
+	setup.check(settled, SETTLE_CHECK)
 	setup.check(world._initialized and world.setup_error.is_empty(), "Jolt RaceWorld initializes: " + world.setup_error)
 	setup.check(world.simulation != null and world.simulation.jolt_backend != null, "Jolt backend is attached")
 	setup.check(world.simulation != null and world.simulation.jolt_backend != null and world.simulation.jolt_backend.setup_error.is_empty(), "Jolt backend setup is clean")
@@ -194,7 +202,9 @@ func _run() -> void:
 	trace = _capture_trace()
 	var trace_case := Case.new()
 	trace_case.name = "authoritative_trace_captured"
-	trace_case.check(int(trace["race_ticks"]) >= RUN_TICKS, "requested running ticks committed")
+	# Exact now that settling runs no tick: the 181 countdown calls end one
+	# running tick into the race, then RUN_TICKS + 1 driven ticks follow.
+	trace_case.equal(int(trace["race_ticks"]), RUN_TICKS + 2, "requested running ticks committed")
 	trace_case.check(str(trace["trace_sha256"]).length() == 64, "authoritative trace digest exists")
 	trace_case.check(int(trace["participants"]) == 8, "trace contains eight participants")
 	results.append(trace_case.result())
@@ -231,7 +241,7 @@ func _missing_dependency_case() -> Dictionary:
 	if target == null:
 		c.check(false, "missing-dependency fixture could not be created")
 		return c.result()
-	await _settle_world(target)
+	c.check(await _settle_world(target), SETTLE_CHECK)
 	var report := target.cosmetic_development_report()
 	c.check(target._initialized and target.setup_error.is_empty(), "kinematic race still initializes")
 	c.check(not report["active"], "missing Jolt feed does not create a controller")
@@ -272,7 +282,7 @@ func _live_jolt_wall_mapping_case() -> Dictionary:
 	if target == null:
 		c.check(false, "live wall fixture world could not be created")
 		return c.result()
-	await _settle_world(target)
+	c.check(await _settle_world(target), SETTLE_CHECK)
 	if not target._initialized or not target.setup_error.is_empty() or target.simulation == null \
 			or target.simulation.jolt_backend == null or target._cosmetic_damage_controller == null:
 		c.check(false, "live wall fixture world initializes")
@@ -785,7 +795,7 @@ func _grid_reset_case() -> Dictionary:
 	if target == null:
 		c.check(false, "practice fixture could not be created")
 		return c.result()
-	await _settle_world(target)
+	c.check(await _settle_world(target), SETTLE_CHECK)
 	if not target._initialized or not target.setup_error.is_empty() or target.simulation == null \
 			or target.simulation.jolt_backend == null or target._cosmetic_damage_controller == null:
 		c.check(false, "practice Jolt world initializes with a cosmetic controller")

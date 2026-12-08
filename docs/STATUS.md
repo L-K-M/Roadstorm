@@ -2763,3 +2763,13 @@ Licenses checks covering 74 notices. Each preserved the seeded player
 profile. Both checks ran in scratch space. Rendering, audio, physical
 controls and M9 target-desktop acceptance remain open. The macOS
 archive is ad hoc signed and unnotarized.
+
+Race lab pacing and numeric source checks. Seven labs now keep
+RaceWorld at the grid through setup, independent of render pacing.
+The cosmetic integration trace matches across fixed and free pacing
+with the corrected order, and reversing the order fails the new
+assertions. The course source gate rejects non-finite widths and
+banks, booleans and oversized coordinates without raising a float
+conversion exception. StepFun and Mistral Large 4 both passed the
+checkpoint, and all seven changed labs passed with the tutorial
+integrated. [Evidence](evidence/lab-pacing-nan-gate-20261208.md).

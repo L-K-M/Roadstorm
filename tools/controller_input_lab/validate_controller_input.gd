@@ -31,12 +31,18 @@ func _near(actual: float, expected: float) -> bool:
 func _run() -> void:
 	_pure_checks()
 	world = RaceScene.instantiate() as RaceWorld
-	world.set_physics_process(false)
 	root.add_child(world)
+	# Only after add_child: NOTIFICATION_READY enables physics processing for a
+	# script that overrides _physics_process, so an earlier call has no effect
+	# and every frame the lab awaits would advance the race by a
+	# pacing-dependent number of ticks
+	# (docs/evidence/lab-pacing-nan-gate-20261208.md).
+	world.set_physics_process(false)
 	current_scene = world
 	await process_frame
 	await process_frame
 	_check(world.setup_error.is_empty(), "real RaceWorld setup")
+	_check(world._ticks_advanced == 0, "settle frames advance no race tick")
 	pacer = FramePacer.new(self)
 	pacer.watch(world)
 	if not world.setup_error.is_empty():
@@ -91,7 +97,9 @@ func _runtime_checks() -> void:
 	for _i in range(180):
 		world.advance_fixed_tick()
 		await pacer.after_tick()
-	_check(world.simulation.state.phase == Simulation.RaceState.Phase.RUNNING, "runtime race is running")
+	# Exact: the lab advances every tick, so the 180th ends the countdown.
+	_check(world.simulation.state.phase == Simulation.RaceState.Phase.RUNNING \
+		and world.simulation.state.race_ticks == 0, "runtime race is running at race tick 0")
 	await _motion(JOY_AXIS_LEFT_X, 0.0)
 	await _motion(JOY_AXIS_LEFT_Y, 0.0)
 	await _motion(JOY_AXIS_TRIGGER_RIGHT, 0.0)

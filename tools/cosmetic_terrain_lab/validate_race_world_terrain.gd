@@ -35,12 +35,16 @@ func _run() -> void:
 	config.finish_policy = "free_run"
 	config.seeded_grid = false
 	world.event_config = config
-	world.set_physics_process(false)
 	root.add_child(world)
+	# Only after add_child: NOTIFICATION_READY enables physics processing for a
+	# script that overrides _physics_process, so an earlier call has no effect
+	# and the settle frames would advance the race
+	# (docs/evidence/lab-pacing-nan-gate-20261208.md).
+	world.set_physics_process(false)
 	for _frame in range(3):
 		await process_frame
 	await physics_frame
-	world.set_physics_process(false)
+	_check(world._ticks_advanced == 0, "settle frames advance no race tick")
 	_check(world._cosmetic_damage_controller != null, "RaceWorld creates cosmetic controller with both opt-ins")
 	if world._cosmetic_damage_controller == null:
 		_fail("terrain integration cannot proceed without controller")

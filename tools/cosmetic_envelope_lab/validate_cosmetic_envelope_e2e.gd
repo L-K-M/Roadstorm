@@ -62,19 +62,25 @@ func _new_world() -> RaceWorld:
 	config.finish_policy = "free_run"
 	config.seeded_grid = false
 	created.event_config = config
-	created.set_physics_process(false)
 	root.add_child(created)
+	# Only after add_child: NOTIFICATION_READY enables physics processing for a
+	# script that overrides _physics_process, so an earlier call has no effect
+	# and the settle frames would advance the race by a pacing-dependent number
+	# of ticks (docs/evidence/lab-pacing-nan-gate-20261208.md).
+	created.set_physics_process(false)
 	return created
 
 
-func _settle_world(target: RaceWorld) -> void:
+## Waits out setup and reports whether the race is still untouched on the
+## grid: the lab advances every race tick itself.
+func _settle_world(target: RaceWorld) -> bool:
 	if target == null or not is_instance_valid(target):
-		return
+		return false
 	await process_frame
 	await physics_frame
 	await physics_frame
-	if is_instance_valid(target):
-		target.set_physics_process(false)
+	return is_instance_valid(target) and target.simulation != null and target._ticks_advanced == 0 \
+		and target.simulation.state.phase == Simulation.RaceState.Phase.GRID
 
 
 func _release_world(target: RaceWorld) -> void:
@@ -134,7 +140,7 @@ func _run_mode(mode: String) -> Dictionary:
 	if target == null:
 		_check(case_result, false, "practice Jolt RaceWorld could not be created")
 		return case_result
-	await _settle_world(target)
+	var settled := await _settle_world(target)
 	if not target._initialized or not target.setup_error.is_empty() or target.simulation == null \
 			or target.simulation.jolt_backend == null:
 		_check(case_result, false, "practice Jolt RaceWorld initializes: " + target.setup_error)
@@ -144,6 +150,7 @@ func _run_mode(mode: String) -> Dictionary:
 		_check(case_result, false, "cosmetic controller is active")
 		await _release_world(target)
 		return case_result
+	_check(case_result, settled, "settle frames advance no race tick")
 	for _tick in range(181):
 		target.advance_fixed_tick()
 	var controller := target._cosmetic_damage_controller

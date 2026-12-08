@@ -8,7 +8,6 @@ of source whitespace/key order. No generated assets or manifests are written.
 """
 import hashlib
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -28,10 +27,15 @@ def digest(value):
     return hashlib.sha256(canonical(value).encode("utf-8")).hexdigest()
 
 
+def finite_number(value):
+    # Python's json accepts NaN, Infinity and -Infinity, and every comparison
+    # with NaN is false, so a band check alone would pass a NaN. bool is an
+    # int subclass, but JSON true and false are not numbers.
+    return type(value) in (int, float) and -sys.float_info.max <= value <= sys.float_info.max
+
+
 def finite_vector(value):
-    return (isinstance(value, list) and len(value) == 3
-            and all(isinstance(v, (int, float)) and not isinstance(v, bool)
-                    and math.isfinite(v) for v in value))
+    return isinstance(value, list) and len(value) == 3 and all(finite_number(v) for v in value)
 
 
 def validate(doc, allow_gravel=True):
@@ -59,9 +63,13 @@ def validate(doc, allow_gravel=True):
         for key in ("anchor", "handle_in", "handle_out"):
             if not finite_vector(knot[key]):
                 errors.append(f"knot {i} {key}")
-        if not isinstance(knot["width_m"], (int, float)) or not 9 <= knot["width_m"] <= 20:
+        if not finite_number(knot["width_m"]):
+            errors.append(f"knot {i} width_m is not a finite number")
+        elif not 9 <= knot["width_m"] <= 20:
             errors.append(f"knot {i} width outside design band")
-        if not isinstance(knot["bank_deg"], (int, float)) or abs(knot["bank_deg"]) > 12:
+        if not finite_number(knot["bank_deg"]):
+            errors.append(f"knot {i} bank_deg is not a finite number")
+        elif abs(knot["bank_deg"]) > 12:
             errors.append(f"knot {i} bank outside design band")
     seen = set()
     surfaces = set(COHORT["surface_ids"] if allow_gravel else ["asphalt", "concrete"])
@@ -100,13 +108,26 @@ def main():
     nonclosed["closed"] = False
     bad_surface = json.loads(json.dumps(sample))
     bad_surface["sections"][0]["surface_id"] = "moon-dust"
+    # json.loads("NaN") is what the parser yields for a NaN in a course file.
+    nonfinite_bank = json.loads(json.dumps(sample))
+    nonfinite_bank["knots"][0]["bank_deg"] = json.loads("NaN")
+    nonfinite_width = json.loads(json.dumps(sample))
+    nonfinite_width["knots"][0]["width_m"] = json.loads("NaN")
+    oversized_anchor = json.loads(json.dumps(sample))
+    oversized_anchor["knots"][0]["anchor"][0] = 10 ** 400
     controls = [
         {"name": "nonclosed_geometry", "authoritative_gate": "python",
          "detected": any("nonclosed geometry" in failure for failure in validate(nonclosed))},
         {"name": "duplicate_stations", "authoritative_gate": "godot", "detected": None},
         {"name": "invalid_surface_id", "authoritative_gate": "python",
          "detected": any("invalid surface_id" in failure for failure in validate(bad_surface))},
+        {"name": "oversized_anchor", "authoritative_gate": "python",
+         "detected": "knot 0 anchor" in validate(oversized_anchor)},
         {"name": "missing_start_grid", "authoritative_gate": "godot", "detected": None},
+        {"name": "nonfinite_bank_deg", "authoritative_gate": "python",
+         "detected": any("bank_deg is not a finite number" in failure for failure in validate(nonfinite_bank))},
+        {"name": "nonfinite_width_m", "authoritative_gate": "python",
+         "detected": any("width_m is not a finite number" in failure for failure in validate(nonfinite_width))},
     ]
     errors.extend(f"negative control {c['name']} not detected" for c in controls
                   if c["detected"] is False)

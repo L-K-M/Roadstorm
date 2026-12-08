@@ -32,9 +32,11 @@ in the printed run directory for inspection.
 
 `validate_source.py` uses only the Python standard library. It checks exact
 source keys, types, finite vectors, one closed span per knot (18 to 27 knots
-across the six courses), unique section IDs, the
+across the six courses), unique section IDs, finite widths and banks, the
 9–20 m design width band, +/-12 degree bank band, and the cohort surface
-allowlist (`asphalt`, `concrete`, `gravel`). The shared Godot source parser treats
+allowlist (`asphalt`, `concrete`, `gravel`). The finiteness check comes first
+because Python's `json` accepts `NaN`, `Infinity` and `-Infinity`, and a NaN
+compares false against any band. The shared Godot source parser treats
 surface IDs as route-local strings; the cohort allowlist is an additional
 content rule and rejects `moon-dust` as a negative control.
 
@@ -82,6 +84,8 @@ Negative controls are distinctive:
 | Invalid surface ID | Python source gate's cohort allowlist rejects `moon-dust` |
 | Missing start grid | Godot `CourseProgress` with zero rows returns `bad_grid` |
 | Gate inside the start grid | Godot `CourseValidator` with a uniform 100 m gate spacing returns `gate_in_grid` |
+| NaN bank | Python source gate refuses `bank_deg` as not a finite number |
+| NaN width | Python source gate refuses `width_m` as not a finite number |
 
 The Godot lab also lists the nonclosed and invalid-surface controls, but it
 only checks that the mutated dictionaries differ from the source; no Godot

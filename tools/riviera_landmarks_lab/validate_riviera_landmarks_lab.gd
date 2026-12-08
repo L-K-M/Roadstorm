@@ -62,13 +62,17 @@ func _bodies(root: Node) -> Array:
 func _run() -> void:
 	var started := Time.get_ticks_usec()
 	var world := RaceScene.instantiate() as RaceWorld
-	world.set_physics_process(false)
 	root.add_child(world)
+	# Only after add_child: NOTIFICATION_READY enables physics processing for a
+	# script that overrides _physics_process, so an earlier call has no effect
+	# (docs/evidence/lab-pacing-nan-gate-20261208.md).
+	world.set_physics_process(false)
 	current_scene = world
 	print("RIVIERA_RACE_SETUP_MS ", float(Time.get_ticks_usec() - started) / 1000.0)
 	await process_frame
 	await process_frame
 	check(world.setup_error.is_empty(), "RaceWorld setup: " + world.setup_error)
+	check(world._ticks_advanced == 0, "settle frames advance no race tick")
 	if world.setup_error.is_empty():
 		var group: Node3D = world.course_root.get_node_or_null(Landmarks.ROOT_NAME)
 		check(group != null, "authored landmark root is inside real RaceWorld course")
