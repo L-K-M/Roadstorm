@@ -2910,3 +2910,8 @@ standalone macOS AccessKit notice adds the verified copyright lines and
 Expat text to the archive-side selection. The published dev.2 package
 already contains the full inventory inside its PCK.
 [Review and package evidence](evidence/macos-accesskit-notice-20261208.md).
+
+Archived launch commands and report hashes restored 36 reviewer route
+attributions. The audit preserved the existing attributions and still
+has 85 unresolved report headers.
+[Attribution evidence](evidence/review-route-recovery-20261208.md).

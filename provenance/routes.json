@@ -776,6 +776,29 @@
       ]
     },
     {
+      "id": "opencode-deepseek-v4-pro",
+      "status": "COMPATIBLE-WITH-CONDITIONS",
+      "roles": [
+        "review"
+      ],
+      "family": "deepseek",
+      "service": "DeepSeek provider identifier selected through OpenCode",
+      "models": [
+        "deepseek/deepseek-v4-pro"
+      ],
+      "terms": [
+        "provenance/provider_terms/opencode/INTAKE.md",
+        "provenance/provider_terms/opencode-deepseek/INTAKE.md"
+      ],
+      "identifiers": [
+        "deepseek/deepseek-v4-pro"
+      ],
+      "manifest_keys": [],
+      "header_patterns": [
+        "deepseek/deepseek-v4-pro"
+      ]
+    },
+    {
       "id": "opencode-particle",
       "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
@@ -894,6 +917,150 @@
     }
   ],
   "review_attributions": {
+    "review/implementation/backup-evidence-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived backup-evidence-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/ci-lab-registry-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived ci-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/ci-lab-registry-step-r2-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived ci-recheck-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/ci-lab-registry-step-r3-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived ci-recheck2-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/course-reshape-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived course-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/economy-local-cap-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived lc-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/economy-pacing-step-r2-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived econ-r2-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/github-release-deepseek-20261207.md": {
+      "route": "opencode-deepseek-v4-pro",
+      "basis": "The report is byte-identical to the archived rel-review-ds/REVIEW.md. The recorded OpenCode launch uses deepseek/deepseek-v4-pro with that job's prompt."
+    },
+    "review/implementation/grip-drift-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived gd-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/grip-drift-step-r2-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived gd-recheck-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/lod-visibility-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived lod-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/metro-reshape-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived metro-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/pending-result-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived pending-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/pending-tests-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived pending-tests-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/pier-batching-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived pb-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/profile-slot-guard-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived slot-guard-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/quarantine-handling-deepseek-20261207.md": {
+      "route": "opencode-deepseek-v4-pro",
+      "basis": "The report is byte-identical to the archived qh-review-ds/REVIEW.md. The recorded OpenCode launch uses deepseek/deepseek-v4-pro with that job's prompt."
+    },
+    "review/implementation/quarantine-raceworld-deepseek-20261207.md": {
+      "route": "opencode-deepseek-v4-pro",
+      "basis": "The report is byte-identical to the archived qrw-review-ds/REVIEW.md. The recorded OpenCode launch uses deepseek/deepseek-v4-pro with that job's prompt."
+    },
+    "review/implementation/quit-guard-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived quit-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/riviera-horizon-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived hz-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/spectacles-r2-step-20261207.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived sp2-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/spectacles-riviera-step-20261206.md": {
+      "route": "opencode-stepfun",
+      "basis": "The report is byte-identical to the archived sp-review-step/REVIEW.md. The recorded OpenCode launch uses stepfun-ai-step-plan/step-5 with that job's prompt."
+    },
+    "review/implementation/ci-flakes-step-20261208.md": {
+      "route": "opencode-stepfun",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/ci-flakes-deepseek-20261208.md": {
+      "route": "opencode-deepseek-v4-pro",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/course-catalog-ci-step-20261208.md": {
+      "route": "opencode-stepfun",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/course-catalog-ci-deepseek-20261208.md": {
+      "route": "opencode-deepseek-v4-pro",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/jolt-wall-slide-step-20261208.md": {
+      "route": "opencode-stepfun",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/jolt-wall-slide-deepseek-20261208.md": {
+      "route": "opencode-deepseek-v4-pro",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/release-dev2-step-20261208.md": {
+      "route": "opencode-stepfun",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/release-dev2-deepseek-20261208.md": {
+      "route": "opencode-deepseek-v4-pro",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/spectacles-courses-step-20261208.md": {
+      "route": "opencode-stepfun",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/spectacles-courses-deepseek-20261208.md": {
+      "route": "opencode-deepseek-v4-pro",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/tutorial-course-step-20261208.md": {
+      "route": "opencode-stepfun",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/tutorial-course-deepseek-20261208.md": {
+      "route": "opencode-deepseek-v4-pro",
+      "basis": "The archived launch commands and the report's round grouping match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/audio-teardown-step-20261205.md": {
+      "route": "opencode-stepfun",
+      "basis": "The archived launch and report-copy commands match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
+    "review/implementation/audio-teardown-mistral-20261205.md": {
+      "route": "vibe-mistral",
+      "basis": "The archived launch and report-copy commands match the exact model recorded in docs/evidence/review-route-recovery-20261208.md."
+    },
     "review/82923d41-d525-4f2f-9008-8c6bde4369d7.md": {
       "route": "unknown-82923d41",
       "basis": "The report states 'Reviewer / model: unknown'. The 2026-11-27 register grouped it with codex-cli-agent without file-level support; that grouping is withdrawn."
