@@ -47,6 +47,39 @@ This profile attributes a scripted headless workload on one machine.
 The phase percentiles describe separate distributions. Production Jolt
 and the conditioned handling freeze for learning remain open.
 
+## Release-template comparison
+
+A diagnostic PCK built from the same source opened the budget lab as
+its main scene. That private pack used the verified Windows executable
+from the published dev.2 ZIP. The base build came from the original
+player package. The diagnostic changes were limited to the entry point
+and the pack's asset filter.
+
+The release template completed 1,500 Riviera ticks with the same trace
+and final digest as the editor. Its whole-tick mean was 6.655 ms, with
+8.076 ms p99. The backend alone had a 7.320 ms p99. That leaves the
+4 ms gate open on the measured release-template workload. The editor
+and template both had profiling enabled, and the editor attribution
+also timed its presentation segments. This comparison uses one profile
+per executable and one course.
+
+## Small optimization trials
+
+Two isolated candidates used source `51924e4` with the same Windows
+editor. Every 1,500-tick Riviera run passed with the original trace.
+
+- Passing a static mask to the ground probe replaced two writes to the
+  car body mask. In the interleaved base, candidate, candidate, base
+  runs, support-phase means were 0.735, 0.727, 0.730 and 0.742 ms.
+  Whole-tick p99 values were 10.335, 10.289, 10.416 and 10.384 ms.
+  The macOS `support_ground_adapter` lab also passed on the candidate.
+- Typing the hot Jolt step's simulation, driver and rule decision
+  locals produced 10.206 ms p99 in one run. The repeatability limit
+  of the nearby baselines leaves that small change inconclusive.
+
+The trials remain in `work/agents/jolt-support-mask/` and
+`work/agents/jolt-typed-tick/`. Neither changed the performance gate.
+
 ## Four-view lab on Windows
 
 The Windows renderer could initialize OpenGL Compatibility on the RTX
