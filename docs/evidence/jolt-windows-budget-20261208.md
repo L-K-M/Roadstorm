@@ -1,0 +1,89 @@
+# Windows 11 Jolt tick budget
+
+Measured source `51924e4` using the official pinned 4.7.2 Standard engine.
+The Windows engine ZIP was verified locally and on the host against the
+[published SHA-512 list](https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/SHA512-SUMS.txt)
+before extraction. The private source export was hash-checked on transfer.
+
+The host was Windows 11 Pro build 26100 x64 on a Ryzen 7 5800X3D
+(8 cores, 16 threads), with the Balanced power plan and reported CPU
+load of 0–5% at the boundaries of the runs. The stage used an isolated
+`APPDATA`, an imported project and session 0. Each course ran 1,500
+logical ticks through the eight-car RaceWorld Jolt budget lab. The
+second pass reversed course order. The lab was headless with fixed FPS.
+
+| Course | First p99 (ms) | Second p99 (ms) |
+| --- | ---: | ---: |
+| Riviera Run | 10.276 | 10.250 |
+| Alpine Switchback | 10.349 | 10.162 |
+| Canyon Voltage | 10.235 | 10.282 |
+| Emerald Rally | 10.601 | 10.710 |
+| Metro Sunset | 10.136 | 11.704 |
+| Stormpeak Finale | 10.081 | 10.142 |
+
+All 12 runs completed and the two trace hashes for each course matched.
+The 4 ms p99 physics target was exceeded on all 12. This measures the
+scripted workload on one host. Rendered full laps, the three-lap
+benchmark, physical input and production handling acceptance remain
+open. Raw logs and the runner are in `work/agents/jolt-windows-budget/`.
+
+## Riviera attribution
+
+A separate profiled 1,500-tick run on the same Windows source matched
+the unprofiled Riviera trace and final digest exactly. Whole-tick mean
+was 8.525 ms and p99 was 10.256 ms. The backend step averaged 7.527 ms
+with 9.310 ms p99. Audio averaged 0.676 ms with 0.790 ms p99.
+
+| Backend phase | Mean (ms) | p99 (ms) |
+| --- | ---: | ---: |
+| Support probes | 0.734 | 0.822 |
+| Route sweeps | 0.730 | 0.902 |
+| Motor | 0.681 | 0.756 |
+| Telemetry | 0.620 | 0.954 |
+| Final motion plan | 0.603 | 0.862 |
+| Pair resolver | 0.602 | 1.726 |
+
+This profile attributes a scripted headless workload on one machine.
+The phase percentiles describe separate distributions. Production Jolt
+and the conditioned handling freeze for learning remain open.
+
+## Four-view lab on Windows
+
+The Windows renderer could initialize OpenGL Compatibility on the RTX
+4090, driver 621.47. The lab then tried to run the POSIX `ps` command.
+The portable path reads resident working-set memory in KiB through
+Windows PowerShell. The existing POSIX path reads RSS in the same unit.
+A failed or invalid reading produces the existing missing-sample value.
+External sampling time remains excluded from the frame intervals.
+
+A Windows probe on the old lab printed an engine error and returned
+`-1` for RSS. The same probe on the candidate returned 218,456 KiB
+without that error. The candidate also bounds zero-progress scene
+replay at 121 consecutive frames. A test that holds tick 0 indefinitely
+on the old lab exits with the expected stall diagnostic on the
+candidate. The focused test passed on Windows and in the pinned macOS
+CI driver, including both deliberate failing-process checks.
+
+On Windows, the patched lab completed a 60-frame Riviera scene with
+four views and shadows on at tick 120 and again at tick 420 after the
+local race started. The frame intervals were 4.036 ms and 4.326 ms
+p99. Both runs use a frozen pose, dummy audio and Windows SSH session 0.
+The warm lap, three timed laps, visible desktop and physical controls
+remain unverified by this run.
+
+## Review
+
+The reviewed lab/test patch has SHA-256
+`c49ac6a66b23ecf82a1ed17b4436c5cdfef3971c83c6306c5da562e662459405`
+on `17e9af6e0416b0fde6edf4b3e0c1f4d369ee8caf`. The lab's inputs match
+the corresponding files on the Windows measurement source
+`51924e45fe7f39d2b8218f4a0dbae98d1c9f91b6`. Both independent
+reviewers passed the scoped patch.
+
+- [StepFun Step 5](../../review/implementation/jolt-windows-budget-step-5-20261208.md)
+- [Mistral Large 4](../../review/implementation/jolt-windows-budget-mistral-large-4-20261208.md)
+
+Mistral's optional progress-output suppression is deferred. The focused
+Windows query returned clean numeric stdout, and the PowerShell progress
+record in the comparison log came from the outer runner's stderr. The
+stall path returns before the scene-reached memory sample.

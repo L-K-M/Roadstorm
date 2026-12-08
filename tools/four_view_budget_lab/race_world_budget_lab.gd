@@ -322,9 +322,11 @@ func _run_scene() -> void:
 		error = "scene mode needs --scene-tick"
 		return
 	_block = "replay"
+	var stalled_steps := 0
 	while race._ticks_advanced < scene_tick:
 		await tree.process_frame
 		_frame_index += 1
+		var before := race._ticks_advanced
 		for _tick in range(mini(REPLAY_TICKS_PER_FRAME, scene_tick - race._ticks_advanced)):
 			_advance_one_tick()
 			if not race.last_step_error.is_empty():
@@ -333,6 +335,10 @@ func _run_scene() -> void:
 			if race.simulation.state.is_finished:
 				error = "race finished before scene tick %d" % scene_tick
 				return
+		stalled_steps = stalled_steps + 1 if race._ticks_advanced == before else 0
+		if stalled_steps > STALL_LIMIT_STEPS:
+			error = "race stalled during scene replay at tick %d (paused: %s)" % [race._ticks_advanced, str(race.paused)]
+			return
 		_pin_poses()
 	_scene_state = _state_snapshot()
 	_sample_rss("scene_reached")
@@ -544,7 +550,7 @@ func _collect_frame(p_discard: bool = false, p_warmup: bool = false) -> bool:
 	_update_peaks()
 	if _frame_index % RSS_SAMPLE_EVERY_FRAMES == 0:
 		_sample_rss("frame_%d" % _frame_index)
-		# The next interval includes the wait for `ps`; leave it untimed.
+		# The next interval includes the memory query; leave it untimed.
 		_last_frame_us = 0
 	_pending_snapshot = {}
 	return true
@@ -690,8 +696,16 @@ func _update_peaks() -> void:
 
 func _sample_rss(label: String) -> void:
 	var output: Array = []
-	var code := OS.execute("ps", ["-o", "rss=", "-p", str(OS.get_process_id())], output)
-	var kb := int(str(output[0]).strip_edges()) if code == 0 and not output.is_empty() else -1
+	var pid := OS.get_process_id()
+	var code: int
+	if OS.get_name() == "Windows":
+		# Windows reports the resident working set in bytes.
+		var query := "[int64]((Get-Process -Id %d -ErrorAction Stop).WorkingSet64 / 1024)" % pid
+		code = OS.execute("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", query], output)
+	else:
+		code = OS.execute("ps", ["-o", "rss=", "-p", str(pid)], output)
+	var reading := str(output[0]).strip_edges() if code == 0 and not output.is_empty() else ""
+	var kb := int(reading) if reading.is_valid_int() else -1
 	_rss.append({"label": label, "rss_kb": kb, "static_bytes": int(Performance.get_monitor(Performance.MEMORY_STATIC))})
 
 

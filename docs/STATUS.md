@@ -2850,3 +2850,11 @@ real Jolt regression earns one point from a primed qualifying drift,
 then preserves it through a refused tick and manual reset. All eight
 checks pass. StepFun and Mistral Large 4 passed the scoped checkpoint.
 [Evidence](evidence/jolt-style-scoring-20261208.md).
+
+Windows 11 Jolt budget. All twelve 1,500-tick runs completed on the
+Ryzen 7 5800X3D, and each course's two trace hashes match. The headless
+eight-car p99 ranges from 10.081 to 11.704 ms against a 4 ms target.
+The four-view lab now reads native Windows process memory and bounds
+stalled scene replay. Its Windows probes, two Riviera scene captures
+and the focused macOS check pass. StepFun and Mistral Large 4 passed
+the lab patch. [Evidence](evidence/jolt-windows-budget-20261208.md).
