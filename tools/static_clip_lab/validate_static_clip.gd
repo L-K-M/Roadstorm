@@ -61,22 +61,57 @@ func _run() -> void:
 	var automatic_recoveries: Array[String] = []
 	var first_recovery_tick := -1
 	var distance_at_contact := 0.0
+	var first_wall_tick := -1
+	var slide_ticks := 0
+	var short_slides := 0
+	var speed_gaps := 0
 	for tick in range(520):
 		var steer := 1.0 if tick >= 240 and tick < 360 else 0.0
 		world.advance_fixed_tick(Command.create(steer, 1.0))
 		if not world.last_step_error.is_empty():
 			check(false, "race advances: " + world.last_step_error)
 			break
-		if tick == 391:
-			distance_at_contact = sim.cars[world.HUMAN_ID].distance_m
 		for id in sim.jolt_backend.last_invalid_world_recoveries:
 			if first_recovery_tick < 0:
 				first_recovery_tick = tick
 			automatic_recoveries.append(str(id))
+		if first_recovery_tick >= 0:
+			continue
+		var human = sim.jolt_backend.last_result.car_for(world.HUMAN_ID)
+		if human == null or human.wall_witnesses.is_empty():
+			continue
+		if first_wall_tick < 0:
+			# The trap check measures from the first wall contact. Before the
+			# wall slide this was the recovery tick 391, when the glued car
+			# was still at its contact distance.
+			first_wall_tick = tick
+			distance_at_contact = sim.cars[world.HUMAN_ID].distance_m
+			continue
+		# The car starts this tick at the wall it touched before.
+		slide_ticks += 1
+		var normal: Vector3 = human.wall_witnesses[0].normal_world
+		normal = Vector3(normal.x, 0.0, normal.z).normalized()
+		var proposed: Vector3 = human.proposed_transform.origin - human.start_transform.origin
+		var along := proposed - minf(0.0, proposed.dot(normal)) * normal
+		if human.accepted_travel_m.dot(along.normalized()) < 0.9 * along.length():
+			short_slides += 1
+		var speed := Vector2(human.final_velocity_m_s.x, human.final_velocity_m_s.z).length()
+		var rate := Vector2(human.accepted_travel_m.x, human.accepted_travel_m.z).length() * 60.0
+		if absf(speed - rate) > 1.0:
+			speed_gaps += 1
 	check(sim.state.race_ticks >= 520, "the scripted race advances at least 520 ticks")
-	check(automatic_recoveries == ["sparrow.human"] and first_recovery_tick == 391, "near-zero clearance retains the existing recovery")
-	check(sim.cars[world.HUMAN_ID].distance_m > distance_at_contact + 3.0, "wall brush does not trap the human car for two seconds")
-	print("STATIC_CLIP_DIAGNOSTIC ", JSON.stringify({"first_recovery_tick": first_recovery_tick, "ids": automatic_recoveries, "race_ticks": sim.state.race_ticks, "distance_at_contact": distance_at_contact, "final_distance": sim.cars[world.HUMAN_ID].distance_m}))
+	# Ticks 387 and 496 are those of synchronized planning. The human meets
+	# the wall at tick 387 and now slides along it instead of stopping, so the
+	# near-zero clearance that took the recovery at tick 391 no longer arises.
+	# After 108 ticks of sliding, a grazing contact's endpoint that the
+	# backoff cannot clear takes the same existing recovery at tick 496.
+	check(first_wall_tick == 387, "the human car meets the wall at tick 387 (%d)" % first_wall_tick)
+	check(slide_ticks >= 100, "it stays on the wall for at least 100 ticks before any recovery (%d)" % slide_ticks)
+	check(short_slides == 0, "a car pressed to the wall slides along it (%d ticks short of 90%% of the along-wall proposal)" % short_slides)
+	check(speed_gaps == 0, "its published speed agrees with its accepted travel (%d ticks more than 1 m/s apart)" % speed_gaps)
+	check(automatic_recoveries == ["sparrow.human"] and first_recovery_tick == 496, "a wall endpoint the backoff cannot clear retains the existing recovery at tick 496")
+	check(first_wall_tick >= 0 and sim.cars[world.HUMAN_ID].distance_m > distance_at_contact + 3.0, "wall brush does not trap the human car for two seconds")
+	print("STATIC_CLIP_DIAGNOSTIC ", JSON.stringify({"first_recovery_tick": first_recovery_tick, "ids": automatic_recoveries, "race_ticks": sim.state.race_ticks, "distance_at_contact": distance_at_contact, "final_distance": sim.cars[world.HUMAN_ID].distance_m, "first_wall_tick": first_wall_tick, "slide_ticks": slide_ticks, "short_slides": short_slides, "speed_gaps": speed_gaps}))
 	sim.jolt_backend.shutdown()
 	world.simulation = null
 	world.queue_free()

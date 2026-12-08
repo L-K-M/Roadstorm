@@ -2667,3 +2667,24 @@ with 344 of 344 self-test cases, and no `ci.sh` code changed. The new
 shard split and the fixed test have not run on the hosted runner yet.
 StepFun and DeepSeek passed three review rounds with minors only, which
 are recorded. [Evidence](evidence/ci-margins-20261208.md).
+
+Jolt wall slide (item 4): with the opt-in Jolt backend, a car that starts a
+tick touching a wall no longer gets zero translation while its speed
+reading climbs. The motion tick now slides the wall-blocked rest of the
+car's motion along the wall, 0.25 mm off it, and the velocity a car
+publishes agrees with the motion it is allowed; a car the walls hold still
+publishes zero. A new fast lab fails 10 of 19 checks on the old code and
+passes, and the `static_clip` lab now checks the slide and the speed
+reading. In 18 AI races per tree all cars finish on both trees, invalid-world
+recoveries fall from 273 to 196, no stuck recovery occurs, and no car clips
+into a wall or goes beyond the road corridor's edge on any tick. A scripted
+car pinned nose-first against a wall now creeps along it, so its stuck
+recovery comes after 7.4 s instead of 3.1 s; this is accepted and stays
+disclosed. Jolt still trails kinematic (first finisher up to 13 s behind),
+and grazing contacts the endpoint backoff cannot clear still take
+invalid-world recoveries. Tick cost was measured only on a shared host,
+where no change is resolvable and neither tree meets the 4 ms p99 budget.
+Kinematic traces and digests are unchanged; the production backend stays
+kinematic. StepFun and DeepSeek passed round 1 with minors; three were
+fixed and rechecked on `4a4e8f0`, and four were declined with reasons,
+all recorded. [Evidence](evidence/jolt-wall-slide-20261208.md).

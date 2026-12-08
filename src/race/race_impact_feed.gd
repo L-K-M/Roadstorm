@@ -284,20 +284,10 @@ func _wall_candidates(
 	if segment == null:
 		_refuse(report, "%s: wall witness has no matching initial segment" % car.id)
 		return candidates
-	var velocity := car.proposed_velocity_m_s
-	var pre := velocity
-	for source in car.initial_plan.segments:
-		if not source.contact or source.contact_normal.length_squared() <= 1e-12:
-			continue
-		var normal := Vector3(source.contact_normal.x, 0.0, source.contact_normal.z)
-		if normal.length_squared() <= 1e-12:
-			continue
-		normal = normal.normalized()
-		var into := velocity.dot(normal)
-		if into < 0.0:
-			velocity -= into * normal
-		if source == segment:
-			break
+	# The one witness is the static stage's only wall contact, so the
+	# response is the whole static-stage velocity rule.
+	var pre := car.proposed_velocity_m_s
+	var velocity := RaceMotionTick.static_velocity(car.initial_plan, car.initial_slide_plan, pre)
 	if not _finite3(velocity) or not _finite3(pre):
 		_refuse(report, "%s: nonfinite wall response velocity" % car.id)
 		return candidates
@@ -583,7 +573,7 @@ func _car_values(car: RaceMotionTick.CarResult) -> Array:
 	return [
 		car.id, car.status, car.reason, car.start_transform, car.proposed_transform,
 		car.final_transform, car.proposed_velocity_m_s, car.final_velocity_m_s,
-		car.contact_enabled, _plan_values(car.initial_plan),
+		car.contact_enabled, _plan_values(car.initial_plan), _plan_values(car.initial_slide_plan),
 		_outcome_values(car.resolver_outcome), travel, correction, segments, walls,
 		car.accepted_travel_m, car.accepted_correction_m, car.accepted_displacement_m,
 		_commit_values(car.commit_result),

@@ -25,6 +25,17 @@ that a final-phase leg chained from a planned endpoint lying inside a wall is
 refused when the commit's body motion test would stop it short, while legs
 leaving the wall and legs from the committed pose are still planned.
 
+`wall_slide_lab_entry.gd` (registry row `race_motion_wall_slide`) drives one
+car over many ticks with a full-grip motor stand-in: each tick's velocity
+points along a heading turned slightly into a wall, with the previous tick's
+published speed plus a constant acceleration. A car touching the wall must
+slide at least 90% of each proposal's along-wall component, its published
+speed must agree with its accepted travel, and its hull must never overlap
+the wall, near the origin and 120 m from it. In a 90 and a 60 degree corner
+the car must slide into the front wall, publish no velocity into it at 90
+degrees, and report at most half of one tick's acceleration while the walls
+hold it still.
+
 Run from an isolated source snapshot containing the overlay:
 
 ```sh

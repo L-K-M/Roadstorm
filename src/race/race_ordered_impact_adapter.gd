@@ -200,6 +200,8 @@ static func structure_error(result: RaceMotionTick.Result) -> String:
 		if not wall_error.is_empty():
 			return wall_error
 		var plan_error := _plan_entries_error(car.initial_plan, car.id)
+		if plan_error.is_empty():
+			plan_error = _plan_entries_error(car.initial_slide_plan, car.id)
 		if not plan_error.is_empty():
 			return plan_error
 		for plan_index in range(car.travel_plans.size()):

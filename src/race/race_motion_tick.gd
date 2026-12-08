@@ -93,6 +93,9 @@ class CarResult extends RefCounted:
 	var final_velocity_m_s := Vector3.ZERO
 	var contact_enabled := true
 	var initial_plan: RaceWorldPhysics.Plan
+	## The along-wall continuation of a wall-blocked initial plan, or null
+	## (see _plan_initial_slide()).
+	var initial_slide_plan: RaceWorldPhysics.Plan
 	var resolver_outcome: CarCarResolver.ParticipantOutcome
 	var travel_plans: Array[RaceWorldPhysics.Plan] = []
 	var correction_plans: Array[RaceWorldPhysics.Plan] = []
@@ -142,7 +145,8 @@ class Result extends RefCounted:
 		if resolver_result != null:
 			resolver_result.discard_response_trace("motion tick refused: " + p_reason)
 
-# A PLANNED initial plan and the exact inputs it was computed from.
+# An initial plan, its along-wall slide (or null) and, for a cached PLANNED
+# plan, the exact inputs both were computed from.
 class _CachedPlan extends RefCounted:
 	var body: CharacterBody3D
 	var hull_shape: BoxShape3D
@@ -150,10 +154,12 @@ class _CachedPlan extends RefCounted:
 	var start_transform := Transform3D()
 	var proposed_transform := Transform3D()
 	var plan: RaceWorldPhysics.Plan
+	var slide_plan: RaceWorldPhysics.Plan
 
 class _Prepared extends RefCounted:
 	var input: CarInput
 	var initial_plan: RaceWorldPhysics.Plan
+	var slide_plan: RaceWorldPhysics.Plan
 	var participant: CarCarResolver.Participant
 	var car_result: CarResult
 	var travel_plans: Array[RaceWorldPhysics.Plan] = []
@@ -197,9 +203,10 @@ func set_tick_profiler(p_profiler: TickProfiler) -> void:
 ## that static geometry and `world_config` do not change. Plans are not
 ## mutated after planning, including by a commit. Disabling clears what was
 ## kept.
-## - Initial plans are reused while the body and hull are the same objects
-##   and the hull size, body pose and proposed transform are bit-identical
-##   to those the plan was computed from (a signed-zero difference counts).
+## - Initial plans and their along-wall slides are reused while the body and
+##   hull are the same objects and the hull size, body pose and proposed
+##   transform are bit-identical to those the plan was computed from (a
+##   signed-zero difference counts).
 ## - The final-phase slide legs of a submission refused in its final phase
 ##   are reused for a car whose body, hull and hull size, tick-start
 ##   transform, start heading, resolver travel, correction and final heading
@@ -264,10 +271,12 @@ func tick(
 	for car in active:
 		var item := _Prepared.new()
 		item.input = car
-		item.initial_plan = _initial_plan(car)
+		var static_entry := _initial_entry(car)
+		item.initial_plan = static_entry.plan
 		if item.initial_plan.status != RaceWorldPhysics.Status.PLANNED:
 			return _refuse(result, Status.REFUSED_STATIC_PLAN,
 				"%s: %s" % [car.id, item.initial_plan.reason])
+		item.slide_plan = static_entry.slide_plan
 		var participant := CarCarResolver.Participant.new()
 		participant.id = car.id
 		participant.mass_kg = car.mass_kg
@@ -276,8 +285,10 @@ func tick(
 		participant.start_heading_rad = car.start_heading_rad
 		participant.proposed_heading_rad = car.proposed_heading_rad
 		participant.proposed_displacement_m = item.initial_plan.accepted_motion_m
-		participant.proposed_velocity_m_s = _wall_limited_velocity(
-			item.initial_plan, car.proposed_velocity_m_s
+		if item.slide_plan != null:
+			participant.proposed_displacement_m += item.slide_plan.accepted_motion_m
+		participant.proposed_velocity_m_s = static_velocity(
+			item.initial_plan, item.slide_plan, car.proposed_velocity_m_s
 		)
 		participant.contact_enabled = car.contact_enabled and not car.respawn_immune
 		item.participant = participant
@@ -371,6 +382,11 @@ func tick(
 	return result
 
 func _initial_plan(car: CarInput) -> RaceWorldPhysics.Plan:
+	return _initial_entry(car).plan
+
+## The initial static plan and its along-wall slide, reused from the cache
+## while plan reuse is enabled and every input is unchanged.
+func _initial_entry(car: CarInput) -> _CachedPlan:
 	var start := car.body.global_transform
 	if _reuse_initial_plans:
 		var cached := _initial_plan_cache.get(car.id) as _CachedPlan
@@ -382,19 +398,58 @@ func _initial_plan(car: CarInput) -> RaceWorldPhysics.Plan:
 				and cached.start_transform == start and cached.proposed_transform == car.proposed_transform \
 				and var_to_bytes([cached.hull_size, cached.start_transform, cached.proposed_transform]) \
 					== var_to_bytes([car.hull_shape.size, start, car.proposed_transform]):
-			return cached.plan
+			return cached
 	var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
-	var plan := session.plan(car.proposed_transform)
-	if _reuse_initial_plans and plan.status == RaceWorldPhysics.Status.PLANNED:
-		var entry := _CachedPlan.new()
+	var entry := _CachedPlan.new()
+	entry.plan = session.plan(car.proposed_transform)
+	if entry.plan.status != RaceWorldPhysics.Status.PLANNED:
+		return entry
+	entry.slide_plan = _plan_initial_slide(car, entry.plan)
+	if _reuse_initial_plans:
 		entry.body = car.body
 		entry.hull_shape = car.hull_shape
 		entry.hull_size = car.hull_shape.size
 		entry.start_transform = start
 		entry.proposed_transform = car.proposed_transform
-		entry.plan = plan
 		_initial_plan_cache[car.id] = entry
-	return plan
+	return entry
+
+## A static plan stops at its first contact. A car that starts a tick
+## touching a wall, with any into-wall component in its proposal, is blocked
+## at fraction 0, so its initial plan alone gives it no translation for as
+## long as its heading points into the wall (a scripted Riviera Run car stayed
+## put for 3 s, until the stuck recovery). As _plan_slide_leg() and the
+## resolver's slide do, the
+## remainder of a plan blocked by a wall is swept once more from the contact
+## endpoint with its into-wall component removed, and the resolver receives
+## the slid displacement. The sweep keeps the tick-start basis and the
+## endpoint installs the proposed basis, as in the initial plan.
+##
+## A hull touching a wall is within single-precision resolution of it (7.6e-6
+## m at 70 m from the origin), so a slide exactly parallel to the wall can
+## end overlapping it by microns and be refused (seen on Riviera Run). The
+## slide therefore also moves ENDPOINT_BACKOFF_CLEARANCE_M away from the
+## contact, the clearance the endpoint backoff keeps.
+##
+## Returns null when no along-wall remainder is left or the slide cannot be
+## planned, for example because the proposed yaw overlaps the wall at the
+## slid endpoint; the car then keeps the contact-limited plan. Only the final
+## phase's replanned legs are committed.
+func _plan_initial_slide(car: CarInput, initial: RaceWorldPhysics.Plan) -> RaceWorldPhysics.Plan:
+	if not initial.has_wall_contact:
+		return null
+	var remaining := _without_into_wall(
+		initial.proposed_motion_m - initial.accepted_motion_m, initial.wall_contact_normal
+	)
+	if remaining.length() <= RaceWorldPhysics.MIN_SEGMENT_LENGTH_M:
+		return null
+	var away := Vector3(initial.wall_contact_normal.x, 0.0, initial.wall_contact_normal.z).normalized()
+	remaining += away * maxf(0.0, RaceWorldPhysics.ENDPOINT_BACKOFF_CLEARANCE_M - remaining.dot(away))
+	# The initial plan's session is spent; a slide needs an idle one.
+	var session := RaceWorldPhysics.Session.new(car.body, car.hull_shape, world_config)
+	var from := Transform3D(initial.start_transform.basis, initial.accepted_transform.origin)
+	var slide := session.plan_from(from, Transform3D(initial.proposed_transform.basis, from.origin + remaining))
+	return slide if slide.status == RaceWorldPhysics.Status.PLANNED else null
 
 func _input_error(car: CarInput) -> String:
 	if car.id.is_empty():
@@ -442,6 +497,7 @@ func _plan_final_phases(item: _Prepared, resolved: CarCarResolver.Result) -> Str
 	car_result.final_velocity_m_s = outcome.final_velocity_m_s
 	car_result.contact_enabled = item.participant.contact_enabled
 	car_result.initial_plan = item.initial_plan
+	car_result.initial_slide_plan = item.slide_plan
 	_append_initial_wall_witnesses(car_result)
 	car_result.resolver_outcome = outcome
 	item.car_result = car_result
@@ -604,10 +660,7 @@ func _plan_slide_leg(
 		if not plan.has_wall_contact:
 			_last_plan_error = "unapplied noncontact remainder %.6f m" % remaining.length()
 			return plans
-		var normal := Vector3(plan.wall_contact_normal.x, 0.0, plan.wall_contact_normal.z).normalized()
-		var into := remaining.dot(normal)
-		if into < 0.0:
-			remaining -= into * normal
+		remaining = _without_into_wall(remaining, plan.wall_contact_normal)
 		if remaining.length() <= RaceWorldPhysics.MIN_SEGMENT_LENGTH_M:
 			return plans
 		cursor = plan.accepted_transform
@@ -615,23 +668,26 @@ func _plan_slide_leg(
 	_last_plan_error = "static slide exceeded %d legs" % MAX_SLIDE_LEGS
 	return plans
 
+# Wall contacts of the static stage, the initial plan then its slide, carry
+# segment index -1: they are not committed segments.
 func _append_initial_wall_witnesses(car_result: CarResult) -> void:
-	if car_result.initial_plan == null:
-		return
-	for segment in car_result.initial_plan.segments:
-		if not segment.contact or segment.contact_normal.length_squared() <= 1e-12:
+	for plan: RaceWorldPhysics.Plan in [car_result.initial_plan, car_result.initial_slide_plan]:
+		if plan == null:
 			continue
-		if absf(segment.contact_normal.normalized().dot(Vector3.UP)) > 0.5:
-			continue
-		var witness := WallWitness.new()
-		witness.car_id = car_result.id
-		witness.phase = PHASE_TRAVEL
-		witness.segment_index = -1
-		witness.point_world = segment.contact_point
-		witness.normal_world = segment.contact_normal
-		witness.collider_id = segment.collider_id
-		witness.shape_index = segment.shape_index
-		car_result.wall_witnesses.append(witness)
+		for segment in plan.segments:
+			if not segment.contact or segment.contact_normal.length_squared() <= 1e-12:
+				continue
+			if absf(segment.contact_normal.normalized().dot(Vector3.UP)) > 0.5:
+				continue
+			var witness := WallWitness.new()
+			witness.car_id = car_result.id
+			witness.phase = PHASE_TRAVEL
+			witness.segment_index = -1
+			witness.point_world = segment.contact_point
+			witness.normal_world = segment.contact_normal
+			witness.collider_id = segment.collider_id
+			witness.shape_index = segment.shape_index
+			car_result.wall_witnesses.append(witness)
 
 func _append_segments(
 	car_result: CarResult,
@@ -684,19 +740,51 @@ func _build_pair_witnesses(result: Result) -> void:
 		witness.post_velocity_b_world_m_s = b.final_velocity_m_s
 		result.pair_witnesses.append(witness)
 
-func _wall_limited_velocity(plan: RaceWorldPhysics.Plan, velocity: Vector3) -> Vector3:
+## The velocity a car carries out of its static stage: the resolver's input
+## and, without car contact, the published post-contact velocity. Every
+## contact on the static path, the initial plan and then its slide, removes
+## the velocity's component into that surface.
+##
+## A car is held by a wall when its static path was blocked by one, no
+## slide carried the remainder (there is none, or it was blocked too, as in
+## a corner, or could not be planned) and it moved at most the commit
+## tolerance of a longer proposal. A held car carries no velocity. Removing
+## only the into-wall component left it its along-wall velocity, which the
+## motor raised every tick while the car did not move (a scripted Riviera Run
+## car: 20.4 to 29.6 m/s at a fixed distance). The commit tolerance is the
+## smallest move this tick treats as motion. A car whose slide is planned in
+## full is not held however short its move, so a car starting from rest
+## along a wall keeps the speed it gains.
+static func static_velocity(
+	initial: RaceWorldPhysics.Plan, slide: RaceWorldPhysics.Plan, velocity: Vector3
+) -> Vector3:
+	var accepted := initial.accepted_motion_m
+	if slide != null:
+		accepted += slide.accepted_motion_m
+	if initial.has_wall_contact and (slide == null or slide.contact) \
+			and accepted.length() <= RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M \
+			and (initial.proposed_motion_m - accepted).length() > RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M:
+		return Vector3.ZERO
 	var limited := velocity
-	for segment in plan.segments:
-		if not segment.contact or segment.contact_normal.length_squared() <= 1e-12:
+	for plan: RaceWorldPhysics.Plan in [initial, slide]:
+		if plan == null:
 			continue
-		var normal := Vector3(segment.contact_normal.x, 0.0, segment.contact_normal.z)
-		if normal.length_squared() <= 1e-12:
-			continue
-		normal = normal.normalized()
-		var into := limited.dot(normal)
-		if into < 0.0:
-			limited -= into * normal
+		for segment in plan.segments:
+			if segment.contact:
+				limited = _without_into_wall(limited, segment.contact_normal)
 	return limited
+
+## `value` without its component into a surface, along the surface normal's
+## road-plane projection. A normal with no usable projection removes nothing.
+static func _without_into_wall(value: Vector3, surface_normal: Vector3) -> Vector3:
+	var normal := Vector3(surface_normal.x, 0.0, surface_normal.z)
+	if normal.length_squared() <= 1e-12:
+		return value
+	normal = normal.normalized()
+	var into := value.dot(normal)
+	if into < 0.0:
+		return value - into * normal
+	return value
 
 func _rollback(prepared: Array[_Prepared]) -> void:
 	for item in prepared:
