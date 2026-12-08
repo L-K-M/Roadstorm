@@ -93,8 +93,8 @@ class InventoryTests(unittest.TestCase):
         inventory = inventory_path.read_text()
         paragraphs = reconcile.legal_text_paragraphs(inventory)
         index = json.loads((self.root / "licenses/notices/index.json").read_text())
-        self.assertEqual(index["record_count"], 69)
-        self.assertEqual(len(index["records"]), 69)
+        self.assertEqual(index["record_count"], 72)
+        self.assertEqual(len(index["records"]), 72)
         self.assertEqual(index["source_sha256"], hashlib.sha256(inventory_path.read_bytes()).hexdigest())
         for record in index["records"]:
             expected = []

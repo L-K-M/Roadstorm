@@ -4,6 +4,8 @@ extends SceneTree
 const Screen := preload("res://src/presentation/licenses_screen.gd")
 const PackedScreen := preload("res://scenes/licenses.tscn")
 const INDEX_PATH := "res://licenses/notices/index.json"
+const EXPECTED_INDEXED_NOTICES := 72
+const EXPECTED_VISIBLE_NOTICES := EXPECTED_INDEXED_NOTICES + 5
 const ProjectNoticePaths := [Screen.PROJECT_LICENSE_PATH, Screen.CC0_PATH, Screen.GODOT_LICENSE_PATH, Screen.INVENTORY_PATH]
 var checks := 0
 var failures: Array[String] = []
@@ -27,7 +29,7 @@ func _run() -> void:
 	root.content_scale_size = Vector2i(960, 540)
 	real_loader = Callable(Screen, "_read_committed")
 	index = JSON.parse_string(FileAccess.get_file_as_string(INDEX_PATH))
-	_check(index is Dictionary and index.get("record_count") == 69, "committed index contains 69 records")
+	_check(index is Dictionary and index.get("record_count") == EXPECTED_INDEXED_NOTICES, "committed index contains all expected records")
 	await _verify_committed()
 	await _verify_negative_controls()
 	await _verify_navigation()
@@ -75,9 +77,9 @@ func _verify_committed() -> void:
 		if entry["ok"]:
 			ok_count += 1
 			rendered_titles.append(entry["title"])
-	_check(ok_count == 74, "all 69 indexed + 5 project notices load")
-	_check(screen._visible_entry_count == 74, "74 full-text cards created")
-	_check(screen._entry_statuses.size() == 74, "no extra or missing status rows")
+	_check(ok_count == EXPECTED_VISIBLE_NOTICES, "all indexed and project notices load")
+	_check(screen._visible_entry_count == EXPECTED_VISIBLE_NOTICES, "all full-text cards created")
+	_check(screen._entry_statuses.size() == EXPECTED_VISIBLE_NOTICES, "no extra or missing status rows")
 	_check(screen._status.text.contains("All committed notices loaded"), "success status is explicit")
 	for record in index["records"]:
 		var title := "%s %s (%s) - %s" % [record["platform"], Screen.KIND_LABELS[record["kind"]], record["record"].replace("_", " ").capitalize(), record["license"]]
@@ -117,7 +119,7 @@ func _verify_negative_controls() -> void:
 		var errors: Array[Dictionary] = screen._entry_statuses.filter(func(entry: Dictionary) -> bool: return not entry["ok"])
 		_check(errors.size() == 1 and errors[0]["code"] == mode, "negative %s has distinct failure" % mode)
 		_check(errors.size() == 1 and errors[0]["title"].contains("Icu 4c"), "negative %s identifies the registered notice" % mode)
-		_check(screen._visible_entry_count == 73, "negative %s retains all other notices" % mode)
+		_check(screen._visible_entry_count == EXPECTED_VISIBLE_NOTICES - 1, "negative %s retains all other notices" % mode)
 		_check(screen._status.text.contains("WARNING: 1 failed"), "negative %s visibly warns" % mode)
 		if mode != "corrupt":
 			_check(_all_text(screen).contains("injected"), "negative %s explains the injected error" % mode)

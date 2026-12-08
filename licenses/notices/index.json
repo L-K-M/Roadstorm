@@ -1,5 +1,5 @@
 {
-  "record_count": 69,
+  "record_count": 72,
   "records": [
     {
       "destination": "licenses/notices/linux_x86_64/component-icu4c-unicode.txt",
@@ -852,6 +852,60 @@
       "platform": "macos",
       "record": "godot_logo",
       "sha256": "82948b0051b5ad27ebaf3e125fe506525fcee1940dc9c307d661a851c7e681bc"
+    },
+    {
+      "destination": "licenses/notices/macos/component-sdl-zlib.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/sdl/*",
+      "inventory_files_line": 569,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 2380,
+          "license": "Zlib",
+          "sha256": "6d3e75c94d7485caa8c55a88474a5831d249f95fa7f64fe730966062a8f8b64e",
+          "start_line": 2364
+        }
+      ],
+      "license": "Zlib",
+      "platform": "macos",
+      "record": "sdl",
+      "sha256": "d680969ff112a7921512a2de4e268461e41130d23456c5cbdd1a3a97d339af83"
+    },
+    {
+      "destination": "licenses/notices/macos/component-zstandard-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/zstd/*",
+      "inventory_files_line": 681,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "macos",
+      "record": "zstandard",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/macos/component-miniupnp-bsd-3-clause.txt",
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/miniupnpc/*",
+      "inventory_files_line": 442,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 939,
+          "license": "BSD-3-clause",
+          "sha256": "458ca965098e5c8912228b5c5926b3a330f161c2a433e9c4ab9e4bc3ed3ed369",
+          "start_line": 913
+        }
+      ],
+      "license": "BSD-3-clause",
+      "platform": "macos",
+      "record": "miniupnp",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
     },
     {
       "destination": "licenses/notices/windows_x86_64/component-icu4c-unicode.txt",

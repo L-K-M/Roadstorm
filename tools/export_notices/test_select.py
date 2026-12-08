@@ -24,7 +24,8 @@ class NoticeSelectionTests(unittest.TestCase):
             second = selection.load_selection(self.root, platform)
             self.assertEqual(first, second)
             self.assertEqual(first["platform"], platform)
-            self.assertEqual(first["notice_count"], 26)
+            expected_count = 29 if platform == "macos" else 26
+            self.assertEqual(first["notice_count"], expected_count)
             ids = {record_id for notice in first["notices"] for record_id in notice["record_ids"]}
             self.assertIn("project.unlicense", ids)
             self.assertIn("project.cc0", ids)
@@ -37,8 +38,11 @@ class NoticeSelectionTests(unittest.TestCase):
             package = self.temp / platform
             result = selection.stage(self.root, platform, package)
             self.assertEqual(result["verdict"], "PASS", result)
-            self.assertEqual(result["expected_count"], 26)
-            self.assertEqual(selection.verify(self.root, platform, package)["verdict"], "PASS")
+            expected_count = 29 if platform == "macos" else 26
+            verified = selection.verify(self.root, platform, package)
+            self.assertEqual(result["expected_count"], expected_count)
+            self.assertEqual(verified["expected_count"], expected_count)
+            self.assertEqual(verified["verdict"], "PASS")
 
     def test_missing_corrupt_extra_and_wrong_platform_fail_distinctly(self):
         platform = "linux_x86_64"

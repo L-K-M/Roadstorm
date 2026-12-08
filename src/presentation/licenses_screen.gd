@@ -197,7 +197,7 @@ func _load_documents() -> void:
 			_add_error("Notice index", {"code": "corrupt", "message": "Notice index is not valid JSON."})
 		else:
 			_load_index(parsed)
-	# These are deliberately separate from the 69 indexed records: every card
+	# These are deliberately separate from the indexed records: every card
 	# has its own failure status and is never silently filtered out.
 	_add_project_card("Roadstorm Racer! original software - Unlicense", PROJECT_LICENSE_PATH, EXPECTED_PROJECT_SHA256)
 	_add_text_card("Roadstorm Racer! original assets - CC0 notice", CC0_NOTICE)

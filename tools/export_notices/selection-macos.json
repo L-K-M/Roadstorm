@@ -5,9 +5,9 @@
     "Identical license bytes from different platform directories are indistinguishable after copying; package paths and staged provenance bind the selected platform.",
     "Notice staging is outside Godot's resource pack and does not verify target launch, signing or notarization."
   ],
-  "notice_count": 26,
+  "notice_count": 29,
   "notice_index": "licenses/notices/index.json",
-  "notice_index_sha256": "d64f653b9375f89c668179878fb18efa26fac6a5c306f7ee649ad9d513634e28",
+  "notice_index_sha256": "15cda363fef9cf19e25eb01dbf1a973697b391b96d1f8d71f2c5534cf61479f2",
   "notices": [
     {
       "kind": "project",
@@ -223,6 +223,17 @@
     },
     {
       "kind": "component",
+      "license": "BSD-3-clause",
+      "package_path": "licenses/notices/macos/component-miniupnp-bsd-3-clause.txt",
+      "record_ids": [
+        "component.miniupnp"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2",
+      "source": "licenses/notices/macos/component-miniupnp-bsd-3-clause.txt"
+    },
+    {
+      "kind": "component",
       "license": "OFL-1.1",
       "package_path": "licenses/notices/macos/component-noto_sans-ofl-1-1.txt",
       "record_ids": [
@@ -242,6 +253,17 @@
       "selection_basis": "Committed per-platform notice index",
       "sha256": "ce3e3a02ddcedb830e29ffd0e6e509251535a12257a15416a96975fb5091224a",
       "source": "licenses/notices/macos/component-open_sans-ofl-1-1.txt"
+    },
+    {
+      "kind": "component",
+      "license": "Zlib",
+      "package_path": "licenses/notices/macos/component-sdl-zlib.txt",
+      "record_ids": [
+        "component.sdl"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d680969ff112a7921512a2de4e268461e41130d23456c5cbdd1a3a97d339af83",
+      "source": "licenses/notices/macos/component-sdl-zlib.txt"
     },
     {
       "kind": "component",
@@ -275,6 +297,17 @@
       "selection_basis": "Committed per-platform notice index",
       "sha256": "38631aa456d7d6c76055246e1ed547c83956959cb4a2e5907ac4c97c7f50ad18",
       "source": "licenses/notices/macos/component-vulkan-apache-2-0.txt"
+    },
+    {
+      "kind": "component",
+      "license": "BSD-3-clause",
+      "package_path": "licenses/notices/macos/component-zstandard-bsd-3-clause.txt",
+      "record_ids": [
+        "component.zstandard"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2",
+      "source": "licenses/notices/macos/component-zstandard-bsd-3-clause.txt"
     },
     {
       "kind": "font-mark",
