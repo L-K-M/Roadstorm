@@ -4,10 +4,13 @@ extends SceneTree
 const RaceScene := preload("res://scenes/race.tscn")
 const ControllerMap := preload("res://src/input/controller_map.gd")
 const Simulation := preload("res://src/race/race_simulation.gd")
+const FramePacer := preload("res://tools/race_lab_common/race_frame_pacer.gd")
 
 var checks := 0
 var failures: Array[String] = []
 var world: RaceWorld
+## Hands the engine a frame during long tick loops; see race_frame_pacer.gd.
+var pacer: FramePacer
 
 
 func _initialize() -> void:
@@ -34,6 +37,8 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check(world.setup_error.is_empty(), "real RaceWorld setup")
+	pacer = FramePacer.new(self)
+	pacer.watch(world)
 	if not world.setup_error.is_empty():
 		_finish()
 		return
@@ -43,6 +48,11 @@ func _run() -> void:
 	# remaining checks would only cascade, so they are skipped as failed.
 	if await _back_confirm_checks():
 		await _finish_and_menu_checks()
+	# Regression guard for the hosted Linux timeouts
+	# (docs/evidence/hosted-hang-20261207.md).
+	var most := pacer.max_ticks_between_frames()
+	_check(most <= FramePacer.CHECK_LIMIT,
+		"at most %d ticks between engine frames (got %d)" % [FramePacer.CHECK_LIMIT, most])
 	_finish()
 
 
@@ -80,6 +90,7 @@ func _runtime_checks() -> void:
 	# Reach RUNNING deterministically; controller samples are read once per tick.
 	for _i in range(180):
 		world.advance_fixed_tick()
+		await pacer.after_tick()
 	_check(world.simulation.state.phase == Simulation.RaceState.Phase.RUNNING, "runtime race is running")
 	await _motion(JOY_AXIS_LEFT_X, 0.0)
 	await _motion(JOY_AXIS_LEFT_Y, 0.0)
@@ -223,6 +234,7 @@ func _finish_and_menu_checks() -> void:
 	while not world.simulation.state.is_finished and guard < 18000:
 		world.advance_fixed_tick()
 		guard += 1
+		await pacer.after_tick()
 	_check(world.simulation.state.is_finished and guard < 18000, "bounded race reaches results")
 	_check(world.flow.snapshot()["state_name"] == "results", "real results state reached")
 	var old_attempt: int = world.attempt_id

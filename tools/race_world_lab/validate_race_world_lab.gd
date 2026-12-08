@@ -7,6 +7,7 @@ const Simulation := preload("res://src/race/race_simulation.gd")
 const EventConfig := preload("res://src/modes/event_config.gd")
 const Presentation := preload("res://src/presentation/flow_scene.gd")
 const MENU_SCENE := "res://scenes/main_menu.tscn"
+const FramePacer := preload("res://tools/race_lab_common/race_frame_pacer.gd")
 ## A catalog car with no starter mesh, so RaceWorld builds a dimension graybox.
 const REWARD_CAR_ID := "car.thunderbrick"
 const RACING_BUTTONS := ["Pause / Resume (Esc)", "Return to Menu"]
@@ -31,6 +32,8 @@ var results: Array[Dictionary] = []
 var final_ownership: Dictionary = {}
 var menu_transition_expected := false
 var initial_buttons: Array[String] = []
+## Hands the engine a frame during long tick loops; see race_frame_pacer.gd.
+var pacer: FramePacer
 
 
 func _initialize() -> void:
@@ -56,16 +59,19 @@ func _run() -> void:
 	world._previous_poses = world._snapshot_poses()
 	world._current_poses = world._snapshot_poses()
 	world._update_presentation(0.0)
+	pacer = FramePacer.new(self)
+	pacer.watch(world)
 	if world.setup_error.is_empty():
 		results.append(_ownership())
-		results.append(_countdown_and_parity())
+		results.append(await _countdown_and_parity())
 		results.append(_pause_and_focus())
 		results.append(_keyboard_steer_ramp())
 		results.append(_hud_units_and_slip())
-		results.append(_finish_rematch())
+		results.append(await _finish_rematch())
 		if menu_transition_expected:
 			results.append(await _menu_scene_transition())
 		await _fresh_world_cases()
+		results.append(_ticks_paced())
 	else:
 		var c := Case.new()
 		c.name = "scene_setup"
@@ -93,6 +99,17 @@ func _run() -> void:
 		file.store_string(JSON.stringify(summary, "  ", false, true))
 		file.close()
 	quit(0 if failures == 0 else 1)
+
+
+## Regression guard for the hosted Linux timeouts: no frame may carry more
+## than FramePacer.CHECK_LIMIT ticks (docs/evidence/hosted-hang-20261207.md).
+func _ticks_paced() -> Dictionary:
+	var c := Case.new()
+	c.name = "lab_ticks_paced"
+	var most := pacer.max_ticks_between_frames()
+	c.check(most <= FramePacer.CHECK_LIMIT,
+		"at most %d ticks between engine frames (got %d)" % [FramePacer.CHECK_LIMIT, most])
+	return c.result()
 
 
 func _argument(prefix: String) -> String:
@@ -205,9 +222,11 @@ func _countdown_and_parity() -> Dictionary:
 	c.equal(world._ticks_advanced, 1, "one fixed step advanced")
 	for tick in range(180):
 		world.advance_fixed_tick()
+		await pacer.after_tick()
 	c.equal(world.simulation.state.phase, Simulation.RaceState.Phase.RUNNING, "countdown reaches running")
 	for tick in range(120):
 		world.advance_fixed_tick()
+		await pacer.after_tick()
 	world.snap_presentation()
 	var advanced_progress: float = world.simulation.state.participant(world.HUMAN_ID).progress_m
 	c.check(advanced_progress > 1.0,
@@ -343,6 +362,7 @@ func _finish_rematch() -> Dictionary:
 	while not world.simulation.state.is_finished and guard < 18000:
 		world.advance_fixed_tick()
 		guard += 1
+		await pacer.after_tick()
 		if world.simulation.state.phase != Simulation.RaceState.Phase.RUNNING:
 			continue
 		last_running_status = world._status.text
@@ -444,6 +464,7 @@ func _fresh_world_cases() -> void:
 	fresh.set_physics_process(false)
 	root.add_child(fresh)
 	current_scene = fresh
+	pacer.watch(fresh)
 	await process_frame
 	await process_frame
 	Presentation.selected_car_id = saved_car
@@ -455,7 +476,7 @@ func _fresh_world_cases() -> void:
 		results.append(setup.result())
 		return
 	results.append(_reward_car_orientation())
-	results.append(_forced_dnf_results())
+	results.append(await _forced_dnf_results())
 	results.append(await _esc_abandon_confirm())
 	await _configured_event_case()
 
@@ -515,6 +536,7 @@ func _forced_dnf_results() -> Dictionary:
 	while not fresh.simulation.state.is_finished and guard < 2000:
 		fresh.advance_fixed_tick()
 		guard += 1
+		await pacer.after_tick()
 	c.check(fresh.simulation.state.is_finished, "short-cap race finishes")
 	var human: Dictionary = {}
 	for entry in fresh.simulation.state.results()["entries"]:

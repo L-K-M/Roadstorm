@@ -2,13 +2,18 @@ extends SceneTree
 ## Real lobby -> RaceWorld -> lobby Local Cup regression. Uses the same fixed
 ## physics and finish classification as play, with deterministic lab input.
 
+const FramePacer := preload("res://tools/race_lab_common/race_frame_pacer.gd")
+
 var checks := 0
 var failures: Array[String] = []
+## Hands the engine a frame during the race loops; see race_frame_pacer.gd.
+var pacer: FramePacer
 
 func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	pacer = FramePacer.new(self)
 	change_scene_to_file("res://scenes/lobby.tscn")
 	var lobby := await _scene("res://scenes/lobby.tscn") as LocalLobbyScreen
 	_check(lobby != null and lobby.model != null, "real lobby loads")
@@ -54,6 +59,7 @@ func _run() -> void:
 			quit(1)
 			return
 		race.set_physics_process(false)
+		pacer.watch(race)
 		race._local_controls.focus_gained()
 		if race.paused:
 			race.toggle_pause()
@@ -92,6 +98,7 @@ func _run() -> void:
 				samples[slot]["steer"] = signf(steer) * (deadzone + (1.0 - deadzone) * absf(steer))
 				samples[slot]["throttle"] = 1.0
 			race.advance_fixed_tick(null, samples)
+			await pacer.after_tick()
 		_check(race.simulation.state.is_finished and race.last_step_error.is_empty(), "round %d reaches actual finish" % round)
 		_check(race.flow.snapshot()["state"] == GameFlow.State.RESULTS and not race.flow.accepted_result().is_empty(), "round %d submits real classified result" % round)
 		_check(session.completed_rounds() == round + 1, "round %d committed once" % round)
@@ -116,8 +123,16 @@ func _run() -> void:
 		_check(race.return_to_menu(), "cup returns through normal menu transition")
 		_check(await _scene("res://scenes/lobby.tscn") is LocalLobbyScreen, "normal local lobby returns")
 	_check(LocalLobbyScreen.active_cup == session and session.completed_rounds() == 2, "completed rounds persist in memory")
+	# Regression guard for the hosted Linux timeouts
+	# (docs/evidence/hosted-hang-20261207.md).
+	var most := pacer.max_ticks_between_frames()
+	_check(most <= FramePacer.CHECK_LIMIT,
+		"at most %d ticks between engine frames (got %d)" % [FramePacer.CHECK_LIMIT, most])
 	print("LOCAL_CUP_ROUNDS_RESULT ", JSON.stringify({"checks": checks, "failures": failures}))
-	quit(0 if failures.is_empty() else 1)
+	# The paced rounds end within a few frames of the race audio stopping;
+	# quit through the game's own path, which waits for the audio thread to
+	# release those playbacks, so the engine reports no leak at exit.
+	AppQuit.request(self, 0 if failures.is_empty() else 1)
 
 func _scene(path: String) -> Node:
 	for _frame in 180:

@@ -2581,3 +2581,23 @@ lower; raising them is an owner option. Only an agent has read the
 captures; no human has looked at the result. StepFun and DeepSeek passed
 round 1 with minors; one evidence wording fix was applied and the rest
 are recorded as open. [Evidence](evidence/scenery-fit-20261207.md).
+
+Hosted lab timeouts: `race_world`, `controller_input` and
+`local_cup_rounds`, which timed out on every hosted extended run before
+`80afa9f`, did not hang. Each advances a whole race inside one engine
+frame, and Godot 4.7.2 clears the audio record each `volume_db` write
+leaves with a linear search per record, so the frames after a race cost
+time quadratic in the writes, far more on Linux than on macOS. `fe74ced`
+cut the writes, which is why the five-shard hosted run on `80afa9f`
+(47931859364) passed every shard; `local_cup_rounds` still took 1,265 s of
+its 2,400 s there. The three labs now hand the engine a frame every 30
+ticks and fail if a frame carries more than 60; race results are
+unchanged. In a Linux arm64 container they take 41, 22 and 94 s (base 123
+and 99 s, and 1,589 s for `local_cup_rounds` in the worker's run). Only lab
+code changed; the game advances at most 8 ticks per frame. Other labs with
+the same loop shape (`local_exhibition`, `course_practice`,
+`race_world_car_selection`, `career_race`) are not changed, and the hosted
+x86-64 runner is not yet verified with this change. DeepSeek passed round
+1 with minors; StepFun's one important finding was refuted with an engine
+probe, and the minors are recorded as open.
+[Evidence](evidence/hosted-hang-20261207.md).
