@@ -41,10 +41,11 @@ Gameplay and content
   the 10-minute target. That estimate comes from a reference-pace model
   with assumed finishing places, not from playtest data. It stays until
   the owner has playtested it.
-- Only the Riviera course shows its scenery spectacles (aircraft, flags,
-  boats, spectators). The boats are small.
-- Some scenery is misplaced: terrain over bridges floats, beach and marina
-  water sit above the open sea on Riviera, and Metro's docks sit on a slope.
+- Moving scenery stops when you finish a race. Metro Sunset's cargo ship
+  is hard to see from the chase camera.
+- Riviera's far coastline is drawn in steps. At each bridge end the ground
+  falls steeply to the land below, and a thin strip of sky can show
+  under it.
 
 Controls
 --------

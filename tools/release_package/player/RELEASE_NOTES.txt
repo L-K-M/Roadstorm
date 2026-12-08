@@ -5,6 +5,45 @@ Each section belongs to one version. The release tools ship this file in
 every archive and copy the section for the archive's version into the
 GitHub release notes.
 
+## 0.1.0-dev.2 (development pre-release)
+
+The second development pre-release. Like 0.1.0-dev.1, it is a development
+build for testing, not the finished game: platform verification (PLAN
+M9.2, M9.3) and the final rights audit (M8.6) are still open.
+
+New since 0.1.0-dev.1:
+- A Controls screen beside the profile slot lets you change your racing
+  keys and controller buttons and saves them with the profile. On a
+  controller, steering, accelerating and braking stay on the left stick
+  and the triggers. Race prompts name your keys and buttons; in a local
+  race they show the host's.
+- Solo and local races use one control set: Escape or Start pauses, C or
+  X changes the camera, and holding R or Y for one second puts your car
+  back on the road. Practice adds Reset Car to its pause menu; in Time
+  Attack a reset makes the lap invalid and starts a new run-up.
+- In local races each player has their own assists, camera, field of
+  view and HUD scale, and edits them in the lobby with their own
+  keyboard or controller. The solo field of view now defaults to 75
+  instead of 70, as in local races.
+- The other five courses now have moving scenery, as Riviera had:
+  Alpine's waterfall and cable cars, Canyon's wind farm and a freight
+  train on its redesigned rail bridge, a helicopter and a cascade on
+  Emerald, a cargo ship in Metro Sunset's harbour, and Stormpeak's
+  spillway and turbines. Riviera's sailboats are twice their former
+  size.
+- Ground and trees under bridges no longer float at road height,
+  Riviera's beach and marina water meet the open sea, and Metro Sunset's
+  docks stand in the harbour.
+- Long local multiplayer sessions no longer use more memory with every
+  race.
+- Quitting during a race now waits briefly for race sound to stop
+  before the game closes.
+
+Opponents still use the Classic AI, and races still use the default
+kinematic race simulation.
+
+See KNOWN_ISSUES.txt before you play.
+
 ## 0.1.0-dev.1 (development pre-release)
 
 The first public development pre-release, published on GitHub Releases on
