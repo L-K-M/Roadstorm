@@ -11,6 +11,8 @@ Not tested by people yet
   difficulty and pacing are development versions and may change a lot.
 - No physical controller has been tested. Keyboard and standard
   gamepad bindings were checked in software only.
+- No person has used the Controls screen yet. Changing, saving and using
+  keys and buttons were checked in software only.
 - Nobody has listened to the music and engine sounds for quality, or
   reviewed the visuals by eye. All art, music and sound were made by LLMs
   or by programs LLMs wrote. The owner approved their use on 2026-12-07;
@@ -43,6 +45,16 @@ Gameplay and content
   boats, spectators). The boats are small.
 - Some scenery is misplaced: terrain over bridges floats, beach and marina
   water sit above the open sea on Riviera, and Metro's docks sit on a slope.
+
+Controls
+--------
+- Only the Controls screen can be used with a controller in the main menu;
+  its other buttons still need the keyboard or mouse.
+- A controller that replaces a disconnected one during a local race uses
+  the default buttons, not your saved ones, until the next race.
+- Steering deadzone and sensitivity cannot be changed in the game.
+- Hints name keys and buttons in words, with Xbox-style names (A, B, X, Y,
+  LB, RB, Start, Back); other controllers may print different names.
 
 Saves
 -----

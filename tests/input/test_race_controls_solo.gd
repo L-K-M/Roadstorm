@@ -180,7 +180,8 @@ func _quick_race() -> void:
 	check(not world.paused, "A on the focused Resume resumes")
 	check(world._controller_buttons.is_empty(), "the pause menu's A is not a held handbrake")
 	pad_tap(JOY_BUTTON_BACK)
-	check(confirm_open(world) and world._confirm_keep.text == "Keep Racing (Esc)", "Back in a live race asks to leave and offers Keep Racing: %s" % world._confirm_keep.text)
+	# Prompts follow the device used last (docs/GAME_DESIGN.md:9): the pad.
+	check(confirm_open(world) and world._confirm_keep.text == "Keep Racing (Back)", "Back in a live race asks to leave and offers Keep Racing: %s" % world._confirm_keep.text)
 	pad_tap(JOY_BUTTON_BACK)
 	check(not confirm_open(world) and not world.paused, "Back again keeps racing")
 

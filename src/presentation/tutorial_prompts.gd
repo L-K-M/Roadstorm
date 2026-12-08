@@ -6,6 +6,7 @@ extends Control
 ## laboratory's committed-reset signal, not the availability of a menu button.
 
 const DriftPhase := preload("res://src/simulation/drift_phase_model.gd")
+const Labels := preload("res://src/input/binding_labels.gd")
 
 const STEPS := [
 	"Accelerate: hold %s",
@@ -69,7 +70,7 @@ func _ready() -> void:
 
 
 func _key_label(code: Key) -> String:
-	return PracticeKeyboardPreset.label_for_physical(code)
+	return Labels.key_label(code)
 
 
 func refresh() -> void:

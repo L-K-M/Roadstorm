@@ -10,6 +10,17 @@ const LICENSES_SCENE_PATH := "res://scenes/licenses.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const ProfileSessionScript := preload("res://src/save/profile_session.gd")
 const GaragePanelScript := preload("res://src/boot/garage_panel.gd")
+const ControlsPanelScript := preload("res://src/boot/controls_panel.gd")
+const ControlPresetsScript := preload("res://src/input/control_presets.gd")
+const SoloRaceBindingsScript := preload("res://src/input/solo_race_bindings.gd")
+const PracticeKeyboardPresetScript := preload("res://src/input/practice_keyboard_preset.gd")
+## What a Join opens: the Driving Lab, or the Driving Lab with the Tutorial.
+enum JoinMode { DRIVING_LAB, TUTORIAL }
+## Solo race modes as the menu names them in refusals.
+const MODE_TITLES := {
+	"quick_race": "Quick Race", "time_attack": "Time Attack", "arcade_rush": "Arcade Rush",
+	"practice": "Practice", "career": "Career",
+}
 const Recovery := preload("res://src/save/snapshot_recovery.gd")
 const PROFILE_PATH := "user://roadstorm-profile.json"
 const BACKUP_PATH := "user://roadstorm-profile.json.bak"
@@ -95,6 +106,8 @@ var _cup_catalog_error := ""
 var _career_refusal := ""
 var _garage_panel: GaragePanel
 var _garage_open := false
+var _controls_button: Button
+var _controls_panel: ControlsPanel
 var _selected_slot := 1
 var _guest := false
 var _pending_slot := -1
@@ -141,6 +154,7 @@ func _ready() -> void:
 	_build_career_controls()
 	_build_solo_configuration_controls()
 	_build_garage_controls()
+	_build_controls_panel()
 	_select_profile_slot(_selected_slot)
 	_car_option.item_selected.connect(func(_index: int) -> void: _refresh_garage())
 	_garage_button.pressed.connect(_toggle_garage)
@@ -203,6 +217,11 @@ func _on_local_lobby_pressed() -> void:
 		return
 	if _profile_load_refused:
 		_profile_status.text = "Local lobby refused: no valid profile. Restore a backup or use the quarantine/create flow."
+		return
+	# A seat whose saved controls cannot be used could not join.
+	var unusable := ControlPresetsScript.unusable_entries(_profile)
+	if not unusable.is_empty():
+		_refuse_for_controls("Local lobby", unusable[0].message)
 		return
 	if not _has_valid_profile:
 		var checked := ProfileStore.serialize_profile(_profile)
@@ -529,6 +548,122 @@ func _build_garage_controls() -> void:
 	_refresh_garage()
 
 
+## Controls: a button beside the profile slot (one press right of the
+## menu's first focus) opens ControlsPanel in place of the menu. The panel
+## only proposes complete presets; they are saved here, through the selected
+## profile's session, like Garage changes.
+func _build_controls_panel() -> void:
+	_controls_button = Button.new()
+	_controls_button.name = "ControlsButton"
+	_controls_button.text = "Controls"
+	_controls_button.custom_minimum_size.x = 120
+	_controls_button.pressed.connect(_open_controls)
+	_profile_slot.get_parent().add_child(_controls_button)
+	_controls_panel = ControlsPanelScript.new()
+	_controls_panel.visible = false
+	_controls_panel.preset_change_requested.connect(_on_controls_change)
+	_controls_panel.repair_requested.connect(_on_controls_repair)
+	_controls_panel.close_requested.connect(_close_controls)
+	add_child(_controls_panel)
+
+
+## The menu's ui_accept has no pad binding, so a pad's A on the focused
+## Controls button opens the panel, which then handles the pad itself.
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A \
+			and _controls_button != null and _controls_button.has_focus():
+		get_viewport().set_input_as_handled()
+		_open_controls()
+
+
+func _open_controls() -> void:
+	_refresh_controls()
+	get_node("Center").visible = false
+	_controls_panel.open()
+
+
+func _close_controls() -> void:
+	_controls_panel.visible = false
+	get_node("Center").visible = true
+	_controls_button.grab_focus()
+
+
+func _controls_writable() -> bool:
+	return not _guest and _has_valid_profile and not _profile_write_refused and not _profile_load_refused
+
+
+## Guest and unsaved or read-only profiles see the bindings their races use
+## and change nothing; the note says why.
+func _refresh_controls() -> void:
+	var note := "Changes are saved to %s at once and apply from the next race." % PROFILE_SLOT_NAMES[_selected_slot]
+	if _guest:
+		note = "Guest races use the default controls shown here, and Guest saves nothing. Choose a profile slot to change controls."
+	elif _profile_write_refused or _profile_load_refused:
+		note = "This profile is read-only, so its controls cannot change. Resolve or reload the profile first."
+	elif not _has_valid_profile:
+		note = "This profile is not saved yet, so its races use the default controls. Save the profile, then change controls here."
+	_controls_panel.refresh(_profile, _controls_writable(), note)
+
+
+## A solo race reads the controls RaceWorld will (SoloRaceBindings) and
+## refuses to start on saved controls it cannot use; refusing here says so,
+## where the player can open Controls, instead of in a race that never
+## starts. RaceWorld's setup refusal stays as the backstop.
+func _refuse_unusable_race_controls(activity: String) -> bool:
+	var problem := SoloRaceBindingsScript.for_race(_profile, RaceWorld.CONTROLLER_DEVICE).error
+	if problem.is_empty():
+		return false
+	_refuse_for_controls(activity, problem)
+	return true
+
+
+func _refuse_for_controls(activity: String, problem: String) -> void:
+	_profile_status.text = "%s refused: %s. Open Controls, beside the profile slot, and choose %s." % [
+		activity, problem, ControlsPanelScript.REPAIR_TEXT]
+
+
+func _on_controls_repair() -> void:
+	_save_controls(ControlPresetsScript.repaired(_profile), "")
+
+
+func _on_controls_change(preset: BindingPreset, summary: String) -> void:
+	_save_controls(ControlPresetsScript.with_preset(_profile, preset), summary)
+
+
+## Save one Controls candidate through the profile session, like Garage
+## changes. `summary` describes the change; empty uses the candidate's.
+func _save_controls(candidate: ControlPresetsScript.Candidate, summary: String) -> void:
+	if not _controls_writable():
+		_refresh_controls()
+		_controls_panel.set_status("Not saved: load a writable profile first.")
+		return
+	# A profile write would change the base the pending result was derived from.
+	if _refuse_while_pending("Controls save"):
+		_refresh_controls()
+		_controls_panel.set_status("Not saved: " + _profile_status.text)
+		return
+	if not candidate.ok:
+		_refresh_controls()
+		_controls_panel.set_status("Not saved: " + candidate.message)
+		return
+	if summary.is_empty():
+		summary = candidate.message
+	_session.filesystem = _filesystem if _filesystem != null else Recovery.FileSystem.new()
+	var saved := _session.save(candidate.profile, _recovered_primary)
+	if not saved.ok:
+		if saved.code in [ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, ProfileSession.CONTESTED, ProfileSession.READ_ONLY, "identity_mismatch"]:
+			_refuse_writes(saved)
+		_refresh_controls()
+		_controls_panel.set_status("Not saved (%s): %s" % [saved.code, saved.message])
+		return
+	_recovered_primary = false
+	_profile = saved.profile.duplicate(true)
+	_publish_profile_snapshot(true)
+	_refresh_controls()
+	_controls_panel.set_status("Saved. " + summary)
+	_profile_status.text = "Controls saved. Generation %d." % int(saved.profile["generation"])
+
+
 func _refresh_garage() -> void:
 	if _garage_panel == null:
 		return
@@ -711,6 +846,10 @@ func _on_career_pressed() -> void:
 		_refresh_career()
 		return
 	if _refuse_while_pending("Career"):
+		_career_refusal = _profile_status.text
+		_refresh_career()
+		return
+	if _refuse_unusable_race_controls("Career"):
 		_career_refusal = _profile_status.text
 		_refresh_career()
 		return
@@ -1071,16 +1210,32 @@ func _create_new_profile_after_quarantine() -> void:
 
 
 func _on_join_pressed() -> void:
+	_join(JoinMode.DRIVING_LAB)
+
+
+## A refused Join leaves the tutorial flag alone; only a Join that proceeds
+## sets it, to the mode it opens, so a refused Tutorial click never arms the
+## next Join and an ordinary Join after a Tutorial session is no tutorial.
+func _join(mode: JoinMode) -> void:
 	if _profile_write_refused and not _guest:
 		_profile_status.text = "Practice/Join refused: profile is read-only. Resolve or reload the profile first."
 		return
 	if _profile_load_refused:
 		_profile_status.text = "Join refused: no valid profile. Use the quarantine/create flow or restore a valid backup."
 		return
+	# The Driving Lab (and its tutorial) reads the keyboard preset exactly so.
+	var practice := PracticeKeyboardPresetScript.from_profile_snapshot(FlowSceneScript.profile_snapshot, FlowSceneScript.has_valid_profile)
+	if not practice.ok:
+		if practice.code == "invalid_preset":
+			_refuse_for_controls("Join", practice.message.trim_suffix("."))
+		else:
+			_profile_status.text = "Join refused: " + practice.message
+		return
 	var decision := FlowSceneScript.ensure_flow().apply_event(GameFlow.Event.JOIN)
 	if not decision.ok:
 		_profile_status.text = "Refused: " + String(decision.error)
 		return
+	FlowSceneScript.tutorial_enabled = mode == JoinMode.TUTORIAL
 	get_tree().change_scene_to_file(JOIN_SCENE_PATH)
 
 
@@ -1200,6 +1355,8 @@ func _on_arcade_rush_pressed() -> void:
 
 
 func _open_solo_race(configuration: EventConfig.Config) -> void:
+	if _refuse_unusable_race_controls(String(MODE_TITLES.get(configuration.mode, "Race"))):
+		return
 	var packed := load(RACE_SCENE_PATH) as PackedScene
 	var world := packed.instantiate() as RaceWorld
 	world.event_config = configuration
@@ -1242,8 +1399,7 @@ func _on_practice_pressed() -> void:
 
 
 func _on_tutorial_pressed() -> void:
-	FlowSceneScript.tutorial_enabled = true
-	_on_join_pressed()
+	_join(JoinMode.TUTORIAL)
 
 
 func _on_licenses_pressed() -> void:

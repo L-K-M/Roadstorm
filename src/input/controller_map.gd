@@ -14,7 +14,8 @@ extends RefCounted
 ## pause. Back (View) asks to leave. On the results screen a fresh Y press
 ## races again. While RaceWorld's abandon confirm or pause menu is open, A
 ## accepts the focused choice instead. This helper has no Input, device or
-## global state.
+## global state. `action_for_button()` is the default map; RaceWorld maps a
+## pad's buttons through the profile's controller preset (SoloRaceBindings).
 
 const DEADZONE := 0.15
 const JOY_BUTTON_A := 0

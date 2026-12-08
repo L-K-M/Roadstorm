@@ -4,6 +4,7 @@ extends RefCounted
 const ProfileSchema := preload("res://src/save/profile_schema_v2.gd")
 const BindingPresetScript := preload("res://src/input/binding_preset.gd")
 const PlayerRosterScript := preload("res://src/input/player_roster.gd")
+const ControlPresetsScript := preload("res://src/input/control_presets.gd")
 
 class Result extends RefCounted:
 	var ok := false
@@ -53,12 +54,11 @@ static func from_profile_snapshot(p_snapshot: Dictionary, p_has_valid_profile: b
 	return result
 
 
-## KEY_NONE cannot be pressed and may describe an unidentified event.
+## KEY_NONE cannot be pressed and may describe an unidentified event. The
+## rule is the one solo races and lobby seats apply (ControlPresets), so the
+## tutorial refuses exactly the stored keys they refuse.
 static func has_usable_keys(preset: BindingPreset) -> bool:
-	for codes in preset.bindings.values():
-		if Key.KEY_NONE in codes:
-			return false
-	return true
+	return ControlPresetsScript.unpressable_reason(preset).is_empty()
 
 
 static func _default(p_preset: BindingPreset, p_code: String, p_message: String) -> Result:
@@ -76,14 +76,3 @@ static func _failure(p_code: String, p_message: String) -> Result:
 	result.code = p_code
 	result.message = p_message
 	return result
-
-
-## Presets store physical key positions. Translate to the active keyboard
-## layout when the desktop display server supports that conversion.
-static func label_for_physical(code: Key) -> String:
-	var display_code := code
-	if DisplayServer.get_name().to_lower() in ["macos", "windows", "x11", "wayland"]:
-		var mapped := DisplayServer.keyboard_get_label_from_physical(code)
-		if mapped != 0:
-			display_code = mapped
-	return OS.get_keycode_string(display_code)

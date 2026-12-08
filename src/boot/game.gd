@@ -10,6 +10,7 @@ const MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
 const TutorialScript := preload("res://src/presentation/tutorial_prompts.gd")
 const PracticeKeyboardPresetScript := preload("res://src/input/practice_keyboard_preset.gd")
+const Labels := preload("res://src/input/binding_labels.gd")
 
 @onready var _drive_lab: DriveLab = $DriveLab as DriveLab
 
@@ -324,9 +325,7 @@ func _build_overlay() -> void:
 func _update_back_hint(p_preset: BindingPreset) -> void:
 	if _back_hint == null:
 		return
-	var pause_code := int(p_preset.bindings["pause"][0])
-	var pause_label := "Esc" if pause_code == Key.KEY_ESCAPE else PracticeKeyboardPresetScript.label_for_physical(pause_code)
-	_back_hint.text = pause_label + " - pause / confirm"
+	_back_hint.text = Labels.binding_label(p_preset, "pause") + " - pause / confirm"
 
 
 func _show_diagnostic(message: String) -> void:

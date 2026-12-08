@@ -7,6 +7,7 @@ const CupCore := preload("res://src/progression/local_cup.gd")
 const CupCatalog := preload("res://src/progression/cup_catalog.gd")
 const Loadout := preload("res://src/progression/loadout.gd")
 const PendingResults := preload("res://src/save/pending_result_store.gd")
+const ControlPresetsScript := preload("res://src/input/control_presets.gd")
 
 ## Process-only state. The only profile write in this room is the host's own
 ## slot settings, through `profile_session` (see `set_slot_settings()`).
@@ -27,7 +28,6 @@ static var profile_session: ProfileSession
 
 const DEFAULT_COURSE_ID := "course.riviera_run"
 const DEFAULT_CAR_ID := "car.sparrow"
-const PROFILE_FINGERPRINT_PREFIX := "device:"
 
 enum Code {
 	NONE, INVALID_CATALOG, INVALID_PROFILE, UNKNOWN_DEVICE, NOT_HOST,
@@ -101,16 +101,12 @@ func attach_device(p_device) -> Dictionary:
 			break
 	if known:
 		return _failure(Code.UNKNOWN_DEVICE, "device is already attached")
-	var preset := BindingPreset.for_device(p_device.kind)
-	var fingerprint := _fingerprint(p_device)
-	if profile["control_presets"].has(fingerprint):
-		var stored: Variant = profile["control_presets"][fingerprint]
-		var kind := PlayerRoster.Device.DeviceKind.KEYBOARD if stored["device_kind"] == "keyboard" else PlayerRoster.Device.DeviceKind.GAMEPAD
-		var restored := BindingPreset.from_bindings(kind, stored["bindings"], float(stored["deadzone"]), float(stored["sensitivity"]))
-		if restored == null:
-			return _failure(Code.INVALID_PROFILE, "stored control preset is invalid")
-		preset = restored
-	var code: int = router.connect_with_preset(p_device, preset)
+	# The device's own stored preset, else the profile's preset for its kind
+	# (the Controls panel's), else the defaults.
+	var found := ControlPresetsScript.for_device(profile, p_device)
+	if not found.ok:
+		return _failure(Code.INVALID_PROFILE, "stored control preset is invalid")
+	var code: int = router.connect_with_preset(p_device, found.preset)
 	if code != InputRouter.Refusal.NONE:
 		return _failure(Code.ROSTER_REFUSED, InputRouter.refusal_name(code))
 	return _success("device attached")
@@ -469,10 +465,6 @@ func _device_by_id(p_id: String) -> PlayerRoster.Device:
 
 func _owned(p_slot: int) -> bool:
 	return p_slot >= 0 and p_slot < PlayerRoster.MAX_PLAYERS and router.roster().device_at(p_slot) != null
-
-
-func _fingerprint(p_device) -> String:
-	return PROFILE_FINGERPRINT_PREFIX + p_device.id() + ":" + p_device.guid
 
 
 func _valid_catalog(value: Array, id_key: String, revision_key: String) -> bool:

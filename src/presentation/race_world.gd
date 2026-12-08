@@ -19,6 +19,8 @@ const Motor := preload("res://src/simulation/arcade_motor.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const ControllerMap := preload("res://src/input/controller_map.gd")
 const SlotControls := preload("res://src/input/one_slot_controls.gd")
+const SoloBindings := preload("res://src/input/solo_race_bindings.gd")
+const Labels := preload("res://src/input/binding_labels.gd")
 ## Bounded local slot: device 0 only, standard-layout buttons.
 const CONTROLLER_DEVICE := 0
 const Planner := preload("res://src/race/classic_planner.gd")
@@ -106,7 +108,10 @@ enum ButtonSet { RACING, RESULTS, MENU_ONLY }
 ## screen a fresh R / Y press races again and Escape / Back returns to the
 ## menu, so a reset hold carried over from the race never races again. A
 ## local race reads each seat's own device preset; only the host's device
-## resumes and drives the menus. Solo keys are the InputMap actions below.
+## resumes and drives the menus. Solo keys and pad buttons follow the
+## profile's control presets (SoloRaceBindings), these defaults without one.
+## Prompts name the remapped binding of the active device: the local host's
+## device, or the solo device used last (BindingLabels).
 
 var simulation: Simulation = null
 var progress: CourseProgress.Progress = null
@@ -205,6 +210,10 @@ var _keyboard_slot: OneSlotControls = SlotControls.new()
 var _solo_reset_gate := ResetHoldGate.new()
 var _solo_reset_sample := DriverCommand.create()
 var _controller_buttons: Dictionary = {}
+## The solo race's keys and pad buttons, from the profile's control presets.
+var _solo_bindings: SoloBindings = null
+## Solo prompts follow the device used last: the keyboard until the pad is.
+var _solo_prompt_gamepad := false
 var _controller_last_error := ""
 ## Set by a device-0 disconnect until it reconnects: stale axis values are
 ## never sampled from a pad that is gone.
@@ -273,7 +282,7 @@ var _cosmetic_visibility_record_count := 0
 
 func _ready() -> void:
 	_ensure_input_actions()
-	if not _initialize():
+	if not setup_error.is_empty() or not _initialize():
 		_teardown_audio()
 		push_error("RaceWorld setup failed: " + setup_error)
 		return
@@ -290,23 +299,13 @@ func _ready() -> void:
 
 
 func _ensure_input_actions() -> void:
-	# R is both the in-race reset hold and the results screen's race again;
-	# the two never apply at the same time (see the control set above).
-	var bindings := {
-		"race_left": [KEY_LEFT, KEY_A], "race_right": [KEY_RIGHT, KEY_D],
-		"race_throttle": [KEY_UP, KEY_W], "race_brake": [KEY_DOWN, KEY_S],
-		"race_handbrake": [KEY_SPACE], "race_pause": [KEY_ESCAPE],
-		"race_reset": [KEY_R], "race_camera": [KEY_C], "race_rear_view": [KEY_SHIFT],
-		"race_rematch": [KEY_R], "race_toggle_ghost": [KEY_G],
-	}
-	for action: String in bindings:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-		for key: int in bindings[action]:
-			var event := InputEventKey.new()
-			event.physical_keycode = key
-			if not InputMap.action_has_event(action, event):
-				InputMap.action_add_event(action, event)
+	# The reset keys are both the in-race reset hold and the results screen's
+	# race again; the two never apply at the same time (see the control set
+	# above). A stored preset that does not validate refuses the race.
+	_solo_bindings = SoloBindings.for_race(_solo_profile if not _solo_profile.is_empty() else Presentation.profile_snapshot, CONTROLLER_DEVICE)
+	_solo_bindings.apply_to_input_map()
+	if not _solo_bindings.error.is_empty():
+		setup_error = "Controls refused: " + _solo_bindings.error
 
 
 func _initialize() -> bool:
@@ -2632,14 +2631,6 @@ func _is_running() -> bool:
 		and simulation.state.phase == Simulation.RaceState.Phase.RUNNING
 
 
-## A local race whose host plays with a controller shows controller hints.
-func _gamepad_host() -> bool:
-	if _local_controls == null:
-		return false
-	var host_device := _local_controls.device_for_slot(_local_controls.roster().host_slot())
-	return host_device != null and host_device.kind == PlayerRoster.Device.DeviceKind.GAMEPAD
-
-
 func _show_finish_results(entries: Array, human: Dictionary = {}, payout: String = "") -> void:
 	var lines: Array[String] = ["%s - RESULTS" % _course_display_name.to_upper()]
 	if local_config == null and not human.is_empty() and str(human.get("status", "")) != STATUS_FINISHED:
@@ -2797,9 +2788,8 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 	for child in _buttons.get_children():
 		_buttons.remove_child(child)
 		child.queue_free()
-	var gamepad_host := _gamepad_host()
 	if button_set == ButtonSet.RACING:
-		var pause_button := _add_button("Pause / Resume (Start)" if gamepad_host else "Pause / Resume (Esc)", "pause")
+		var pause_button := _add_hint_button("Pause / Resume", "pause", "pause")
 		# The open leave confirm keeps its own focus.
 		if paused and not _confirm_open:
 			pause_button.grab_focus()
@@ -2848,19 +2838,65 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 			_add_button("Retry Save", "retry_save")
 			_add_button("Export Result", "export_result")
 		elif _cup_session == null and not _career_round_done() and not _blocks_profile_events():
-			var retry_label := "Rematch (R)"
+			var retry_label := "Rematch"
 			if _active_event.mode == "career":
-				retry_label = "Retry Round (R)"
+				retry_label = "Retry Round"
 			elif _time_attack != null or _arcade_rush != null:
-				retry_label = "Retry (R)"
-			_add_button("Rematch (Y)" if gamepad_host else retry_label, "rematch")
+				retry_label = "Retry"
+			_add_hint_button(retry_label, "rematch", "reset")
 	var destination := "Return to Menu"
 	if button_set == ButtonSet.RESULTS and _cup_session != null and not _cup_ended_without_scoring \
 			and not local_cup_context.get("result", {}).is_empty():
 		destination = "Return to Lobby"
-	# In a live race Escape pauses; the keyboard leaves through this button.
-	var hint := " (Back)" if gamepad_host else ("" if button_set == ButtonSet.RACING else " (Esc)")
-	_add_button(destination + hint, "menu")
+	# In a live race the pause key pauses; the keyboard leaves through this button.
+	_add_hint_button(destination, "menu", "leave_racing" if button_set == ButtonSet.RACING else "leave")
+
+
+## A flow button whose prompt names the active device's binding; the base
+## text and hint kind stay on the button so `_refresh_prompts()` can rename it.
+func _add_hint_button(p_text: String, p_action: String, p_hint: String) -> Button:
+	var button := _add_button(p_text + _hint(p_hint), p_action)
+	button.set_meta(&"hint", [p_text, p_hint])
+	return button
+
+
+## The prompt for a flow control on the active device's preset: the local
+## host's seat preset, or the solo preset of the device used last.
+func _hint(p_kind: String) -> String:
+	var preset: BindingPreset = _solo_bindings.preset_for(_solo_prompt_gamepad) if _solo_bindings != null else null
+	if _local_controls != null:
+		var host := _local_controls.device_for_slot(_local_controls.roster().host_slot())
+		preset = _local_controls.router().preset_for(host) if host != null else null
+	return Labels.flow_hint(p_kind, preset)
+
+
+## Solo prompts follow the device used last: a key press, or a button or a
+## deliberate stick or trigger movement of the solo pad.
+func _note_solo_prompt_device(event: InputEvent) -> void:
+	var gamepad := _solo_prompt_gamepad
+	if event is InputEventKey and event.pressed:
+		gamepad = false
+	elif event is InputEventJoypadButton and event.pressed and event.device == CONTROLLER_DEVICE:
+		gamepad = true
+	elif event is InputEventJoypadMotion and event.device == CONTROLLER_DEVICE and absf(event.axis_value) >= 0.5:
+		gamepad = true
+	if gamepad == _solo_prompt_gamepad:
+		return
+	_solo_prompt_gamepad = gamepad
+	_refresh_prompts()
+
+
+## Rename the visible prompts in place, so focus stays where it is.
+func _refresh_prompts() -> void:
+	var hinted: Array[Node] = []
+	if _confirm_keep != null:
+		hinted.append(_confirm_keep)
+	if _buttons != null:
+		hinted.append_array(_buttons.get_children())
+	for node in hinted:
+		if node is Button and node.has_meta(&"hint"):
+			var hint: Array = node.get_meta(&"hint")
+			(node as Button).text = String(hint[0]) + _hint(String(hint[1]))
 
 
 func _update_status() -> void:
@@ -2928,6 +2964,8 @@ func _career_prefix() -> String:
 
 
 func _input(event: InputEvent) -> void:
+	if _local_controls == null:
+		_note_solo_prompt_device(event)
 	# Pairing needs A releases and must see A before a focused button consumes it.
 	if _initialized and _local_controls != null and event is InputEventJoypadButton \
 			and _handle_device_replacement_input(event):
@@ -2950,11 +2988,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			and event.button_index == ControllerMap.JOY_BUTTON_A and _pause_menu_pad_accept(event):
 		return
 	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE:
-		var action := ControllerMap.action_for_button(event.button_index)
+		var action := _solo_bindings.action_for_button(event.button_index)
 		if action.is_empty():
 			return
-		_controller_buttons[action] = event.pressed
-		if not event.pressed:
+		_controller_buttons[action] = _solo_bindings.button_level(action, event.button_index, event.pressed, CONTROLLER_DEVICE)
+		if not _controller_buttons[action]:
 			_controller_buttons.erase(action)
 		# Y and RB are levels sampled by the fixed tick; only their presses
 		# that mean something else on this screen are handled here.
@@ -3296,8 +3334,9 @@ func _open_abandon_confirm() -> void:
 	_clear_held_input()
 	# The safe choice names where it goes: racing, when Back opened the confirm
 	# over a live race, or the pause menu it was opened from.
-	_confirm_keep.text = ("Keep Racing" if _resume_on_confirm_cancel else "Back to Pause Menu") \
-		+ (" (Back)" if _gamepad_host() else " (Esc)")
+	var keep := "Keep Racing" if _resume_on_confirm_cancel else "Back to Pause Menu"
+	_confirm_keep.set_meta(&"hint", [keep, "leave"])
+	_confirm_keep.text = keep + _hint("leave")
 	_confirm.visible = true
 	_confirm_keep.grab_focus()
 	_sync_audio_state()

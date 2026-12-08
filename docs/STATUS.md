@@ -2602,3 +2602,27 @@ shard, with the three labs at 70, 40 and 164 s. DeepSeek passed round
 1 with minors; StepFun's one important finding was refuted with an engine
 probe, and the minors are recorded as open.
 [Evidence](evidence/hosted-hang-20261207.md).
+
+Control remapping and device prompts: a Controls button beside the
+profile slot opens a panel that remaps every action of the keyboard
+preset and the controller preset, with swaps instead of duplicates,
+reserved menu keys and buttons, Restore Defaults, and a save on every
+change through the profile session. Solo races in every mode, local lobby
+seats and the Driving Lab tutorial read the saved presets; without one
+they use the same keys and buttons as before. Race prompts name the
+remapped binding of the device used last (solo) or of the host seat
+(local). A saved preset that holds a code no desktop key or button can
+send is refused in the menu with a message, and the panel offers Repair
+Saved Controls. Pad sticks and triggers, deadzone and sensitivity are not
+remappable, a replacement controller in a local race uses the defaults
+until the next race, and only Controls in the main menu works with a
+controller. Default bindings leave every race trace and lab digest
+unchanged. All checks use synthetic input in headless Godot: no
+controller or keyboard hardware, no person has used the panel, non-US
+layouts were checked only by one macOS probe with a layout that swaps Y
+and Z, and a save refused because a race result is pending was not
+exercised end to end. StepFun and DeepSeek reviewed four rounds; the
+fourth passed with one declined minor. StepFun's important findings on
+rounds 1 to 3 were applied, one lobby finding and one minor were refuted
+with evidence, and the declined minors are recorded.
+[Evidence](evidence/remap-20261207.md).
