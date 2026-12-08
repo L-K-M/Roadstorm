@@ -33,3 +33,27 @@ signature scans establish the listed resources in these packages.
 The exact linked third-party component set, any font resources stored
 in other formats, and complete shipped-asset provenance still need
 reconciliation against the final release packages.
+
+## Windows 11 desktop host
+
+The published Windows x86-64 ZIP ran on Windows 11 Pro build 26100.
+Its SHA-256 on the target was
+`e7e033920fe6aab91f374c8acfd885f48d9a6f90c948fc5154170d82dd52cfa5`,
+matching the GitHub asset and the verified dry run. Both the extracted
+executable and its adjacent PCK matched the manifest hashes.
+
+Python on the host was a Microsoft Store alias. A private PowerShell
+runner performed the native boot, race-save, readback and offline
+Licenses phases with the same expected counts and sealed profile
+canary as the repository runner. The three phases passed 10, 5 and 5
+checks. The two canary files retained their hashes with no new sibling.
+The game's user directory was observed under the scratch `APPDATA`.
+The pinned Windows engine resolves that data path from this variable.
+[Godot Windows path implementation](https://github.com/godotengine/godot/blob/4.7.2-stable/platform/windows/os_windows.cpp#L2251-L2259).
+
+A separate 40-frame launch reached the menu and exited 0 with OpenGL
+3.3 Compatibility on the NVIDIA GeForce RTX 4090, driver 621.47. This
+was Windows session 0 over SSH and reported that it could not request
+the display timeout override. Visible presentation, input, audio and
+full-lap performance on the Windows desktop remain open. Evidence and
+the PowerShell harness are in `work/agents/dev2-windows11-journey/`.

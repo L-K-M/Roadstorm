@@ -2835,3 +2835,10 @@ of contact present. All six paired full races finish with eight cars on
 each tree. Recoveries go from 63 to 55 and both kinematic trace chains
 match. StepFun and Mistral Large 4 passed. Jolt remains opt-in.
 [Evidence](evidence/jolt-drift-contact-20261208.md).
+
+The published dev.2 archive passed its native journey on Windows 11 Pro
+build 26100. The ZIP, executable and PCK hashes matched, and the 10 race,
+5 save-readback and 5 Licenses checks preserved both canary files. A
+separate renderer launch reached the menu with OpenGL Compatibility
+on the RTX 4090 in SSH session 0. Interactive Windows checks remain open.
+[Evidence](evidence/dev2-package-audit-20261208.md#windows-11-desktop-host).
