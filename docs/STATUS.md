@@ -2827,3 +2827,11 @@ uses the existing safe-anchor retry after every body rolls back. The six
 Emerald exercises the new recovery once. Both scoped reviews passed.
 The 4 ms p99 gate remains open.
 [Evidence](evidence/jolt-overlapping-commit-20261208.md).
+
+Jolt drift contact now comes from committed wall and car witnesses. The
+next tick's drift proposal uses those contacts. The Riviera regression
+observes 3,280 mismatches before the fix and zero after, with both kinds
+of contact present. All six paired full races finish with eight cars on
+each tree. Recoveries go from 63 to 55 and both kinematic trace chains
+match. StepFun and Mistral Large 4 passed. Jolt remains opt-in.
+[Evidence](evidence/jolt-drift-contact-20261208.md).

@@ -959,6 +959,7 @@ func _reset_drift(p_runtime: CarRuntime) -> void:
 		p_runtime.executed_command.brake)
 	p_runtime.drift_phase = DriftPhase.DriftPhaseModel.Phase.GRIP
 	p_runtime.drift_event = DriftPhase.DriftPhaseModel.Event.NONE
+	p_runtime.drift_contact = false
 	p_runtime.drift_blend = 0.0
 	p_runtime.previous_forward_speed_m_s = p_runtime.car.forward_speed_m_s()
 
@@ -978,7 +979,7 @@ func _proximity_pairs() -> Array:
 			if absf(traffic_distances[first] - traffic_distances[second]) <= CONTACT_DISTANCE_M and absf(a.lateral_m - b.lateral_m) <= CONTACT_DISTANCE_M:
 				a.proximity_ticks += 1
 				b.proximity_ticks += 1
-				if drift_phase_revision != 0:
+				if drift_phase_revision != 0 and jolt_backend == null:
 					a.drift_contact = true
 					b.drift_contact = true
 				pairs.append([ids[first], ids[second]])

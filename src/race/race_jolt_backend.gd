@@ -792,6 +792,7 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 			runtime.car = motor_states[id]
 			if sim.drift_phase_revision != 0:
 				sim._commit_drift(runtime, drift_states[id])
+				runtime.drift_contact = result.commit_result.has_wall_contact
 			runtime.car.position_m = Vector2(next_lateral, next_station)
 			var body_forward := -result.final_transform.basis.z
 			runtime.car.heading_rad = wrapf(atan2(body_forward.x, -body_forward.z) - float(frame["heading"]), -PI, PI)
@@ -832,6 +833,7 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 		# A manual reset is the same rule recovery (RaceSimulation header).
 		var manual: bool = sim.has_manual_reset_request(str(id))
 		if decision.shortcut_penalty == RaceRules.PENALTY_RESET or decision.stuck or manual or p_stuck_resets.has(id):
+			recovered[id] = true
 			manual_resets += int(manual)
 			sim._recover(participant, runtime, decision)
 			var error := place_on_route(str(id), runtime.station_m, runtime.lateral_m)
@@ -853,6 +855,15 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 		_profiler.lap(TickProfiler.Phase.STATE_ADVANCE)
 	if not bool(advanced.get("ok", false)):
 		return advanced
+	if sim.drift_phase_revision != 0:
+		# These contacts belong to the committed motion, so they affect the
+		# next drift proposal. A racer recovered this tick starts fresh.
+		for witness in last_result.pair_witnesses:
+			var contact := witness.contact
+			if not recovered.has(contact.id_a):
+				sim.cars[contact.id_a].drift_contact = true
+			if not recovered.has(contact.id_b):
+				sim.cars[contact.id_b].drift_contact = true
 	sim._finish_manual_resets(manual_resets)
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
