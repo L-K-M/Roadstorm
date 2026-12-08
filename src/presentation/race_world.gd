@@ -2976,7 +2976,6 @@ func _refresh_prompts() -> void:
 
 
 func _update_status() -> void:
-	var snap := simulation.state.snapshot()
 	if flow.snapshot()["state"] == Flow.State.RESULTS:
 		_status.text = "RESULTS  |  Attempt %d" % attempt_id
 		if not _local_notice.is_empty():
@@ -3006,17 +3005,16 @@ func _update_status() -> void:
 		else:
 			_status.text = "RUN-UP   Cross the start line"
 		return
-	var host_id := _host_participant()
-	var runtime: Simulation.CarRuntime = simulation.cars[host_id]
-	var participant := simulation.state.participant(host_id)
-	var rank := simulation.state.ranking().find(host_id) + 1
-	var countdown := maxi(0, int(snap["countdown_ticks_remaining"]))
 	if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
+		var countdown := maxi(0, simulation.state.countdown_ticks_remaining)
 		_status.text = "%sGET READY  %d" % [_career_prefix(), ceili(float(countdown) / 60.0)]
 	elif simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+		var host_id := _host_participant()
+		var participant := simulation.state.participant(host_id)
 		if _active_event.mode == "practice":
 			_status.text = "PRACTICE    FREE LAP %d    ATTEMPT %d" % [int(participant.lap_index) + 1, attempt_id]
 			return
+		var rank := simulation.state.ranking().find(host_id) + 1
 		# lap_index counts completed laps, so a finished car would read N+1.
 		var laps := maxi(1, int(simulation.state.laps))
 		var lap := clampi(int(participant.lap_index) + 1, 1, laps)

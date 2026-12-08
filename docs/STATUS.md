@@ -2784,3 +2784,13 @@ the running tutorial and at its paused completion. These captures use
 synthetic keys. StepFun and Mistral Large 4 passed the scoped checkpoint.
 [StepFun review](../review/implementation/solo-hud-layout-stepfun-step-5-20261208.md)
 and [Mistral review](../review/implementation/solo-hud-layout-mistral-large-4-20261208.md).
+
+Race status updates read the countdown directly and skip ranking when
+the label does not display it. The old and new formatters emitted
+identical text at each instrumented call in seven isolated labs covering
+UI flow, Practice, Arcade Rush, Time Attack, Quick Race, Career and
+Local Cup. StepFun and GLM 5.3 Flash passed the checkpoint. The
+optimization removes work per tick. The Jolt whole-tick budget still
+needs measurement.
+[StepFun review](../review/implementation/solo-hud-status-stepfun-step-5-20261208.md)
+and [GLM review](../review/implementation/solo-hud-status-glm-5.3-flash-20261208.md).
