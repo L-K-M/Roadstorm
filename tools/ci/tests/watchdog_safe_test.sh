@@ -301,10 +301,14 @@ EOF
 		;;
 	ready-write-failure | ready-write-failure-signal)
 		# Delay and fail only the child's readiness write. A timer must not
-		# have started before a failed readiness handshake.
+		# have started before a failed readiness handshake. The marker shows
+		# that the write was attempted. The 1.5 s delay leaves the signal
+		# case's signaller room to be descheduled and stays well inside the
+		# owner's readiness wait (500 polls, at least 5 s).
 		printf() {
 			if [ "${1:-}" = 'ready\n' ]; then
-				command sleep 0.3
+				: >"$WATCHDOG_TEST_CASE/ready-write-started"
+				command sleep 1.5
 				return 1
 			fi
 			command printf "$@"
@@ -314,8 +318,20 @@ EOF
 			exec sleep 2
 		}
 		if [ "$WATCHDOG_TEST_MODE" = ready-write-failure-signal ]; then
+			# Signal once the readiness write has started, so TERM lands
+			# while the owner waits for readiness. A fixed delay could land
+			# before the fork, testing nothing, or after the failed handshake
+			# had ended the worker. Bounded at 5 s; if the write never starts,
+			# the missing marker fails the case.
 			_wtt_worker_pid=$$
-			( command sleep 0.1; command kill -TERM "$_wtt_worker_pid" ) &
+			(
+				_wtt_i=0
+				while [ ! -e "$WATCHDOG_TEST_CASE/ready-write-started" ] && [ "$_wtt_i" -lt 100 ]; do
+					command sleep 0.05
+					_wtt_i=$((_wtt_i + 1))
+				done
+				command kill -TERM "$_wtt_worker_pid"
+			) &
 			trap '_ci_stop_watchdog; _ci_exit_on_signal 143' TERM
 		fi
 		ci_run_bounded 2 sh -c 'exec sleep 2'
@@ -330,12 +346,27 @@ EOF
 		exit 0
 		;;
 	start-interrupted)
+		# The signal must land while the watchdog child initializes. A fixed
+		# delay raced the owner's watchdog preparation on a slow runner: a
+		# signal before the fork leaves no watchdog to wait for (hosted run
+		# 47993771335). So signal once the child has started, bounded at 5 s;
+		# if it never starts, the missing marker below fails the case. The
+		# 1.5 s initialization leaves the signaller room to be descheduled and
+		# stays well inside the owner's readiness wait (500 polls, at least 5 s).
 		_ci_close_lock_fds() {
-			command sleep 0.6
+			: >"$WATCHDOG_TEST_CASE/watchdog-starting"
+			command sleep 1.5
 			: >"$WATCHDOG_TEST_CASE/watchdog-initialized"
 		}
 		_wtt_worker_pid=$$
-		( command sleep 0.1; command kill -TERM "$_wtt_worker_pid" ) &
+		(
+			_wtt_i=0
+			while [ ! -e "$WATCHDOG_TEST_CASE/watchdog-starting" ] && [ "$_wtt_i" -lt 100 ]; do
+				command sleep 0.05
+				_wtt_i=$((_wtt_i + 1))
+			done
+			command kill -TERM "$_wtt_worker_pid"
+		) &
 		trap '_ci_stop_watchdog; _ci_exit_on_signal 143' TERM
 		_ci_start_watchdog "$$" 2 1
 		exit 0
@@ -388,6 +419,7 @@ EOF
 		printf 'run\n' >"$_CI_WATCHDOG_STOP" || exit 2
 		(
 			trap '' TERM
+			: >"$WATCHDOG_TEST_CASE/fake-watchdog-ready"
 			command sleep 4 &
 			_wtt_child=$!
 			command wait "$_wtt_child"
@@ -395,6 +427,15 @@ EOF
 		) &
 		_CI_WATCHDOG_PID=$!
 		printf '%s\n' "$_CI_WATCHDOG_PID" >"$WATCHDOG_TEST_CASE/watchdog.pid"
+		# The stop below sends TERM at once. A fake watchdog scheduled late on
+		# a loaded host would die of it before ignoring it, leaving one
+		# uninterrupted wait. So stop it only once it ignores TERM, bounded at
+		# 5 s; if it never gets there, the wait checks below fail the case.
+		_wtt_i=0
+		while [ ! -e "$WATCHDOG_TEST_CASE/fake-watchdog-ready" ] && [ "$_wtt_i" -lt 100 ]; do
+			command sleep 0.05
+			_wtt_i=$((_wtt_i + 1))
+		done
 		_wtt_cleanup() {
 			if [ -n "${_wtt_signal_pid:-}" ]; then
 				command wait "$_wtt_signal_pid" 2>/dev/null
@@ -612,8 +653,11 @@ else
 	wait "$_owner_die_worker" 2>/dev/null || :
 	_fail_detail "owner-death worker did not reach watchdog readiness"
 fi
+# The watchdog leaves through its writer gate, bounded at 500 polls of
+# `sleep 0.01`, which take far longer than 5 s on a loaded host. Wait up to
+# 60 s for it so the bound below tests "never exits", not host speed.
 _i=0
-while [ ! -e "$_owner_die/watchdog-exited" ] && [ "$_i" -lt 100 ]; do
+while [ ! -e "$_owner_die/watchdog-exited" ] && [ "$_i" -lt 600 ]; do
 	sleep 0.1
 	_i=$((_i + 1))
 done
@@ -670,6 +714,9 @@ for _ready_mode in ready-write-failure ready-write-failure-signal; do
 	[ "$_ready_mode" != ready-write-failure-signal ] || _ready_expected=143
 	if [ "$_ready_rc" -ne "$_ready_expected" ] || [ -e "$_ready_case/timer-started" ]; then
 		_fail_detail "$_ready_mode left a timer or lost the failure/signal status"
+	fi
+	if [ ! -e "$_ready_case/ready-write-started" ]; then
+		_fail_detail "$_ready_mode never attempted the readiness write"
 	fi
 done
 

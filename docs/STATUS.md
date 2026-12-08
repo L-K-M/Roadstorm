@@ -2648,3 +2648,22 @@ human has looked at or played the result. StepFun's important finding
 (the Metro ship cut through the quay) was fixed in round 2, and both
 reviewers passed round 2 with minors, which are recorded.
 [Evidence](evidence/spectacles-courses-20261208.md).
+
+CI flake sources: two checks that could fail on the hosted runner with no
+defect behind them are fixed, with changes only under `tools/ci/` and in
+one workflow comment. The extended `grip_drift_full` lab took 1386 to
+2091 s in six hosted runs against a 2400 s limit; its limit is now
+3600 s, which moves a few rows between the five balanced shards. The
+tooling self-test's watchdog case that failed push CI on `659240a` sent
+its signal after a fixed 0.1 s, which on a slow runner landed before the
+watchdog existed; it now signals once the watchdog child has started.
+Three more timing assumptions in the same test, found while checking the
+fix, are also removed: a 10 s wait for the watchdog to leave now waits up
+to 60 s, a fake watchdog is stopped only once it ignores TERM, and a
+signal meant for a failing readiness write waits until that write has
+started. Each race was reproduced by slowing one step and passes with
+the fix, 60 of 60 loop runs passed on a loaded host, `ci.sh all` passes
+with 344 of 344 self-test cases, and no `ci.sh` code changed. The new
+shard split and the fixed test have not run on the hosted runner yet.
+StepFun and DeepSeek passed three review rounds with minors only, which
+are recorded. [Evidence](evidence/ci-margins-20261208.md).

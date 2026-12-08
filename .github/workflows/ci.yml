@@ -316,9 +316,11 @@ jobs:
   # one shard, balanced on the registry timeouts. On 47819258067's durations
   # the shards hold 44 to 63 minutes of lab time each (about 78 at most if the
   # three timed-out labs ran to completion at 6.9x), and no shard's lab phase
-  # can outlast its sum of per-lab timeouts, 145 to 147 minutes. This is
-  # the only job with a job-level condition; the tooling self-test
-  # (tools/ci/tests/run_tests.sh) requires that export-preparation has none.
+  # can outlast its sum of per-lab timeouts, 150 to 152 minutes since
+  # grip_drift_full's limit rose to 3600 s
+  # (docs/evidence/ci-margins-20261208.md). This is the only job with a
+  # job-level condition; the tooling self-test (tools/ci/tests/run_tests.sh)
+  # requires that export-preparation has none.
   labs-extended:
     name: ${{ matrix.leg }} labs (nightly or on demand)
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.extended_labs)
