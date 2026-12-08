@@ -305,6 +305,16 @@ func get_hud_scale() -> float:
 	return _hud_scale
 
 
+## Scaled content rectangle in this HUD's local coordinates: the base margin
+## offset plus the scaled base content size, exactly what `_apply_layout`
+## gives `$Contents`. Solo slots place neighbouring HUD elements (status,
+## results, confirm panel, flow buttons) against it instead of duplicating
+## the private layout constants. Pure over `_hud_scale`, so it is safe to
+## call before `_ready`.
+func get_contents_rect() -> Rect2:
+	return Rect2(Vector2(BASE_MARGIN, BASE_MARGIN) * _hud_scale, BASE_CONTENT_SIZE * _hud_scale)
+
+
 func get_last_units() -> int:
 	return _last_units
 
@@ -418,8 +428,9 @@ func _clear_display() -> void:
 
 func _apply_layout() -> void:
 	var scale := _hud_scale
-	_contents.position = Vector2(BASE_MARGIN, BASE_MARGIN) * scale
-	_contents.size = BASE_CONTENT_SIZE * scale
+	var content_rect := get_contents_rect()
+	_contents.position = content_rect.position
+	_contents.size = content_rect.size
 	_place(_speed_label, SPEED_RECT, scale, SPEED_FONT_SIZE)
 	_place(_unit_label, UNIT_RECT, scale, UNIT_FONT_SIZE)
 	_place(_gear_label, GEAR_RECT, scale, GEAR_FONT_SIZE)

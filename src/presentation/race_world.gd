@@ -42,6 +42,14 @@ const LocalCupCore := preload("res://src/progression/local_cup.gd")
 const LOCAL_LOBBY_PATH := "res://scenes/lobby.tscn"
 const Minimap := preload("res://src/presentation/race_minimap.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
+
+## Solo HUD neighbours (RaceStatus, Results, AbandonConfirm, FlowButtons) sit
+## this far from the SpeedHud content rect edges. 44/32 px reproduce the base
+## layout's gaps at scale 1.0 (status x 420 over content edge 376, buttons
+## y 220 over content bottom 188), so the unscaled and split-screen layouts
+## are pixel-identical while the 1.5 widget clears them.
+const OVERLAY_GAP_X := 44.0
+const OVERLAY_GAP_Y := 32.0
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 const Director := preload("res://src/audio/audio_director.gd")
 const MixPlayer := preload("res://src/audio/audio_mix_player.gd")
@@ -856,6 +864,7 @@ func _apply_solo_settings() -> void:
 		camera_rig.set_fov_preference(mode, _solo_settings.fov_deg)
 	camera_rig.select_mode(maxi(0, Rig.MODE_NAMES.find(_solo_settings.camera_mode)) as Rig.Mode)
 	speed_hud.set_hud_scale(_solo_settings.hud_scale)
+	_layout_solo_overlays()
 	if _tutorial != null:
 		_tutorial.set_hud_scale(_solo_settings.hud_scale)
 	_keyboard_slot.configure(SlotControls.DEFAULT_STEER_DEADZONE, SlotControls.DEFAULT_STEER_SENSITIVITY,
@@ -1247,7 +1256,6 @@ func _initialize_hud() -> bool:
 	_minimap.offset_bottom = 176.0
 	_status = Label.new()
 	_status.name = "RaceStatus"
-	_status.position = Vector2(420, 18)
 	_status.theme = _race_ui_theme
 	_status.add_theme_font_size_override("font_size", 28)
 	_status.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -1255,7 +1263,6 @@ func _initialize_hud() -> bool:
 	_hud_layer.add_child(_status)
 	_buttons = VBoxContainer.new()
 	_buttons.name = "FlowButtons"
-	_buttons.position = Vector2(20, 220)
 	_buttons.theme = _race_ui_theme
 	_buttons.add_theme_constant_override("separation", 6)
 	_hud_layer.add_child(_buttons)
@@ -1263,14 +1270,28 @@ func _initialize_hud() -> bool:
 	_initialize_abandon_confirm()
 	_results = Label.new()
 	_results.name = "Results"
-	_results.position = Vector2(420, 90)
 	_results.theme = _race_ui_theme
 	_results.add_theme_font_size_override("font_size", 22)
 	_results.add_theme_color_override("font_outline_color", Color.BLACK)
 	_results.add_theme_constant_override("outline_size", 4)
 	_results.visible = false
 	_hud_layer.add_child(_results)
+	_layout_solo_overlays()
 	return true
+
+
+## Places the solo HUD neighbours against the live SpeedHud content rect so
+## the status line, results, abandon confirm and pause controls stay clear of
+## the speed widget at every supported HUD scale. Runs once in
+## `_initialize_hud` at the base scale and again from `_apply_solo_settings`
+## after setting the solo HUD scale. LocalRacePresentation lays out the
+## individual split-screen HUDs.
+func _layout_solo_overlays() -> void:
+	var hud_edge := speed_hud.get_contents_rect().end
+	_status.position = Vector2(hud_edge.x + OVERLAY_GAP_X, 18.0)
+	_results.position = Vector2(hud_edge.x + OVERLAY_GAP_X, 90.0)
+	_confirm.position = Vector2(hud_edge.x + OVERLAY_GAP_X, 200.0)
+	_buttons.position = Vector2(20.0, hud_edge.y + OVERLAY_GAP_Y)
 
 
 ## The opening tutorial's panel over a solo Practice session. It reads the
@@ -1333,7 +1354,6 @@ func _add_button(text: String, action: String, parent: Container = null) -> Butt
 func _initialize_abandon_confirm() -> void:
 	_confirm = PanelContainer.new()
 	_confirm.name = "AbandonConfirm"
-	_confirm.position = Vector2(420, 200)
 	_confirm.theme = _race_ui_theme
 	_confirm.visible = false
 	_hud_layer.add_child(_confirm)

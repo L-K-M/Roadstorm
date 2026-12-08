@@ -2773,3 +2773,14 @@ banks, booleans and oversized coordinates without raising a float
 conversion exception. StepFun and Mistral Large 4 both passed the
 checkpoint, and all seven changed labs passed with the tutorial
 integrated. [Evidence](evidence/lab-pacing-nan-gate-20261208.md).
+
+Scaled solo HUD. Position the status line, results, abandon confirmation
+and pause controls using the speed panel's scaled bounds. The default
+and local split-screen positions match the prior layout. The geometry
+regression failed four checks on the old tree and passed all 20 on the
+change. The existing seat settings test passed all 61 checks. Inspected
+1920×928 and 1280×800 macOS captures show clearance at HUD scale 1.5 in
+the running tutorial and at its paused completion. These captures use
+synthetic keys. StepFun and Mistral Large 4 passed the scoped checkpoint.
+[StepFun review](../review/implementation/solo-hud-layout-stepfun-step-5-20261208.md)
+and [Mistral review](../review/implementation/solo-hud-layout-mistral-large-4-20261208.md).
