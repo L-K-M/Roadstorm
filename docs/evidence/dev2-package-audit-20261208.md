@@ -57,3 +57,21 @@ was Windows session 0 over SSH and reported that it could not request
 the display timeout override. Visible presentation, input, audio and
 full-lap performance on the Windows desktop remain open. Evidence and
 the PowerShell harness are in `work/agents/dev2-windows11-journey/`.
+
+## macOS quarantine assessment
+
+Downloaded the published macOS ZIP for `0.1.0-dev.2+4a4e8f09dd52`.
+Its SHA-256 matched `SHA256SUMS`. Marked the downloaded ZIP with a
+quarantine attribute, then extracted it with `ditto --qtn`, which
+retained quarantine on the app. On macOS 27.0.1 ARM64, strict code-sign
+verification passed for the universal bundle. Its signature is ad hoc
+and has no team identifier. The Gatekeeper assessment
+`spctl --assess --type execute --verbose=4` rejected it with exit 3.
+
+A LaunchServices probe with `--version` created an app process from an
+App Translocation path. The foreground catalog still reported Terminal.
+The wrapper timed out after 25 seconds and the probe process was
+terminated. The observed profile, backup and ghost bytes matched their
+pre-probe snapshots. The final release still needs a quarantined
+launch through the menu on a clean host. Raw results are in
+`work/agents/dev2-macos-quarantine/`.
