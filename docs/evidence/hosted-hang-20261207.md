@@ -370,5 +370,9 @@ Declined, open (minor):
   follow-ups. StepFun notes that `career_race` already awaits frames and
   that `race_world_car_selection` mostly steps the simulation directly.
 
-The hosted runner is verified only when a hosted labs run on this change
-passes.
+Hosted result: the dispatched five-shard labs run on `5abeeb2`
+(47971110805, Ubuntu x86-64) passed every extended shard (95 labs) and
+the fast tier (118 labs). `race_world` took 70 s, `controller_input` 40 s
+and `local_cup_rounds` 164 s, against 1,265 s for `local_cup_rounds` on
+`80afa9f` (47931859364). The quarantine leg failed only on its two known
+labs, `demonstration_corpus` and `learning_holdout`, as it is allowed to.

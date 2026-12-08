@@ -2596,8 +2596,9 @@ unchanged. In a Linux arm64 container they take 41, 22 and 94 s (base 123
 and 99 s, and 1,589 s for `local_cup_rounds` in the worker's run). Only lab
 code changed; the game advances at most 8 ticks per frame. Other labs with
 the same loop shape (`local_exhibition`, `course_practice`,
-`race_world_car_selection`, `career_race`) are not changed, and the hosted
-x86-64 runner is not yet verified with this change. DeepSeek passed round
+`race_world_car_selection`, `career_race`) are not changed. On the hosted
+x86-64 runner the five-shard run on `5abeeb2` (47971110805) passed every
+shard, with the three labs at 70, 40 and 164 s. DeepSeek passed round
 1 with minors; StepFun's one important finding was refuted with an engine
 probe, and the minors are recorded as open.
 [Evidence](evidence/hosted-hang-20261207.md).
