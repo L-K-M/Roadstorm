@@ -2794,3 +2794,11 @@ optimization removes work per tick. The Jolt whole-tick budget still
 needs measurement.
 [StepFun review](../review/implementation/solo-hud-status-stepfun-step-5-20261208.md)
 and [GLM review](../review/implementation/solo-hud-status-glm-5.3-flash-20261208.md).
+
+M4B development toolchain. The pinned CPython 3.11.9 source signature
+verified against the official release key. A private macOS ARM64 build
+and all 25 hash-locked wheels passed the installation audit. The real
+Godot bridge passed Gymnasium's checker and repeated the same seeded
+step digest without optimization. The production Jolt backend and
+handling freeze still gate the conditioned pilot.
+[Evidence](evidence/m4b-python3119-20261208.md).
