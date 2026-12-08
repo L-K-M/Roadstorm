@@ -47,6 +47,9 @@ const PENDING_DISCARD_TEXT := "Discard Result"
 const PENDING_DISCARD_CONFIRM_TEXT := "Confirm Discard (cannot be undone)"
 const QUIT_TEXT := "Quit"
 const PENDING_QUIT_CONFIRM_TEXT := "Quit and Lose Unsaved Result"
+const MENU_BODY_SCREEN_PX := 12.0
+const MENU_BUTTON_SCREEN_PX := 21.0
+const MENU_ACTION_SCREEN_PX := 18.0
 const PENDING_REFUSAL := "%s refused: an unsaved race result is pending. Retry Save, Export Result or Discard Result first."
 
 @onready var _profile_slot: OptionButton = %ProfileSlot
@@ -123,6 +126,8 @@ var _pending_discard_armed := ""
 ## Digest of the pending result a first Quit press warned about; a second
 ## press on the same result quits.
 var _quit_armed_digest := ""
+var _menu_font_sizes: Dictionary = {}
+var _menu_button_minima: Dictionary = {}
 
 
 func _ready() -> void:
@@ -171,9 +176,67 @@ func _ready() -> void:
 	_save_button.pressed.connect(_on_save_pressed)
 	_profile_slot.grab_focus()
 	_start_menu_music()
+	_prepare_responsive_layout()
 	# Stable ready marker, printed last so it proves _ready completed. The boot
 	# smoke wrapper and the exported-package launch probe require this exact line.
 	print("[menu] main menu ready")
+
+
+func _prepare_responsive_layout() -> void:
+	var panel := $Center/Panel as VBoxContainer
+	panel.theme = theme.duplicate() as Theme
+	# Keep the desktop sizes so resizing back restores the authored layout.
+	for label: Label in panel.find_children("*", "Label", true, false):
+		if not _garage_panel.is_ancestor_of(label) and label.has_theme_font_size_override("font_size"):
+			_menu_font_sizes[label] = label.get_theme_font_size("font_size")
+	for button: BaseButton in panel.find_children("*", "BaseButton", true, false):
+		if not _garage_panel.is_ancestor_of(button):
+			_menu_button_minima[button] = button.custom_minimum_size
+	get_window().size_changed.connect(_update_menu_layout, CONNECT_DEFERRED)
+	resized.connect(_center_visible_menu, CONNECT_DEFERRED)
+	panel.minimum_size_changed.connect(_center_visible_menu, CONNECT_DEFERRED)
+	_update_menu_layout.call_deferred()
+
+
+func _update_menu_layout() -> void:
+	if not is_inside_tree():
+		return
+	var canvas_scale := get_viewport().get_stretch_transform().get_scale()
+	var scale_factor := minf(canvas_scale.x, canvas_scale.y)
+	if scale_factor <= 0.0:
+		return
+	var panel := $Center/Panel as VBoxContainer
+	var compact := 16.0 * scale_factor < MENU_BODY_SCREEN_PX
+	var minimum_font := ceili(MENU_BODY_SCREEN_PX / scale_factor) if compact else 0
+	panel.theme.default_font_size = maxi(16, minimum_font)
+	var width := minf(880.0 / scale_factor, 0.84 * get_viewport_rect().size.x) if compact else 640.0
+	panel.custom_minimum_size.x = width
+	for label: Label in _menu_font_sizes:
+		label.add_theme_font_size_override("font_size", maxi(_menu_font_sizes[label], minimum_font))
+	for button: BaseButton in _menu_button_minima:
+		var base: Vector2 = _menu_button_minima[button]
+		var is_menu_action := button.get_parent() == panel and button != _save_button
+		var target := MENU_ACTION_SCREEN_PX if is_menu_action else MENU_BUTTON_SCREEN_PX
+		var width_floor := minf(216.0 / scale_factor, width) if compact and is_menu_action else 0.0
+		var height_floor := target / scale_factor if compact else 0.0
+		button.custom_minimum_size = Vector2(maxf(base.x, width_floor), maxf(base.y, height_floor))
+	_center_visible_menu()
+
+
+func _center_visible_menu() -> void:
+	if not is_inside_tree():
+		return
+	var center := $Center as ScrollContainer
+	var panel := $Center/Panel as VBoxContainer
+	var needed := panel.get_combined_minimum_size()
+	if needed.y > size.y:
+		needed.x += center.get_v_scroll_bar().get_combined_minimum_size().x
+	center.size = needed.min(size)
+	center.position = ((size - center.size) * 0.5).floor()
+	if needed.y > size.y:
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus != null and panel.is_ancestor_of(focus):
+			center.ensure_control_visible(focus)
 
 
 func _start_menu_music() -> void:
