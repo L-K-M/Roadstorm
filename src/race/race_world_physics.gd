@@ -31,6 +31,7 @@ enum Status {
 	REFUSED_STALE_PLAN,
 	REFUSED_COMMIT_DISCREPANCY,
 	FAILED_COMMIT,
+	REFUSED_OVERLAPPING_COMMIT_START,
 }
 
 class Config extends RefCounted:
@@ -305,6 +306,7 @@ class Session extends RefCounted:
 		body.collision_mask = config.static_collision_mask
 		var accepted := Vector3.ZERO
 		var worst_error := 0.0
+		var overlap_at_first_discrepancy := false
 		var first_wall := true
 		for plan in plans:
 			body.global_transform = Transform3D(plan.start_transform.basis, body.global_transform.origin)
@@ -317,7 +319,13 @@ class Session extends RefCounted:
 				if collision != null:
 					actual = collision.get_travel()
 				var predicted_end := before + segment.motion_m * segment.fraction
-				worst_error = maxf(worst_error, body.global_transform.origin.distance_to(predicted_end))
+				var error := body.global_transform.origin.distance_to(predicted_end)
+				if worst_error <= MAX_COMMIT_DISCREPANCY_M and error > MAX_COMMIT_DISCREPANCY_M:
+					# A cast can ignore a wall that already overlaps this segment's
+					# start. Diagnose it only after a collision proves a mismatch.
+					overlap_at_first_discrepancy = collision != null and _hull_overlaps(
+						Transform3D(body.global_transform.basis, before))
+				worst_error = maxf(worst_error, error)
 				accepted += actual
 				result.substeps += 1
 				if segment.contact:
@@ -342,7 +350,8 @@ class Session extends RefCounted:
 			result.accepted_motion_m = Vector3.ZERO
 			result.committed_transform = start_transform
 			result.remainder_m = last_plan.proposed_motion_m.length()
-			result.status = Status.REFUSED_COMMIT_DISCREPANCY
+			result.status = Status.REFUSED_OVERLAPPING_COMMIT_START if overlap_at_first_discrepancy \
+				else Status.REFUSED_COMMIT_DISCREPANCY
 			result.reason = "prediction/commit discrepancy %.6f m exceeds %.6f m" % [
 				worst_error, MAX_COMMIT_DISCREPANCY_M
 			]

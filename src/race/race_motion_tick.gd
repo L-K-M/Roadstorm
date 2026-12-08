@@ -31,6 +31,7 @@ enum Status {
 	REFUSED_PROBE,
 	REFUSED_FINAL_PLAN,
 	FAILED_COMMIT,
+	REFUSED_OVERLAPPING_COMMIT_START,
 }
 
 class CarInput extends RefCounted:
@@ -345,8 +346,9 @@ func tick(
 		if commit.status != RaceWorldPhysics.Status.COMMITTED:
 			_rollback(prepared)
 			result.rolled_back = true
-			return _refuse(result, Status.FAILED_COMMIT,
-				"%s: %s" % [car.id, commit.reason])
+			var refusal := Status.REFUSED_OVERLAPPING_COMMIT_START \
+				if commit.status == RaceWorldPhysics.Status.REFUSED_OVERLAPPING_COMMIT_START else Status.FAILED_COMMIT
+			return _refuse(result, refusal, "%s: %s" % [car.id, commit.reason])
 		if not car.body.global_transform.is_equal_approx(item.car_result.final_transform):
 			_rollback(prepared)
 			result.rolled_back = true

@@ -74,6 +74,20 @@ func _ready() -> void:
 		var first := from_committed[0] as RaceWorldPhysics.Plan
 		check(first.contact, "its cast sees the wall")
 
+
+	case_id = "overlapping_commit_rolled_back"
+	_cases_run += 1
+	input.body.global_transform = inside
+	input.tick_start_transform = inside
+	input.proposed_transform = Transform3D(inside.basis, inside.origin + INTO)
+	var refused := coordinator.tick([input], 1)
+	check(not refused.ok and refused.rolled_back,
+		"the partial world move is refused and rolled back (%s)" % refused.reason)
+	check(refused.status == int(RaceMotionTick.Status.get("REFUSED_OVERLAPPING_COMMIT_START", -1)),
+		"an overlapping commit start gives a specific recovery status (%s)" % refused.reason)
+	check(input.body.global_transform == inside and input.body.collision_mask == 0,
+		"the prior pose and racer collision mask are restored")
+
 	print("INSIDE_START_SUMMARY " + JSON.stringify({
 		"schema": "roadstorm.inside_start.summary.v1",
 		"engine": Engine.get_version_info()["string"],

@@ -2819,3 +2819,11 @@ assertions and the two-backend recovery test passes 21. Four 3,600-tick
 solo and local trace chains match the base, two per backend. StepFun and
 Mistral Large 4 passed the scoped reviews.
 [Tutorial evidence](evidence/tutorial-course-20261208.md#committed-drift-events).
+
+Emerald Rally Jolt recovery. The shape sweep could accept movement from
+a static overlap that the body commit then refused. A typed refusal now
+uses the existing safe-anchor retry after every body rolls back. The six
+1,500-tick course runs pass, with unchanged traces on five courses.
+Emerald exercises the new recovery once. Both scoped reviews passed.
+The 4 ms p99 gate remains open.
+[Evidence](evidence/jolt-overlapping-commit-20261208.md).

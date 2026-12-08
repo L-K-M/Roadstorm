@@ -968,7 +968,8 @@ func _body_heading(frame: Transform3D) -> float:
 	return atan2(-frame.basis.z.x, frame.basis.z.z)
 
 func _invalid_world_refusal(result: MotionTick.Result) -> bool:
-	return result.status in [MotionTick.Status.REFUSED_STATIC_PLAN, MotionTick.Status.REFUSED_FINAL_PLAN, MotionTick.Status.REFUSED_PROBE]
+	return result.status in [MotionTick.Status.REFUSED_STATIC_PLAN, MotionTick.Status.REFUSED_FINAL_PLAN,
+		MotionTick.Status.REFUSED_PROBE, MotionTick.Status.REFUSED_OVERLAPPING_COMMIT_START]
 
 func _failed_car_id(reason: String) -> String:
 	var prefix := reason.split(":", false, 1)[0].strip_edges()
