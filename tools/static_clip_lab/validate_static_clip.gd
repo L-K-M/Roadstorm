@@ -100,16 +100,13 @@ func _run() -> void:
 		if absf(speed - rate) > 1.0:
 			speed_gaps += 1
 	check(sim.state.race_ticks >= 520, "the scripted race advances at least 520 ticks")
-	# Ticks 387 and 496 are those of synchronized planning. The human meets
-	# the wall at tick 387 and now slides along it instead of stopping, so the
-	# near-zero clearance that took the recovery at tick 391 no longer arises.
-	# After 108 ticks of sliding, a grazing contact's endpoint that the
-	# backoff cannot clear takes the same existing recovery at tick 496.
+	# The scripted car reaches the grazing Riviera endpoint at tick 496.
+	# The shorter checked prefix should keep the car moving without recovery.
 	check(first_wall_tick == 387, "the human car meets the wall at tick 387 (%d)" % first_wall_tick)
 	check(slide_ticks >= 100, "it stays on the wall for at least 100 ticks before any recovery (%d)" % slide_ticks)
 	check(short_slides == 0, "a car pressed to the wall slides along it (%d ticks short of 90%% of the along-wall proposal)" % short_slides)
 	check(speed_gaps == 0, "its published speed agrees with its accepted travel (%d ticks more than 1 m/s apart)" % speed_gaps)
-	check(automatic_recoveries == ["sparrow.human"] and first_recovery_tick == 496, "a wall endpoint the backoff cannot clear retains the existing recovery at tick 496")
+	check(automatic_recoveries.is_empty() and first_recovery_tick == -1, "the grazing Riviera endpoint clears without recovery (%s at %d)" % [automatic_recoveries, first_recovery_tick])
 	check(first_wall_tick >= 0 and sim.cars[world.HUMAN_ID].distance_m > distance_at_contact + 3.0, "wall brush does not trap the human car for two seconds")
 	print("STATIC_CLIP_DIAGNOSTIC ", JSON.stringify({"first_recovery_tick": first_recovery_tick, "ids": automatic_recoveries, "race_ticks": sim.state.race_ticks, "distance_at_contact": distance_at_contact, "final_distance": sim.cars[world.HUMAN_ID].distance_m, "first_wall_tick": first_wall_tick, "slide_ticks": slide_ticks, "short_slides": short_slides, "speed_gaps": speed_gaps}))
 	sim.jolt_backend.shutdown()

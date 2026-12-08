@@ -2802,3 +2802,12 @@ Godot bridge passed Gymnasium's checker and repeated the same seeded
 step digest without optimization. The production Jolt backend and
 handling freeze still gate the conditioned pilot.
 [Evidence](evidence/m4b-python3119-20261208.md).
+
+Riviera Jolt grazing contact. When the first backed-off endpoint still
+overlaps, test a bounded shorter prefix and retain the sweep and
+opposing-wall checks. The scripted car clears tick 496 without a
+recovery. All 31 static-clip checks pass, and in the 18-race comparison
+all 144 cars finish on each tree. Invalid-world recoveries fall from 196
+to 185, with one extra recovery each on two seeds. Both kinematic trace
+chains match the base. StepFun and GLM 5.3 Flash passed the checkpoint.
+[Jolt evidence](evidence/jolt-grazing-endpoint-20261208.md).

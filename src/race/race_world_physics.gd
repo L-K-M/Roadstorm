@@ -431,12 +431,24 @@ class Session extends RefCounted:
 		witness.motion_m = last.motion_m
 		witness.fraction = low
 		witness.to_transform = Transform3D(last.from_transform.basis, last.from_transform.origin + last.motion_m * low)
-		if _hull_overlaps(witness.to_transform) or not _backoff_path_is_clear(plan, witness):
+		var overlaps := _hull_overlaps(witness.to_transform)
+		if overlaps:
+			# Near a grazing contact the first clear interval can be too narrow
+			# for the fixed clearance to reach a stable endpoint.
+			for scale: float in [0.9375, 0.875, 0.75, 0.5]:
+				witness.fraction = low * scale
+				if witness.fraction * last.motion_m.length() <= ENDPOINT_BACKOFF_CLEARANCE_M:
+					return false
+				witness.to_transform.origin = last.from_transform.origin + last.motion_m * witness.fraction
+				overlaps = _hull_overlaps(witness.to_transform)
+				if not overlaps:
+					break
+		if overlaps or not _backoff_path_is_clear(plan, witness):
 			return false
 		if not _bind_backoff_contact(witness, hits):
 			return false
-		plan.accepted_motion_m += last.motion_m * (low - last.fraction)
-		last.fraction = low
+		plan.accepted_motion_m += last.motion_m * (witness.fraction - last.fraction)
+		last.fraction = witness.fraction
 		last.to_transform = witness.to_transform
 		last.contact = true
 		last.contact_point = witness.contact_point
