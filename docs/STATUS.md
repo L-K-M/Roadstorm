@@ -2877,3 +2877,22 @@ segment of solo Quick Race and four-seat Local Exhibition at 44.1 kHz.
 Peak amplitudes were 0.692 and 0.754, with zero over-range or discarded
 frames. The listening and physical audio checks remain open.
 [Captured mix evidence](evidence/riviera-race-pcm-20261208.md).
+
+The main menu now uses 12 screen-pixel body type in 960×540 and
+1280×800 windows. Long pending-save text scrolls and focused actions
+stay reachable. The larger layout and the existing node paths are
+preserved. The route audit also resolved 55 historical findings with
+prior attributions preserved. The remaining 121 headers need evidence.
+[Menu and attribution checks](evidence/small-menu-provenance-20261208.md).
+
+A separate signed-source CPython 3.11.9 build now runs the learning
+lock's 25 packages. It passes the toolchain version checks and installed
+file audit, with historical model-card warnings. Training remains gated
+by production Jolt and the handling freeze.
+[Interpreter evidence](evidence/learning-python-3119-20261208.md).
+
+An independent quarter-lap station on Riviera earned a 123,319 µs Jolt
+witness from two committed cast substeps. No RaceState gate was credited,
+and relabeling the same segments as corrections earned no witness.
+The probe uses existing CourseProgress and route-sweep geometry.
+[Quarter-lap proof](evidence/jolt-quarter-witness-20261208.md).

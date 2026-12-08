@@ -12,6 +12,9 @@ played its course score and kept the production engine and tire voices.
 | Solo Quick Race | 721 | 503,808 | 0.692 | 0 | 0 | 15 |
 | Four-seat Local Exhibition | 720 | 507,904 | 0.754 | 0 | 0 | 12 |
 
+The project loudness meter measured −14.90 LUFS and −2.99 dBTP for solo,
+and −14.61 LUFS and −2.38 dBTP for four-seat over these excerpts.
+
 The WAV SHA-256 values are
 `c801a03c481cbc61ed9b3e27681cf1835fdef4f3fb75c63127114db0a6d60e2b`
 for solo and
