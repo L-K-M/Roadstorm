@@ -45,3 +45,17 @@ was sent to either model. The measured captures, separate theme cues
 and blinded control results are retained for review under
 `work/agents/resume-audio-listening-pack/` and
 `work/agents/resume-listening-capability/`.
+
+## macOS native audio driver
+
+The same pinned source and capture harness ran both Riviera cases with
+the CoreAudio driver and a headless display. Each capture delivered
+576,000 stereo frames at 48 kHz across 720 running ticks. Solo and
+four-seat peaks were 0.756 and 0.839. Both played music with zero
+discarded or over-range frames. The highest active voice counts were
+15 and 12. The observations describe the Master bus driven by the
+native audio driver.
+
+The CoreAudio log and waveforms are under
+`work/agents/resume-audio-listening-pack/`. Device-to-ear listening
+and the mix approval still need verification.
