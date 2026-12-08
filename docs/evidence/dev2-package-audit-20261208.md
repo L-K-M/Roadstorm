@@ -54,9 +54,24 @@ The pinned Windows engine resolves that data path from this variable.
 A separate 40-frame launch reached the menu and exited 0 with OpenGL
 3.3 Compatibility on the NVIDIA GeForce RTX 4090, driver 621.47. This
 was Windows session 0 over SSH and reported that it could not request
-the display timeout override. Visible presentation, input, audio and
-full-lap performance on the Windows desktop remain open. Evidence and
-the PowerShell harness are in `work/agents/dev2-windows11-journey/`.
+the display timeout override. Evidence and the PowerShell harness are
+in `work/agents/dev2-windows11-journey/`.
+
+The same verified executable and PCK later reached the menu in the
+logged-in Windows console session. A 960×540 OpenGL Compatibility window
+on the RTX 4090 was visible. A synthetic click targeted to that window
+opened Quick Race. A foreground client capture shows the Riviera grid,
+cars, HUD and the countdown at 2. A normal close request exited 0.
+The private APPDATA contained one game directory and no player profile.
+Clean-up verified that the private task and directory were absent.
+
+The menu capture SHA-256 is
+`d050183c7b97f2322d312674656e78a04ab97ea5227486e53801347009d2bf8a`.
+The race capture SHA-256 is
+`ef6e5646f9a603c605511008d6d779371120e56977a6eafebea0bbc9954a8d0c`.
+Both captures and the logs are in `work/agents/resume-windows-console/`.
+This checks a rendered menu-to-grid transition. A completed interactive
+race, physical input and sound on Windows remain open.
 
 ## macOS quarantine assessment
 
