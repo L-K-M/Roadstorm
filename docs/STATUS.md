@@ -2736,3 +2736,30 @@ all 111 tutorial assertions with synthetic input. The existing 11-object
 headless shutdown warning was reproduced. At HUD scale 1.5 the tutorial
 panel clears the car, while the existing speed HUD overlaps the race
 status and some pause buttons.
+
+## Development pre-release 0.1.0-dev.2
+
+[GitHub release](https://github.com/L-K-M/Roadstorm/releases/tag/v0.1.0-dev.2)
+uses source `4a4e8f09dd52a22096edce92b6dad2bc3539d4a9` and build ID
+`0.1.0-dev.2+4a4e8f09dd52`. The macOS universal, Windows x86-64 and Linux
+x86-64 archives ship with the manifest, notes and SHA256SUMS.
+
+[Push CI](https://github.com/L-K-M/Roadstorm/actions/runs/48017588138) and the
+[release dry run](https://github.com/L-K-M/Roadstorm/actions/runs/48017614846)
+both passed on that source. The dry run assembled a
+`DEVELOPMENT_PRERELEASE` and ran the package journeys on macOS 15,
+Ubuntu 24.04 and Windows Server 2025. The
+[tag run](https://github.com/L-K-M/Roadstorm/actions/runs/48028213998)
+failed to acquire a GitHub macOS runner on its first attempt. The
+coordinator cancelled the retry after over 30 minutes in the queue
+and ran the tag's publish step locally against the successful dry-run
+artifacts. The tag and manifest pointed to the same commit, SHA256SUMS
+passed, and GitHub's six uploaded asset digests match the local files.
+
+The same published archives passed the headless package journey on
+Apple Silicon macOS 27.0.1 and on x86-64 SteamOS 3.9.5 on a Steam Deck.
+Each passed 10 race and save checks, five save-readback checks and five
+Licenses checks covering 74 notices. Each preserved the seeded player
+profile. Both checks ran in scratch space. Rendering, audio, physical
+controls and M9 target-desktop acceptance remain open. The macOS
+archive is ad hoc signed and unnotarized.
