@@ -31,11 +31,19 @@ extends RefCounted
 ## the medium canopy is a three-band low-poly lathe. The low trunk uses
 ## `tree_low_trunk_segments` and the low canopy is a single cone band. Both
 ## levels carry `tree_trunk` and `tree_canopy` surfaces.
+##
+## Bridge ground. With `bridge_ground` (see `CourseBridgeGround`, set by
+## `CourseSceneBaker`), a tree beside a bridge stands on the ground under it
+## instead of in the air beside the deck: its base comes down to
+## `tree_ground_sink_m` below the plane the piers stand on, blended between
+## rows exactly as the terrain ribbon is, so trees near a deck end stand on
+## the ribbon's slope. The default is no spans.
 
 const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 const CourseGeneratorContract := preload("res://src/course/generators/course_generator_contract.gd")
 const CourseGeneratorMesh := preload("res://src/course/generators/course_generator_mesh.gd")
 const CourseGeneratorElement := preload("res://src/course/generators/course_generator_element.gd")
+const CourseBridgeGround := preload("res://src/course/generators/course_bridge_ground.gd")
 
 const RESULT_SCHEMA := "roadstorm.course_tree.v1"
 
@@ -60,6 +68,7 @@ const OPTION_MAX_DRAW_DISTANCE_M := "max_draw_distance_m"
 ## Array of {"from_s": float, "to_s": float, "side": "left" | "right" | "both"}
 ## with 0 <= from_s < to_s <= the table length. Inclusive station spans.
 const OPTION_TREE_CLEARINGS := "tree_clearings"
+const OPTION_BRIDGE_GROUND := CourseBridgeGround.OPTION_KEY
 const CLEARING_KEYS: Array = ["from_s", "to_s", "side"]
 const OPTION_KEYS: Array = [
 	OPTION_TREE_SPACING_M,
@@ -81,6 +90,7 @@ const OPTION_KEYS: Array = [
 	OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M,
 	OPTION_MAX_DRAW_DISTANCE_M,
 	OPTION_TREE_CLEARINGS,
+	OPTION_BRIDGE_GROUND,
 ]
 
 const DEFAULT_TREE_SPACING_M := 12.0
@@ -305,6 +315,18 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 		)
 	var clearings: Array = clearings_result["value"]
 
+	var ground_result := CourseBridgeGround.read(
+		options[OPTION_BRIDGE_GROUND], table.total_length_m, table.closed
+	)
+	if not bool(ground_result["ok"]):
+		return _refuse(
+			CourseGeneratorContract.Refusal.BAD_OPTIONS,
+			str(ground_result["error"]),
+			{"option": OPTION_BRIDGE_GROUND},
+			"tree"
+		)
+	var ground: CourseBridgeGround.Ground = ground_result["ground"]
+
 	var medium_mesh := _build_tree_mesh(
 		medium_trunk_segments,
 		medium_canopy_segments,
@@ -342,6 +364,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 	var instances: Array[Dictionary] = []
 	var side_counts := {"left": 0, "right": 0}
 	var cleared_count := 0
+	var grounded_count := 0
 	for station_index in range(stations.size()):
 		var station := float(stations[station_index])
 		var pose := _pose_at_station(table, station)
@@ -352,6 +375,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 				{"station_s": station},
 				"tree"
 			)
+		var ground_weight := _ground_weight(table, ground, station)
 		var side_signs := _side_signs(sides, station_index)
 		for side in side_signs:
 			var side_value := float(side)
@@ -368,6 +392,9 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 			var base: Vector3 = (pose["position"] as Vector3) \
 				+ (pose["right"] as Vector3) * lateral \
 				- (pose["up"] as Vector3) * sink
+			if ground_weight > 0.0:
+				base.y = ground.lower(base.y, ground_weight, sink)
+				grounded_count += 1
 			var yaw := TAU * yaw_h
 			var scale := lerpf(scale_min, scale_max, scale_h)
 			var variation := int(clampi(int(variation_h * float(variation_count)), 0, variation_count - 1))
@@ -410,6 +437,8 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 	result._instance_count = instances.size()
 	result._side_counts = side_counts.duplicate()
 	result._cleared_count = cleared_count
+	result._grounded_count = grounded_count
+	result._bridge_ground = ground.summary()
 	result._spacing_m = spacing
 	result._lateral_offset_m = lateral_offset
 	result._lateral_jitter_m = jitter
@@ -498,6 +527,28 @@ static func _pose_at_station(p_table: RoadTransportFrame.FrameTable, p_s: float)
 		"up": up,
 		"half_width": lerpf(float(a["width_m"]), float(b["width_m"]), t) * 0.5,
 	}
+
+
+## The bridge-ground lowering weight at a station, linear between the two
+## frame rows around it as the terrain ribbon is.
+static func _ground_weight(
+	p_table: RoadTransportFrame.FrameTable, p_ground: CourseBridgeGround.Ground, p_s: float
+) -> float:
+	if p_ground.span_count == 0:
+		return 0.0
+	var frames: Array = p_table.frames
+	var count := frames.size()
+	if p_s <= float(frames[0]["s"]):
+		return 1.0 if p_ground.lowers(float(frames[0]["s"])) else 0.0
+	if p_s >= float(frames[count - 1]["s"]):
+		return 1.0 if p_ground.lowers(float(frames[count - 1]["s"])) else 0.0
+	# Rows are evenly spaced apart from a shorter last interval.
+	var index := clampi(int(p_s / p_table.sample_spacing_m), 0, count - 2)
+	while index > 0 and float(frames[index]["s"]) > p_s:
+		index -= 1
+	while index < count - 2 and float(frames[index + 1]["s"]) < p_s:
+		index += 1
+	return p_ground.weight(float(frames[index]["s"]), float(frames[index + 1]["s"]), p_s)
 
 
 static func _pose_from_frame(p_frame: Dictionary) -> Dictionary:
@@ -634,6 +685,8 @@ class TreeResult extends RefCounted:
 	var _instance_count := 0
 	var _side_counts: Dictionary = {}
 	var _cleared_count := 0
+	var _grounded_count := 0
+	var _bridge_ground := {}
 	var _spacing_m := 0.0
 	var _lateral_offset_m := 0.0
 	var _lateral_jitter_m := 0.0
@@ -705,6 +758,8 @@ class TreeResult extends RefCounted:
 			"instance_count": _instance_count,
 			"side_counts": _side_counts.duplicate(),
 			"cleared_count": _cleared_count,
+			"grounded_count": _grounded_count,
+			"bridge_ground": _bridge_ground.duplicate(true),
 			"closed": _closed,
 			"element": _element.summary(),
 		}
@@ -734,6 +789,7 @@ static func _default_options() -> Dictionary:
 		OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M: DEFAULT_MEDIUM_LOD_SWITCH_DISTANCE_M,
 		OPTION_MAX_DRAW_DISTANCE_M: DEFAULT_MAX_DRAW_DISTANCE_M,
 		OPTION_TREE_CLEARINGS: [],
+		OPTION_BRIDGE_GROUND: {},
 	}
 
 

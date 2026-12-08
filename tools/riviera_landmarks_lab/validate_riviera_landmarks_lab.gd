@@ -210,18 +210,19 @@ func _check_side_landmark(group: Node3D, landmark_id: String, placement: Diction
 		# drawn from every point of the racing line, not just near its anchor.
 		check(float(view["farthest_center_m"]) < shown_within,
 			"open sea is never culled from the racing line (%.0f m < %.0f m)" % [float(view["farthest_center_m"]), shown_within])
-		var sea_y := center.y + RivieraGeometry.SEA_LEVEL_Y_M
+		var sea_y := RivieraGeometry.SEA_LEVEL_Y_M
 		var lowest_road := INF
 		for frame: Dictionary in frames:
 			var position: Vector3 = frame["position"]
 			if Vector2(position.x - center.x, position.z - center.z).length() < Vector2(half_across, half_along).length() + 200.0:
 				lowest_road = minf(lowest_road, position.y)
-		check(sea_y < lowest_road - 5.0, "sea surface sits below every nearby road sample (%.2f m < %.2f m)" % [sea_y, lowest_road])
-		check(bounds.position.y >= RivieraGeometry.SEA_LEVEL_Y_M - 1.0 - 0.001, "sea vista geometry stays within 1 m below its sea level")
+		check(sea_y < lowest_road - 1.0, "sea surface sits over 1 m below every nearby road sample (%.2f m < %.2f m)" % [sea_y, lowest_road])
+		check(bounds.position.y >= sea_y - center.y - 1.0 - 0.001, "sea vista geometry stays within 1 m below the sea level")
 		record["sea_level_y"] = snappedf(sea_y, 0.001)
 		record["lowest_nearby_road_y"] = snappedf(lowest_road, 0.001)
 	else:
-		check(bounds.position.y >= -1.0, "beach ground layers stay within 1 m of the road datum")
+		check(bounds.position.y >= RivieraGeometry.SEA_LEVEL_Y_M - center.y - 1.0 - 0.001,
+			"beach ground layers stay within 1 m below the sea level")
 	print("RIVIERA_SIDE_LANDMARK ", JSON.stringify(record))
 
 ## The CourseHorizon ground and sea inside the real RaceWorld course.
@@ -274,9 +275,9 @@ func _check_horizon(course_root: Node3D, group: Node3D, rebuilt_landmarks: Node3
 	for vertex in sea.vertices:
 		sea_y = minf(sea_y, vertex.y)
 		sea_top = maxf(sea_top, vertex.y)
-	var expected := vista_pose.origin.y + RivieraGeometry.SEA_LEVEL_Y_M - CourseHorizon.SEA_UNDERLAP_M
+	var expected := RivieraGeometry.SEA_LEVEL_Y_M
 	check(sea_top - sea_y < 0.001 and absf(sea_y - expected) < 0.001,
-		"flat sea %.1f m under the vista water (%.3f, expected %.3f)" % [CourseHorizon.SEA_UNDERLAP_M, sea_y, expected])
+		"flat sea at the Riviera sea level (%.3f, expected %.3f)" % [sea_y, expected])
 	var half_across := float(sea_placement["across_m"]) * 0.5
 	var half_along := float(sea_placement["along_m"]) * 0.5
 	var probes: Array[Vector2] = []

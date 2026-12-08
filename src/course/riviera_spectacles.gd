@@ -22,8 +22,9 @@ extends Node3D
 ## - `riviera.sp.offshore_sailboats` (continuous): sailboats lap a regatta
 ##   loop offshore, once per authored period. The inner leg runs between the
 ##   points at the authored left offset at the two ends of the range; the
-##   outer leg lies further out to sea. Both are kept inside the water of the
-##   sea_vista landmark that shares their set piece, at its water level.
+##   outer leg lies further out to sea. Both are kept inside the footprint of
+##   the sea_vista landmark that shares their set piece, on the Riviera sea
+##   (RivieraLandmarkGeometry.SEA_LEVEL_Y_M), the one water surface.
 ## - `riviera.sp.finish_spectators` (zone_event): two rows of simple geometric
 ##   spectators on a low stand whose front edge is at the authored left offset
 ##   before the finish line. They stand still between runs and jump and raise
@@ -612,8 +613,8 @@ func _present_spectators(p_elapsed_s: float, p_duration_s: float) -> void:
 		_arms.multimesh.set_instance_transform(index, shoulders * Transform3D(Basis(Vector3.RIGHT, raise), Vector3.ZERO))
 
 
-## Water height of the sea_vista landmark that shares this spectacle's set
-## piece: its anchor road height plus the sea level the landmark is built at.
+## The water the sea_vista landmark that shares this spectacle's set piece
+## stands in: the Riviera sea level and the landmark's footprint.
 static func _sea_level_for(p_id: String, p_resolution: Dictionary, p_frames: Frames.FrameTable) -> Dictionary:
 	var landmarks := {}
 	for landmark: Dictionary in p_resolution["landmarks"]:
@@ -633,7 +634,7 @@ static func _sea_level_for(p_id: String, p_resolution: Dictionary, p_frames: Fra
 			var center: Array = landmark["center_xz"]
 			var water := Transform3D(Basis(Vector3.UP, deg_to_rad(float(landmark["heading_deg"]))),
 				Vector3(float(center[0]), road_y, float(center[1])))
-			return {"ok": true, "y": road_y + RivieraGeometry.SEA_LEVEL_Y_M, "landmark_id": landmark_id,
+			return {"ok": true, "y": RivieraGeometry.SEA_LEVEL_Y_M, "landmark_id": landmark_id,
 				"water": water, "half_extent": Vector2(float(landmark["across_m"]), float(landmark["along_m"])) * 0.5}
 	return {"ok": false, "error": "no sea_vista landmark shares a set piece with " + p_id}
 

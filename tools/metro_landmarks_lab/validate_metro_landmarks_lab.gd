@@ -153,7 +153,8 @@ func _run() -> void:
 					check(along <= float(placement["along_m"]) * 0.5 + 0.001 and across <= float(placement["across_m"]) * 0.5 + 0.001
 						and height <= float(placement["height_m"]) + 0.001, "rendered bounds inside authored footprint/height: " + landmark_id)
 					if landmark_id == EXPECTED_IDS[0]:
-						check(box.position.y >= -1.001, "quay, ship and crane feet share the grounded local plane")
+						check(box.position.y >= -MetroGeometry.HARBOUR_WATER_BELOW_DATUM_M - 1.001,
+							"quay wall and ship hull reach at most 1 m under the harbour water")
 						check(is_equal_approx(float(node.get_meta(&"support_bottom_y_m", 1.0)), -14.0) == false, "harbour has no buried bridge supports")
 					if landmark_id == EXPECTED_IDS[1]:
 						var clearance: float = node.get_meta(&"bridge_corridor_clearance_m", -1.0)

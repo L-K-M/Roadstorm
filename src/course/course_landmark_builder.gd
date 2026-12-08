@@ -120,9 +120,9 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 		var stormpeak_portal := kind == "tunnel_portal" and str(p_resolution.course_id) == "course.stormpeak_finale"
 		match kind:
 			"beach", "sea_vista":
-				RivieraGeometry.generate(group, kind, placement)
+				RivieraGeometry.generate(group, kind, placement, RivieraGeometry.SEA_LEVEL_Y_M - group.position.y)
 			"marina":
-				_marina(group)
+				_marina(group, RivieraGeometry.SEA_LEVEL_Y_M - group.position.y)
 			"village":
 				_village(group)
 			"tunnel_portal":
@@ -326,21 +326,26 @@ const CORAL := Color("#e46f5c")
 const TURQUOISE := Color("#238483")
 const STONE := Color("#b9a98d")
 const DARK := Color("#285b68")
-const WATER := Color("#366b81")
-
-static func _marina(parent: Node3D) -> void:
-	_box(parent, Vector3(64, 0.3, 70), Vector3(0, -0.4, 0), WATER)
-	_box(parent, Vector3(8, 1.1, 68), Vector3(27.2, 0.22, 0), STONE)
+## The marina basin is Riviera's sea (CourseHorizon draws the water at
+## `p_sea_y`, local metres). The road-side quay wall stands from under the
+## water to 0.77 m above the road datum; pontoons, moored boats and the
+## clubhouse plinth sit on the water.
+static func _marina(parent: Node3D, p_sea_y: float) -> void:
+	var quay_bottom := p_sea_y - 1.0
+	_box(parent, Vector3(8, 0.77 - quay_bottom, 68), Vector3(27.2, (0.77 + quay_bottom) * 0.5, 0), STONE)
 	for z in [-24.0, 0.0, 24.0]:
-		_box(parent, Vector3(58, 0.8, 3), Vector3(0, 0.3, z), CREAM)
+		_box(parent, Vector3(58, 0.8, 3), Vector3(0, p_sea_y + 0.25, z), CREAM)
 		for x in [-18.0, 18.0]:
-			_cylinder(parent, 0.35, 14, Vector3(x, 7, z), DARK)
+			_cylinder(parent, 0.35, 14.0 - p_sea_y, Vector3(x, (14.0 + p_sea_y) * 0.5, z), DARK)
+	# Hulls draw 0.2 m; masts and sails keep their height above the hull.
+	var hull_y := p_sea_y + 0.4
 	for x in [-22.0, 0.0, 22.0]:
 		for z in [-14.0, 14.0]:
-			_box(parent, Vector3(4, 1.2, 8), Vector3(x, 0.8, z), CORAL)
-			_cylinder(parent, 0.12, 9, Vector3(x, 5, z), CREAM)
-			var sail := _box(parent, Vector3(0.12, 4.5, 3.2), Vector3(x + 0.3, 6.5, z), CREAM)
+			_box(parent, Vector3(4, 1.2, 8), Vector3(x, hull_y, z), CORAL)
+			_cylinder(parent, 0.12, 9, Vector3(x, hull_y + 4.2, z), CREAM)
+			var sail := _box(parent, Vector3(0.12, 4.5, 3.2), Vector3(x + 0.3, hull_y + 5.7, z), CREAM)
 			sail.rotation.z = -0.18
+	_box(parent, Vector3(20, -p_sea_y + 0.5, 12), Vector3(0, (p_sea_y - 0.5) * 0.5, -30), STONE)
 	_box(parent, Vector3(18, 5, 10), Vector3(0, 2.5, -30), CREAM)
 	_box(parent, Vector3(20, 1, 12), Vector3(0, 5.5, -30), TURQUOISE)
 

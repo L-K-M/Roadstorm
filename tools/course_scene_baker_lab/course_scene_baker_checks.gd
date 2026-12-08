@@ -456,12 +456,24 @@ func _check_shoulder_winding(
 	case.measurements["shoulder_winding_right_triangles"] = int(checked["shoulder_right"])
 
 
+## The `bridge_ground` option CourseSceneBaker derives from the bridge
+## generator and hands the terrain, cliff and tree generators.
+func _bridge_ground_options(table: RoadTransportFrame.FrameTable) -> Dictionary:
+	var bridge: Dictionary = CourseBridgeGenerator.generate(table)
+	if not bool(bridge.get("ok", false)):
+		return {}
+	return {
+		CourseTerrainGenerator.OPTION_BRIDGE_GROUND:
+			CourseSceneBaker.bridge_ground_option(bridge["bridge"], table)
+	}
+
+
 func _check_terrain_node(
 	case: Case,
 	scene: CourseSceneBaker.SceneDescription,
 	table: RoadTransportFrame.FrameTable
 ) -> void:
-	var generated: Dictionary = CourseTerrainGenerator.generate(table)
+	var generated: Dictionary = CourseTerrainGenerator.generate(table, _bridge_ground_options(table))
 	case.check(bool(generated.get("ok", false)), "terrain generator accepts riviera")
 	if not bool(generated.get("ok", false)):
 		return
@@ -492,6 +504,14 @@ func _check_terrain_node(
 			shape.get_faces().size(),
 			terrain.element.lod(0).triangle_count * 3,
 			"terrain collision face count"
+		)
+		# Collision keeps following the road under bridges: its faces are the
+		# ribbon generated without the bridge ground.
+		var road_following: Dictionary = CourseTerrainGenerator.generate(table)
+		case.check(
+			bool(road_following.get("ok", false))
+			and shape.get_faces() == _faces(road_following["terrain"].element.lod(0)),
+			"terrain collision faces are the road-following ribbon"
 		)
 
 
@@ -610,7 +630,8 @@ func _check_scenery_nodes(
 	scene: CourseSceneBaker.SceneDescription,
 	table: RoadTransportFrame.FrameTable
 ) -> void:
-	var tree_generated: Dictionary = CourseTreeGenerator.generate(table)
+	var bridge_ground := _bridge_ground_options(table)
+	var tree_generated: Dictionary = CourseTreeGenerator.generate(table, bridge_ground)
 	case.check(bool(tree_generated.get("ok", false)), "tree generator accepts riviera")
 	if bool(tree_generated.get("ok", false)):
 		var tree: CourseTreeGenerator.TreeResult = tree_generated["tree"]
@@ -624,7 +645,7 @@ func _check_scenery_nodes(
 			"tree"
 		)
 
-	var cliff_generated: Dictionary = CourseCliffGenerator.generate(table)
+	var cliff_generated: Dictionary = CourseCliffGenerator.generate(table, bridge_ground)
 	case.check(bool(cliff_generated.get("ok", false)), "cliff generator accepts riviera")
 	if bool(cliff_generated.get("ok", false)):
 		var cliff: CourseCliffGenerator.CliffResult = cliff_generated["cliff"]
@@ -1179,6 +1200,17 @@ func _case_negative_controls() -> Dictionary:
 		"bad terrain option upstream code"
 	)
 
+	# The baker derives the bridge ground; a caller may not set it.
+	for generator in CourseSceneBaker.BRIDGE_GROUND_CONSUMERS:
+		var caller_ground: Dictionary = CourseSceneBaker.bake(
+			table, {generator: {CourseTerrainGenerator.OPTION_BRIDGE_GROUND: {}}}
+		)
+		case.check(
+			not bool(caller_ground.get("ok", true))
+			and str(caller_ground.get("code_name", "")) == "bad_options",
+			"caller-set %s bridge ground is refused" % generator
+		)
+
 	var bad_shoulder: Dictionary = CourseSceneBaker.bake(
 		table, {"shoulder": {"width_m": 0.0}}
 	)
@@ -1249,7 +1281,7 @@ func _case_determinism_and_copy_safety() -> Dictionary:
 	case.equal(scene.digest, digest_before, "mutating a returned node copy leaves the digest")
 
 	# Mutating a returned instance copy must not change the referenced element.
-	var terrain_generated: Dictionary = CourseTerrainGenerator.generate(table)
+	var terrain_generated: Dictionary = CourseTerrainGenerator.generate(table, _bridge_ground_options(table))
 	case.check(bool(terrain_generated.get("ok", false)), "copy-safety terrain generator accepts")
 	var terrain: CourseTerrainGenerator.TerrainResult = (
 		terrain_generated["terrain"] if bool(terrain_generated.get("ok", false)) else null
@@ -1301,3 +1333,12 @@ static func _aabb_finite(p_bounds: AABB) -> bool:
 		and is_finite(p_bounds.size.y)
 		and is_finite(p_bounds.size.z)
 	)
+
+
+## Triangle corners of a generator mesh in index order, as the baker lays
+## out collision faces.
+func _faces(p_mesh: CourseSceneBaker.CourseGeneratorMesh) -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	for index in range(p_mesh.triangle_count * 3):
+		faces.append(p_mesh.vertex(p_mesh.index(index)))
+	return faces

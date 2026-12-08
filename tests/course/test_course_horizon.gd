@@ -1,6 +1,7 @@
 extends SceneTree
 ## ci-timeout: 300
-## The presentation-only horizon ground (and Riviera sea) on every catalogued
+## The presentation-only horizon ground (and the Riviera and Metro Sunset
+## seas) on every catalogued
 ## course, built as RaceWorld builds it: 8 m frames, the baked description,
 ## the course look and the authored landmarks.
 ##
@@ -19,10 +20,12 @@ const RoadSource := preload("res://src/course/road_source.gd")
 const Sampler := preload("res://src/course/road_arc_sampler.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
 const RivieraGeometry := preload("res://src/course/riviera_landmark_geometry.gd")
+const MetroGeometry := preload("res://src/course/metro_landmark_geometry.gd")
 
 const HORIZON_PATH := "res://src/course/course_horizon.gd"
 const SCENERY_DIR := "res://content/courses/scenery/"
 const SEA_VISTA_ID := "riviera.lm.sea_vista"
+const DOCKS_ID := "metro_sunset.lm.container_cranes"
 ## Margin beside the road for the driving-corridor samples (the landmark
 ## corridor rule's road half width plus 3 m).
 const CORRIDOR_MARGIN_M := 3.0
@@ -131,6 +134,8 @@ func _check_course(p_course_id: String) -> void:
 	record["landmark_samples_covered"] = landmark["covered"]
 	if p_course_id == "course.riviera_run":
 		_check_riviera_sea(root, land, built["landmarks"], built["canonical_frames"], record)
+	elif p_course_id == "course.metro_sunset":
+		_check_metro_sea(root, built["landmarks"], record)
 	else:
 		_check(root.get_node_or_null("Sea") == null, "%s: no sea" % p_course_id)
 	_report[p_course_id] = record
@@ -138,7 +143,7 @@ func _check_course(p_course_id: String) -> void:
 	(built["landmarks"] as Node).free()
 
 
-## The open sea sits just under the sea vista's water, surrounds the vista's
+## The open sea lies at the Riviera sea level, surrounds the sea vista's
 ## ends and far edge, and the land meets it between the ribbon edge and the
 ## vista's near edge along the sea-view straight.
 func _check_riviera_sea(p_root: Node3D, p_land: Checks.HeightField, p_landmarks: Node3D, p_frames: Array, p_record: Dictionary) -> void:
@@ -156,10 +161,9 @@ func _check_riviera_sea(p_root: Node3D, p_land: Checks.HeightField, p_landmarks:
 	for vertex in sea.vertices:
 		low = minf(low, vertex.y)
 		high = maxf(high, vertex.y)
-	var underlap := float(_constant("SEA_UNDERLAP_M"))
-	var expected := vista.transform.origin.y + RivieraGeometry.SEA_LEVEL_Y_M - underlap
+	var expected := RivieraGeometry.SEA_LEVEL_Y_M
 	_check(high - low < TOLERANCE_M and absf(low - expected) < TOLERANCE_M,
-		"Riviera: flat sea %.3f m below the vista water (%.3f, expected %.3f)" % [underlap, low, expected])
+		"Riviera: flat sea at the Riviera sea level (%.3f, expected %.3f)" % [low, expected])
 	var footprint := _authored_footprint(SEA_VISTA_ID)
 	var half_across := float(footprint.get("across_m", 0.0)) * 0.5
 	var half_along := float(footprint.get("along_m", 0.0)) * 0.5
@@ -204,12 +208,42 @@ func _check_riviera_sea(p_root: Node3D, p_land: Checks.HeightField, p_landmarks:
 	p_record["shore_samples"] = shore_hits
 
 
+## The harbour water lies flat under the container docks' road datum.
+func _check_metro_sea(p_root: Node3D, p_landmarks: Node3D, p_record: Dictionary) -> void:
+	var sea := Checks.HeightField.new(p_root.get_node_or_null("Sea") as MeshInstance3D)
+	_check(not sea.xs.is_empty(), "Metro: harbour sea mesh exists")
+	var docks: Node3D = null
+	for child in p_landmarks.get_children():
+		if str(child.get_meta(&"authored_landmark_id", "")) == DOCKS_ID:
+			docks = child
+	_check(docks != null, "Metro: container docks built")
+	if sea.xs.is_empty() or docks == null:
+		return
+	var low := INF
+	var high := -INF
+	for vertex in sea.vertices:
+		low = minf(low, vertex.y)
+		high = maxf(high, vertex.y)
+	var expected := docks.transform.origin.y - MetroGeometry.HARBOUR_WATER_BELOW_DATUM_M
+	_check(high - low < TOLERANCE_M and absf(low - expected) < TOLERANCE_M,
+		"Metro: flat harbour sea %.1f m under the docks datum (%.3f, expected %.3f)" % [
+			MetroGeometry.HARBOUR_WATER_BELOW_DATUM_M, low, expected])
+	p_record["sea_level_y"] = snappedf(low, 0.001)
+
+
 func _check_refusals() -> void:
 	var refused: Dictionary = _horizon.call("build", null, null, null, null)
 	_check(not bool(refused["ok"]) and refused["root"] == null, "non-table input is refused without a root")
-	var built := _build("course.riviera_run", false)
-	_check(bool(built["ok"]) == false and str(built.get("error", "")).contains(SEA_VISTA_ID),
-		"Riviera without its landmarks is refused for want of the sea vista: " + str(built.get("error", "")))
+	var built := _build("course.metro_sunset", false)
+	_check(bool(built["ok"]) == false and str(built.get("error", "")).contains(DOCKS_ID),
+		"Metro without its landmarks is refused for want of the docks: " + str(built.get("error", "")))
+	# Riviera's sea is a world level, so it needs no landmark.
+	var riviera := _build("course.riviera_run", false)
+	var level := float(((riviera.get("horizon", {}) as Dictionary).get("summary", {}) as Dictionary).get("sea", {}).get("level_y", NAN))
+	_check(bool(riviera["ok"]) and absf(level - RivieraGeometry.SEA_LEVEL_Y_M) < TOLERANCE_M,
+		"Riviera without its landmarks builds its sea at the Riviera sea level: " + str(riviera.get("error", level)))
+	if bool(riviera["ok"]):
+		(riviera["horizon"]["root"] as Node).free()
 
 
 ## RaceWorld's pipeline: 8 m frames, the baked description, the look and the

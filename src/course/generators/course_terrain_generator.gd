@@ -34,11 +34,23 @@ extends RefCounted
 ## is laid out as a cycle of its unique rows, the seam pair minus the duplicate
 ## seam-end row, so the closure row is shared by the last and first segments.
 ## An open table is laid out once from first to last frame.
+##
+## Bridge ground. Where the road runs on a bridge the ribbon does not follow
+## the deck into the air. `bridge_ground` (see `CourseBridgeGround`, set by
+## `CourseSceneBaker` from the bridge generator) lists the bridge spans and
+## the plane their piers stand on. Every row strictly inside a span lies on
+## that plane, with an upward normal, wherever the road-following point would
+## be above it; rows at a span's ends stay with the road, so the ribbon falls
+## to the plane under each deck end. The default is no spans. Only the drawn
+## levels come down: `collision_mesh`, from which a baked scene builds the
+## terrain collision shape, is the medium level laid out as if there were no
+## spans, so the race's support surfaces stay as they were.
 
 const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 const CourseGeneratorContract := preload("res://src/course/generators/course_generator_contract.gd")
 const CourseGeneratorMesh := preload("res://src/course/generators/course_generator_mesh.gd")
 const CourseGeneratorElement := preload("res://src/course/generators/course_generator_element.gd")
+const CourseBridgeGround := preload("res://src/course/generators/course_bridge_ground.gd")
 
 const RESULT_SCHEMA := "roadstorm.course_terrain.v1"
 
@@ -49,6 +61,7 @@ const OPTION_LOW_CROSS_SECTION_COUNT := "low_cross_section_count"
 const OPTION_LOW_FRAME_STRIDE := "low_frame_stride"
 const OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M := "medium_lod_switch_distance_m"
 const OPTION_MAX_DRAW_DISTANCE_M := "max_draw_distance_m"
+const OPTION_BRIDGE_GROUND := CourseBridgeGround.OPTION_KEY
 const OPTION_KEYS: Array = [
 	OPTION_MARGIN_M,
 	OPTION_SINK_M,
@@ -57,6 +70,7 @@ const OPTION_KEYS: Array = [
 	OPTION_LOW_FRAME_STRIDE,
 	OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M,
 	OPTION_MAX_DRAW_DISTANCE_M,
+	OPTION_BRIDGE_GROUND,
 ]
 
 const DEFAULT_MARGIN_M := 24.0
@@ -170,7 +184,19 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 			"terrain"
 		)
 
-	var rows := _build_rows(table.frames, table.closed)
+	var ground_result := CourseBridgeGround.read(
+		options[OPTION_BRIDGE_GROUND], table.total_length_m, table.closed
+	)
+	if not bool(ground_result["ok"]):
+		return _refuse(
+			CourseGeneratorContract.Refusal.BAD_OPTIONS,
+			str(ground_result["error"]),
+			{"option": OPTION_BRIDGE_GROUND},
+			"terrain"
+		)
+	var ground: CourseBridgeGround.Ground = ground_result["ground"]
+
+	var rows := _build_rows(table.frames, table.closed, ground)
 	if rows.size() < 2:
 		return _refuse(
 			CourseGeneratorContract.Refusal.DEGENERATE_GEOMETRY,
@@ -181,7 +207,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 
 	var medium_rows := _select_rows(rows, 1)
 	var low_rows := _select_rows(rows, stride)
-	var medium_mesh := _build_mesh(medium_rows, medium_count, margin, sink, table.closed)
+	var medium_mesh := _build_mesh(medium_rows, medium_count, margin, sink, table.closed, ground)
 	if medium_mesh == null:
 		return _refuse(
 			CourseGeneratorContract.Refusal.DEGENERATE_GEOMETRY,
@@ -189,7 +215,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 			{"row_count": medium_rows.size(), "cross_section_count": medium_count},
 			"terrain"
 		)
-	var low_mesh := _build_mesh(low_rows, low_count, margin, sink, table.closed)
+	var low_mesh := _build_mesh(low_rows, low_count, margin, sink, table.closed, ground)
 	if low_mesh == null:
 		return _refuse(
 			CourseGeneratorContract.Refusal.DEGENERATE_GEOMETRY,
@@ -197,6 +223,21 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 			{"row_count": low_rows.size(), "cross_section_count": low_count},
 			"terrain"
 		)
+
+	var collision_mesh := medium_mesh
+	if ground.span_count > 0:
+		var no_ground := CourseBridgeGround.Ground.new()
+		collision_mesh = _build_mesh(
+			_select_rows(_build_rows(table.frames, table.closed, no_ground), 1),
+			medium_count, margin, sink, table.closed, no_ground
+		)
+		if collision_mesh == null:
+			return _refuse(
+				CourseGeneratorContract.Refusal.DEGENERATE_GEOMETRY,
+				"the terrain collision cross-section produced invalid mesh data",
+				{"row_count": medium_rows.size(), "cross_section_count": medium_count},
+				"terrain"
+			)
 
 	var element := CourseGeneratorElement.make(
 		"terrain",
@@ -217,6 +258,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 
 	var result := TerrainResult.new()
 	result._element = element
+	result._collision_mesh = collision_mesh
 	result._margin_m = margin
 	result._sink_m = sink
 	result._medium_cross_section_count = medium_count
@@ -227,6 +269,10 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 	result._medium_row_count = medium_rows.size()
 	result._low_row_count = low_rows.size()
 	result._closed = table.closed
+	result._bridge_ground = ground.summary()
+	for row in rows:
+		if bool(row["lowered"]):
+			result._lowered_row_count += 1
 	return {
 		"ok": true,
 		"code": CourseGeneratorContract.Refusal.NONE,
@@ -240,7 +286,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 # --- Construction -------------------------------------------------------------
 
 
-static func _build_rows(p_frames: Array, p_closed: bool) -> Array:
+static func _build_rows(p_frames: Array, p_closed: bool, p_ground: CourseBridgeGround.Ground) -> Array:
 	var rows: Array = []
 	var unique_count := p_frames.size() - 1 if p_closed else p_frames.size()
 	for index in range(unique_count):
@@ -255,6 +301,7 @@ static func _build_rows(p_frames: Array, p_closed: bool) -> Array:
 			"half_width": float(frame["width_m"]) * 0.5,
 			"section_id": str(frame["section_id"]),
 			"surface_id": str(frame["surface_id"]),
+			"lowered": p_ground.lowers(float(frame["s"])),
 		})
 	return rows
 
@@ -285,7 +332,8 @@ static func _build_mesh(
 	p_cross_count: int,
 	p_margin: float,
 	p_sink: float,
-	p_closed: bool
+	p_closed: bool,
+	p_ground: CourseBridgeGround.Ground
 ) -> CourseGeneratorMesh:
 	var builder := CourseGeneratorMesh.Builder.new()
 	var surface := builder.add_surface("terrain")
@@ -295,13 +343,17 @@ static func _build_mesh(
 		var span := half_width + p_margin
 		var offsets := _cross_section_offsets(half_width, p_margin, p_cross_count)
 		var row_indices := []
+		var lowered := bool(row["lowered"])
+		var normal: Vector3 = Vector3.UP if lowered else row["up"]
 		for offset in offsets:
 			var lateral := float(offset)
 			var position: Vector3 = (
 				row["position"] + row["right"] * lateral - row["up"] * p_sink
 			)
+			if lowered:
+				position.y = p_ground.lower(position.y, 1.0, 0.0)
 			var uv := Vector2((lateral + span) / (2.0 * span), float(row["s"]))
-			row_indices.append(builder.add_vertex(position, row["up"], uv, surface))
+			row_indices.append(builder.add_vertex(position, normal, uv, surface))
 		grid.append(row_indices)
 
 	var row_count := p_rows.size()
@@ -338,14 +390,24 @@ class TerrainResult extends RefCounted:
 	var _medium_row_count := 0
 	var _low_row_count := 0
 	var _closed := false
+	var _bridge_ground := {}
+	var _lowered_row_count := 0
+	var _collision_mesh: CourseGeneratorMesh
 
 	var element: CourseGeneratorElement: get = _get_element
+	## The medium level following the road everywhere, bridge spans included:
+	## the source of the terrain collision shape.
+	var collision_mesh: CourseGeneratorMesh: get = _get_collision_mesh
 	var margin_m: float: get = _get_margin_m
 	var sink_m: float: get = _get_sink_m
 
 
 	func _get_element() -> CourseGeneratorElement:
 		return _element
+
+
+	func _get_collision_mesh() -> CourseGeneratorMesh:
+		return _collision_mesh
 
 
 	func _get_margin_m() -> float:
@@ -369,6 +431,8 @@ class TerrainResult extends RefCounted:
 			"medium_row_count": _medium_row_count,
 			"low_row_count": _low_row_count,
 			"closed": _closed,
+			"bridge_ground": _bridge_ground.duplicate(true),
+			"lowered_row_count": _lowered_row_count,
 			"element": _element.summary(),
 		}
 
@@ -385,6 +449,7 @@ static func _default_options() -> Dictionary:
 		OPTION_LOW_FRAME_STRIDE: DEFAULT_LOW_FRAME_STRIDE,
 		OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M: DEFAULT_MEDIUM_LOD_SWITCH_DISTANCE_M,
 		OPTION_MAX_DRAW_DISTANCE_M: DEFAULT_MAX_DRAW_DISTANCE_M,
+		OPTION_BRIDGE_GROUND: {},
 	}
 
 

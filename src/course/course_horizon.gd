@@ -18,24 +18,31 @@ extends RefCounted
 ## of its corners, so the apron stays at least TERRAIN_DROP_M below every
 ## ribbon point above it, and the road sits above the ribbon. Upward-facing
 ## landmark faces bind the apron in the same way (LANDMARK_CLEARANCE_M), so a
-## landmark surface below the road datum (the Riviera sea vista's water) is
+## landmark surface below the road datum (the Riviera beach's wet sand) is
 ## never covered. Side and bottom faces do not bind: posts, piers and rock
 ## bases stand in the ground instead of above a pit.
 ##
 ## Away from the ribbon the ground is the course's terrain reference plane,
 ## the plane the bridge generator stands its piers on (y = 0 by default). It
-## meets the ribbon edge with a slope over FALL_M, dips under roads that run
-## below the plane, and stays on the plane under bridge decks so the piers
-## reach it. Beyond RISE_START_M it rises towards the highest ribbon point
-## plus RISE_ABOVE_M, so the far ground edge is not below a camera's eye line.
-## The ribbon itself still follows bridge decks, as before.
+## meets the ribbon edge with a slope over FALL_M and dips under roads that run
+## below the plane. Under a bridge the baked ribbon already lies on that plane
+## (CourseSceneBaker hands the bridge spans to the terrain generator), so the
+## land under it, bound to the ribbon like everywhere else, lets the piers
+## reach the ground. Beyond RISE_START_M it rises towards the highest ribbon
+## point plus RISE_ABOVE_M, so the far ground edge is not below a camera's eye
+## line.
 ##
-## Sea (profiles with a `sea` entry). A flat sea at the built sea vista's
-## water level minus SEA_UNDERLAP_M, drawn only where the land is under
-## water. The coast follows the road: on the coast side of the listed station
-## ranges the land falls into the sea past the range's shore offset, and the
-## offset grows by SHORE_RAMP metres per metre of station beyond a range, so
-## the coastline turns away from the road where the coast ends.
+## Sea (profiles with a `sea` entry). A flat sea at the profile's level. It
+## is the course's only water surface: Riviera's beach, marina and sea vista
+## stand in it and draw none. The coast follows the road: on the coast side of
+## the listed station ranges the land falls into the sea past the range's
+## shore offset, and the offset grows by SHORE_RAMP metres per metre of
+## station beyond a range, so the coastline turns away from the road where
+## the coast ends. Land past the shoreline is wet; the sea covers every cell
+## with a wet corner. Land below the sea level anywhere else (inside a banked
+## curve, say) stays dry ground. No coast-side land vertex lies within
+## SEA_CLEARANCE_M of the sea level, so land and water never share a plane.
+## Sand colours the land near the shoreline and low above the sea.
 ##
 ## Cost. At most two meshes of one surface each, no shadow casting and no
 ## visibility range: like the course-spanning terrain, both are kilometres
@@ -47,6 +54,7 @@ const CourseLook := preload("res://src/course/course_look.gd")
 const CourseBridgeGenerator := preload("res://src/course/generators/course_bridge_generator.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
 const RivieraGeometry := preload("res://src/course/riviera_landmark_geometry.gd")
+const MetroGeometry := preload("res://src/course/metro_landmark_geometry.gd")
 
 const SCHEMA := "roadstorm.course_horizon.v1"
 const ROOT_NAME := "CourseHorizon"
@@ -65,17 +73,14 @@ const SMOOTHING_PASSES := 24
 ## Clear of the ribbon the ground settles to the course's terrain reference
 ## plane (the bridge generator's documented pier base) within this distance.
 const FALL_M := 150.0
-## Ground within this reach of a bridge deck stays at or below the reference
-## plane: the ribbon margin (24 m) plus slack.
-const BRIDGE_REACH_M := 30.0
 ## Clear of the course the ground rises to the highest ribbon point plus
 ## RISE_ABOVE_M between these distances from the ribbon bounds.
 const RISE_START_M := 1500.0
 const RISE_END_M := 2800.0
 const RISE_ABOVE_M := 6.0
-## The open sea sits this far below the sea vista's water, so the two never
-## share a plane.
-const SEA_UNDERLAP_M := 0.3
+## Coast-side land vertices closer than this to the sea level, above or
+## below, go this far under it.
+const SEA_CLEARANCE_M := 0.3
 ## Land past the shore falls at this slope down to this depth below the sea.
 const COAST_SLOPE := 0.3
 const SEABED_DEPTH_M := 6.0
@@ -86,8 +91,11 @@ const FAR_RINGS := 4
 const FAR_FRAME_STRIDE := 4
 ## Land triangles wholly this far under the sea are hidden and not emitted.
 const SUBMERGED_CULL_M := 0.5
-## Land within this height of the sea is shore-coloured, blending to the
-## terrain colour over the next SHORE_BLEND_M.
+## On the coast side, land within SHORE_SAND_M inland of the shoreline and
+## SHORE_HEIGHT_M above the sea is shore-coloured. It blends to the terrain
+## colour over the next SHORE_SAND_BLEND_M inland or SHORE_BLEND_M higher.
+const SHORE_SAND_M := 12.0
+const SHORE_SAND_BLEND_M := 24.0
 const SHORE_HEIGHT_M := 2.5
 const SHORE_BLEND_M := 1.5
 ## Sea colour bands by distance past the shore, in metres.
@@ -97,27 +105,51 @@ const SEA_MID_END_M := 130.0
 const SEA_DEEP_START_M := 160.0
 const SEA_ROUGHNESS := 0.9
 
-## Per-course additions to the shared land. Riviera's sea level comes from
-## the built sea vista; its coast is the left side of the beach, marina and
-## sea-view sections.
+## Per-course additions to the shared land. A sea's level is either a world
+## height (`level_y`) or a depth under a built landmark's datum
+## (`landmark_id`, `below_datum_m`). Riviera's sea is at the one Riviera sea
+## level its landmarks are built to; its coast is the left side of the
+## sea-view, start, beach and marina sections. Metro Sunset's harbour water
+## lies under the container docks, which run 22.6 m below the city: its coast
+## is the left side of the docks, so the harbour stands in water at its own
+## height and the bay opens to the east.
 const PROFILES := {
 	"course.riviera_run": {
 		"sea": {
-			"landmark_id": "riviera.lm.sea_vista",
-			"water_offset_m": RivieraGeometry.SEA_LEVEL_Y_M,
+			"level_y": RivieraGeometry.SEA_LEVEL_Y_M,
 			"side": "left",
 			# Ranges run forward along the loop from `from` to `to`, each a
 			# [section id, fraction] pair. The tunnel's western half runs along
-			# the coast, so open water passes the sea vista's eastern end.
+			# the coast, so open water passes the sea vista's eastern end, 75 m
+			# out. Along the start straight the shore is the beach waterline
+			# (16 m offset + 50 m across - 10 m), and along the marina sweeper
+			# it is just inside the quay's outer face (22 m + 40 m - 23.2 m).
 			"coasts": [
-				{"from": ["riviera.12_cliff_tunnel", 0.5], "to": ["riviera.18_start_return", 1.0], "shore_m": 72.0},
-				{"from": ["riviera.01_start", 0.0], "to": ["riviera.02_coast_sweeper_west", 1.0], "shore_m": 120.0},
+				{"from": ["riviera.12_cliff_tunnel", 0.5], "to": ["riviera.17_return_sweeper_north", 1.0], "shore_m": 72.0},
+				{"from": ["riviera.18_start_return", 0.0], "to": ["riviera.01_start", 1.0], "shore_m": 56.0},
+				{"from": ["riviera.02_coast_sweeper_west", 0.0], "to": ["riviera.02_coast_sweeper_west", 1.0], "shore_m": 37.0},
 			],
 			"shallows": RivieraGeometry.SHALLOWS,
 			"sea": RivieraGeometry.SEA,
 			"deep": RivieraGeometry.DEEP_SEA,
 			"shore": RivieraGeometry.SAND,
 			"seabed": RivieraGeometry.WET_SAND,
+		},
+	},
+	"course.metro_sunset": {
+		"sea": {
+			"landmark_id": "metro_sunset.lm.container_cranes",
+			"below_datum_m": MetroGeometry.HARBOUR_WATER_BELOW_DATUM_M,
+			"side": "left",
+			# Just inside the harbour footprint's road-side edge (25 m out).
+			"coasts": [
+				{"from": ["metro_sunset.06_docks_entry", 0.0], "to": ["metro_sunset.09_docks_exit", 1.0], "shore_m": 24.0},
+			],
+			"shallows": MetroGeometry.HARBOUR_SHALLOWS,
+			"sea": MetroGeometry.WATER,
+			"deep": MetroGeometry.HARBOUR_DEEP,
+			"shore": MetroGeometry.HARBOUR_SHORE,
+			"seabed": MetroGeometry.DEEP_VIOLET,
 		},
 	},
 }
@@ -155,16 +187,14 @@ static func build(p_frames: Variant, p_description: Variant, p_look: Variant, p_
 	var profile: Dictionary = PROFILES.get(description.course_id, {})
 	var sea_level := NAN
 	if profile.has("sea"):
-		var water := _landmark_origin_y(p_landmark_root, str(profile["sea"]["landmark_id"]))
-		if is_nan(water):
-			return _refuse("%s needs the built %s to set its sea level" % [description.course_id, str(profile["sea"]["landmark_id"])])
-		sea_level = water + float(profile["sea"]["water_offset_m"]) - SEA_UNDERLAP_M
+		sea_level = _sea_level(profile["sea"], p_landmark_root)
+		if is_nan(sea_level):
+			return _refuse("%s needs the built %s to set its sea level" % [description.course_id, str(profile["sea"].get("landmark_id", ""))])
 
 	var grid := Grid.new(_lines(ribbon_bounds.position.x, ribbon_bounds.end.x), _lines(ribbon_bounds.position.y, ribbon_bounds.end.y))
 	var ribbon_cells := grid.bin_minimum(ribbon)
 	var landmark_cells := grid.bin_minimum(_landmark_upward_triangles(p_landmark_root))
-	var bridge_cells := grid.bin_mask(_element_triangles(description, CourseSceneBaker.ELEMENT_KEY_BRIDGE_DECK), BRIDGE_REACH_M)
-	var heights := _land_heights(grid, ribbon_cells, bridge_cells, reference, ribbon_bounds, _max_y(ribbon))
+	var heights := _land_heights(grid, ribbon_cells, reference, ribbon_bounds, _max_y(ribbon))
 	var bound_vertices := 0
 	for index in grid.vertex_count():
 		var ribbon_limit := grid.vertex_minimum(ribbon_cells, index)
@@ -181,14 +211,17 @@ static func build(p_frames: Variant, p_description: Variant, p_look: Variant, p_
 		shore_distance = shores["distances"]
 		for index in grid.vertex_count():
 			var past := shore_distance[index]
-			if is_finite(past):
-				heights[index] = minf(heights[index], maxf(sea_level - COAST_SLOPE * past, sea_level - SEABED_DEPTH_M))
+			if not is_finite(past):
+				continue
+			heights[index] = minf(heights[index], maxf(sea_level - COAST_SLOPE * past, sea_level - SEABED_DEPTH_M))
+			if absf(heights[index] - sea_level) < SEA_CLEARANCE_M:
+				heights[index] = sea_level - SEA_CLEARANCE_M
 
 	var root := Node3D.new()
 	root.name = ROOT_NAME
 	root.set_meta(&"visual_only", true)
 	var land_color: Color = p_look.color(CourseSceneBaker.ELEMENT_KEY_TERRAIN, "terrain")
-	var land := _land_mesh(grid, heights, land_color, sea_level, profile.get("sea", {}))
+	var land := _land_mesh(grid, heights, shore_distance, land_color, sea_level, profile.get("sea", {}))
 	var land_instance := _instance("Land", land, _land_material())
 	root.add_child(land_instance)
 	var summary := {
@@ -205,8 +238,7 @@ static func build(p_frames: Variant, p_description: Variant, p_look: Variant, p_
 	if not is_nan(sea_level):
 		var sea := _sea_mesh(grid, heights, shore_distance, sea_level, profile["sea"])
 		root.add_child(_instance("Sea", sea, _sea_material()))
-		summary["sea"] = {"level_y": sea_level, "underlap_m": SEA_UNDERLAP_M, "triangles": _triangle_count(sea),
-			"landmark_id": str(profile["sea"]["landmark_id"])}
+		summary["sea"] = {"level_y": sea_level, "triangles": _triangle_count(sea)}
 	summary["surfaces"] = root.get_child_count()
 	summary["triangles"] = int(summary["land_triangles"]) + int((summary["sea"] as Dictionary).get("triangles", 0))
 	root.set_meta(SUMMARY_META, summary)
@@ -250,35 +282,6 @@ class Grid extends RefCounted:
 					var cell := j * (xs.size() - 1) + i
 					cells[cell] = minf(cells[cell], low)
 		return cells
-
-	## Cells overlapped by any triangle's horizontal bounds grown by `p_reach`.
-	func bin_mask(p_triangles: PackedVector3Array, p_reach: float) -> PackedByteArray:
-		var cells := PackedByteArray()
-		cells.resize((xs.size() - 1) * (zs.size() - 1))
-		for start in range(0, p_triangles.size(), 3):
-			var a := p_triangles[start]
-			var b := p_triangles[start + 1]
-			var c := p_triangles[start + 2]
-			var i0 := _cell(xs, minf(a.x, minf(b.x, c.x)) - p_reach, true)
-			var i1 := _cell(xs, maxf(a.x, maxf(b.x, c.x)) + p_reach, false)
-			var j0 := _cell(zs, minf(a.z, minf(b.z, c.z)) - p_reach, true)
-			var j1 := _cell(zs, maxf(a.z, maxf(b.z, c.z)) + p_reach, false)
-			for j in range(j0, j1 + 1):
-				for i in range(i0, i1 + 1):
-					cells[j * (xs.size() - 1) + i] = 1
-		return cells
-
-	## Whether any of the up to four cells around a vertex is set.
-	@warning_ignore("integer_division")
-	func vertex_touches(p_cells: PackedByteArray, p_index: int) -> bool:
-		var i := p_index % xs.size()
-		var j := p_index / xs.size()
-		for cj in [j - 1, j]:
-			for ci in [i - 1, i]:
-				if ci >= 0 and cj >= 0 and ci < xs.size() - 1 and cj < zs.size() - 1 \
-						and p_cells[cj * (xs.size() - 1) + ci] == 1:
-					return true
-		return false
 
 	## The lowest binned value over the up to four cells around a vertex.
 	@warning_ignore("integer_division")
@@ -329,13 +332,12 @@ static func _lines(p_low: float, p_high: float) -> PackedFloat64Array:
 	return lines
 
 
-## Ribbon-bound vertices sit TERRAIN_DROP_M under the ribbon, and no higher
-## than the reference plane next to a bridge deck, so the generated piers
-## stand on the ground. Every other vertex starts at its nearest bound vertex
+## Ribbon-bound vertices sit TERRAIN_DROP_M under the ribbon. Every other
+## vertex starts at its nearest bound vertex
 ## (grid steps), is smoothed with the bound vertices fixed, settles to the
 ## reference plane within FALL_M of that vertex, then rises towards the
 ## horizon height.
-static func _land_heights(p_grid: Grid, p_ribbon_cells: PackedFloat64Array, p_bridge_cells: PackedByteArray,
+static func _land_heights(p_grid: Grid, p_ribbon_cells: PackedFloat64Array,
 	p_reference: float, p_bounds: Rect2, p_ribbon_top: float) -> PackedFloat64Array:
 	var count := p_grid.vertex_count()
 	var width := p_grid.xs.size()
@@ -351,8 +353,6 @@ static func _land_heights(p_grid: Grid, p_ribbon_cells: PackedFloat64Array, p_br
 		var limit := p_grid.vertex_minimum(p_ribbon_cells, index)
 		if is_finite(limit):
 			heights[index] = limit - TERRAIN_DROP_M
-			if p_grid.vertex_touches(p_bridge_cells, index):
-				heights[index] = minf(heights[index], p_reference)
 			fixed[index] = 1
 			source[index] = index
 			queue.append(index)
@@ -520,7 +520,8 @@ static func _nearest_frame(p_point: Vector2, p_positions: PackedVector2Array, p_
 	return nearest
 
 
-static func _land_mesh(p_grid: Grid, p_heights: PackedFloat64Array, p_color: Color, p_sea_level: float, p_sea: Dictionary) -> ArrayMesh:
+static func _land_mesh(p_grid: Grid, p_heights: PackedFloat64Array, p_shore_distance: PackedFloat64Array,
+	p_color: Color, p_sea_level: float, p_sea: Dictionary) -> ArrayMesh:
 	var width := p_grid.xs.size()
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -532,23 +533,45 @@ static func _land_mesh(p_grid: Grid, p_heights: PackedFloat64Array, p_color: Col
 		var color := p_color
 		if not is_nan(p_sea_level):
 			var above := p_heights[index] - p_sea_level
-			if above < 0.0:
+			var past := p_shore_distance[index]
+			if above < 0.0 and is_finite(past) and past > -(SHORE_SAND_M + SHORE_SAND_BLEND_M):
 				color = p_sea["seabed"]
-			else:
-				color = (p_sea["shore"] as Color).lerp(p_color, clampf((above - SHORE_HEIGHT_M) / SHORE_BLEND_M, 0.0, 1.0))
+			elif is_finite(past):
+				var inland := clampf((-past - SHORE_SAND_M) / SHORE_SAND_BLEND_M, 0.0, 1.0)
+				var higher := clampf((above - SHORE_HEIGHT_M) / SHORE_BLEND_M, 0.0, 1.0)
+				color = (p_sea["shore"] as Color).lerp(p_color, maxf(inland, higher))
 		colors.append(color)
 	var indices := PackedInt32Array()
 	for j in p_grid.zs.size() - 1:
 		for i in width - 1:
 			var a := j * width + i
 			for triangle in [[a, a + 1, a + width], [a + 1, a + width + 1, a + width]]:
-				if not is_nan(p_sea_level) and triangle.all(func(v: int) -> bool: return p_heights[v] < p_sea_level - SUBMERGED_CULL_M):
+				if not is_nan(p_sea_level) and triangle.all(func(v: int) -> bool:
+						return _wet(p_shore_distance, v) and p_heights[v] < p_sea_level - SUBMERGED_CULL_M):
 					continue
 				indices.append_array(PackedInt32Array(triangle))
 	return _array_mesh(vertices, normals, colors, indices)
 
 
-## Sea cells wherever any corner of the land is under the sea level.
+## A sea profile's level: its world height, or its depth under the datum of
+## its built landmark (NAN if that landmark is not built).
+static func _sea_level(p_sea: Dictionary, p_landmark_root: Variant) -> float:
+	if p_sea.has("level_y"):
+		return float(p_sea["level_y"])
+	if p_landmark_root == null:
+		return NAN
+	for child in (p_landmark_root as Node3D).get_children():
+		if child is Node3D and str(child.get_meta(&"authored_landmark_id", "")) == str(p_sea["landmark_id"]):
+			return (child as Node3D).transform.origin.y - float(p_sea["below_datum_m"])
+	return NAN
+
+
+## Whether a land vertex lies past the shoreline on the coast side.
+static func _wet(p_shore_distance: PackedFloat64Array, p_index: int) -> bool:
+	return is_finite(p_shore_distance[p_index]) and p_shore_distance[p_index] >= 0.0
+
+
+## Sea cells wherever any corner of the land is wet.
 static func _sea_mesh(p_grid: Grid, p_heights: PackedFloat64Array, p_shore_distance: PackedFloat64Array, p_level: float, p_sea: Dictionary) -> ArrayMesh:
 	var width := p_grid.xs.size()
 	var remap := PackedInt32Array()
@@ -562,7 +585,7 @@ static func _sea_mesh(p_grid: Grid, p_heights: PackedFloat64Array, p_shore_dista
 		for i in width - 1:
 			var a := j * width + i
 			var corners := [a, a + 1, a + width, a + width + 1]
-			if not corners.any(func(v: int) -> bool: return p_heights[v] < p_level):
+			if not corners.any(func(v: int) -> bool: return _wet(p_shore_distance, v)):
 				continue
 			for corner: int in corners:
 				if remap[corner] >= 0:
@@ -706,15 +729,6 @@ static func _element_triangles(p_description: CourseSceneBaker.SceneDescription,
 	if element == null or element.lod(0) == null:
 		return PackedVector3Array()
 	return _triangles_from_arrays(element.lod(0).vertices(), element.lod(0).indices(), PackedVector3Array(), Transform3D())
-
-
-static func _landmark_origin_y(p_root: Variant, p_landmark_id: String) -> float:
-	if p_root == null:
-		return NAN
-	for child in (p_root as Node3D).get_children():
-		if child is Node3D and str(child.get_meta(&"authored_landmark_id", "")) == p_landmark_id:
-			return (child as Node3D).transform.origin.y
-	return NAN
 
 
 static func _bounds_xz(p_points: PackedVector3Array) -> Rect2:

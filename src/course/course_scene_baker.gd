@@ -13,6 +13,7 @@ const CourseBridgeGenerator := preload("res://src/course/generators/course_bridg
 const CourseTreeGenerator := preload("res://src/course/generators/course_tree_generator.gd")
 const CourseCliffGenerator := preload("res://src/course/generators/course_cliff_generator.gd")
 const CourseSignGenerator := preload("res://src/course/generators/course_sign_generator.gd")
+const CourseBridgeGround := preload("res://src/course/generators/course_bridge_ground.gd")
 const CourseProgress := preload("res://src/course/course_progress.gd")
 
 ## Deterministic course scene description baker for an open or closed
@@ -45,6 +46,15 @@ const CourseProgress := preload("res://src/course/course_progress.gd")
 ## elements (tunnel shells, bridge decks/piers, trees, cliffs, signs) carry no
 ## collision owner. A course scene must declare at least one collision owner;
 ## requesting none is refused.
+##
+## Bridge ground. The bridge generator runs first. Its runs and its terrain
+## reference plane (where its piers stand) become the `bridge_ground` option
+## of the terrain, cliff and tree generators, so the drawn ground ribbon, rock
+## faces and trees beside and under a bridge come down to the ground instead
+## of following the deck. The terrain collision shape is built from the
+## terrain generator's `collision_mesh`, which still follows the road, so no
+## collision surface changes. The baker owns that option: a caller that sets
+## it in one of those namespaces is refused.
 ##
 ## Output policy. Success returns `{ok:true, code:0, code_name:"none",
 ## error:"", diagnostic:<scene summary>, scene:SceneDescription}`. Every
@@ -79,6 +89,8 @@ const OPTION_KEYS: Array = [
 	OPTION_SHOULDER,
 	OPTION_COLLISION_OWNERS,
 ]
+## Generator namespaces that receive the baker-derived `bridge_ground`.
+const BRIDGE_GROUND_CONSUMERS: Array = [OPTION_TERRAIN, OPTION_CLIFF, OPTION_TREE]
 
 const OPEN_GRID_MESH_ID := "open_grid_approach"
 const OPEN_GRID_NODE_NAME := "Road/OpenGridApproach"
@@ -591,6 +603,16 @@ static func bake(p_table: Variant, p_options: Variant = {}) -> Dictionary:
 		)
 	var strip_bake: RoadStripBaker.Bake = strip_result["bake"]
 
+	var bridge_result := _generate(
+		CourseBridgeGenerator, OPTION_BRIDGE, "bridge", table, options
+	)
+	if not bool(bridge_result["ok"]):
+		return bridge_result
+	var bridge: CourseBridgeGenerator.BridgeResult = bridge_result["result"]
+	var bridge_ground := bridge_ground_option(bridge, table)
+	for key in BRIDGE_GROUND_CONSUMERS:
+		(options[key] as Dictionary)[CourseBridgeGround.OPTION_KEY] = bridge_ground
+
 	var terrain_result := _generate(
 		CourseTerrainGenerator, OPTION_TERRAIN, "terrain", table, options
 	)
@@ -611,13 +633,6 @@ static func bake(p_table: Variant, p_options: Variant = {}) -> Dictionary:
 	if not bool(barrier_result["ok"]):
 		return barrier_result
 	var barrier: CourseBarrierGenerator.BarrierResult = barrier_result["result"]
-
-	var bridge_result := _generate(
-		CourseBridgeGenerator, OPTION_BRIDGE, "bridge", table, options
-	)
-	if not bool(bridge_result["ok"]):
-		return bridge_result
-	var bridge: CourseBridgeGenerator.BridgeResult = bridge_result["result"]
 
 	var tree_result := _generate(
 		CourseTreeGenerator, OPTION_TREE, "tree", table, options
@@ -681,7 +696,7 @@ static func bake(p_table: Variant, p_options: Variant = {}) -> Dictionary:
 	var shapes: Dictionary = {
 		ELEMENT_KEY_SHOULDER: _shape_from_mesh(shoulder_element.lod(0)),
 		ELEMENT_KEY_BARRIER_WALL: _shape_from_mesh(barrier.wall.lod(0)),
-		ELEMENT_KEY_TERRAIN: _shape_from_mesh(terrain.element.lod(0)),
+		ELEMENT_KEY_TERRAIN: _shape_from_mesh(terrain.collision_mesh),
 	}
 
 	var open_grid := _build_open_grid_approach(progress)
@@ -745,6 +760,27 @@ static func bake(p_table: Variant, p_options: Variant = {}) -> Dictionary:
 	}
 
 
+## The `bridge_ground` option value for a bridge result: its runs as station
+## spans and its terrain reference plane. On a closed table, a run that ends
+## at the seam and one that starts at station 0 are one bridge, so they merge
+## into a span running past the table length.
+static func bridge_ground_option(
+	p_bridge: CourseBridgeGenerator.BridgeResult, p_table: RoadTransportFrame.FrameTable
+) -> Dictionary:
+	var spans: Array = []
+	for span in p_bridge.spans:
+		spans.append({"from_s": span.start_s, "to_s": span.end_s})
+	var total := p_table.total_length_m
+	if p_table.closed and spans.size() > 1 and float(spans[0]["from_s"]) <= 0.0 \
+			and float(spans[-1]["to_s"]) >= total:
+		var first: Dictionary = spans.pop_front()
+		spans[-1]["to_s"] = total + float(first["to_s"])
+	return {
+		CourseBridgeGround.KEY_GROUND_Y_M: float(p_bridge.summary()["terrain_reference_y_m"]),
+		CourseBridgeGround.KEY_SPANS: spans,
+	}
+
+
 static func refusal_name(p_code: int) -> String:
 	if REFUSAL_NAMES.has(p_code):
 		return str(REFUSAL_NAMES[p_code])
@@ -790,6 +826,14 @@ static func _resolve_options(p_options: Variant) -> Dictionary:
 					{"received_type": type_string(typeof(raw[key]))}
 				)
 			namespaces[key] = (raw[key] as Dictionary).duplicate(true)
+			if BRIDGE_GROUND_CONSUMERS.has(key) and namespaces[key].has(CourseBridgeGround.OPTION_KEY):
+				return _refuse(
+					Refusal.BAD_OPTIONS,
+					"%s.%s is derived from the bridge generator by the baker" % [
+						str(key), CourseBridgeGround.OPTION_KEY
+					],
+					{"namespace": str(key), "option": CourseBridgeGround.OPTION_KEY}
+				)
 		else:
 			namespaces[key] = {}
 

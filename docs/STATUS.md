@@ -2563,3 +2563,21 @@ reran every check on `c951beb`; three `ci.sh all` runs passed. StepFun
 DeepSeek passed round 1 with minors; two comment and wording fixes were
 applied and four minors are recorded as open.
 [Evidence](evidence/ci-reliability-20261207.md).
+
+Course scenery fit: on all six courses the ground, cliffs and trees beside
+and under bridges now stand on the plane below the deck instead of
+floating at deck height. Riviera's beach, marina and vista water are one
+sea at y -1.5 (the boats sat 0.3 m above the open sea), and the Metro
+Sunset docks stand in harbour water 2 m under their road instead of at
+the bottom of a 22 m slope. Each deck end keeps a steep one-row ramp,
+Stormpeak's tunnel shell on its bridge still follows the deck, and
+Riviera's stepped far coastline (item 4) is not fixed. No collision shape
+changes: the terrain collision is still built from the unlowered ribbon,
+so kinematic and Jolt race traces are unchanged, while every course scene
+digest moves. Under Jolt the invisible collision beside a deck stays at
+deck level while the drawn ground is lower; making it follow moves Jolt
+traces, so that is left for the Jolt flip. The vista islets now sit
+lower; raising them is an owner option. Only an agent has read the
+captures; no human has looked at the result. StepFun and DeepSeek passed
+round 1 with minors; one evidence wording fix was applied and the rest
+are recorded as open. [Evidence](evidence/scenery-fit-20261207.md).

@@ -4,6 +4,8 @@ extends RefCounted
 ## Static Metro Sunset silhouettes in local metres. No animation, collision,
 ## terrain or road ownership. The harbour includes a stationary cargo ship:
 ## the recipe's continuous ship spectacle remains a separate later job.
+## The harbour draws no water: it stands in CourseHorizon's harbour sea,
+## HARBOUR_WATER_BELOW_DATUM_M under its road datum.
 
 const VIOLET := Color("#49345f")
 const DEEP_VIOLET := Color("#241d38")
@@ -13,6 +15,12 @@ const CYAN := Color("#36c6cf")
 const WATER := Color("#294d68")
 const STEEL := Color("#78899c")
 const CONCRETE := Color("#b5a7b5")
+## The harbour water lies this far under the docks road, and so at least the
+## horizon's 0.6 m ground drop under the banked terrain ribbon beside it.
+const HARBOUR_WATER_BELOW_DATUM_M := 2.0
+const HARBOUR_SHALLOWS := Color("#2f5d74")
+const HARBOUR_DEEP := Color("#213f58")
+const HARBOUR_SHORE := Color("#5a4a5e")
 ## Sign gantry: the lowest panel edge sits this far above the authored
 ## clearance plane (local Y=0), the posts stand this far in from the footprint
 ## ends, and the post feet go this far below the road datum.
@@ -67,32 +75,36 @@ static func _beam(parent: Node3D, start: Vector3, finish: Vector3, width: float,
 static func _harbour(parent: Node3D, placement: Dictionary) -> void:
 	var along := float(placement["along_m"])
 	var across := float(placement["across_m"])
-	# Quay and water share the resolved road elevation. The ship's waterline
-	# and every crane foot terminate at this grounded plane.
-	_box(parent, Vector3(across * 0.65, 1.0, along), Vector3(-across * 0.175, -0.5, 0), CONCRETE)
-	_box(parent, Vector3(across * 0.35, 0.25, along), Vector3(across * 0.325, -0.65, 0), WATER)
+	# The quay top is level with the road datum and its wall stands from a
+	# metre under the harbour water, which lies HARBOUR_WATER_BELOW_DATUM_M
+	# down. Every crane foot stands on the quay; the ship floats in the
+	# berth between the quay and the road with a 1 m draught.
+	var sea := -HARBOUR_WATER_BELOW_DATUM_M
+	_box(parent, Vector3(across * 0.65, 1.0 - sea, along), Vector3(-across * 0.175, (sea - 1.0) * 0.5, 0), CONCRETE)
 	for z in [-along * 0.30, 0.0, along * 0.30]:
 		_box(parent, Vector3(across * 0.12, 2.2, along * 0.12), Vector3(-across * 0.30, 1.1, z), VIOLET)
 		for i in range(3):
 			_box(parent, Vector3(6.0, 2.6, 12.0), Vector3(-across * 0.17, 1.3, z - 20.0 + float(i) * 17.0),
 				[ORANGE, CYAN, STEEL][i])
 	# A low-poly hull, raked bow, container stacks, bridge and funnel make the
-	# ship legible without reproducing any existing vessel design.
-	_box(parent, Vector3(13.0, 4.0, along * 0.58), Vector3(across * 0.33, 1.1, 0), DEEP_VIOLET)
-	var bow := _box(parent, Vector3(9.0, 3.0, 13.0), Vector3(across * 0.33, 0.9, along * 0.32), VIOLET)
+	# ship legible without reproducing any existing vessel design. Its parts
+	# are laid out for a hull bottom at -0.9 m and lowered by `ship`.
+	var ship := Vector3(0, sea - 1.0 + 0.9, 0)
+	_box(parent, Vector3(13.0, 4.0, along * 0.58), Vector3(across * 0.33, 1.1, 0) + ship, DEEP_VIOLET)
+	var bow := _box(parent, Vector3(9.0, 3.0, 13.0), Vector3(across * 0.33, 0.9, along * 0.32) + ship, VIOLET)
 	bow.rotation.y = -0.42
-	_box(parent, Vector3(11.2, 0.5, along * 0.55), Vector3(across * 0.33, 3.35, 0), ORANGE)
+	_box(parent, Vector3(11.2, 0.5, along * 0.55), Vector3(across * 0.33, 3.35, 0) + ship, ORANGE)
 	for row in range(3):
 		for column in range(6):
 			if (row + column) % 5 == 0:
 				continue
 			var stack_height := 1.0 + float((row * 3 + column) % 3)
 			_box(parent, Vector3(3.0, stack_height * 2.4, 8.0),
-				Vector3(across * 0.24 + float(row) * 3.15, 4.65 + stack_height * 1.2, -along * 0.22 + float(column) * 8.4),
+				Vector3(across * 0.24 + float(row) * 3.15, 4.65 + stack_height * 1.2, -along * 0.22 + float(column) * 8.4) + ship,
 				[ORANGE, CYAN, STEEL, VIOLET][(row + column) % 4])
-	_box(parent, Vector3(10.0, 7.0, 10.0), Vector3(across * 0.33, 7.0, -along * 0.22), CONCRETE)
-	_box(parent, Vector3(11.0, 1.0, 5.0), Vector3(across * 0.33, 10.6, -along * 0.25), CYAN)
-	_box(parent, Vector3(3.0, 5.0, 4.0), Vector3(across * 0.33, 12.0, -along * 0.19), ORANGE)
+	_box(parent, Vector3(10.0, 7.0, 10.0), Vector3(across * 0.33, 7.0, -along * 0.22) + ship, CONCRETE)
+	_box(parent, Vector3(11.0, 1.0, 5.0), Vector3(across * 0.33, 10.6, -along * 0.25) + ship, CYAN)
+	_box(parent, Vector3(3.0, 5.0, 4.0), Vector3(across * 0.33, 12.0, -along * 0.19) + ship, ORANGE)
 	# Two portal cranes frame the vessel. Booms project over the water, with
 	# grounded legs and a hanging static spreader rather than runtime motion.
 	for z in [-along * 0.35, along * 0.35]:

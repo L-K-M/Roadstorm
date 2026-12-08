@@ -24,11 +24,21 @@ extends RefCounted
 ## `width_m/2 + cliff_lateral_offset_m` from the centreline. The medium level
 ## uses every run frame; the low level uses every `low_frame_stride`-th frame
 ## and always includes the final frame of each run.
+##
+## Bridge ground. A face beside a bridge does not hang from the deck. With
+## `bridge_ground` (see `CourseBridgeGround`, set by `CourseSceneBaker`), the
+## base of every row reaches at least `cliff_depth_m` below the plane the
+## bridge piers stand on, so the rock stands on the ground under a bridge and
+## near its ends, where the ground beside the road falls away. Where the land
+## is higher the extended base is buried in it. Mid and crest points are
+## unchanged. The default (no plane) keeps every base `cliff_depth_m` below
+## the road.
 
 const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
 const CourseGeneratorContract := preload("res://src/course/generators/course_generator_contract.gd")
 const CourseGeneratorMesh := preload("res://src/course/generators/course_generator_mesh.gd")
 const CourseGeneratorElement := preload("res://src/course/generators/course_generator_element.gd")
+const CourseBridgeGround := preload("res://src/course/generators/course_bridge_ground.gd")
 
 const RESULT_SCHEMA := "roadstorm.course_cliff.v1"
 
@@ -42,6 +52,7 @@ const OPTION_CLIFF_SIDES := "cliff_sides"
 const OPTION_LOW_FRAME_STRIDE := "low_frame_stride"
 const OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M := "medium_lod_switch_distance_m"
 const OPTION_MAX_DRAW_DISTANCE_M := "max_draw_distance_m"
+const OPTION_BRIDGE_GROUND := CourseBridgeGround.OPTION_KEY
 const OPTION_KEYS: Array = [
 	OPTION_CLIFF_SECTION_IDS,
 	OPTION_CLIFF_MIN_GRADE,
@@ -53,6 +64,7 @@ const OPTION_KEYS: Array = [
 	OPTION_LOW_FRAME_STRIDE,
 	OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M,
 	OPTION_MAX_DRAW_DISTANCE_M,
+	OPTION_BRIDGE_GROUND,
 ]
 
 const DEFAULT_CLIFF_MIN_GRADE := 0.10
@@ -172,6 +184,18 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 			"cliff"
 		)
 
+	var ground_result := CourseBridgeGround.read(
+		options[OPTION_BRIDGE_GROUND], table.total_length_m, table.closed
+	)
+	if not bool(ground_result["ok"]):
+		return _refuse(
+			CourseGeneratorContract.Refusal.BAD_OPTIONS,
+			str(ground_result["error"]),
+			{"option": OPTION_BRIDGE_GROUND},
+			"cliff"
+		)
+	var ground: CourseBridgeGround.Ground = ground_result["ground"]
+
 	var runs := _find_runs(table.frames, section_ids, min_grade)
 	var spans: Array[CliffSpan] = []
 	var medium_builder := CourseGeneratorMesh.Builder.new()
@@ -193,7 +217,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 			var side_value := float(side)
 			if not _build_face_into(
 				medium_builder, run_frames, side_value,
-				lateral_offset, height, depth, jitter
+				lateral_offset, height, depth, jitter, ground
 			):
 				return _refuse(
 					CourseGeneratorContract.Refusal.DEGENERATE_GEOMETRY,
@@ -203,7 +227,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 				)
 			if not _build_face_into(
 				low_builder, _select_rows(run_frames, stride), side_value,
-				lateral_offset, height, depth, jitter
+				lateral_offset, height, depth, jitter, ground
 			):
 				return _refuse(
 					CourseGeneratorContract.Refusal.DEGENERATE_GEOMETRY,
@@ -265,6 +289,7 @@ static func generate(p_table: Variant, p_options: Dictionary = {}) -> Dictionary
 	result._low_frame_stride = stride
 	result._frame_count = table.frame_count
 	result._closed = table.closed
+	result._bridge_ground = ground.summary()
 	return {
 		"ok": true,
 		"code": CourseGeneratorContract.Refusal.NONE,
@@ -333,7 +358,8 @@ static func _build_face_into(
 	p_lateral_offset: float,
 	p_height: float,
 	p_depth: float,
-	p_jitter: float
+	p_jitter: float,
+	p_ground: CourseBridgeGround.Ground
 ) -> bool:
 	if p_frames.size() < 2:
 		return false
@@ -351,6 +377,8 @@ static func _build_face_into(
 		var right: Vector3 = frame["right"]
 		var up: Vector3 = frame["up"]
 		var base: Vector3 = (frame["position"] as Vector3) + right * lateral - up * p_depth
+		if p_ground.defined:
+			base.y = p_ground.lower(base.y, 1.0, p_depth)
 		var mid: Vector3 = (frame["position"] as Vector3) \
 			+ right * (lateral + p_jitter * h1) \
 			- up * (p_depth * 0.35) + up * (p_jitter * 0.3 * h2)
@@ -447,6 +475,7 @@ class CliffResult extends RefCounted:
 	var _low_frame_stride := 0
 	var _frame_count := 0
 	var _closed := false
+	var _bridge_ground := {}
 
 	var element: CourseGeneratorElement: get = _get_element
 	var spans: Array[CliffSpan]: get = _get_spans
@@ -491,6 +520,7 @@ class CliffResult extends RefCounted:
 			"frame_count": _frame_count,
 			"span_count": _spans.size(),
 			"closed": _closed,
+			"bridge_ground": _bridge_ground.duplicate(true),
 			"spans": spans,
 			"element": _element.summary() if _element != null else null,
 		}
@@ -511,6 +541,7 @@ static func _default_options() -> Dictionary:
 		OPTION_LOW_FRAME_STRIDE: DEFAULT_LOW_FRAME_STRIDE,
 		OPTION_MEDIUM_LOD_SWITCH_DISTANCE_M: DEFAULT_MEDIUM_LOD_SWITCH_DISTANCE_M,
 		OPTION_MAX_DRAW_DISTANCE_M: DEFAULT_MAX_DRAW_DISTANCE_M,
+		OPTION_BRIDGE_GROUND: {},
 	}
 
 
