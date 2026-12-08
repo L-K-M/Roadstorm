@@ -104,6 +104,7 @@ func _solo_base_layout() -> void:
 	check(world._results.position == Vector2(420, 90), "Results keeps the base position at 1.0")
 	check(world._confirm.position == Vector2(420, 200), "AbandonConfirm keeps the base position at 1.0")
 	check(world._buttons.position == Vector2(20, 220), "FlowButtons keep the base position at 1.0")
+	_check_start_signal(world)
 	await finish(world)
 
 
@@ -124,6 +125,9 @@ func _solo_scaled_layout() -> void:
 	check(world._results.position.x >= hud_rect.end.x, "Results clears the scaled widget")
 	check(world._confirm.position.x >= hud_rect.end.x, "AbandonConfirm clears the scaled widget")
 	check(world._buttons.position.y >= hud_rect.end.y, "FlowButtons clear the scaled widget")
+	var start_label := world.get_node_or_null("RaceHud/StartSignal") as Label
+	check(start_label != null and start_label.position.y >= hud_rect.end.y,
+		"start signal clears the scaled speed widget")
 	await finish(world)
 
 
@@ -154,4 +158,31 @@ func _local_layout_unchanged() -> void:
 	check(world._results.position == Vector2(420, 90), "local Results keeps the base position")
 	check(world._confirm.position == Vector2(420, 200), "local AbandonConfirm keeps the base position")
 	check(world._buttons.position == Vector2(20, 220), "local FlowButtons keep the base position")
+	var start_label := world.get_node_or_null("RaceHud/StartSignal") as Label
+	check(start_label != null and start_label.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"split-screen has one shared signal that does not capture clicks")
 	await finish(world)
+
+
+func _check_start_signal(world: RaceWorld) -> void:
+	var start_label := world.get_node_or_null("RaceHud/StartSignal") as Label
+	check(start_label != null, "race has a start signal")
+	if start_label == null:
+		return
+	var signal_texts: Array[String] = []
+	for tick in range(185):
+		world.advance_fixed_tick()
+		world._update_status()
+		if start_label.visible and not signal_texts.has(start_label.text):
+			signal_texts.append(start_label.text)
+		if start_label.text == "GO":
+			break
+	check(signal_texts == ["3", "2", "1", "GO"], "start cue follows committed countdown ticks")
+	world.toggle_pause()
+	check(not start_label.visible, "pause hides the start signal")
+	world.toggle_pause()
+	check(start_label.visible and start_label.text == "GO", "resume restores the current signal")
+	for tick in range(36):
+		world.advance_fixed_tick()
+	world._update_status()
+	check(not start_label.visible, "start signal clears once the race is under way")

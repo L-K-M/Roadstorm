@@ -41,6 +41,7 @@ const EXPECTED_MODE_NAMES: Array[String] = ["chase", "near_chase", "hood"]
 const EXPECTED_DEFAULT_FOVS: Array[float] = [70.0, 75.0, 80.0]
 const MIN_FOV_DEGREES := 30.0
 const MAX_FOV_DEGREES := 120.0
+const MAX_DRIFT_LOOK_YAW_DEGREES := 10.0
 
 const VECTOR_TOLERANCE := 1e-4
 const POSE_TOLERANCE := 1e-6
@@ -132,6 +133,7 @@ func _run_checks() -> void:
 	_check_fov_preference()
 	_check_target_immutability()
 	_check_rear_view()
+	_check_drift_look()
 	_check_target_safety()
 	_check_off_tree_target()
 	_check_degenerate_and_scaled_targets()
@@ -508,6 +510,161 @@ func _check_rear_view() -> void:
 		_angle_deg(_forward(camera), hood_forward) <= DIRECTION_TOLERANCE_DEG,
 		"rear.hood_restore_direction",
 		"%s vs %s" % [_forward(camera), hood_forward]
+	)
+
+
+func _check_drift_look() -> void:
+	_rig.reset_mode_configuration()
+	var target_pose := Transform3D(
+		Basis(Vector3.UP, deg_to_rad(35.0))
+		* Basis(Vector3.RIGHT, deg_to_rad(12.0))
+		* Basis(Vector3.BACK, deg_to_rad(20.0)),
+		Vector3(2.0, 1.0, -3.0)
+	)
+	_apply_target(target_pose)
+	_oracle.set_target_pose(target_pose)
+	_oracle.select_mode(CameraRig.Mode.CHASE)
+	_oracle.snap_to_target()
+	var baseline := _oracle.get_camera().global_transform
+	var camera := _rig.get_camera()
+
+	for index in [CameraRig.Mode.CHASE, CameraRig.Mode.NEAR_CHASE]:
+		var mode: CameraRig.Mode = index
+		var label := EXPECTED_MODE_NAMES[mode]
+		_rig.select_mode(mode)
+		_oracle.select_mode(mode)
+		_rig.set_drift_look_yaw_degrees(1000.0)
+		_rig.snap_to_target()
+		_oracle.snap_to_target()
+		baseline = _oracle.get_camera().global_transform
+		var base_forward := _forward(_oracle.get_camera())
+		var yaw := _signed_look_yaw_deg(base_forward, _forward(camera))
+		_check(
+			absf(yaw - MAX_DRIFT_LOOK_YAW_DEGREES) <= 0.001,
+			"drift.clamp_positive.%s" % label,
+			str(yaw)
+		)
+		_check(
+			absf(_right(camera).y) <= UP_TOLERANCE
+			and _up_close_to_expected_stabilized_up(camera),
+			"drift.horizon.%s" % label,
+			str(_up(camera))
+		)
+		_check(
+			_vec_close(camera.global_transform.origin, baseline.origin, POSE_TOLERANCE)
+			and absf(camera.fov - _oracle.get_camera().fov) <= 1e-9,
+			"drift.pose_fov_preserved.%s" % label,
+			"drift changed position or FOV"
+		)
+
+		_rig.set_drift_look_yaw_degrees(0.0)
+		_rig.update_target_pose(0.0)
+		_check(
+			absf(_signed_look_yaw_deg(base_forward, _forward(camera)) - yaw) <= 0.001,
+			"drift.zero_delta_preserves_easing.%s" % label,
+			"fixed-tick pose refresh snapped the look"
+		)
+		_rig.update_target_pose(0.12)
+		yaw = _signed_look_yaw_deg(base_forward, _forward(camera))
+		var expected_yaw := MAX_DRIFT_LOOK_YAW_DEGREES * exp(-0.12 / 0.12)
+		_check(
+			yaw > 0.0 and yaw < MAX_DRIFT_LOOK_YAW_DEGREES
+			and absf(yaw - expected_yaw) <= 0.001,
+			"drift.eases_to_zero.%s" % label,
+			"%f vs %f" % [yaw, expected_yaw]
+		)
+		_rig.snap_to_target()
+		_check(
+			_transforms_equal(camera.global_transform, baseline, POSE_TOLERANCE),
+			"drift.zero_restores.%s" % label,
+			"zero did not restore the baseline aim"
+		)
+
+		_rig.set_drift_look_yaw_degrees(-1000.0)
+		_rig.snap_to_target()
+		yaw = _signed_look_yaw_deg(base_forward, _forward(camera))
+		_check(
+			absf(yaw + MAX_DRIFT_LOOK_YAW_DEGREES) <= 0.001,
+			"drift.clamp_sign.%s" % label,
+			str(yaw)
+		)
+
+		_rig.set_drift_look_yaw_degrees(8.0)
+		_rig.update_target_pose(0.12)
+		yaw = _signed_look_yaw_deg(base_forward, _forward(camera))
+		_check(
+			yaw > -MAX_DRIFT_LOOK_YAW_DEGREES and yaw < 8.0,
+			"drift.eases_from_previous.%s" % label,
+			str(yaw)
+		)
+		_rig.snap_to_target()
+		yaw = _signed_look_yaw_deg(base_forward, _forward(camera))
+		_check(absf(yaw - 8.0) <= 0.001, "drift.snap_to_target.%s" % label, str(yaw))
+
+	# Rear view and hood are identical to a rig with no supplied drift yaw.
+	_rig.select_mode(CameraRig.Mode.HOOD)
+	_oracle.select_mode(CameraRig.Mode.HOOD)
+	_rig.set_drift_look_yaw_degrees(10.0)
+	_rig.snap_to_target()
+	_oracle.snap_to_target()
+	_check(
+		_transforms_equal(camera.global_transform, _oracle.get_camera().global_transform, POSE_TOLERANCE),
+		"drift.hood_unaffected",
+		"hood aim changed"
+	)
+
+	# Cycling through hood clears the look before returning to chase.
+	_rig.select_mode(CameraRig.Mode.CHASE)
+	_rig.set_drift_look_yaw_degrees(10.0)
+	_rig.snap_to_target()
+	_rig.select_mode(CameraRig.Mode.HOOD)
+	_rig.cycle_mode()
+	_oracle.select_mode(CameraRig.Mode.CHASE)
+	_oracle.snap_to_target()
+	_check(
+		_transforms_equal(camera.global_transform, _oracle.get_camera().global_transform, POSE_TOLERANCE),
+		"drift.cycle_clears_in_hood",
+		"look survived a hood cycle"
+	)
+
+	_rig.set_drift_look_yaw_degrees(10.0)
+	_rig.snap_to_target()
+	_rig.hold_rear(true)
+	_oracle.hold_rear(true)
+	_oracle.snap_to_target()
+	_check(
+		_transforms_equal(camera.global_transform, _oracle.get_camera().global_transform, POSE_TOLERANCE),
+		"drift.rear_unaffected",
+		"rear aim changed"
+	)
+	_rig.set_drift_look_yaw_degrees(0.0)
+	_rig.hold_rear(false)
+	_oracle.hold_rear(false)
+	_oracle.snap_to_target()
+	_check(
+		_transforms_equal(camera.global_transform, _oracle.get_camera().global_transform, POSE_TOLERANCE),
+		"drift.rear_release_zero_restores",
+		"rear release did not restore zero look"
+	)
+
+	for value in [NAN, INF, -INF]:
+		_rig.set_drift_look_yaw_degrees(10.0)
+		_rig.snap_to_target()
+		_rig.set_drift_look_yaw_degrees(value)
+		_rig.snap_to_target()
+		_check(
+			_transforms_equal(camera.global_transform, _oracle.get_camera().global_transform, POSE_TOLERANCE),
+			"drift.nonfinite_clears.%s" % str(value),
+			"nonfinite input did not safely clear the look"
+		)
+
+	_rig.set_drift_look_yaw_degrees(10.0)
+	_rig.snap_to_target()
+	_rig.reset_mode_configuration()
+	_check(
+		_transforms_equal(camera.global_transform, _oracle.get_camera().global_transform, POSE_TOLERANCE),
+		"drift.reset_clears",
+		"reset retained drift look"
 	)
 
 
@@ -1061,6 +1218,14 @@ func _up(camera: Camera3D) -> Vector3:
 	return camera.global_transform.basis.y.normalized()
 
 
+func _signed_look_yaw_deg(base_forward: Vector3, forward: Vector3) -> float:
+	# Compare heading azimuths: a world-Y rotation changes this by the supplied
+	# yaw even though the chase look point is above the camera.
+	var base_heading := atan2(-base_forward.x, -base_forward.z)
+	var heading := atan2(-forward.x, -forward.z)
+	return rad_to_deg(wrapf(heading - base_heading, -PI, PI))
+
+
 func _right(camera: Camera3D) -> Vector3:
 	return camera.global_transform.basis.x.normalized()
 
@@ -1157,8 +1322,9 @@ func _finish() -> void:
 			"Headless dummy display/audio drivers; no rendering, visual comfort or device verification.",
 			"One in-tree SubViewport attach/detach is checked structurally; no rendered split-screen layout or four-player cost is verified.",
 			"All offsets, look points and FOVs are provisional M1.5 authored values, not tuned presentation constants.",
-			"Wall avoidance, corner look-ahead and comfort/shake/drift rotation are unimplemented seams; this suite does not claim them.",
+			"Wall avoidance, corner look-ahead and comfort/shake are unimplemented seams; this suite does not claim them.",
 			"No four-player cost, integrated race-camera or M1.5/M1 acceptance claim; the coordinator integrates the component.",
+			"Drift look bounds/easing/sign are checked geometrically; visual comfort and gameplay integration remain unverified.",
 		],
 	}
 	print("CAM_RESULT ", JSON.stringify(report))

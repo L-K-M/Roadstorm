@@ -98,6 +98,11 @@ Pause stops the shared race, timers, and scripted scenery. Host restart or retur
 | Arcade Rush | 1 | One circuit lap from a standing start against a checkpoint timer; original checkpoint-pressure arcade flavor without separate maps. No AI collisions or career unlock dependencies. |
 | Practice | 1 | Free laps, controls tutorial, optional braking/turn hints, instant restart/reset, no timer failure or rewards. |
 
+Solo Quick Race results offer a rematch and a direct start on the next
+course in catalog order, wrapping after Stormpeak Finale. The next race keeps
+the car, lap count, difficulty, and loadout. A pending profile result must be
+resolved before starting another race on that profile.
+
 All six courses are available in Practice, Time Attack, Arcade Rush, and Quick Race. Career gates cup progression, rather than hiding the scenery from casual play. Solo cars use the unlocked collection. Multiplayer exhibition makes all twelve cars available as clearly labeled stock loaners so a new group can play fairly immediately; loaning does not add them to the garage.
 
 Arcade Rush is stock-only, with no other cars. Use three intermediate timing gates plus the finish, and the selected stock car's standing-start reference splits from [BENCHMARKS.md](BENCHMARKS.md#reference-driver-and-records). Initial factors are 1.20/1.10/1.02 for Rookie/Racer/Expert. For each of four sectors set budget `b_i = factor * reference_sector_seconds + measured_mistake_margin_i`, rounding to milliseconds. Initial time is `b_0`; each valid ordered intermediate crossing adds the next budget once. Record final budgets in Event data. Rookie's measured margin must permit one brief mistake; Expert's margin must account for observed run variance rather than blindly applying 2%.
@@ -216,6 +221,10 @@ Save cup progress after every completed race, resume at the next grid, and apply
 Favor clear car silhouettes, faceted geometry, saturated environments, limited materials, and a strong distant horizon. Use vertex colors and small generated texture atlases. Soft fog, simple lighting, contact shadows, wheel motion, restrained smoke, and sparks provide speed cues. Optional low-resolution 3D rendering and ordered dithering can evoke older hardware, while text stays crisp. No mandatory screen blur, camera shake, or flashing lightning.
 
 Each player can choose chase, near chase, or hood camera. Chase cameras look into corners, avoid walls, and stabilize the horizon. Provide adjustable FOV, shake, and drift camera rotation; rear view is momentary. Do not add camera motion that hides road direction during a drift.
+
+During a drift, the forward chase cameras ease partway toward the car's
+travel direction, up to 10 degrees of yaw, keeping the horizon level. The
+speed HUD shows the drift phase and any style points earned in that attempt.
 
 Rear view changes that player's existing camera direction, with no additional 3D viewport or picture-in-picture rendering. Global graphics/audio output settings belong to the room; camera motion/FOV and racing assists belong to each slot. Host controls menu text defaults, while each racing HUD respects its own requested scale within the tested layout limits.
 

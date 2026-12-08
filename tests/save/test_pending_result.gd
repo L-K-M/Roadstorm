@@ -146,6 +146,8 @@ func _quick_race_failure_and_retry() -> void:
 	_press_rematch_inputs(world)
 	world._on_button("rematch")
 	_check(world.flow.snapshot()["state"] == GameFlow.State.RESULTS and world.attempt_id == attempt, "quick: R, pad Y and the button path cannot rematch")
+	world._on_button("next_race")
+	_check(current_scene == world, "quick: a pending result also blocks direct next-course launch")
 	var disk := _load(primary)
 	_check(disk.ok and disk.generation == 1 and int(disk.profile["credits"]) == base_credits, "quick: disk keeps the old wallet")
 	_check(int(FlowScene.profile_snapshot.get("credits", -1)) == base_credits, "quick: published wallet snapshot is not updated")
@@ -230,10 +232,54 @@ func _quick_race_failure_and_retry() -> void:
 	_check(_seam.writes == writes_before + 1 and disk.ok and disk.generation == 2 and int(disk.profile["credits"]) == candidate_credits, "quick: repeated retry and reload do not double the credits")
 	var replay := RaceProgress.complete(disk.profile, accepted, event_id, 1, 1_000_000, 0.0)
 	_check(replay.get("already_applied", false) and not replay.has("profile"), "quick: the saved event cannot pay again")
+	for index in menu._course_option.item_count:
+		if menu._course_option.get_item_metadata(index) == "course.stormpeak_finale":
+			menu._course_option.select(index)
+			break
+	menu._quick_race_laps.select(1)
+	menu._quick_race_difficulty.select(1)
 	menu._on_race_graybox_pressed()
 	var next := await _await_world()
 	_check(next != null and next._initialized and next._solo_event_id == "event-%012d" % (int(base.profile["next_event_sequence"]) + 1), "quick: profile events start again after acknowledgement")
+	if next != null and next._initialized:
+		await _next_course_from_result(next, primary)
 	await _close_scene()
+
+
+func _next_course_from_result(world: RaceWorld, primary: String) -> void:
+	_finish_race(world)
+	world._submit_results()
+	var expected := world.event_config.to_dictionary()
+	expected["course_id"] = "course.riviera_run"
+	var reference := EventConfig.reference_event_duration("course.riviera_run", world.event_config.laps)
+	expected["reference_event_seconds"] = reference.get("seconds", 0.0)
+	var saved := _load(primary)
+	var result_scene_id := world.get_instance_id()
+	var focused := root.gui_get_focus_owner() as Button
+	_check(focused != null and focused.text == "Race Riviera Run"
+		and world._flow_button_texts().has("Rematch (R)"),
+		"quick: the last course offers a focused action to wrap back to Riviera")
+	if focused == null:
+		return
+	var accept := InputEventJoypadButton.new()
+	accept.device = RaceWorld.CONTROLLER_DEVICE
+	accept.button_index = ControllerMap.JOY_BUTTON_A
+	accept.pressed = true
+	root.push_input(accept)
+	root.push_input(accept)
+	var racer := await _await_world()
+	_check(racer != null and racer.get_instance_id() != result_scene_id and racer._initialized,
+		"quick: one A press changes to a fresh race scene")
+	if racer == null:
+		return
+	_check(racer.event_config.to_dictionary() == expected,
+		"quick: follow-on race changes the course and recalculates its reference duration")
+	_check(saved.ok and racer._solo_profile_session != null
+		and racer._solo_event_id == "event-%012d" % int(saved.profile["next_event_sequence"]),
+		"quick: follow-on race keeps the saved slot and advances the event identity")
+	var after := _load(primary)
+	_check(saved.ok and after.ok and after.profile == saved.profile,
+		"quick: the transition does not publish the completed race again")
 
 
 func _held_by_another_writer_then_discard() -> void:

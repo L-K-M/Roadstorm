@@ -53,6 +53,10 @@ const MAX_FOV_DEGREES := 120.0
 const MIN_SMOOTHING_RESPONSE_S := 0.01
 const DEFAULT_SMOOTHING_RESPONSE_S := 0.12
 
+## Small presentation-only drift look, signed with Godot's positive Y yaw.
+const MAX_DRIFT_LOOK_YAW_DEGREES := 10.0
+const DRIFT_LOOK_RESPONSE_S := 0.12
+
 ## Squared-length guard for degenerate look directions.
 const DIRECTION_EPSILON_SQ := 1e-12
 
@@ -100,6 +104,8 @@ var _rear_held := false
 var _smoothing_enabled := false
 var _smoothing_response_s := DEFAULT_SMOOTHING_RESPONSE_S
 var _camera: Camera3D = null
+var _drift_look_target_yaw := 0.0
+var _drift_look_yaw := 0.0
 
 
 func _init() -> void:
@@ -160,6 +166,19 @@ func get_mode() -> Mode:
 	return _mode
 
 
+## Supplies a signed drift look yaw in degrees, matching Godot's positive Y yaw.
+## Finite values are clamped to +/-10 degrees; nonfinite values safely clear
+## the request. The caller supplies zero when inactive. This eases independently
+## of pose smoothing and only affects forward chase/near-chase aim.
+func set_drift_look_yaw_degrees(p_yaw_degrees: float) -> void:
+	_drift_look_target_yaw = (
+		clampf(p_yaw_degrees, -MAX_DRIFT_LOOK_YAW_DEGREES, MAX_DRIFT_LOOK_YAW_DEGREES)
+		if is_finite(p_yaw_degrees)
+		else 0.0
+	)
+	_drift_look_target_yaw = deg_to_rad(_drift_look_target_yaw)
+
+
 func get_mode_name(mode: Mode) -> String:
 	if not _valid_mode(mode):
 		return ""
@@ -185,6 +204,8 @@ func set_target(target: Node3D) -> bool:
 		_has_explicit_pose = false
 		_target_state = TargetState.INVALID
 		return false
+	if target != _target:
+		_clear_drift_look()
 	_target = target
 	_has_explicit_pose = false
 	_last_pose = pose
@@ -201,6 +222,8 @@ func set_target_pose(pose: Transform3D) -> bool:
 		_has_explicit_pose = false
 		_target_state = TargetState.INVALID
 		return false
+	if not _has_explicit_pose:
+		_clear_drift_look()
 	_target = null
 	_has_explicit_pose = true
 	_explicit_pose = pose
@@ -216,6 +239,7 @@ func clear_target() -> void:
 	_target = null
 	_has_explicit_pose = false
 	_target_state = TargetState.NO_TARGET
+	_clear_drift_look()
 
 
 func has_valid_target() -> bool:
@@ -296,6 +320,7 @@ func get_mode_look_offset(mode: Mode) -> Vector3:
 ## Restores the provisional authored offsets and FOV defaults.
 func reset_mode_configuration() -> void:
 	_reset_mode_arrays()
+	_clear_drift_look()
 	_apply_fov_to_camera()
 	if has_valid_target():
 		update_target_pose(0.0)
@@ -333,6 +358,7 @@ func get_camera() -> Camera3D:
 func update_target_pose(delta: float = 0.0) -> void:
 	if not _refresh_pose():
 		return
+	_update_drift_look(delta)
 	var desired := _desired_camera_transform()
 	if _smoothing_enabled and is_finite(delta) and delta > 0.0:
 		_apply_smoothed(desired, delta)
@@ -343,6 +369,7 @@ func update_target_pose(delta: float = 0.0) -> void:
 ## Deterministic immediate placement: no smoothing and no dependence on frame
 ## timing. Safe to call from tests and replays.
 func snap_to_target() -> void:
+	_drift_look_yaw = _drift_look_target_yaw
 	update_target_pose(0.0)
 
 
@@ -353,6 +380,29 @@ func _reset_mode_arrays() -> void:
 	_offsets.assign(DEFAULT_OFFSETS)
 	_look_offsets.assign(DEFAULT_LOOK_OFFSETS)
 	_fovs.assign(DEFAULT_FOVS)
+
+
+func _clear_drift_look() -> void:
+	_drift_look_target_yaw = 0.0
+	_drift_look_yaw = 0.0
+
+
+func _update_drift_look(delta: float) -> void:
+	if _rear_held or _mode == Mode.HOOD:
+		_clear_drift_look()
+		return
+	if is_finite(delta) and delta > 0.0:
+		_drift_look_yaw = lerpf(
+			_drift_look_yaw,
+			_drift_look_target_yaw,
+			1.0 - exp(-delta / DRIFT_LOOK_RESPONSE_S)
+		)
+
+
+func _drift_forward(forward: Vector3) -> Vector3:
+	if _drift_look_yaw == 0.0:
+		return forward
+	return forward.rotated(WORLD_UP, _drift_look_yaw)
 
 
 func _valid_mode(mode: int) -> bool:
@@ -396,8 +446,8 @@ func _refresh_pose() -> bool:
 
 
 ## SEAM (unimplemented, M3/M8): future wall avoidance, corner look-ahead and
-## comfort tuning (shake, drift rotation) hook into this method. It currently
-## returns the desired pose unchanged, so no unimplemented feature is claimed.
+## comfort/shake tuning hook into this method. It currently returns the desired
+## pose unchanged, so no unimplemented feature is claimed.
 func refine_desired_pose(desired: Transform3D, _delta: float) -> Transform3D:
 	return desired
 
@@ -416,7 +466,7 @@ func _desired_camera_transform() -> Transform3D:
 			rear_axis = -target_pose.basis.z
 		forward = rear_axis
 	else:
-		forward = look_point - camera_position
+		forward = _drift_forward(look_point - camera_position)
 	if forward.length_squared() < DIRECTION_EPSILON_SQ:
 		# Validated inputs cannot reach this path; it only protects a future
 			# refine_desired_pose seam from installing a collapsed direction.

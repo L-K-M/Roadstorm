@@ -2945,3 +2945,10 @@ A 19.2-second gameplay preview from `4c4a56a` shows Riviera and
 Canyon solo and Metro in four-way split-screen. It uses committed
 RaceWorld ticks driven by the existing scripted controller path.
 [Capture evidence](evidence/latest-source-package-checks-20261208.md#gameplay-capture).
+
+Solo Quick Race results can start the next course and keep the player's
+event settings. The start signal follows the race clock in solo and
+split-screen. The speed HUD shows committed drift phases and style
+points. Chase cameras ease toward the slide. Two reviews, 121 fast labs
+and the rendered Riviera-to-Alpine journey passed.
+[Playability evidence](evidence/arcade-playability-20261208.md).

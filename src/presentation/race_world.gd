@@ -40,6 +40,7 @@ const Livery := preload("res://src/presentation/car_livery.gd")
 const LocalControls := preload("res://src/input/local_race_controls.gd")
 const LocalCupCore := preload("res://src/progression/local_cup.gd")
 const LOCAL_LOBBY_PATH := "res://scenes/lobby.tscn"
+const RACE_SCENE_PATH := "res://scenes/race.tscn"
 const Minimap := preload("res://src/presentation/race_minimap.gd")
 const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 
@@ -75,11 +76,12 @@ const PERSONALITY_BY_NAME := {"cautious": Planner.Personality.CAUTIOUS, "balance
 ## ProfileStore validates `settings.units` as "metric" or "imperial"; an absent
 ## preference (no loaded profile) keeps the metric default.
 const UNITS_IMPERIAL := "imperial"
-## Lower bound of the design's useful sustained-drift slip band (GAME_DESIGN).
-const HUD_SUSTAINED_SLIP_DEG := 12.0
-## Provisional HUD mapping until the drift phase model drives RaceWorld: the
-## text slip cue starts at the same angle as the audible tire-slip cue.
-const HUD_SLIP_CUE_DEG := Director.TIRE_SLIP_THRESHOLD_DEG
+## Look partway toward the slide so the chase camera still frames the car.
+const DRIFT_LOOK_FRACTION := 0.28
+const START_SIGNAL_TICKS := 36
+const START_SIGNAL_SIZE := Vector2(128.0, 68.0)
+const START_WAIT_COLOR := Color("#ffce69")
+const START_GO_COLOR := Color("#8bf6ac")
 const STATUS_FINISHED := "finished"
 const STATUS_DNF := "dnf"
 const STATUS_WITHDRAWN := "withdrawn"
@@ -207,6 +209,7 @@ var _course: Node3D = null
 var _environment: WorldEnvironment = null
 var _hud_layer: CanvasLayer = null
 var _status: Label = null
+var _start_signal: Label = null
 var _buttons: VBoxContainer = null
 var _results: Label = null
 var _held := DriverCommand.create()
@@ -237,7 +240,11 @@ var _ticks_advanced := 0
 var _frame_updates := 0
 var _scenario_initial: Dictionary = {}
 var _menu_transition_pending := false
+## True from a next-course launch until its scene change resolves, so a queued
+## second activation cannot start two races.
+var _next_race_pending := false
 var _course_scene_digest := ""
+var _course_entries: Array = []
 var _course_entry: Dictionary = {}
 var _course_display_name := ""
 var _course_source_sha256 := ""
@@ -395,7 +402,8 @@ func _initialize() -> bool:
 	if not bool(catalog.get("ok", false)):
 		setup_error = "CourseCatalog %s: %s" % [str(catalog.get("code", "failed")), str(catalog.get("error", ""))]
 		return false
-	var entry := CourseCatalog.entry_by_id(catalog["entries"], course_id)
+	_course_entries = catalog["entries"]
+	var entry := CourseCatalog.entry_by_id(_course_entries, course_id)
 	if entry.is_empty():
 		setup_error = "CourseCatalog unknown-id: " + course_id
 		return false
@@ -841,6 +849,11 @@ func _initialize_local_view() -> bool:
 	var host_panel := _local_view.get_panel_index_for_slot(local_config.host_slot)
 	camera_rig = _local_view.rig.camera_rigs[host_panel]
 	speed_hud.hide()
+	# Keep the shared cue just above the split so it stays clear of seat HUDs.
+	_start_signal.anchor_top = 0.5
+	_start_signal.anchor_bottom = 0.5
+	_start_signal.offset_bottom = -16.0
+	_start_signal.offset_top = _start_signal.offset_bottom - START_SIGNAL_SIZE.y
 	_hud_layer.layer = 20
 	get_viewport().size_changed.connect(_resize_local_view)
 	return true
@@ -1263,6 +1276,7 @@ func _initialize_hud() -> bool:
 	_status.add_theme_color_override("font_outline_color", Color.BLACK)
 	_status.add_theme_constant_override("outline_size", 5)
 	_hud_layer.add_child(_status)
+	_initialize_start_signal()
 	_buttons = VBoxContainer.new()
 	_buttons.name = "FlowButtons"
 	_buttons.theme = _race_ui_theme
@@ -1282,6 +1296,40 @@ func _initialize_hud() -> bool:
 	return true
 
 
+func _initialize_start_signal() -> void:
+	_start_signal = Label.new()
+	_start_signal.name = "StartSignal"
+	_start_signal.theme = _race_ui_theme
+	_start_signal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_start_signal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_start_signal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_start_signal.add_theme_font_size_override("font_size", 52)
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = Color("#101a29")
+	backing.border_color = Color("#536077")
+	backing.set_border_width_all(2)
+	_start_signal.add_theme_stylebox_override("normal", backing)
+	_start_signal.hide()
+	_hud_layer.add_child(_start_signal)
+	_start_signal.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_start_signal.offset_left = -START_SIGNAL_SIZE.x * 0.5
+	_start_signal.offset_right = START_SIGNAL_SIZE.x * 0.5
+
+
+func _update_start_signal() -> void:
+	var signal_text := ""
+	if not paused and not _results.visible:
+		var state := simulation.state
+		if state.phase == Simulation.RaceState.Phase.COUNTDOWN:
+			signal_text = str(ceili(float(state.countdown_ticks_remaining) / state.tick_rate_hz))
+		elif state.phase == Simulation.RaceState.Phase.RUNNING and state.race_ticks < START_SIGNAL_TICKS:
+			signal_text = "GO"
+	if signal_text != _start_signal.text:
+		_start_signal.text = signal_text
+		_start_signal.add_theme_color_override("font_color", START_GO_COLOR if signal_text == "GO" else START_WAIT_COLOR)
+	_start_signal.visible = not signal_text.is_empty()
+
+
 ## Places the solo HUD neighbours against the live SpeedHud content rect so
 ## the status line, results, abandon confirm and pause controls stay clear of
 ## the speed widget at every supported HUD scale. Runs once in
@@ -1294,6 +1342,8 @@ func _layout_solo_overlays() -> void:
 	_results.position = Vector2(hud_edge.x + OVERLAY_GAP_X, 90.0)
 	_confirm.position = Vector2(hud_edge.x + OVERLAY_GAP_X, 200.0)
 	_buttons.position = Vector2(20.0, hud_edge.y + OVERLAY_GAP_Y)
+	_start_signal.offset_top = hud_edge.y + 8.0
+	_start_signal.offset_bottom = _start_signal.offset_top + START_SIGNAL_SIZE.y
 
 
 ## The opening tutorial's panel over a solo Practice session. It reads the
@@ -1735,15 +1785,21 @@ func _update_presentation(delta: float) -> void:
 		node.global_transform = pose
 	_sync_cosmetic_damage_transforms()
 	_frame_updates += 1
+	var camera_delta := 0.0 if paused else delta
 	if _local_view == null:
-		camera_rig.update_target_pose(delta)
 		var runtime: Simulation.CarRuntime = simulation.cars[HUMAN_ID]
-		speed_hud.update(runtime.car, _drift_cue(runtime.car), _speed_unit())
+		var cue := _drift_cue(runtime, HUMAN_ID)
+		_update_drift_look(camera_rig, runtime, cue)
+		camera_rig.update_target_pose(camera_delta)
+		speed_hud.update(runtime.car, cue, _speed_unit())
 	else:
-		_local_view.update(delta)
 		for slot: int in _participant_for_slot:
-			var runtime: Simulation.CarRuntime = simulation.cars[_participant_for_slot[slot]]
-			_local_view.update_seat(slot, runtime.car, _drift_cue(runtime.car), _speed_unit())
+			var id: String = _participant_for_slot[slot]
+			var runtime: Simulation.CarRuntime = simulation.cars[id]
+			var cue := _drift_cue(runtime, id)
+			_update_drift_look(_local_camera(slot), runtime, cue)
+			_local_view.update_seat(slot, runtime.car, cue, _speed_unit())
+		_local_view.update(camera_delta)
 	_update_status()
 	_update_local_status()
 	_update_ghost()
@@ -2014,29 +2070,34 @@ func _update_local_status() -> void:
 		return
 	_status.visible = paused or _results.visible
 	var ranks := simulation.state.ranking()
-	var countdown := simulation.state.countdown_ticks_remaining
 	var time := _format_race_time(float(simulation.state.race_ticks) / simulation.state.tick_rate_hz)
 	for slot: int in _participant_for_slot:
 		var id: String = _participant_for_slot[slot]
 		var player := "P%d" % (slot + 1)
 		var label := player
-		if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
-			label += "   %d" % ceili(float(countdown) / simulation.state.tick_rate_hz)
-		elif simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+		if simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 			var lap := mini(simulation.state.participant(id).lap_index + 1, simulation.state.laps)
 			label += "   POS %d/%d\nLAP %d/%d   %s" % [ranks.find(id) + 1, ranks.size(), lap, simulation.state.laps, time]
 		_local_view.set_seat_status(slot, label)
 
 
-func _drift_cue(car: CarState) -> SpeedHud.DriftCue:
-	# CarState.drift_slip_deg is already in degrees.
-	var slip := car.drift_slip_deg
+func _drift_cue(runtime: Simulation.CarRuntime, id: String) -> SpeedHud.DriftCue:
 	var phase := SpeedHud.DriftPhase.GRIP
-	if absf(slip) >= HUD_SUSTAINED_SLIP_DEG:
-		phase = SpeedHud.DriftPhase.SUSTAINED
-	elif absf(slip) >= HUD_SLIP_CUE_DEG:
-		phase = SpeedHud.DriftPhase.ENTRY
-	return SpeedHud.DriftCue.new(phase, false, slip)
+	match runtime.drift_phase:
+		RaceDriftPhase.DriftPhaseModel.Phase.ENTRY: phase = SpeedHud.DriftPhase.ENTRY
+		RaceDriftPhase.DriftPhaseModel.Phase.SUSTAINED: phase = SpeedHud.DriftPhase.SUSTAINED
+		RaceDriftPhase.DriftPhaseModel.Phase.RECOVERY: phase = SpeedHud.DriftPhase.RECOVERY
+		RaceDriftPhase.DriftPhaseModel.Phase.AIRBORNE: phase = SpeedHud.DriftPhase.AIRBORNE
+	var qualified := runtime.style_state != null and runtime.style_state.qualified
+	return SpeedHud.DriftCue.new(phase, qualified, runtime.car.slip_deg(), simulation.style_points(id))
+
+
+func _update_drift_look(rig: CameraRig, runtime: Simulation.CarRuntime, cue: SpeedHud.DriftCue) -> void:
+	# Positive road-plane slip points right. Godot's positive yaw turns left.
+	var yaw := 0.0
+	if runtime.car.grounded and runtime.car.forward_speed_m_s() > 0.0:
+		yaw = -cue.slip_deg * runtime.drift_blend * DRIFT_LOOK_FRACTION
+	rig.set_drift_look_yaw_degrees(yaw)
 
 
 func _update_minimap() -> void:
@@ -2924,6 +2985,12 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 			elif _time_attack != null or _arcade_rush != null:
 				retry_label = "Retry"
 			_add_hint_button(retry_label, "rematch", "reset")
+			# Solo Quick Race results also launch the next catalog course in one
+			# confirm. No shortcut is bound, so it takes focus where the results
+			# screen had none and Enter, Space or A accepts it.
+			var next_entry := _next_course_entry()
+			if not next_entry.is_empty():
+				_add_button("Race %s" % str(next_entry["display_name"]), "next_race").grab_focus()
 	var destination := "Return to Menu"
 	if button_set == ButtonSet.RESULTS and _cup_session != null and not _cup_ended_without_scoring \
 			and not local_cup_context.get("result", {}).is_empty():
@@ -2981,6 +3048,7 @@ func _refresh_prompts() -> void:
 
 
 func _update_status() -> void:
+	_update_start_signal()
 	if flow.snapshot()["state"] == Flow.State.RESULTS:
 		_status.text = "RESULTS  |  Attempt %d" % attempt_id
 		if not _local_notice.is_empty():
@@ -3011,8 +3079,7 @@ func _update_status() -> void:
 			_status.text = "RUN-UP   Cross the start line"
 		return
 	if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
-		var countdown := maxi(0, simulation.state.countdown_ticks_remaining)
-		_status.text = "%sGET READY  %d" % [_career_prefix(), ceili(float(countdown) / 60.0)]
+		_status.text = _career_prefix() + "GET READY"
 	elif simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 		var host_id := _host_participant()
 		var participant := simulation.state.participant(host_id)
@@ -3024,9 +3091,6 @@ func _update_status() -> void:
 		var laps := maxi(1, int(simulation.state.laps))
 		var lap := clampi(int(participant.lap_index) + 1, 1, laps)
 		_status.text = _career_prefix() + "POS %d / %d    LAP %d / %d    ATTEMPT %d" % [rank, _active_event.participant_count, lap, laps, attempt_id]
-		var points := simulation.style_points(host_id)
-		if points > 0:
-			_status.text += "    STYLE %d" % points
 		var deadline := simulation.deadline_status()
 		if float(deadline["seconds_remaining"]) >= 0.0:
 			_status.text += "    DEADLINE %s" % _format_race_time(float(deadline["seconds_remaining"]))
@@ -3063,8 +3127,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE and _confirm_open:
 		_confirm_pad_input(event)
 		return
-	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE and paused \
-			and event.button_index == ControllerMap.JOY_BUTTON_A and _pause_menu_pad_accept(event):
+	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE \
+			and event.button_index == ControllerMap.JOY_BUTTON_A \
+			and (paused or _results_pad_accept_open()) and _pause_menu_pad_accept(event):
 		return
 	if event is InputEventJoypadButton and event.device == CONTROLLER_DEVICE:
 		var action := _solo_bindings.action_for_button(event.button_index)
@@ -3129,6 +3194,15 @@ func _pause_menu_pad_accept(event: InputEventJoypadButton) -> bool:
 	if event.pressed:
 		(focused as Button).pressed.emit()
 	return true
+
+
+## A solo Quick Race's results screen keeps the pause menu's pad contract: A
+## accepts the focused flow button and the D-pad moves focus, so the next
+## course launch works in one confirm. Other modes' results input is unchanged
+## (career, Time Attack, Arcade Rush and local races keep their own contracts).
+func _results_pad_accept_open() -> bool:
+	return not paused and _active_event != null and _active_event.mode == "quick_race" \
+		and flow.snapshot()["state"] == Flow.State.RESULTS
 
 
 func _notification(what: int) -> void:
@@ -3384,6 +3458,75 @@ func rematch() -> bool:
 		return false
 	_begin_attempt()
 	return last_step_error.is_empty()
+
+
+## Only resolved solo Quick Races can continue through the course catalog.
+func _next_course_entry() -> Dictionary:
+	if local_config != null or _cup_session != null or _active_event == null \
+			or _active_event.mode != "quick_race" or _next_race_pending \
+			or _menu_transition_pending or _blocks_profile_events():
+		return {}
+	for index in _course_entries.size():
+		if _course_entries[index]["course_id"] == _active_event.course_id:
+			return _course_entries[(index + 1) % _course_entries.size()]
+	return {}
+
+
+## A fresh scene uses the current profile session and event options. The
+## previous scene remains responsible for publishing its own result.
+func _start_next_course_race() -> void:
+	if not is_inside_tree() or flow.snapshot()["state"] != Flow.State.RESULTS:
+		return
+	var entry := _next_course_entry()
+	if entry.is_empty():
+		return
+	_next_race_pending = true
+	var options := _active_event.to_dictionary()
+	options.erase("schema")
+	options["course_id"] = entry["course_id"]
+	options["reference_event_seconds"] = 0.0
+	var checked := EventConfig.from_dictionary(options)
+	if not checked["ok"]:
+		_refuse_next_course(str(checked["error"]))
+		return
+	var configuration: EventConfig.Config = checked["config"]
+	var reference := EventConfig.apply_reference_duration(configuration)
+	if not bool(reference["ok"]):
+		push_warning("%s on %s keeps the 600 s safety cap floor: %s (%s)" % [
+			configuration.mode, configuration.course_id, reference["message"], reference["code"]])
+	var packed := load(RACE_SCENE_PATH) as PackedScene
+	if packed == null:
+		_refuse_next_course("next race scene missing: " + RACE_SCENE_PATH)
+		return
+	var world := packed.instantiate() as RaceWorld
+	if world == null:
+		_refuse_next_course("next race scene is not a RaceWorld: " + RACE_SCENE_PATH)
+		return
+	world.event_config = configuration
+	world.backend_mode = backend_mode
+	world.cosmetic_damage_development_enabled = cosmetic_damage_development_enabled
+	world.cosmetic_terrain_aware_enabled = cosmetic_terrain_aware_enabled
+	if _solo_profile_persistence == Flow.ProfilePersistence.MEMORY_ONLY:
+		if not world.bind_guest_profile():
+			world.free()
+			_refuse_next_course("could not start a Guest race")
+			return
+	elif _solo_profile_session != null:
+		world.bind_solo_profile(_solo_profile_session, _solo_profile)
+	var changed := get_tree().change_scene_to_node(world)
+	if changed != OK:
+		world.free()
+		_refuse_next_course("next race scene change failed: " + error_string(changed))
+		return
+	Presentation.selected_course_id = configuration.course_id
+
+
+func _refuse_next_course(reason: String) -> void:
+	_next_race_pending = false
+	last_step_error = reason
+	_local_notice = "Could not start the next race. Try again or return to the menu."
+	_update_status()
+	push_error(last_step_error)
 
 
 ## Player-facing menu request (Back, the menu button, or Escape on the results
@@ -3654,6 +3797,7 @@ func _on_button(action: String) -> void:
 		"pause": toggle_pause()
 		"menu": request_menu()
 		"rematch": rematch()
+		"next_race": _start_next_course_race()
 		"retry_save": _retry_pending_save()
 		"export_result": _export_pending_result()
 		"restart_time_attack": _restart_time_attack()

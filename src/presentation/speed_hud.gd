@@ -33,10 +33,11 @@ extends Control
 ##     and `AIRBORNE`. Text is the primary accessible cue; color and shape are
 ##     redundant cues, never the only distinction.
 ##   * Slip degrees are shown for entry/sustained/recovery as reported by the
-##     telemetry record. No score, points or reward wording appears anywhere.
+##     telemetry record. Positive earned style points are shown in the lower
+##     readout while qualifying and until the supplier clears them.
 ##   * `QUALIFYING DRIFT` is shown only when the supplier reports eligibility
-##     during a sustained drift. Other phases, including airborne, never claim
-##     qualification.
+##     during a sustained drift with no earned style points. Other phases,
+##     including airborne, never claim qualification.
 ##
 ## Provisional authored values (subject to later visual/contrast review):
 ##   * Base layout targets a 960x540 panel at 100% HUD scale: 40 px speed
@@ -131,12 +132,21 @@ class DriftCue extends RefCounted:
 	var qualifying: bool = false
 	## Signed slip angle in degrees; must be finite.
 	var slip_deg: float = 0.0
+	## Supplier-reported earned style points. Positive values use the lower
+	## readout; zero or negative values leave it available for qualification.
+	var style_points: int = 0
 
 
-	func _init(p_phase: int = 0, p_qualifying: bool = false, p_slip_deg: float = 0.0) -> void:
+	func _init(
+		p_phase: int = 0,
+		p_qualifying: bool = false,
+		p_slip_deg: float = 0.0,
+		p_style_points: int = 0,
+	) -> void:
 		phase = p_phase
 		qualifying = p_qualifying
 		slip_deg = p_slip_deg
+		style_points = p_style_points
 
 
 ## Redundant color/shape cue drawn with built-in canvas calls.
@@ -271,6 +281,11 @@ func update(state: CarState, cue: DriftCue, units: int) -> bool:
 	var phase := cue.phase
 	var show_reverse := forward_speed < -REVERSE_THRESHOLD_M_S
 	var show_qualifying := cue.qualifying and phase == DriftPhase.SUSTAINED
+	var secondary_text := ""
+	if cue.style_points > 0:
+		secondary_text = "STYLE %d" % cue.style_points
+	elif show_qualifying:
+		secondary_text = QUALIFYING_LABEL
 
 	_set_label_text(_speed_label, str(int(round(converted))))
 	_set_label_text(_unit_label, UNIT_LABELS[units])
@@ -279,8 +294,8 @@ func update(state: CarState, cue: DriftCue, units: int) -> bool:
 	_set_label_text(_reverse_label, REVERSE_LABEL if show_reverse else "")
 	_set_visible(_reverse_label, show_reverse)
 	_set_label_text(_drift_label, _drift_text(phase, cue.slip_deg))
-	_set_label_text(_qualifying_label, QUALIFYING_LABEL if show_qualifying else "")
-	_set_visible(_qualifying_label, show_qualifying)
+	_set_label_text(_qualifying_label, secondary_text)
+	_set_visible(_qualifying_label, not secondary_text.is_empty())
 	_marker.set_cue(phase, show_qualifying)
 
 	_last_units = units

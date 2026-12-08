@@ -9,8 +9,8 @@ extends SceneTree
 ## 960x540 layout at 100%, 125% and 150% HUD scale, zero/forward/reverse label text,
 ## committed gear indication (`R` and `1`..`8`) with its independent REVERSE
 ## travel text, km/h and mph conversion, all five drift phases plus qualifying
-## gating, invalid/out-of-domain gear atomicity, instance independence, no node
-## churn and rejection of reward-style wording.
+## gating, earned style readout, invalid/out-of-domain gear atomicity, instance
+## independence, no node churn and rejection of reward-style wording.
 ##
 ## `--expect-failure` deliberately records a failure so the nonzero exit path
 ## is observable. The bounded wrapper tools/hud_lab/run_validation.sh runs the
@@ -81,6 +81,7 @@ const PHASE_COLORS: Array[Color] = [
 const UNIT_LABELS := ["km/h", "mph"]
 const REVERSE_TEXT := "REVERSE"
 const QUALIFYING_TEXT := "QUALIFYING DRIFT"
+const STYLE_TEXT := "STYLE 42"
 const REQUIRED_HUD_CHARACTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /°-"
 ## Longest representative values for every label, including runtime-formatted
 ## drift angles. Empty or hidden initial text is not sufficient fit evidence.
@@ -96,9 +97,9 @@ const LABEL_STRESS_TEXTS := {
 		"RECOVERY -999°",
 		"AIRBORNE",
 	],
-	"QualifyingLabel": [QUALIFYING_TEXT],
+	"QualifyingLabel": [QUALIFYING_TEXT, STYLE_TEXT],
 }
-const FORBIDDEN_WORDS := ["point", "score", "style", "reward", "bonus"]
+const FORBIDDEN_WORDS := ["point", "score", "reward", "bonus"]
 
 const PANEL_SIZE := Vector2(960.0, 540.0)
 const VECTOR_TOLERANCE := 0.01
@@ -479,6 +480,34 @@ func _check_drift_cues() -> void:
 		else:
 			_check_text("QualifyingLabel", "", "qualifying.phase_%d_text" % phase)
 
+	# Earned style replaces the qualification copy while points are present,
+	# then remains visible after qualification ends until the supplier clears it.
+	var style_cases := [
+		[PHASE_SUSTAINED, true],
+		[PHASE_RECOVERY, false],
+		[PHASE_GRIP, false],
+	]
+	for entry in style_cases:
+		var phase: int = entry[0]
+		var qualifying: bool = entry[1]
+		var cue := _make_cue(phase, qualifying, 18.0, 42)
+		_check(_hud.update(state, cue, UNIT_KMH), "style.phase_%d_update" % phase, "")
+		_check(_label("QualifyingLabel").visible, "style.phase_%d_visible" % phase, "")
+		_check_text("QualifyingLabel", STYLE_TEXT, "style.phase_%d_text" % phase)
+		_check(
+			_hud.get_marker().qualifying == (qualifying and phase == PHASE_SUSTAINED),
+			"style.phase_%d_qualifying_ring" % phase,
+			str(_hud.get_marker().qualifying)
+		)
+
+	_check(
+		_hud.update(state, _make_cue(PHASE_GRIP), UNIT_KMH),
+		"style.cleared_update",
+		""
+	)
+	_check(not _label("QualifyingLabel").visible, "style.cleared_hidden", "")
+	_check_text("QualifyingLabel", "", "style.cleared_text")
+
 
 func _check_atomicity() -> void:
 	var cue := _make_cue(PHASE_SUSTAINED, true, 24.0)
@@ -567,8 +596,13 @@ func _make_state(velocity: Vector2, heading_rad: float = 0.0, gear_index: int = 
 	return state
 
 
-func _make_cue(phase: int, qualifying: bool = false, slip_deg: float = 0.0) -> SpeedHud.DriftCue:
-	return SpeedHud.DriftCue.new(phase, qualifying, slip_deg)
+func _make_cue(
+	phase: int,
+	qualifying: bool = false,
+	slip_deg: float = 0.0,
+	style_points: int = 0,
+) -> SpeedHud.DriftCue:
+	return SpeedHud.DriftCue.new(phase, qualifying, slip_deg, style_points)
 
 
 func _label(name: String) -> Label:

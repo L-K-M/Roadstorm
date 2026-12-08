@@ -415,10 +415,12 @@ func _attributed_tick(world: WorldScript, command: DriverCommand, segments_us: A
 		world._sync_cosmetic_damage_transforms()
 		world._frame_updates += 1
 		mark = _lap(times, 10, mark)
+		var runtime = world.simulation.cars[WorldScript.HUMAN_ID]
+		var cue := world._drift_cue(runtime, WorldScript.HUMAN_ID)
+		world._update_drift_look(world.camera_rig, runtime, cue)
 		world.camera_rig.update_target_pose(0.0)
 		mark = _lap(times, 11, mark)
-		var runtime = world.simulation.cars[WorldScript.HUMAN_ID]
-		world.speed_hud.update(runtime.car, world._drift_cue(runtime.car), world._speed_unit())
+		world.speed_hud.update(runtime.car, cue, world._speed_unit())
 		mark = _lap(times, 12, mark)
 		world._update_status()
 		world._update_local_status()
