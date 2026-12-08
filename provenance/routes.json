@@ -141,18 +141,21 @@
       "id": "pi-openrouter-nemotron",
       "status": "COMPATIBLE-WITH-CONDITIONS",
       "roles": [
+        "authoring",
         "review"
       ],
       "family": "nemotron",
-      "service": "NVIDIA Nemotron 3 Ultra through OpenRouter and the Pi harness",
+      "service": "NVIDIA Nemotron through OpenRouter and the Pi harness",
       "models": [
-        "nvidia/nemotron-3-ultra-550b-a55b:free"
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "nvidia/nemotron-3.5-super-vl:free"
       ],
       "terms": [
         "provenance/provider_terms/pi-openrouter-nemotron/INTAKE.md"
       ],
       "identifiers": [
-        "pi:openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+        "pi:openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+        "pi:openrouter:nvidia/nemotron-3.5-super-vl:free"
       ],
       "manifest_keys": [],
       "header_patterns": [
@@ -614,7 +617,8 @@
       "service": "Mistral Vibe CLI",
       "models": [
         "mistral-large-4",
-        "mistral-large-4-0-3"
+        "mistral-large-4-0-3",
+        "mistral-medium-3.5"
       ],
       "terms": [
         "provenance/provider_terms/mistral/INTAKE.md"
@@ -622,14 +626,16 @@
       "identifiers": [
         "vibe:mistral-large-4",
         "vibe:mistral-large-4-0-3",
-        "mistral/mistral-large-4"
+        "mistral/mistral-large-4",
+        "vibe:mistral-medium-3.5"
       ],
       "manifest_keys": [],
       "header_patterns": [
         "Mistral Vibe",
         "VIBE_ACTIVE_MODEL=",
         "through Vibe",
-        "Mistral Large 4 via Vibe"
+        "Mistral Large 4 via Vibe",
+        "Mistral Medium 3\\.5 via Vibe"
       ]
     },
     {

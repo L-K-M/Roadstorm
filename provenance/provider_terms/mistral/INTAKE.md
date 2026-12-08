@@ -55,3 +55,8 @@ summarized here.
 **COMPATIBLE-WITH-CONDITIONS** for both routes under the owner's 2026-12-04
 direction. Their output remains review evidence, not candidate approval or an
 expanded public-domain claim (OI-12). Account and terms facts remain unverified.
+
+On 2026-12-08 the coordinator used `mistral-medium-3.5` through Vibe
+for an independent checkpoint review. The account and agreement facts
+listed above remain open.
+[Checkpoint record](../../../docs/evidence/jolt-timing-notices-20261208.md).

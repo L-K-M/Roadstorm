@@ -70,8 +70,15 @@ The menu capture SHA-256 is
 The race capture SHA-256 is
 `ef6e5646f9a603c605511008d6d779371120e56977a6eafebea0bbc9954a8d0c`.
 Both captures and the logs are in `work/agents/resume-windows-console/`.
-This checks a rendered menu-to-grid transition. A completed interactive
-race, physical input and sound on Windows remain open.
+A longer run captured the race in motion and the results overlay in
+that same console session. Quick Race recorded seven AI times from
+1:40.283 to 1:59.967. The player stayed idle and received a deadline
+DNF with no completion awarded. The package again closed normally
+with no player profile written. The running-race and results captures
+have SHA-256 `901744492b95ea986d93ef9ad5ba7b2a96a4a997bb3941fec2228670bdb3c02c`
+and `7a0780304071a259389dcd613e1c7061aea1fef2454181fc0f483b54960ff766`.
+These console runs used synthetic menu input and Dummy audio. A
+player-driven finish, physical input and sound remain open.
 
 ## macOS quarantine assessment
 

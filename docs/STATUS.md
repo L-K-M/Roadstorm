@@ -2841,9 +2841,10 @@ build 26100. The ZIP, executable and PCK hashes matched, and the 10 race,
 5 save-readback and 5 Licenses checks preserved both canary files. A
 separate renderer launch reached the menu with OpenGL Compatibility
 on the RTX 4090 in SSH session 0. In the logged-in console, the
-same package reached the visible menu and rendered the Riviera grid
-after a synthetic click on Quick Race. Physical input, audio and a
-completed interactive race on Windows remain open.
+same package reached the visible menu and rendered Quick Race from
+the Riviera grid to results. Seven AI cars finished and the idle
+player received a deadline DNF. Physical input, a player-driven
+finish and audio on Windows remain open.
 [Evidence](evidence/dev2-package-audit-20261208.md#windows-11-desktop-host).
 
 Opt-in Jolt Quick Race and Career feed the solo drift scorer after a
@@ -2861,3 +2862,18 @@ The four-view lab now reads native Windows process memory and bounds
 stalled scene replay. Its Windows probes, two Riviera scene captures
 and the focused macOS check pass. StepFun and Mistral Large 4 passed
 the lab patch. [Evidence](evidence/jolt-windows-budget-20261208.md).
+
+Opt-in Jolt now reports the sub-tick time of a committed forward gate
+when a complete contact-free move supports it. A Riviera test observed
+123,318 µs across two cast substeps and passed all 16 checks. Timed mode
+integration, timing references and the 4 ms target remain open.
+The macOS selection also adds SDL, Zstandard and MiniUPnP license text
+from the pinned inventory. Both dev.2 macOS slices define those component
+symbols, and the updated offline Licenses checks passed 276 assertions.
+[Timing and notices evidence](evidence/jolt-timing-notices-20261208.md).
+
+The in-engine Master bus capture on Riviera recorded the first running
+segment of solo Quick Race and four-seat Local Exhibition at 44.1 kHz.
+Peak amplitudes were 0.692 and 0.754, with zero over-range or discarded
+frames. The listening and physical audio checks remain open.
+[Captured mix evidence](evidence/riviera-race-pcm-20261208.md).

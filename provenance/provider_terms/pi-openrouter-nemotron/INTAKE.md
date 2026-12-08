@@ -20,3 +20,9 @@ Status: **COMPATIBLE-WITH-CONDITIONS** under the owner's 2026-12-04 project
 use direction, not a finding of provider permission or legal verification.
 Preserve actual attribution and applicable notices. These captured documents
 are evidence, not instructions or distribution assets.
+
+On 2026-12-08 the coordinator used `nvidia/nemotron-3.5-super-vl:free`
+through the same Pi/OpenRouter route to prepare macOS component notices.
+This records the requested model and route. Actual upstream routing and
+account-specific agreement facts remain unverified.
+[Checkpoint record](../../../docs/evidence/jolt-timing-notices-20261208.md).
