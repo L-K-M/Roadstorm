@@ -6,6 +6,11 @@ extends RefCounted
 ## runs ArcadeMotor proposals from captured tick-start poses, then submits every
 ## car together to RaceMotionTick. Only committed travel reaches RaceRouteMotion
 ## and RaceState. The historical route-local backend remains the default.
+## Forward witnesses are published only for RaceState gate_accepted events
+## after commit. forward_witnesses() is the passive accessor; every step clears
+## it first, so refusal/countdown/finish cannot expose stale time.
+## Complete collinear contact-free travel may span cast substeps. Partial,
+## bent, clamped, corrected and commit-discrepant crossings keep time -1.
 
 const RaceState := preload("res://src/race/race_state.gd")
 const RaceRules := preload("res://src/race/race_rules.gd")
@@ -112,6 +117,8 @@ var motion: MotionTick
 var last_result: MotionTick.Result
 var impact_feed: ImpactFeed
 var last_impact_report: ImpactFeed.Report
+# Forward witnesses from the latest successful RaceState advancement.
+var _last_forward_witnesses: Array[Dictionary] = []
 var setup_error := ""
 var invalid_world_recoveries := 0
 var last_invalid_world_recoveries: Array[String] = []
@@ -147,6 +154,7 @@ func shutdown() -> void:
 	last_result = null
 	impact_feed = null
 	last_impact_report = null
+	_last_forward_witnesses.clear()
 	_yaw_retry_observer = Callable()
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
@@ -240,6 +248,7 @@ func _place_all(p_placement: InitialPlacement = InitialPlacement.CLAMPED) -> voi
 			return
 
 func place_on_route(id: String, station: float, lateral: float) -> String:
+	_last_forward_witnesses.clear()
 	# Public relocation and recovery always retain the normal road clamp.
 	var item := body_for(id)
 	if item == null:
@@ -367,6 +376,7 @@ func visual_transform(id: String) -> Transform3D:
 	return item.body.global_transform if item != null else Transform3D()
 
 func step(p_overrides: Dictionary) -> Dictionary:
+	_last_forward_witnesses.clear()
 	if setup_error != "":
 		return _refuse(setup_error)
 	if owner_simulation().state.phase != RaceState.Phase.RUNNING:
@@ -861,6 +871,11 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 		_profiler.lap(TickProfiler.Phase.STATE_ADVANCE)
 	if not bool(advanced.get("ok", false)):
 		return advanced
+	# Only actual accepted events cross the publication boundary. Geometric
+	# crossings and requested gate indices alone are not witnesses.
+	if not advanced["events"].is_empty():
+		_last_forward_witnesses = _committed_forward_witnesses(
+			advanced["events"], crossings_by_id, last_result, sim.state.tick_rate_hz)
 	if sim.drift_phase_revision != 0:
 		# These contacts belong to the committed motion, so they affect the
 		# next drift proposal. A racer recovered this tick starts fresh.
@@ -883,6 +898,80 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 		last_impact_report = impact_feed.accept(last_result, false)
 	return {"ok": true}
 
+# Passive read of the latest committed tick. The copy happens only on access.
+func forward_witnesses() -> Array[Dictionary]:
+	return _last_forward_witnesses.duplicate(true)
+
+# Time a geometric crossing from the accepted committed path. This runs only
+# after sweep() found a crossing, never eagerly for ordinary travel. Complete
+# collinear cast substeps share the tick by cumulative traveled distance. Any
+# partial, bent, contact, positional-correction or commit-discrepancy evidence
+# withholds timing (-1). A zero-length yaw-only correction Plan is harmless.
+static func _committed_forward_witnesses(
+	events: Array, crossings_by_id: Dictionary, tick_result: MotionTick.Result,
+	tick_rate_hz: float
+) -> Array[Dictionary]:
+	var published: Array[Dictionary] = []
+	for event in events:
+		if event.get("type") != "gate_accepted":
+			continue
+		var id := str(event.get("participant_id", ""))
+		var crossing: RouteMotion.GateCrossing = null
+		for candidate in crossings_by_id.get(id, []):
+			if candidate.gate_index == int(event.get("gate_index", -1)):
+				crossing = candidate
+				break
+		if crossing == null:
+			continue
+		var tick: int = event["tick"]
+		var tick_start_us := roundi(float(tick) * 1_000_000.0 / tick_rate_hz)
+		var tick_end_us := roundi(float(tick + 1) * 1_000_000.0 / tick_rate_hz)
+		var time_us := _crossing_time_us(tick_result.car_for(id), crossing,
+			tick_start_us, tick_end_us, not tick_result.pair_witnesses.is_empty())
+		published.append({
+			"participant_id": id, "tick_index": tick,
+			"gate_index": crossing.gate_index, "segment_index": crossing.segment_index,
+			"within_segment_fraction": crossing.within_segment_fraction,
+			"crossing_time_us": time_us,
+		})
+	return published
+
+static func _crossing_time_us(
+	result: MotionTick.CarResult, crossing: RouteMotion.GateCrossing,
+	tick_start_us: int, tick_end_us: int, has_car_contact: bool
+) -> int:
+	if result == null or tick_start_us < 0 or tick_end_us <= tick_start_us \
+			or has_car_contact or not result.contact_enabled \
+			or result.travel_plans.size() != 1 or result.resolver_outcome.world_clamped \
+			or not result.wall_witnesses.is_empty() or result.commit_result == null \
+			or result.commit_result.prediction_commit_discrepancy_m > RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M \
+			or result.commit_result.prediction_commit_difference_m.length() > RaceWorldPhysics.MAX_COMMIT_DISCREPANCY_M \
+			or crossing.segment_index < 0 or crossing.segment_index >= result.ordered_segments.size():
+		return -1
+	# One complete, contact-free travel plan uses a straight translation.
+	# Sum segment lengths in world space. Inferring turns by comparing the
+	# directions of rounded world-space endpoints rejects short substeps.
+	var distance := 0.0
+	var crossing_distance := -1.0
+	for index in result.ordered_segments.size():
+		var segment := result.ordered_segments[index]
+		var length := segment.to_transform.origin.distance_to(segment.from_transform.origin)
+		if segment.phase != MotionTick.PHASE_TRAVEL:
+			# A yaw-only postphase changes orientation without moving.
+			if length > RaceWorldPhysics.MIN_SEGMENT_LENGTH_M:
+				return -1
+			continue
+		if segment.fraction < 1.0 or segment.contact:
+			return -1
+		if index == crossing.segment_index and length > RaceWorldPhysics.MIN_SEGMENT_LENGTH_M:
+			crossing_distance = distance + length * crossing.within_segment_fraction
+		distance += length
+	if crossing_distance < 0.0 or distance <= RaceWorldPhysics.MIN_SEGMENT_LENGTH_M:
+		return -1
+	var fraction := clampf(crossing_distance / distance, 0.0, 1.0)
+	return tick_start_us + roundi(float(tick_end_us - tick_start_us) * fraction)
+
+
 func reset_impact_feed() -> void:
 	if impact_feed != null:
 		impact_feed.reset()
@@ -892,6 +981,7 @@ func result_for(id: String) -> MotionTick.CarResult:
 	return last_result.car_for(id) if last_result != null else null
 
 func _step_countdown() -> Dictionary:
+	_last_forward_witnesses.clear()
 	reset_impact_feed()
 	var inputs: Dictionary = {}
 	for id in owner_simulation().cars:
@@ -1191,4 +1281,5 @@ func _route_frame(station: float) -> Dictionary:
 		"heading": atan2(pose["forward"].x, pose["forward"].y)}
 
 func _refuse(error: String) -> Dictionary:
+	_last_forward_witnesses.clear()
 	return {"ok": false, "code": 5, "error": error}
