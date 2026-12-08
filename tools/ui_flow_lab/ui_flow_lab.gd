@@ -1,5 +1,7 @@
 extends SceneTree
-## Deterministic focused lab for the playable Tutorial UI flow.
+## Deterministic focused lab for the Driving Lab Practice UI flow and its
+## tutorial prompts (lab-only since the menu's Tutorial became the course
+## tutorial in RaceWorld).
 ## Real scenes and DriveLab are instantiated; completion is injected through
 ## DriveLab's existing halt reason so the lab does not take 30 seconds to drive.
 
@@ -116,9 +118,14 @@ func _navigation_case() -> void:
 	_check(menu.get_node("Center/Panel/TutorialButton") != null, "menu tutorial entry")
 	_check(menu.get_node("Center/Panel/SaveButton") != null, "menu preserves settings save")
 	_check(menu.get_node("Center/Panel/QuitButton") != null, "menu quit")
-	menu.get_node("Center/Panel/TutorialButton").pressed.emit()
+	# The menu's Tutorial entry opens the course tutorial in RaceWorld
+	# (tests/presentation/test_course_tutorial.gd). This case still covers the
+	# Driving Lab host and its tutorial prompts, entered through the menu's
+	# Join handler with the flag that game.gd reads.
+	menu._on_join_pressed()
 	await _wait(JOIN)
-	_check(FlowSceneScript.tutorial_enabled, "Tutorial entry enables prompts")
+	_check(not FlowSceneScript.tutorial_enabled, "Join alone does not enable the Driving Lab tutorial")
+	FlowSceneScript.tutorial_enabled = true
 	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.JOIN, "real join scene")
 	(current_scene as FlowScene)._confirm_profile()
 	await _wait(SELECT)

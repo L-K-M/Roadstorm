@@ -21,6 +21,7 @@ const ControllerMap := preload("res://src/input/controller_map.gd")
 const SlotControls := preload("res://src/input/one_slot_controls.gd")
 const SoloBindings := preload("res://src/input/solo_race_bindings.gd")
 const Labels := preload("res://src/input/binding_labels.gd")
+const CourseTutorialScript := preload("res://src/presentation/course_tutorial.gd")
 ## Bounded local slot: device 0 only, standard-layout buttons.
 const CONTROLLER_DEVICE := 0
 const Planner := preload("res://src/race/classic_planner.gd")
@@ -143,6 +144,10 @@ var _cup_event: Dictionary = {}
 ## Solo Career: immutable CareerLaunch.bind() context (cup, pending token,
 ## round, fixed roster, grid, saved generation). Required for mode "career".
 var career_context: Dictionary = {}
+## Solo Practice only: the opening tutorial (CourseTutorial) runs over this
+## session. Set before the world enters the tree.
+var tutorial_enabled := false
+var _tutorial: CourseTutorial = null
 ## Explicit opt-in for the real Jolt race backend. Existing scene and seeded
 ## callers retain the historical kinematic backend.
 enum BackendMode { KINEMATIC, JOLT }
@@ -633,6 +638,8 @@ func _initialize() -> bool:
 		_spectacle_samples.append(CourseSpectacleState.CarSample.make(id, simulation.state.participant(id).is_human, false, 0, 0.0))
 	if not _initialize_hud():
 		return false
+	if tutorial_enabled and not _initialize_tutorial(sampled["table"]):
+		return false
 	if local_config == null:
 		camera_rig = Rig.new()
 		camera_rig.name = "HumanChaseRig"
@@ -849,6 +856,8 @@ func _apply_solo_settings() -> void:
 		camera_rig.set_fov_preference(mode, _solo_settings.fov_deg)
 	camera_rig.select_mode(maxi(0, Rig.MODE_NAMES.find(_solo_settings.camera_mode)) as Rig.Mode)
 	speed_hud.set_hud_scale(_solo_settings.hud_scale)
+	if _tutorial != null:
+		_tutorial.set_hud_scale(_solo_settings.hud_scale)
 	_keyboard_slot.configure(SlotControls.DEFAULT_STEER_DEADZONE, SlotControls.DEFAULT_STEER_SENSITIVITY,
 		SlotControls.digital_ramp_for_smoothing(_solo_settings.steering_smoothing))
 
@@ -1264,6 +1273,50 @@ func _initialize_hud() -> bool:
 	return true
 
 
+## The opening tutorial's panel over a solo Practice session. It reads the
+## committed simulation after each tick and never changes it.
+func _initialize_tutorial(p_table: RoadArcSampler.Table) -> bool:
+	if local_config != null or _active_event.mode != "practice":
+		setup_error = "The tutorial runs only in solo Practice"
+		return false
+	_tutorial = CourseTutorialScript.new()
+	if not _tutorial.set_course(p_table):
+		setup_error = "Tutorial: " + _tutorial.error
+		_tutorial.free()
+		_tutorial = null
+		return false
+	_tutorial.theme = _race_ui_theme
+	_hud_layer.add_child(_tutorial)
+	return true
+
+
+## Observe the tick just committed; a finished tutorial pauses on Replay
+## Tutorial, so replay is one press away (docs/GAME_DESIGN.md:238).
+func _observe_tutorial() -> void:
+	if not _tutorial.observe(simulation, HUMAN_ID):
+		return
+	_refresh_tutorial()
+	if _tutorial.is_complete() and not paused:
+		toggle_pause()
+
+
+func _refresh_tutorial() -> void:
+	if _tutorial != null:
+		_tutorial.show_prompts(_solo_bindings.preset_for(_solo_prompt_gamepad), _speed_unit() == SpeedHud.SpeedUnit.MPH)
+
+
+## Skip Tutorial: the steps stop and driving resumes; Replay brings them back.
+func _skip_tutorial() -> void:
+	if _tutorial == null or _confirm_open or not _tutorial.is_active():
+		return
+	_tutorial.skip()
+	_refresh_tutorial()
+	if paused:
+		toggle_pause()
+	else:
+		_rebuild_buttons(ButtonSet.RACING)
+
+
 func _add_button(text: String, action: String, parent: Container = null) -> Button:
 	var button := Button.new()
 	button.text = text
@@ -1428,6 +1481,10 @@ func _begin_attempt() -> void:
 		if _spectacle_view != null:
 			_spectacle_view.present(0.0)
 	_results.visible = false
+	if _tutorial != null:
+		# Every attempt (first start, Replay Tutorial) starts at step 1.
+		_tutorial.restart(simulation, HUMAN_ID)
+		_refresh_tutorial()
 	_rebuild_buttons(ButtonSet.RACING)
 	_update_minimap()
 	_sync_audio_state()
@@ -1542,6 +1599,8 @@ func advance_fixed_tick(p_command_override: DriverCommand = null, p_local_sample
 		_update_minimap()
 	_update_audio_from_simulation()
 	_update_presentation(0.0)
+	if _tutorial != null and phase_before == Simulation.RaceState.Phase.RUNNING:
+		_observe_tutorial()
 
 
 func _keyboard_command() -> DriverCommand:
@@ -2819,7 +2878,15 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 			# GO on: before then the simulation refuses a reset.
 			if _is_running():
 				_add_button("Reset Car", "reset_car")
-			_add_button("Restart Practice", "restart_practice")
+			if _tutorial == null:
+				_add_button("Restart Practice", "restart_practice")
+			else:
+				# Replay is a fresh attempt from the grid at step 1.
+				var replay := _add_button("Replay Tutorial", "restart_practice")
+				if _tutorial.is_active():
+					_add_button("Skip Tutorial", "skip_tutorial")
+				elif paused and _tutorial.is_complete() and not _confirm_open:
+					replay.grab_focus()
 	elif button_set == ButtonSet.RESULTS:
 		if _owns_pending_result():
 			# An unsaved result offers no replay of any kind until it is resolved.
@@ -2885,6 +2952,7 @@ func _refresh_prompts() -> void:
 		if node is Button and node.has_meta(&"hint"):
 			var hint: Array = node.get_meta(&"hint")
 			(node as Button).text = String(hint[0]) + _hint(String(hint[1]))
+	_refresh_tutorial()
 
 
 func _update_status() -> void:
@@ -3569,6 +3637,7 @@ func _on_button(action: String) -> void:
 		"restart_arcade_rush": _restart_arcade_rush()
 		"restart_practice": _restart_practice()
 		"reset_car": _reset_car_from_menu()
+		"skip_tutorial": _skip_tutorial()
 		"toggle_ghost": _toggle_ghost()
 		"confirm_keep": _cancel_abandon_confirm()
 		"confirm_abandon": _confirm_abandon()

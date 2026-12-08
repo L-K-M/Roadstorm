@@ -70,12 +70,16 @@ func _run() -> void:
 	var tutorial_button := menu.get_node("Center/Panel/TutorialButton") as Button
 	_check(tutorial_button != null, "separate Tutorial button is missing")
 	if tutorial_button != null:
+		# The Tutorial is solo Practice on Riviera Run with the course
+		# tutorial over it (tests/presentation/test_course_tutorial.gd).
 		tutorial_button.emit_signal("pressed")
 		await _settle()
-		_check(Presentation.tutorial_enabled, "Tutorial button did not enable optional tutorial prompts")
-		_check(current_scene != menu and Presentation.ensure_flow().snapshot()["state"] == Flow.State.JOIN, "Tutorial button did not enter its normal Join/Select flow")
-		Presentation.ensure_flow().apply_event(Flow.Event.CANCEL)
-		Presentation.tutorial_enabled = false
+		var tutorial_world := current_scene as RaceWorld
+		_check(tutorial_world != null and tutorial_world._initialized, "Tutorial button did not open RaceWorld")
+		if tutorial_world != null and tutorial_world._initialized:
+			_check(tutorial_world.tutorial_enabled and tutorial_world._tutorial != null and tutorial_world._tutorial.is_active(), "Tutorial button did not attach the course tutorial")
+			_check(tutorial_world._active_event.mode == "practice" and tutorial_world._active_event.course_id == "course.riviera_run" and tutorial_world._active_event.participant_count == 1, "Tutorial is not solo Practice on Riviera Run")
+			_check(not Presentation.tutorial_enabled, "Tutorial button enabled the Driving Lab tutorial")
 		current_scene.queue_free()
 		menu = _make_menu(packed)
 		root.add_child(menu)

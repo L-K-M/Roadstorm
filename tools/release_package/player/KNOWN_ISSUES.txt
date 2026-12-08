@@ -13,6 +13,9 @@ Not tested by people yet
   gamepad bindings were checked in software only.
 - No person has used the Controls screen yet. Changing, saving and using
   keys and buttons were checked in software only.
+- No person has played the Tutorial yet. In the default race simulation
+  the car follows the road through bends by itself, so its bend step
+  checks that you stay on the road, not how you steer.
 - Nobody has listened to the music and engine sounds for quality, or
   reviewed the visuals by eye. All art, music and sound were made by LLMs
   or by programs LLMs wrote. The owner approved their use on 2026-12-07;

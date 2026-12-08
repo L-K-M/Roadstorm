@@ -14,8 +14,8 @@ const ControlsPanelScript := preload("res://src/boot/controls_panel.gd")
 const ControlPresetsScript := preload("res://src/input/control_presets.gd")
 const SoloRaceBindingsScript := preload("res://src/input/solo_race_bindings.gd")
 const PracticeKeyboardPresetScript := preload("res://src/input/practice_keyboard_preset.gd")
-## What a Join opens: the Driving Lab, or the Driving Lab with the Tutorial.
-enum JoinMode { DRIVING_LAB, TUTORIAL }
+## What a solo RaceWorld opens: the event alone, or Practice with the tutorial.
+enum SoloSession { EVENT, TUTORIAL }
 ## Solo race modes as the menu names them in refusals.
 const MODE_TITLES := {
 	"quick_race": "Quick Race", "time_attack": "Time Attack", "arcade_rush": "Arcade Rush",
@@ -1209,21 +1209,17 @@ func _create_new_profile_after_quarantine() -> void:
 	_profile_status.text = "New profile saved. Generation 1. Old bytes quarantined: %s" % ", ".join(result.quarantined_paths)
 
 
+## Join opens the Driving Lab, the legacy Practice host that labs still
+## enter; no menu button leads here. It never opens the Driving Lab
+## tutorial: the Tutorial entry is the course tutorial in RaceWorld.
 func _on_join_pressed() -> void:
-	_join(JoinMode.DRIVING_LAB)
-
-
-## A refused Join leaves the tutorial flag alone; only a Join that proceeds
-## sets it, to the mode it opens, so a refused Tutorial click never arms the
-## next Join and an ordinary Join after a Tutorial session is no tutorial.
-func _join(mode: JoinMode) -> void:
 	if _profile_write_refused and not _guest:
 		_profile_status.text = "Practice/Join refused: profile is read-only. Resolve or reload the profile first."
 		return
 	if _profile_load_refused:
 		_profile_status.text = "Join refused: no valid profile. Use the quarantine/create flow or restore a valid backup."
 		return
-	# The Driving Lab (and its tutorial) reads the keyboard preset exactly so.
+	# The Driving Lab reads the keyboard preset exactly so.
 	var practice := PracticeKeyboardPresetScript.from_profile_snapshot(FlowSceneScript.profile_snapshot, FlowSceneScript.has_valid_profile)
 	if not practice.ok:
 		if practice.code == "invalid_preset":
@@ -1235,7 +1231,7 @@ func _join(mode: JoinMode) -> void:
 	if not decision.ok:
 		_profile_status.text = "Refused: " + String(decision.error)
 		return
-	FlowSceneScript.tutorial_enabled = mode == JoinMode.TUTORIAL
+	FlowSceneScript.tutorial_enabled = false
 	get_tree().change_scene_to_file(JOIN_SCENE_PATH)
 
 
@@ -1354,12 +1350,14 @@ func _on_arcade_rush_pressed() -> void:
 	_open_solo_race(configuration)
 
 
-func _open_solo_race(configuration: EventConfig.Config) -> void:
-	if _refuse_unusable_race_controls(String(MODE_TITLES.get(configuration.mode, "Race"))):
+func _open_solo_race(configuration: EventConfig.Config, session := SoloSession.EVENT) -> void:
+	var title := "Tutorial" if session == SoloSession.TUTORIAL else String(MODE_TITLES.get(configuration.mode, "Race"))
+	if _refuse_unusable_race_controls(title):
 		return
 	var packed := load(RACE_SCENE_PATH) as PackedScene
 	var world := packed.instantiate() as RaceWorld
 	world.event_config = configuration
+	world.tutorial_enabled = session == SoloSession.TUTORIAL
 	if _guest:
 		if not world.bind_guest_profile():
 			world.free()
@@ -1398,8 +1396,26 @@ func _on_practice_pressed() -> void:
 	_open_solo_race(configuration)
 
 
+## The Tutorial is solo Practice on CourseTutorial.COURSE_ID with the opening
+## tutorial over it (docs/GAME_DESIGN.md:238): like Practice it has no timer
+## and writes no result. It uses the selected car when that car is in the
+## garage, otherwise the default starter, so it always has a car.
 func _on_tutorial_pressed() -> void:
-	_join(JoinMode.TUTORIAL)
+	if (_profile_write_refused and not _guest) or _profile_load_refused:
+		_profile_status.text = "Tutorial refused: resolve or restore the profile first."
+		return
+	var car_id := _selected_car_id()
+	if not _profile.get("unlocked_car_ids", []).has(car_id):
+		car_id = DEFAULT_CAR_ID
+	FlowSceneScript.tutorial_enabled = false
+	var configuration := EventConfig.default_config()
+	configuration.mode = "practice"
+	configuration.course_id = CourseTutorial.COURSE_ID
+	configuration.car_id = car_id
+	configuration.participant_count = 1
+	configuration.seeded_grid = false
+	configuration.finish_policy = "free_run"
+	_open_solo_race(configuration, SoloSession.TUTORIAL)
 
 
 func _on_licenses_pressed() -> void:

@@ -16,8 +16,10 @@ extends SceneTree
 ##   race started from it drives with the remapped keys and pad buttons and
 ##   names them in its prompts, following the device used last;
 ## - round 2: saved controls a race cannot use (tools-written) refuse Quick
-##   Race, Time Attack, Arcade Rush, Practice, Career, the Driving Lab
-##   tutorial and the lobby in the menu, with a message naming the entry and
+##   Race, Time Attack, Arcade Rush, Practice, Career, the Tutorial (a
+##   RaceWorld Practice session since the course tutorial; it was the
+##   Driving Lab's "Join" before) and the lobby in the menu, with a message
+##   naming the entry and
 ##   the repair; the panel offers only Repair Saved Controls (two presses,
 ##   controller only here), which a profile made read-only by another
 ##   writer's save cannot use; after it, races start;
@@ -334,11 +336,11 @@ func _round_trip(primary: String) -> void:
 
 # --- Unusable saved controls (round 2) ---------------------------------------
 
-## Menu entries that leave for a race or the Driving Lab, by refusal title.
+## Menu entries that leave for a race, by refusal title.
 const ENTRIES := [
 	["Quick Race", "_on_race_graybox_pressed"], ["Time Attack", "_on_time_attack_pressed"],
 	["Arcade Rush", "_on_arcade_rush_pressed"], ["Practice", "_on_practice_pressed"],
-	["Career", "_on_career_pressed"], ["Join", "_on_tutorial_pressed"],
+	["Career", "_on_career_pressed"], ["Tutorial", "_on_tutorial_pressed"],
 	["Local lobby", "_on_local_lobby_pressed"],
 ]
 const BROKEN_PAD_KEY := "device:gamepad:0:tools-guid"
@@ -431,8 +433,8 @@ func _unusable_controls() -> void:
 	pad_tap(JOY_BUTTON_B)
 	await process_frame
 
-	# Join proceeds now and opens the Driving Lab, not the Tutorial; the same
-	# after a Tutorial session, which leaves the flag on.
+	# Join proceeds now and opens the Driving Lab without its tutorial; the
+	# same with the Driving Lab tutorial flag left on (labs set it).
 	for stale: bool in [false, true]:
 		# Each Join starts from a fresh game flow, as from the title screen.
 		FlowScene.flow = GameFlow.new()

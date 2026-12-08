@@ -47,10 +47,11 @@ Pausing opens the pause menu. Move with the arrow keys or the D-pad; Enter,
 Space or A presses the highlighted button. It has Resume, Return to Menu
 (asks first, then leaves with no result), and, where the mode has them,
 Restart Run (Time Attack, Arcade Rush) or Reset Car and Restart Practice
-(Practice). Reset Car appears once the countdown has ended and puts the car
-back at once, without the one-second hold. On the leave confirm, Escape or
-View (Back) keeps you in the race and returns to the pause menu if you
-came from there.
+(Practice; the Tutorial has Replay Tutorial and Skip Tutorial instead of
+Restart Practice). Reset Car appears once the countdown has ended and puts
+the car back at once, without the one-second hold. On the leave confirm,
+Escape or View (Back) keeps you in the race and returns to the pause menu
+if you came from there.
 
 Resetting the car
 -----------------
@@ -81,10 +82,19 @@ or races again, with their own pause, reset and View (Back) buttons.
 
 Tutorial
 --------
-The Tutorial is keyboard only and shows your keys on screen. It uses your
-keyboard keys (the ones above unless you changed them), and there you hold
-the reset key for one second, or choose Reset Car from the pause menu, to
-put the car back on the road.
+The Tutorial in the main menu is a Practice session on Riviera Run with no
+opponents, no timer and no saved result. It teaches five steps, one action
+at a time: accelerate and then brake on the start straight, drive through
+a bend on the road, drift (above 44 km/h, steer and tap the handbrake or
+the brake), let go of the steering until the tires grip again, and reset
+(hold the reset key or button for one second, or choose Reset Car in the
+pause menu). If a drift ends any other way, for example in a crash, when
+the car slows right down or when you reset, you drift again. The prompts
+name your keys or buttons, including ones you changed, for the keyboard or
+controller you used last, and follow the HUD scale setting. The pause menu
+has Replay Tutorial, which starts again from the grid, and Skip Tutorial.
+When you finish, the game pauses with Replay Tutorial selected; Return to
+Menu leaves.
 
 Changing the controls
 ---------------------

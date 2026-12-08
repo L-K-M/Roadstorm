@@ -2707,3 +2707,32 @@ shards rebalance to 155 to 157 minutes of timeouts each; the new rows
 have not run on the hosted runner yet. StepFun and DeepSeek passed two
 rounds with minors; one gap (the source gate accepts a NaN bank angle)
 is deferred. [Evidence](evidence/course-catalog-ci-20261208.md).
+
+Tutorial on a real course: the main menu's Tutorial now opens a solo
+Practice session on Riviera Run in RaceWorld, with no opponents, no timer
+and no saved result, and teaches the five steps one action at a time on
+the opening straight and the coast sweeper: accelerate and then brake, a
+bend driven through on the road, a drift, recovery by letting go of the
+steering and a manual reset. Each step completes on the car's committed
+state (speed, executed brake, route progress and the road check, the
+published drift phase and why it changed, manual resets), and wrong
+actions do not complete it: a drift that ends in a crash, at low speed or
+by a reset sends the player back to the drift step. Prompts name the keys
+or buttons of the device used last, including remapped ones, switch in
+place and follow the HUD scale. Completion pauses on Replay Tutorial,
+which restarts from the grid; Skip Tutorial and Return to Menu are in the
+pause menu. In the default route-locked backend the car follows bends by
+itself, so the bend step checks staying on the road, not steering. The
+DriveLab tutorial is kept for the labs that use it but no menu path
+reaches it; removing it, the pause on completion and the car choice are
+owner decisions. Race traces and lab digests are unchanged. No person has
+played the Tutorial; only an agent has read the captures, and no
+controller hardware was used. Round 1: StepFun's important finding (a
+crash completed the recover step) and the minors from both reviewers
+were applied in round 2, and DeepSeek's rounding note was declined with
+reasons. [Evidence](evidence/tutorial-course-20261208.md).
+Both reviewers passed round 2. The combined tree on `9bc30e8` passed
+all 111 tutorial assertions with synthetic input. The existing 11-object
+headless shutdown warning was reproduced. At HUD scale 1.5 the tutorial
+panel clears the car, while the existing speed HUD overlaps the race
+status and some pause buttons.
