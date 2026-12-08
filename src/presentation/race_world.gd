@@ -361,8 +361,10 @@ func _initialize() -> bool:
 	if local_config != null:
 		_apply_local_reference_duration()
 	if _active_event.mode == "time_attack" and backend_mode != BackendMode.KINEMATIC:
-		setup_error = "Time Attack requires the kinematic timing path"
-		return false
+		if not (backend_mode == BackendMode.JOLT and _active_event.participant_count == 1 \
+			and not _active_event.seeded_grid and _active_event.laps == 1):
+			setup_error = "Jolt Time Attack requires one solo lap with a fixed starting slot"
+			return false
 	if _active_event.mode == "career":
 		var bound := _bind_career_context()
 		if not bound:
@@ -2344,11 +2346,14 @@ func _time_attack_identity() -> Dictionary:
 			"levels": _solo_loadout.loadout["levels"],
 			"loadout_rules": Loadout.RULES_REVISION,
 		}, "", true, true).sha256_text()
+	var handling_revision := "%s-drift.%d" % [_human_car["revision"], RaceDriftPhase.RULE_REVISION]
+	if backend_mode == BackendMode.JOLT:
+		handling_revision += ".jolt-v1"
 	return {
 		"mode": "time_attack", "car_id": _active_event.car_id, "configuration": configuration,
 		"configuration_hash": configuration_hash,
 		"assists": _solo_settings.assists_identity(), "course_id": _active_event.course_id, "course_revision": _course_entry["revision"],
-		"handling_revision": "%s-drift.%d" % [_human_car["revision"], RaceDriftPhase.RULE_REVISION],
+		"handling_revision": handling_revision,
 		"engine_revision": str(Engine.get_version_info()["string"]),
 	}
 

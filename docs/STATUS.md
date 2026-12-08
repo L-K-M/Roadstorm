@@ -2915,3 +2915,9 @@ Archived launch commands and report hashes restored 36 reviewer route
 attributions. The audit preserved the existing attributions and still
 has 85 unresolved report headers.
 [Attribution evidence](evidence/review-route-recovery-20261208.md).
+
+Opt-in Jolt Time Attack now uses physical launch and gate witnesses.
+All six courses started in the probe. Riviera completed a 46-gate
+flying lap in 97.501822 seconds with Classic steering and throttle.
+The production backend and medal references remain open.
+[Time Attack evidence](evidence/jolt-time-attack-20261208.md).
