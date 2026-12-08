@@ -879,7 +879,7 @@ func _tick_car_telemetry() -> Dictionary:
 ## Scoring is an attempt-local side effect of eligible solo RaceWorld modes.
 ## Stock replay and learning builds never enable it.
 func enable_style_scoring(p_human_id: String, p_zones: CourseDriftZones) -> bool:
-	if state.phase != RaceState.Phase.GRID or drift_phase_revision == 0 or jolt_backend != null:
+	if state.phase != RaceState.Phase.GRID or drift_phase_revision == 0:
 		return false
 	if p_zones == null or p_zones.zones().is_empty():
 		return false

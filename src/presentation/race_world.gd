@@ -426,8 +426,8 @@ func _initialize() -> bool:
 	if not bool(sampled.get("ok", false)):
 		setup_error = "%s sampling failed" % _course_display_name
 		return false
-	if backend_mode == BackendMode.KINEMATIC and local_config == null \
-			and _active_event.mode in ["quick_race", "career"] and CourseCatalog.CURRENT_IDS.has(course_id):
+	if local_config == null and _active_event.mode in ["quick_race", "career"] \
+			and CourseCatalog.CURRENT_IDS.has(course_id):
 		var drift_path := "res://content/courses/drift_zones/%s.json" % course_id.trim_prefix("course.")
 		var style_config: Variant = JSON.parse_string(FileAccess.get_file_as_string(drift_path))
 		var zones := DriftZones.resolve(document, sampled["table"], style_config)

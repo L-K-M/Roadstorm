@@ -2842,3 +2842,11 @@ build 26100. The ZIP, executable and PCK hashes matched, and the 10 race,
 separate renderer launch reached the menu with OpenGL Compatibility
 on the RTX 4090 in SSH session 0. Interactive Windows checks remain open.
 [Evidence](evidence/dev2-package-audit-20261208.md#windows-11-desktop-host).
+
+Opt-in Jolt Quick Race and Career feed the solo drift scorer after a
+successful race tick. The sample uses credited travel, the lap that
+owned the motion, and the committed contact and recovery state. The
+real Jolt regression earns one point from a primed qualifying drift,
+then preserves it through a refused tick and manual reset. All eight
+checks pass. StepFun and Mistral Large 4 passed the scoped checkpoint.
+[Evidence](evidence/jolt-style-scoring-20261208.md).

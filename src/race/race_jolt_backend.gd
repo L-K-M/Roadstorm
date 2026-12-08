@@ -736,6 +736,7 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 		sim.cars[id].planner.reset()
 		sim.rules.note_respawn(str(id))
 	var tick_inputs: Dictionary = {}
+	var style_move: Dictionary = {}
 	for input in proposals:
 		var id := input.id
 		var participant = sim.state.participant(id)
@@ -753,6 +754,11 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 		if _profiler != null:
 			_profiler.lap(TickProfiler.Phase.ROUTE_SWEEP)
 		item.projection_valid = not recovered.has(id) and swept.get_ok() and swept.projection != null
+		if id == sim._style_driver_id:
+			# Score the lap that owned this travel, even when its last gate
+			# advances the lap at the commit point.
+			style_move = {"lap": participant.lap_index, "drift": drift_states.get(id, {}),
+				"advance": swept.credited_station_delta_m if item.projection_valid else 0.0}
 		var next_distance: float = runtime.distance_m
 		var next_station: float = runtime.station_m
 		var next_lateral: float = runtime.lateral_m
@@ -865,6 +871,8 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 			if not recovered.has(contact.id_b):
 				sim.cars[contact.id_b].drift_contact = true
 	sim._finish_manual_resets(manual_resets)
+	if not style_move.is_empty():
+		sim._commit_style(sim.cars[sim._style_driver_id], style_move)
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
 	_tick_car_journal.clear()
