@@ -9,6 +9,7 @@ const SELECT := "res://scenes/select.tscn"
 const GAME := "res://scenes/game.tscn"
 const RESULTS := "res://scenes/results.tscn"
 const FlowSceneScript := preload("res://src/presentation/flow_scene.gd")
+const CarCatalogScript := preload("res://src/data/car_catalog.gd")
 const DriftPhase := preload("res://src/simulation/drift_phase_model.gd")
 
 var checks := 0
@@ -121,6 +122,7 @@ func _navigation_case() -> void:
 	_check(FlowSceneScript.flow.snapshot().state == GameFlow.State.JOIN, "real join scene")
 	(current_scene as FlowScene)._confirm_profile()
 	await _wait(SELECT)
+	_check_flow_copy(current_scene)
 	(current_scene as FlowScene)._select_car(2)
 	_check(FlowSceneScript.flow.snapshot().car_id == "car.slidewinder", "catalog starter selection")
 	_check((current_scene as FlowScene).apply(GameFlow.Event.START_RACE).code == GameFlow.Refusal.NOT_READY, "UI start refusal before ready")
@@ -392,6 +394,25 @@ func _check_single_practice_entry(menu: Control) -> void:
 			visible_entries += 1
 		_check(candidate.text != "Join / Practice", "stale duplicate Practice label removed")
 	_check(visible_entries == 1, "exactly one visible Practice entry (got %d)" % visible_entries)
+
+
+## Player-visible flow copy (J41): every starter button names the car that the
+## committed catalog lists for the ID it selects, and no visible text keeps the
+## stale "graybox" wording.
+func _check_flow_copy(scene: Node) -> void:
+	var catalog := CarCatalogScript.load_catalog(FileAccess.get_file_as_string("res://content/cars/catalog.json"), "res://")
+	_check(bool(catalog["ok"]), "car catalog loads for the flow copy check")
+	for car_id: String in FlowSceneScript.CARS:
+		var display_name := str(CarCatalogScript.entry_by_id(catalog["entries"], car_id).get("display_name", "?"))
+		var button := _find_button(scene, "%s (%s)" % [display_name, car_id])
+		_check(button != null and button.is_visible_in_tree(), "starter button names its catalog car: %s (%s)" % [display_name, car_id])
+	var stale: Array[String] = []
+	for node in scene.find_children("*", "", true, false):
+		if (node is Label or node is Button) and (node as CanvasItem).is_visible_in_tree():
+			var text := String(node.get("text"))
+			if text.to_lower().contains("graybox"):
+				stale.append(text)
+	_check(stale.is_empty(), "no graybox wording in visible flow text: " + str(stale))
 
 
 func _find_button(node: Node, text: String) -> Button:

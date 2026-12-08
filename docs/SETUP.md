@@ -169,9 +169,10 @@ integration suite yet. The tooling reports exactly what it discovers and never
 invents a pass.
 
 `validate` also prints the content-contract inventory from
-`tools/ci/contracts.list`. That inventory is **not validation**: game-content
-validation (T09/T15) is not implemented. Entries marked `pending` warn by
-default and fail under `validate --strict-contracts`.
+`tools/ci/contracts.list`. That inventory is **not validation**. The T09
+course-contract checks run as registry labs (`ci.sh labs`) and in the
+workflow's contract-suites job; T15 validation is not implemented. Entries
+marked `pending` warn by default and fail under `validate --strict-contracts`.
 
 PLAN.md M0.4 requires a deliberately failing test to return a failing exit code.
 Two ways to see it:
@@ -339,9 +340,10 @@ developer must not mistake for completion:
   asset registry is empty, and dependency-notice reconciliation and other
   provenance items remain open.
 - **M0.4 overall acceptance is not claimed.** The CLI import, validate, test and
-  export entry points exist and scoped checks pass, but content validation
-  (T09/T15) is not implemented and capture is limited; the overall CLI gate
-  remains open.
+  export entry points exist and scoped checks pass, but T15 content validation
+  is not implemented (T09 course-contract checks run as registry labs, not
+  through `validate`) and capture is limited; the overall CLI gate remains
+  open.
 - **Native Windows manifest: bounded hosted pass, real-host limits remain.**
   Hosted `manifest-windows` run `46041591750` succeeded on exact pushed `65285be`
   (14 native guarded-open tests and both critical controls passed, plus the

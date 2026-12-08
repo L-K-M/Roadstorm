@@ -5,6 +5,11 @@ extends RefCounted
 ## Launch roles are the design-table starter roles or documented classifications
 ## of its reward silhouettes. Recipe garage roles, when present, must agree.
 ## This loader does not discover files, import assets, or imply release approval.
+## `status` and `release_included` gate no build or menu: every entry is
+## offered and packed whatever they say, so the v0.1.0-dev.1 development
+## pre-release shipped every car with `release_included` false. The only rule
+## is that a provisional entry cannot be release-included; see
+## tools/course_catalog_lab/README.md ("Status and release inclusion").
 
 const SCHEMA := "roadstorm.car_catalog.v1"
 const STATUS_PROVISIONAL := "provisional"

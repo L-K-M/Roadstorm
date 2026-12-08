@@ -68,21 +68,12 @@ def main():
     parser.add_argument("--work-root", type=Path, default=ROOT / "work/course_catalog_lab")
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--summary-out", type=Path)
+    parser.add_argument("--python-only", action="store_true",
+                        help="run only the standard-library gate and its controls: no engine, "
+                             "no stage and nothing written (run_tests.sh)")
     args = parser.parse_args()
     if args.timeout <= 0 or args.timeout > 120:
         parser.error("--timeout must be in 1..120 seconds")
-    args.work_root.mkdir(parents=True, exist_ok=True)
-    run_dir = Path(tempfile.mkdtemp(prefix="run-", dir=args.work_root))
-    stage = run_dir / "source"
-    (stage / "src/course").mkdir(parents=True)
-    (stage / "tools/course_catalog_lab").mkdir(parents=True)
-    (stage / "content/courses").mkdir(parents=True)
-    shutil.copy2(LAB / "lab_project.godot", stage / "project.godot")
-    shutil.copy2(ROOT / "src/course/course_catalog.gd", stage / "src/course/course_catalog.gd")
-    shutil.copy2(LAB / "validate_loader.gd", stage / "tools/course_catalog_lab/validate_loader.gd")
-    for source in (ROOT / "content/courses").glob("*.json"):
-        if source.name != "catalog.json":
-            shutil.copy2(source, stage / "content/courses" / source.name)
     catalog, errors = checker.load(source_root=ROOT)
     if errors:
         raise AssertionError("committed catalog rejected: " + json.dumps(errors))
@@ -98,6 +89,22 @@ def main():
         if not passed:
             raise AssertionError(f"python control {case['name']} failed: {found}")
         python_records.append({"name": case["name"], "pass": passed, "findings": found})
+    if args.python_only:
+        print("COURSE_CATALOG_LAB_PYTHON_PASS python_checks=%d negative_controls=%d" %
+              (len(python_records), sum(not case["valid"] for case in all_cases)))
+        return 0
+    args.work_root.mkdir(parents=True, exist_ok=True)
+    run_dir = Path(tempfile.mkdtemp(prefix="run-", dir=args.work_root))
+    stage = run_dir / "source"
+    (stage / "src/course").mkdir(parents=True)
+    (stage / "tools/course_catalog_lab").mkdir(parents=True)
+    (stage / "content/courses").mkdir(parents=True)
+    shutil.copy2(LAB / "lab_project.godot", stage / "project.godot")
+    shutil.copy2(ROOT / "src/course/course_catalog.gd", stage / "src/course/course_catalog.gd")
+    shutil.copy2(LAB / "validate_loader.gd", stage / "tools/course_catalog_lab/validate_loader.gd")
+    for source in (ROOT / "content/courses").glob("*.json"):
+        if source.name != "catalog.json":
+            shutil.copy2(source, stage / "content/courses" / source.name)
     for case in all_cases:
         case["source_root"] = str(stage)
     manifest = {"source_root": str(stage), "catalog": catalog, "cases": all_cases}

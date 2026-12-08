@@ -69,6 +69,9 @@ def main():
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--summary-out", type=Path)
+    parser.add_argument("--python-only", action="store_true",
+                        help="run only the standard-library gate and its controls in a private "
+                             "temporary stage, without the engine (run_tests.sh)")
     args = parser.parse_args()
     if not 1 <= args.timeout <= 120:
         parser.error("--timeout must be in 1..120 seconds")
@@ -111,6 +114,9 @@ def main():
         source_case = {"name": "nonfinite-source-NaN", "valid": False, "code": "source-invalid",
                        "text": json.dumps(source_catalog), "source_root": str(stage)}
         python_records.append({"name": source_case["name"], "pass": True, "findings": source_errors})
+        if args.python_only:
+            print(f"CAR_CATALOG_LAB_PYTHON_PASS python={len(python_records)} entries=12")
+            return 0
 
         all_cases = cases(catalog) + [source_case]
         for case in all_cases:

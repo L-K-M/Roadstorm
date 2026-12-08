@@ -2615,8 +2615,9 @@ log "case $CASES_RUN: the package upload is skipped unless all prior steps succe
 [ "$_ok" = "yes" ] || printf '%s\n' "$_pkg_block" | sed 's/^/  | /' >&2
 
 # M0.5: the contract suites must run from the checked-out candidate in a
-# headless standard-library job. It must need no editor/templates, cover all
-# five suites, and fail explicitly on a missing or failing suite.
+# headless standard-library job. It must need no editor/templates, run every
+# suite listed below and every `required` suite script in contracts.list, and
+# fail explicitly on a missing or failing suite.
 _contract_block=""
 if [ -f "$WORKFLOW" ]; then
 	_contract_block="$(awk '/^  contract-suites:/{f=1} f && /^  [A-Za-z_-]+:$/ && $0 !~ /contract-suites:/{exit} f{print}' "$WORKFLOW")"
@@ -2635,12 +2636,22 @@ else
 fi
 log "case $CASES_RUN: the contract-suites job is headless and needs no editor/templates -> $_ok"
 
+# The suite scripts the job's loop names: lines holding only a path to a .sh
+# file (and the loop's line continuation), so a path in a comment or a message
+# does not count as a run suite.
+_suite_lines="$(printf '%s\n' "$_contract_block" |
+	sed -n 's/^[[:space:]]*\([A-Za-z0-9_./-]*\.sh\)[[:space:]]*\\\{0,1\}$/\1/p')"
+
 CASES_RUN=$((CASES_RUN + 1))
 _missing_suite=no
-for _need_suite in schemas/handling/run_tests.sh fixtures/observation/run_tests.sh \
-	fixtures/intent/run_tests.sh fixtures/scenario/run_tests.sh tools/python_pin/tests/test_verify.sh; do
-	if ! printf '%s\n' "$_contract_block" | grep -qF -- "$_need_suite"; then
+for _need_suite in schemas/handling/run_tests.sh schemas/course/run_tests.sh \
+	tools/car_recipe_schema/run_tests.sh tools/course_catalog_lab/run_tests.sh \
+	tools/car_catalog_lab/run_tests.sh tools/course_content_lab/run_tests.sh \
+	fixtures/observation/run_tests.sh fixtures/intent/run_tests.sh fixtures/scenario/run_tests.sh \
+	tools/python_pin/tests/test_verify.sh tools/release_package/run_tests.sh; do
+	if ! printf '%s\n' "$_suite_lines" | grep -qxF -- "$_need_suite"; then
 		_missing_suite=yes
+		printf '  | contract-suites does not run %s\n' "$_need_suite" >&2
 	fi
 done
 if [ "$_missing_suite" = "no" ]; then
@@ -2649,7 +2660,30 @@ if [ "$_missing_suite" = "no" ]; then
 else
 	_ok=no
 fi
-log "case $CASES_RUN: the contract-suites job runs all five required suites -> $_ok"
+log "case $CASES_RUN: the contract-suites job runs all eleven listed suites -> $_ok"
+
+# Every suite script contracts.list marks `required` runs there too. A list
+# with no required suite script means the inventory moved or broke: fail.
+CASES_RUN=$((CASES_RUN + 1))
+_required_suites=""
+if [ -f "$TOOLS_CI_DIR/contracts.list" ]; then
+	_required_suites="$(awk -F'|' '$1 == "required" && $2 ~ /\.sh$/ {print $2}' "$TOOLS_CI_DIR/contracts.list")"
+fi
+_missing_suite=no
+[ -n "$_required_suites" ] || _missing_suite=yes
+for _need_suite in $_required_suites; do
+	if ! printf '%s\n' "$_suite_lines" | grep -qxF -- "$_need_suite"; then
+		_missing_suite=yes
+		printf '  | contract-suites does not run required %s\n' "$_need_suite" >&2
+	fi
+done
+if [ "$_missing_suite" = "no" ]; then
+	_ok=yes
+	CASES_OK=$((CASES_OK + 1))
+else
+	_ok=no
+fi
+log "case $CASES_RUN: the contract-suites job runs every required suite script in contracts.list -> $_ok"
 
 CASES_RUN=$((CASES_RUN + 1))
 if printf '%s\n' "$_contract_block" | grep -q 'required contract suite is missing' &&

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standard-library source gate for the three-recipe expansion cohort.
+"""Standard-library source gate for the course content cohort (courses.json).
 
 This is deliberately narrower than RoadSourceDocument: it enforces the shared
 exact keys and the cohort surface allowlist before Godot parses the sources.

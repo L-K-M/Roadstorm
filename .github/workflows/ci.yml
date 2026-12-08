@@ -316,10 +316,14 @@ jobs:
   # one shard, balanced on the registry timeouts. On 47819258067's durations
   # the shards hold 44 to 63 minutes of lab time each (about 78 at most if the
   # three timed-out labs ran to completion at 6.9x), and no shard's lab phase
-  # can outlast its sum of per-lab timeouts, 150 to 152 minutes since
+  # can outlast its sum of per-lab timeouts, 155 to 157 minutes since
   # grip_drift_full's limit rose to 3600 s
-  # (docs/evidence/ci-margins-20261208.md). This is the only job with a
-  # job-level condition; the tooling self-test (tools/ci/tests/run_tests.sh)
+  # (docs/evidence/ci-margins-20261208.md) and J41 added three 600 s
+  # course_content rows (docs/evidence/course-catalog-ci-20261208.md). On
+  # run 47971110805's durations (5abeeb2) the shards hold 18 to 45 minutes of
+  # lab time each, the new rows estimated at their siblings' 88 s. This is
+  # the only job with a job-level condition; the tooling self-test
+  # (tools/ci/tests/run_tests.sh)
   # requires that export-preparation has none.
   labs-extended:
     name: ${{ matrix.leg }} labs (nightly or on demand)
@@ -396,9 +400,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # Not implemented yet: content validation (T09/T15) has no validator, so this
-  # job only reports which planned content paths exist. It is non-blocking on
-  # purpose and is labelled as such; it must not be read as content validation.
+  # This job only reports which planned content paths exist. It is
+  # non-blocking on purpose and is labelled as such; it must not be read as
+  # content validation. The T09 course-contract checks run in the lab tiers
+  # (course_content_<course>, course_rhythm, course_catalog, ...) and the
+  # contract-suites job; T15 has no validator here.
   content-contracts:
     name: content-contract inventory (non-blocking)
     runs-on: ubuntu-latest
@@ -412,9 +418,10 @@ jobs:
             echo "### Content-contract inventory"
             echo ""
             echo "Non-blocking inventory of the paths PLAN.md requires. Absence is"
-            echo "reported, never validated: content validation (T09/T15) is not"
-            echo "implemented. Enforce the gate locally with \`ci.sh validate"
-            echo "--strict-contracts\` once the paths are expected to exist."
+            echo "reported, never validated here: the T09 course-contract checks run"
+            echo "in the lab tiers and contract suites, and T15 is not validated. Enforce"
+            echo "the gate locally with \`ci.sh validate --strict-contracts\` once the"
+            echo "paths are expected to exist."
             echo ""
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -702,7 +709,12 @@ jobs:
 
   # Contract suites (M0.5: tests must run from the checked-out candidate).
   # These are standard-library Python/shell suites over schemas/, fixtures/,
-  # tools/python_pin and tools/car_recipe_schema. This is deliberately a
+  # tools/python_pin, tools/car_recipe_schema, the six-course scenery recipe
+  # contract (schemas/course), the course and car catalog gates and the course
+  # content source gate (J41; their in-engine halves are the course_catalog,
+  # car_catalog and course_content_<course> labs in tools/ci/labs.list).
+  # tools/ci/tests/run_tests.sh requires every suite below and every
+  # `required` run_tests.sh in tools/ci/contracts.list. This is deliberately a
   # separate headless job: it needs no Godot editor, no templates and no
   # generation-service accounts, and it does not touch them. A missing or
   # failing suite fails the job explicitly rather than being skipped silently.
@@ -758,7 +770,11 @@ jobs:
           failed=0
           for _suite in \
             schemas/handling/run_tests.sh \
+            schemas/course/run_tests.sh \
             tools/car_recipe_schema/run_tests.sh \
+            tools/course_catalog_lab/run_tests.sh \
+            tools/car_catalog_lab/run_tests.sh \
+            tools/course_content_lab/run_tests.sh \
             fixtures/observation/run_tests.sh \
             fixtures/intent/run_tests.sh \
             fixtures/scenario/run_tests.sh \

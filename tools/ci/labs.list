@@ -168,6 +168,14 @@ course_rhythm|fast|180|0|tools/course_rhythm_lab/validate_course_rhythm_lab.gd||
 # (every committed rhythm verdict is pass since the Metro Sunset reshape).
 course_reshape_rhythm|fast|120|0|tools/course_reshape_lab/evaluate_rhythm.gd|res://content/courses/riviera_run.json res://content/courses/metro_sunset.json res://content/courses/alpine_switchback.json res://content/courses/canyon_voltage.json res://content/courses/emerald_rally.json res://content/courses/stormpeak_finale.json|^RESHAPE_RHYTHM \{"advisories":[0-9]+,"course_id":"course\.[a-z_]+","failures":0,.*"ok":true,.*"verdict":"pass"\}$
 course_reshape_scenery|fast|120|0|tools/course_reshape_lab/resolve_scenery.gd|riviera_run metro_sunset alpine_switchback canyon_voltage emerald_rally stormpeak_finale|^RESHAPE_SCENERY \{"gates":[1-9][0-9]*,"landmark_error":"","landmarks":\[.*"landmarks_built":true,"ok":true,
+# Course and car catalogs (J41; 0-1 s each through `ci.sh labs` locally on
+# 36ff109): the committed CourseCatalog and CarCatalog loaders on the
+# committed catalogs and every negative control of tools/course_catalog_lab
+# and tools/car_catalog_lab, built in-engine. Each also records that every
+# entry is still provisional and not release-included. The labs' Python gates
+# run in the workflow's contract-suites job (their run_tests.sh).
+course_catalog|fast|120|0|tools/course_catalog_lab/catalog_lab_entry.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+car_catalog|fast|120|0|tools/car_catalog_lab/catalog_lab_entry.gd||^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 
 # Race flow, input and presentation (under 3 s each locally, except
 # race_replay 7 s, race_entry 8 s, quick_race 11 s and race_start 52 s).
@@ -228,8 +236,9 @@ audio_playback|fast|120|0|tools/audio_playback_lab/validate_audio_playback.gd||^
 # extended: nightly and on demand. Headless and passed locally, but slower
 # (local times in parentheses) or of lower priority for every push. The
 # whole tier, 83 labs, took 3848 s locally on fa16ebb as one run; the
-# grip_drift_full row added at integration adds about 1100 s, and the four
-# rows out of quarantine on 8f8eaf8 about 300 s.
+# grip_drift_full row added at integration adds about 1100 s, the four
+# rows out of quarantine on 8f8eaf8 about 300 s, and the three course_content
+# rows of J41 about 105 s.
 # ---------------------------------------------------------------------------
 
 # Course landmarks and scene builds (9-95 s each).
@@ -352,8 +361,15 @@ learning_intent_matrix_self_test|extended|300|0|tools/learning_eval_lab/validate
 # (60-531 s each). course_practice keeps its scratch files in {out}.
 # local_exhibition failed once locally on profile credits left by an earlier
 # lab in the shared macOS user:// and passed when rerun.
+# course_content covers every catalog course since J41 (T09 per course: bake,
+# closed frame, gates, grid, anchors, starter-car clearance and the
+# CourseValidator contracts; 31-46 s each through `ci.sh labs` locally on
+# 36ff109, 68-88 s hosted for the first three on 5abeeb2).
 course_content_alpine_switchback|extended|600|0|tools/course_content_lab/validate_course_content_lab.gd|--course=alpine_switchback|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 course_content_canyon_voltage|extended|600|0|tools/course_content_lab/validate_course_content_lab.gd|--course=canyon_voltage|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+course_content_emerald_rally|extended|600|0|tools/course_content_lab/validate_course_content_lab.gd|--course=emerald_rally|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+course_content_metro_sunset|extended|600|0|tools/course_content_lab/validate_course_content_lab.gd|--course=metro_sunset|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
+course_content_riviera_run|extended|600|0|tools/course_content_lab/validate_course_content_lab.gd|--course=riviera_run|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 course_content_stormpeak_finale|extended|600|0|tools/course_content_lab/validate_course_content_lab.gd|--course=stormpeak_finale|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
 course_practice|extended|600|0|tools/course_practice_lab/course_practice_smoke.gd|ENV:PRACTICE_TMP={out}|^COURSE_PRACTICE_SMOKE \{.*\],"failures":\[\],"ok":true\}$
 race_world|extended|900|0|tools/race_world_lab/validate_race_world_lab.gd|--summary-out={out}/headless-summary.json|^CHECKS_TOTAL=[1-9][0-9]* CHECKS_FAILED=0$
@@ -476,8 +492,11 @@ practice_preset_macos_labels|desktop|120|0|tools/practice_preset_lab/macos_label
 # ---------------------------------------------------------------------------
 # Not registered (reasons; revisit when the reason no longer holds):
 #
-# Driven by a Python runner that generates inputs or compares outputs:
-#   car_catalog_lab, course_catalog_lab, cup_rules_lab, reward_rules_lab,
+# Driven by a Python runner that generates inputs or compares outputs
+# (car_catalog_lab and course_catalog_lab are covered since J41 by their
+# in-engine entries, car_catalog and course_catalog above, and their
+# run_tests.sh in the contract-suites job):
+#   cup_rules_lab, reward_rules_lab,
 #   learning_inference_lab (NumPy reference), regeneration_hash_lab,
 #   frame_trace_lab (comparator), reference_lap_lab, jolt_spool_lab,
 #   learning_jolt_transport_lab, learning_transport_lab, learning_toolchain,

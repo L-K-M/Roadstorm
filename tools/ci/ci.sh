@@ -1238,9 +1238,11 @@ ci_tooling_selfcheck() {
 }
 
 # Content-contract inventory. This is deliberately an inventory, not a
-# validation: content validation (T09/T15) is not implemented and is not
-# claimed here. Entries marked `required` in contracts.list must exist; entries
-# marked `pending` are reported and only enforced with --strict-contracts.
+# validation: it validates no content and claims none. The T09 course-contract
+# checks run as registry labs (`labs`) and standard-library contract suites;
+# T15 is not validated here. Entries marked `required` in contracts.list must
+# exist; entries marked `pending` are reported and only enforced with
+# --strict-contracts.
 ci_contract_inventory() {
 	# NOTE: deliberately not named _rc; a caller's _rc must survive this call.
 	_inv_rc="$CI_OK"
@@ -1275,7 +1277,7 @@ ci_contract_inventory() {
 			esac
 		fi
 	done <"$_list"
-	ci_note "inventory only: content validation (T09/T15) is NOT implemented and is not claimed by this check."
+	ci_note "inventory only: this check validates no content (T09 course-contract checks run as registry labs and contract suites; T15 is not validated here)."
 	ci_report "contracts result=$([ "$_inv_rc" -eq 0 ] && printf pass || printf fail) strict=$CI_STRICT_CONTRACTS"
 	return "$_inv_rc"
 }

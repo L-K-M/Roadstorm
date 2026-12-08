@@ -190,8 +190,10 @@ never reported as a pass.
    `actionlint` and `ffmpeg` are not installed on the runner, so the workflow
    lint case and the positive capture probe skip there; both run locally.
 5. **Content-contract inventory** (`contracts.list`): reports which planned
-   content paths exist. This is an **inventory, not validation** — content
-   validation (T09/T15) is not implemented and is not claimed. Entries marked
+   content paths exist. This is an **inventory, not validation**: it
+   validates no content. The T09 course-contract checks run as registry labs
+   (`course_content_<course>`, `course_rhythm`, `course_catalog`, ...) and
+   standard-library contract suites; T15 is not validated. Entries marked
    `required` must exist; `pending` entries are warnings until
    `validate --strict-contracts` is used at a milestone gate.
 
@@ -584,9 +586,10 @@ checkout without it can still collide with one that has it.
 
 Stated plainly, so nothing here is mistaken for a completed gate:
 
-- **No content validation.** Course geometry, asset provenance, license notices
-  and manifest completeness (T09/T15) are not implemented. `validate` reports an
-  inventory of planned paths only.
+- **No content validation in `validate`.** It reports an inventory of planned
+  paths only. Course geometry contracts (T09) are checked by registry labs and
+  the contract-suites job, not by `validate`; asset provenance, license notices
+  and manifest completeness (T15) are not validated by this tooling.
 - **No gameplay acceptance or performance testing.** `labs` runs the registered
   lab validators headlessly with dummy display and audio drivers; a passing
   tier says those validators passed, not that feel, frame rate or release
@@ -655,9 +658,14 @@ generation-service account:
   failed or inventory-rejected build cannot be published as a successful set.
 - **contract-suites** — a separate headless job that runs the standard-library
   contract suites on the exact checked-out candidate: `schemas/handling`,
-  `fixtures/{observation,intent,scenario}`, `tools/python_pin/tests` and the
-  release assembler suite `tools/release_package/run_tests.sh` (52 tests and
-  three mutation probes, about a minute locally). It needs no Godot editor,
+  `schemas/course`, `tools/car_recipe_schema`, the course and car catalog
+  gates (`tools/{course,car}_catalog_lab`), the course content source gate
+  (`tools/course_content_lab`), `fixtures/{observation,intent,scenario}`,
+  `tools/python_pin/tests` and the release assembler suite
+  `tools/release_package/run_tests.sh` (70 tests and seven mutation probes,
+  about three minutes on a shared Mac host). `tools/ci/tests/run_tests.sh`
+  requires every one of them and every `required` suite script in
+  `contracts.list`. It needs no Godot editor,
   templates or generation-service accounts; `bash`, `python3` and `git` are
   prerequisites with explicit failures if absent. Each suite runs with
   private `TMPDIR`/`HOME`/`XDG_*` roots and bytecode writing off (the release

@@ -3416,7 +3416,7 @@ func return_to_menu() -> bool:
 		var target := MAIN_MENU_SCENE if local_cup_context.get("result", {}).is_empty() else LOCAL_LOBBY_PATH
 		_transition_local_cup(target)
 		return true
-	_status.text = "MAIN MENU\nRace graybox closed"
+	_status.text = "MAIN MENU\nRace closed"
 	# Keep the terminal GameFlow state observable for this call and for labs,
 	# then perform the real scene change on the next deferred idle.
 	if not _menu_transition_pending:

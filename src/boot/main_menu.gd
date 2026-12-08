@@ -259,7 +259,7 @@ func _load_course_catalog() -> void:
 			_course_option.select(index)
 	_course_option.disabled = false
 	_course_status.visible = false
-	_course_status.text = "Six provisional graybox courses. Not release-included."
+	_course_status.text = ""
 	_refresh_race_entry()
 
 

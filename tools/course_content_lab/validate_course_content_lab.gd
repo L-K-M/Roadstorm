@@ -1,16 +1,22 @@
 extends SceneTree
 ## Headless source-content cohort check. No scene is instantiated and no art,
 ## package or release manifest is produced. See README.md for scope limits.
+## The cohort is all six catalog courses; tools/ci/labs.list runs one course per
+## process (`course_content_<course>`).
 
 const RoadSourceDocument := preload("res://src/course/road_source.gd")
 const RoadArcSampler := preload("res://src/course/road_arc_sampler.gd")
 const RoadTransportFrame := preload("res://src/course/road_transport_frame.gd")
+const RoadStripBaker := preload("res://src/course/road_strip_baker.gd")
 const CourseSceneBaker := preload("res://src/course/course_scene_baker.gd")
 const CourseProgress := preload("res://src/course/course_progress.gd")
 const CourseClearance := preload("res://src/course/course_clearance.gd")
+const CourseValidator := preload("res://src/course/course_validator.gd")
 
 const COHORT_PATH := "res://tools/course_content_lab/courses.json"
 const SPACING_M := 2.0
+## Strip chunking as tools/riviera_lab bakes it for CourseValidator.
+const STRIP_MAX_SEGMENTS_PER_CHUNK := 64
 const CAR_PATHS := [
 	"res://content/cars/starter/comet.json",
 	"res://content/cars/starter/slidewinder.json",
@@ -174,6 +180,7 @@ func _check_course(course_id: String) -> void:
 	var repeat_scene: Dictionary = _bake(repeat_table)
 	var repeat_progress: Dictionary = CourseProgress.build_progress(repeat_table, _progress_options(repeat_table))
 	var repeat_clearance: Dictionary = CourseClearance.validate(repeat_scene["scene"], _cars())
+	var validation := _validate_contracts(course_id, table, repeat_table)
 	var hashes := {
 		"source_document_sha256": _sha(document),
 		"frame_table_sha256": _sha(table.to_dictionary()),
@@ -193,8 +200,68 @@ func _check_course(course_id: String) -> void:
 		"gate_count": progress.gate_count, "reset_anchor_count": progress.reset_anchor_count,
 		"grid_slots": progress.start_grid.slot_count,
 		"clearance_check_count": clearance_summary.get("check_count", 0),
+		"course_validation": validation,
 		"hashes": hashes,
 	})
+
+
+## The M2.3 CourseValidator contracts (stations, seam closure, strip-bake
+## integrity, road and overhead clearance for the largest car envelope, gates,
+## runoff and reset anchors) on the closed strip bake, with the production gate
+## stations RaceWorld uses (`_progress_options`). Before J41 only the Riviera
+## lab ran CourseValidator on a real course. The validator also lists the
+## contracts a frame table cannot carry (`UNCHECKED_CONTRACTS`: self-crossings,
+## scenery in driving space, tunnel/bridge/scenery overhead, live anchor
+## occupancy, barriers, M2.7 quality gates, open runoff); this lab records
+## their count and claims none of them. The repeat bakes a fresh strip from
+## `repeat_table`, the independent regeneration `_check_course` makes, and
+## validates it again, so the repeat hashes cover deterministic strip baking as
+## well as deterministic validation.
+func _validate_contracts(course_id: String, table: Variant, repeat_table: Variant) -> Dictionary:
+	var first := _strip_and_validate(table)
+	var strip: Dictionary = first["strip"]
+	_check(bool(strip.get("ok", false)), course_id + ": closed road strip bake: " + str(strip.get("error", "")))
+	if not bool(strip.get("ok", false)):
+		return {}
+	var result: Dictionary = first["result"]
+	_check(bool(result.get("ok", false)), course_id + ": CourseValidator accepts the route: " + str(result.get("error", "")))
+	if not bool(result.get("ok", false)):
+		return {}
+	var validation: CourseValidator.Validation = result["validation"]
+	var contracts := {}
+	for contract_id in CourseValidator.CONTRACT_IDS:
+		var contract: CourseValidator.ContractResult = validation.contract(contract_id)
+		_check(contract != null and contract.passed, course_id + ": CourseValidator contract " + str(contract_id))
+		contracts[contract_id] = contract != null and contract.passed
+	var strip_digest := _sha(strip["bake"].summary())
+	var digest := _sha(validation.to_dictionary())
+	var repeat := _strip_and_validate(repeat_table)
+	var repeat_strip: Dictionary = repeat["strip"]
+	var repeat_result: Dictionary = repeat["result"]
+	_check(bool(repeat_strip.get("ok", false)) and strip_digest == _sha(repeat_strip["bake"].summary()),
+		course_id + ": deterministic strip bake")
+	_check(bool(repeat_result.get("ok", false)) and digest == _sha(repeat_result["validation"].to_dictionary()),
+		course_id + ": deterministic course validation")
+	return {
+		"contracts": contracts, "gate_count": validation.gate_count,
+		"reset_anchor_count": validation.anchor_count, "unchecked_count": validation.unchecked.size(),
+		"strip_summary_sha256": strip_digest, "validation_sha256": digest,
+	}
+
+
+## One closed strip bake of `table` and one CourseValidator run on it with the
+## production gate stations, the default (largest) car envelope and margin, and
+## no finish-runoff requirement. `result` is empty when the bake is refused.
+func _strip_and_validate(table: Variant) -> Dictionary:
+	var strip: Dictionary = RoadStripBaker.bake_closed_strip(
+		table, {RoadStripBaker.OPTION_MAX_SEGMENTS_PER_CHUNK: STRIP_MAX_SEGMENTS_PER_CHUNK})
+	if not bool(strip.get("ok", false)):
+		return {"strip": strip, "result": {}}
+	var options := _progress_options(table)
+	options[CourseValidator.OPTION_CAR_ENVELOPE_M] = CourseValidator.DEFAULT_CAR_ENVELOPE_M.duplicate(true)
+	options[CourseValidator.OPTION_CLEARANCE_MARGIN_M] = CourseValidator.DEFAULT_CLEARANCE_MARGIN_M
+	options[CourseValidator.OPTION_REQUIRED_RUNOFF_AFTER_FINISH_M] = 0.0
+	return {"strip": strip, "result": CourseValidator.validate(table, strip["bake"], options)}
 
 
 func _check_negative_controls() -> void:
@@ -225,3 +292,13 @@ func _check_negative_controls() -> void:
 	_check(not bool(missing_grid.get("ok", true)), "negative control: missing start grid refused")
 	_check(str(missing_grid.get("code_name", "")) == "bad_grid", "negative control: bad_grid code")
 	controls.append({"name": "missing_start_grid", "detected": str(missing_grid.get("code_name", "")) == "bad_grid"})
+	# The CourseValidator stage is not vacuous on a real course: a uniform
+	# 100 m gate spacing puts an Alpine gate inside the start-grid car span.
+	var strip: Dictionary = RoadStripBaker.bake_closed_strip(
+		control_table, {RoadStripBaker.OPTION_MAX_SEGMENTS_PER_CHUNK: STRIP_MAX_SEGMENTS_PER_CHUNK})
+	var uniform_gates: Dictionary = CourseValidator.validate(control_table, strip.get("bake"), {
+		CourseProgress.OPTION_GATE_SPACING_M: 100.0,
+	})
+	_check(not bool(uniform_gates.get("ok", true)), "negative control: gate inside the start grid refused")
+	_check(str(uniform_gates.get("code_name", "")) == "gate_in_grid", "negative control: gate_in_grid code")
+	controls.append({"name": "gate_inside_start_grid", "detected": str(uniform_gates.get("code_name", "")) == "gate_in_grid"})

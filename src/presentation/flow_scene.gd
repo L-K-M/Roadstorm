@@ -1,6 +1,6 @@
 class_name FlowScene
 extends Control
-## Shared presentation shell for the playable graybox Practice vertical slice.
+## Shared presentation shell for the Join / Driving Lab Practice flow.
 ##
 ## GameFlow is the only transition authority. This class owns navigation and
 ## rendering, never rewards or race simulation. The static instance deliberately
@@ -13,9 +13,10 @@ const GAME_PATH := "res://scenes/game.tscn"
 const RESULTS_PATH := "res://scenes/results.tscn"
 const FONT_PATH := "res://assets/fonts/roadstorm_ui.ttf"
 ## Catalog identities, not local aliases. The order follows the three starter
-## entries in content/cars/catalog.json (Sparrow, Comet, Slidewinder).
+## entries in content/cars/catalog.json (Sparrow, Comet, Slidewinder), and each
+## name is that entry's display_name; tools/ui_flow_lab checks the pairing.
 const CARS := ["car.sparrow", "car.balanced_starter", "car.slidewinder"]
-const CAR_NAMES := ["Comet", "Slidewinder", "Sparrow"]
+const CAR_NAMES := ["Sparrow", "Comet", "Slidewinder"]
 
 ## Lazy allocation avoids constructing script instances during the CI scan.
 static var flow: GameFlow = null
@@ -87,7 +88,7 @@ func _build_shell() -> void:
 	title.add_theme_font_size_override("font_size", 36)
 	column.add_child(title)
 	var subtitle := Label.new()
-	subtitle.text = "Playable graybox Practice vertical slice - not full M5.3/M5 acceptance"
+	subtitle.text = "Driving Lab Practice. Development build: handling, art and sound are not final."
 	subtitle.add_theme_font_size_override("font_size", 18)
 	column.add_child(subtitle)
 	controls = VBoxContainer.new()
@@ -119,7 +120,7 @@ func _build_join() -> void:
 
 func _build_select() -> void:
 	_heading("Select starter identity")
-	_info("Starter catalog selection. The current DriveLab keeps its graybox mesh and handling; the selected catalog identity is attached to this run.")
+	_info("Choose a starter car. The Driving Lab drives with its handling and draws it as a plain box.")
 	for index in CARS.size():
 		_button(CAR_NAMES[index] + " (" + CARS[index] + ")", _select_car.bind(index))
 	_button("Ready - start Practice", _set_ready)

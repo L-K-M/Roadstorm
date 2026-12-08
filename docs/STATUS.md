@@ -2688,3 +2688,22 @@ Kinematic traces and digests are unchanged; the production backend stays
 kinematic. StepFun and DeepSeek passed round 1 with minors; three were
 fixed and rechecked on `4a4e8f0`, and four were declined with reasons,
 all recorded. [Evidence](evidence/jolt-wall-slide-20261208.md).
+
+Six-course CI coverage and catalog text: every course now has an
+extended `course_content` row that also bakes its closed road strip and
+runs all eight `CourseValidator` contracts with RaceWorld's gate
+spacing, with a `gate_in_grid` refusal control on Alpine. Before, only
+Riviera ran the validator and three courses had content rows. New fast
+`course_catalog` and `car_catalog` rows and four new required contract
+suites (`schemas/course`, both catalog gates, and the course source gate)
+run in CI, and the tooling self-test now requires all eleven suites the
+job runs (345 cases). All six courses pass every contract. The Join and
+Practice car buttons showed the wrong name for each car; they now match
+the catalog, and player-visible "graybox" text is gone. Catalog data is
+unchanged: every entry stays `provisional` and `release_included:
+false`, although the published development pre-release ships them; how
+the catalogs should record that is an owner decision. The extended
+shards rebalance to 155 to 157 minutes of timeouts each; the new rows
+have not run on the hosted runner yet. StepFun and DeepSeek passed two
+rounds with minors; one gap (the source gate accepts a NaN bank angle)
+is deferred. [Evidence](evidence/course-catalog-ci-20261208.md).

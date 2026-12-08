@@ -7,14 +7,20 @@
 #   optional  reported for information only
 #
 # This list is an inventory of what the plan requires, not a content
-# validation. Validating course geometry, asset provenance or license notices
-# (verification matrix rows T09/T15) is not implemented and is not claimed here.
-# When those validators land, wire them into `ci.sh validate` and move the
-# matching rows to `required`.
+# validation, and `ci.sh validate` validates no content. Since J41 the T09
+# course-contract checks run elsewhere: the per-course labs in
+# tools/ci/labs.list (`course_content_<course>`, course_rhythm,
+# course_reshape_*, course_catalog) and the course suites below, which the
+# workflow's contract-suites job runs. Asset provenance and license
+# notices (T15) are not validated here.
 required|project.godot|M0.2|Engine configuration and the shell's entry point.
 required|scenes/|M0.2|Boot, menu and race scenes.
 required|src/|M0.2|Typed GDScript sources.
 required|tools/car_recipe_schema/run_tests.sh|M0.2|Standard-library source-recipe checker suite; hosted CI runs it from the exact checkout.
+required|schemas/course/run_tests.sh|M2.7|Standard-library course scenery recipe contract over the six courses; hosted CI runs it from the exact checkout.
+required|tools/course_catalog_lab/run_tests.sh|M2.7|Standard-library course catalog gate and negative controls; hosted CI runs it from the exact checkout.
+required|tools/car_catalog_lab/run_tests.sh|M7|Standard-library car catalog gate and negative controls; hosted CI runs it from the exact checkout.
+required|tools/course_content_lab/run_tests.sh|M2.7|Standard-library course content source gate over the six courses and its negative controls; hosted CI runs it from the exact checkout.
 required|tools/smoke/|M0.4|Existing headless smoke runner used by `ci.sh test`.
 pending|tests/|M0.4|Original headless test runner, fixtures and integration scenarios.
 pending|schemas/|M0.9|Versioned handling/AI/reference/scenario schemas.
