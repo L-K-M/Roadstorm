@@ -119,6 +119,9 @@ var impact_feed: ImpactFeed
 var last_impact_report: ImpactFeed.Report
 # Forward witnesses from the latest successful RaceState advancement.
 var _last_forward_witnesses: Array[Dictionary] = []
+# Explicit opt-in launch-seam witness: pre-increment tick of the last successful
+# running commit. A refusal restores last_result but cannot restore this marker.
+var _forward_start_seam_committed_tick := -1
 var setup_error := ""
 var invalid_world_recoveries := 0
 var last_invalid_world_recoveries: Array[String] = []
@@ -155,6 +158,7 @@ func shutdown() -> void:
 	impact_feed = null
 	last_impact_report = null
 	_last_forward_witnesses.clear()
+	_forward_start_seam_committed_tick = -1
 	_yaw_retry_observer = Callable()
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
@@ -249,6 +253,7 @@ func _place_all(p_placement: InitialPlacement = InitialPlacement.CLAMPED) -> voi
 
 func place_on_route(id: String, station: float, lateral: float) -> String:
 	_last_forward_witnesses.clear()
+	_forward_start_seam_committed_tick = -1
 	# Public relocation and recovery always retain the normal road clamp.
 	var item := body_for(id)
 	if item == null:
@@ -377,6 +382,7 @@ func visual_transform(id: String) -> Transform3D:
 
 func step(p_overrides: Dictionary) -> Dictionary:
 	_last_forward_witnesses.clear()
+	_forward_start_seam_committed_tick = -1
 	if setup_error != "":
 		return _refuse(setup_error)
 	if owner_simulation().state.phase != RaceState.Phase.RUNNING:
@@ -403,6 +409,7 @@ func step(p_overrides: Dictionary) -> Dictionary:
 # one returned for a stuck car, restores every car, rules and recovery
 # record it touched.
 func _attempt_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dictionary:
+	_forward_start_seam_committed_tick = -1
 	var previous_recovery_count := invalid_world_recoveries
 	var previous_recoveries: Array[String] = last_invalid_world_recoveries.duplicate()
 	var previous_motion_result := last_result
@@ -756,10 +763,7 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 		item.last_result = result
 		if not recovered.has(id):
 			item.last_safe_transform = result.final_transform
-		var segments: Array[RouteMotion.AcceptedSegment] = []
-		for segment in result.ordered_segments:
-			segments.append(RouteMotion.AcceptedSegment.make(segment.from_transform.origin,
-				segment.to_transform.origin, RouteMotion.MotionKind.TRAVEL if segment.phase == MotionTick.PHASE_TRAVEL else RouteMotion.MotionKind.CORRECTION))
+		var segments := _accepted_segments(result)
 		var swept := route.sweep(item.projection_station_s, segments, participant.lap_index, participant.next_gate_index)
 		if _profiler != null:
 			_profiler.lap(TickProfiler.Phase.ROUTE_SWEEP)
@@ -871,6 +875,7 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 		_profiler.lap(TickProfiler.Phase.STATE_ADVANCE)
 	if not bool(advanced.get("ok", false)):
 		return advanced
+	_forward_start_seam_committed_tick = sim.state.race_ticks - 1
 	# Only actual accepted events cross the publication boundary. Geometric
 	# crossings and requested gate indices alone are not witnesses.
 	if not advanced["events"].is_empty():
@@ -901,6 +906,51 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 # Passive read of the latest committed tick. The copy happens only on access.
 func forward_witnesses() -> Array[Dictionary]:
 	return _last_forward_witnesses.duplicate(true)
+
+# Optional mode-only witness for the initial station-zero seam. This never
+# changes RaceState or normal gate publication, and never adds a sweep to step().
+func forward_start_seam_witness(id: String, previous_station_m: float, tick_index: int) -> Dictionary:
+	if not is_finite(previous_station_m) or previous_station_m >= 0.0 or tick_index < 0 \
+			or tick_index != _forward_start_seam_committed_tick:
+		return {}
+	var sim = owner_simulation()
+	if sim == null or sim.state == null or sim.state.phase != RaceState.Phase.RUNNING \
+			or sim.state.race_ticks != tick_index + 1 or route == null or last_result == null:
+		return {}
+	var participant: RaceState.RaceParticipant = sim.state.participant(id)
+	var runtime: Variant = sim.cars.get(id)
+	var item := body_for(id)
+	if participant == null or runtime == null or item == null \
+			or participant.status != RaceState.ParticipantStatus.ACTIVE \
+			or not participant.is_human or participant.lap_index != 0 or participant.next_gate_index != 1 \
+			or not item.projection_valid or not is_finite(runtime.distance_m) or runtime.distance_m < 0.0:
+		return {}
+	var result := last_result.car_for(id)
+	if result == null or item.body.global_transform.origin.distance_to(result.final_transform.origin) > RaceWorldPhysics.MIN_SEGMENT_LENGTH_M:
+		return {}
+	var swept := route.sweep(previous_station_m, _accepted_segments(result), participant.lap_index, 0)
+	if not swept.get_ok() or swept.crossings.size() != 1:
+		return {}
+	var crossing: RouteMotion.GateCrossing = swept.crossings[0]
+	if crossing.gate_index != 0:
+		return {}
+	var tick_start_us := roundi(float(tick_index) * 1_000_000.0 / sim.state.tick_rate_hz)
+	var tick_end_us := roundi(float(tick_index + 1) * 1_000_000.0 / sim.state.tick_rate_hz)
+	return {
+		"participant_id": id, "tick_index": tick_index, "gate_index": crossing.gate_index,
+		"segment_index": crossing.segment_index,
+		"within_segment_fraction": crossing.within_segment_fraction,
+		"crossing_time_us": _crossing_time_us(result, crossing, tick_start_us, tick_end_us,
+			not last_result.pair_witnesses.is_empty()),
+		"lateral_m": crossing.lateral_m,
+	}
+
+static func _accepted_segments(result: MotionTick.CarResult) -> Array[RouteMotion.AcceptedSegment]:
+	var segments: Array[RouteMotion.AcceptedSegment] = []
+	for segment in result.ordered_segments:
+		segments.append(RouteMotion.AcceptedSegment.make(segment.from_transform.origin,
+			segment.to_transform.origin, RouteMotion.MotionKind.TRAVEL if segment.phase == MotionTick.PHASE_TRAVEL else RouteMotion.MotionKind.CORRECTION))
+	return segments
 
 # Time a geometric crossing from the accepted committed path. This runs only
 # after sweep() found a crossing, never eagerly for ordinary travel. Complete
@@ -933,6 +983,7 @@ static func _committed_forward_witnesses(
 			"gate_index": crossing.gate_index, "segment_index": crossing.segment_index,
 			"within_segment_fraction": crossing.within_segment_fraction,
 			"crossing_time_us": time_us,
+			"lateral_m": crossing.lateral_m,
 		})
 	return published
 
@@ -982,6 +1033,7 @@ func result_for(id: String) -> MotionTick.CarResult:
 
 func _step_countdown() -> Dictionary:
 	_last_forward_witnesses.clear()
+	_forward_start_seam_committed_tick = -1
 	reset_impact_feed()
 	var inputs: Dictionary = {}
 	for id in owner_simulation().cars:
@@ -1282,4 +1334,5 @@ func _route_frame(station: float) -> Dictionary:
 
 func _refuse(error: String) -> Dictionary:
 	_last_forward_witnesses.clear()
+	_forward_start_seam_committed_tick = -1
 	return {"ok": false, "code": 5, "error": error}

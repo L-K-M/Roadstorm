@@ -24,7 +24,7 @@ class NoticeSelectionTests(unittest.TestCase):
             second = selection.load_selection(self.root, platform)
             self.assertEqual(first, second)
             self.assertEqual(first["platform"], platform)
-            expected_count = 29 if platform == "macos" else 26
+            expected_count = 30 if platform == "macos" else 26
             self.assertEqual(first["notice_count"], expected_count)
             ids = {record_id for notice in first["notices"] for record_id in notice["record_ids"]}
             self.assertIn("project.unlicense", ids)
@@ -38,7 +38,7 @@ class NoticeSelectionTests(unittest.TestCase):
             package = self.temp / platform
             result = selection.stage(self.root, platform, package)
             self.assertEqual(result["verdict"], "PASS", result)
-            expected_count = 29 if platform == "macos" else 26
+            expected_count = 30 if platform == "macos" else 26
             verified = selection.verify(self.root, platform, package)
             self.assertEqual(result["expected_count"], expected_count)
             self.assertEqual(verified["expected_count"], expected_count)
@@ -69,6 +69,22 @@ class NoticeSelectionTests(unittest.TestCase):
         result = selection.verify(self.root, platform, extra_package)
         self.assertIn("licenses/notices/macos/unselected.txt", result["extra"])
         self.assertIn("licenses/notices/macos/unselected.txt", result["wrong_platform"])
+
+    def test_accesskit_selection_is_single_macos_only_standalone_notice(self):
+        macos = selection.load_selection(self.root, "macos")
+        entries = [n for n in macos["notices"] if "component.accesskit" in n["record_ids"]]
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(entry["kind"], "component")
+        self.assertEqual(entry["source"], "licenses/notices/macos/component-accesskit-expat.txt")
+        self.assertNotEqual(entry["source"], selection.SHARED_EXPAT["source"])
+        self.assertNotIn("component.accesskit", selection.SHARED_EXPAT["record_ids"])
+        shared_expat = next(n for n in macos["notices"] if n["record_ids"] == selection.SHARED_EXPAT["record_ids"])
+        self.assertNotEqual(entry["sha256"], shared_expat["sha256"])
+        for platform in ("windows_x86_64", "linux_x86_64"):
+            other = selection.load_selection(self.root, platform)
+            ids = {record_id for n in other["notices"] for record_id in n["record_ids"]}
+            self.assertNotIn("component.accesskit", ids)
 
     def test_stale_manifest_fails_closed(self):
         manifest = self.root / "tools/export_notices/selection-macos.json"

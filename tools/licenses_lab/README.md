@@ -13,7 +13,7 @@ tools/licenses_lab/run_validation.sh \
 The runner stages an isolated project copy, imports it, and runs three bounded
 engine cases under the shared Godot lock:
 
-1. `licenses_checks.gd`: 72 indexed notices, five project notice cards (77
+1. `licenses_checks.gd`: 73 indexed notices, five project notice cards (78
    total), every registered SHA-256 and full rendered text, malformed index,
    wrong inventory hash/count, non-committed path, injected missing/corrupt/
    oversized notices, production UTF-8/NUL/size decoding, keyboard navigation,

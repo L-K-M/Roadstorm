@@ -4,7 +4,7 @@ extends SceneTree
 const Screen := preload("res://src/presentation/licenses_screen.gd")
 const PackedScreen := preload("res://scenes/licenses.tscn")
 const INDEX_PATH := "res://licenses/notices/index.json"
-const EXPECTED_INDEXED_NOTICES := 72
+const EXPECTED_INDEXED_NOTICES := 73
 const EXPECTED_VISIBLE_NOTICES := EXPECTED_INDEXED_NOTICES + 5
 const ProjectNoticePaths := [Screen.PROJECT_LICENSE_PATH, Screen.CC0_PATH, Screen.GODOT_LICENSE_PATH, Screen.INVENTORY_PATH]
 var checks := 0

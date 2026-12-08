@@ -5,9 +5,9 @@
     "Identical license bytes from different platform directories are indistinguishable after copying; package paths and staged provenance bind the selected platform.",
     "Notice staging is outside Godot's resource pack and does not verify target launch, signing or notarization."
   ],
-  "notice_count": 29,
+  "notice_count": 30,
   "notice_index": "licenses/notices/index.json",
-  "notice_index_sha256": "15cda363fef9cf19e25eb01dbf1a973697b391b96d1f8d71f2c5534cf61479f2",
+  "notice_index_sha256": "c3c50f5ed4a3cb06d921f44a521d53eb0766fdf1c473c7cb884f887740e3a283",
   "notices": [
     {
       "kind": "project",
@@ -44,6 +44,17 @@
       "selection_basis": "Shared engine notice for the four Expat inventory records",
       "sha256": "b0435e3b3e4e55238f05f4b306f30524a1b2e20147810d436eaa554fa6855c80",
       "source": "licenses/GODOT-LICENSE-MIT.txt"
+    },
+    {
+      "kind": "component",
+      "license": "Expat",
+      "package_path": "licenses/notices/macos/component-accesskit-expat.txt",
+      "record_ids": [
+        "component.accesskit"
+      ],
+      "selection_basis": "Committed per-platform notice index",
+      "sha256": "5e534ae726e14ecc72fad26b0b50ac943a0d9015c884b5d940651790086e11bd",
+      "source": "licenses/notices/macos/component-accesskit-expat.txt"
     },
     {
       "kind": "component",

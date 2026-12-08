@@ -91,10 +91,11 @@ class InventoryTests(unittest.TestCase):
     def test_copied_notices_are_verbatim_and_indexed(self):
         inventory_path = self.root / "licenses/GODOT-COPYRIGHT-INVENTORY.txt"
         inventory = inventory_path.read_text()
+        inventory_lines = inventory.split("\n")
         paragraphs = reconcile.legal_text_paragraphs(inventory)
         index = json.loads((self.root / "licenses/notices/index.json").read_text())
-        self.assertEqual(index["record_count"], 72)
-        self.assertEqual(len(index["records"]), 72)
+        self.assertEqual(index["record_count"], 73)
+        self.assertEqual(len(index["records"]), 73)
         self.assertEqual(index["source_sha256"], hashlib.sha256(inventory_path.read_bytes()).hexdigest())
         for record in index["records"]:
             expected = []
@@ -104,9 +105,40 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(paragraph["end_line"], source["end_line"])
                 self.assertEqual(hashlib.sha256(paragraph["text"].encode()).hexdigest(), source["sha256"])
                 expected.append(paragraph["text"])
+            prefix = ""
+            attribution = record.get("inventory_attribution_source")
+            if attribution is not None:
+                prefix_text = "\n".join(inventory_lines[attribution["start_line"] - 1:attribution["end_line"]])
+                self.assertEqual(hashlib.sha256(prefix_text.encode()).hexdigest(), attribution["sha256"])
+                prefix = prefix_text + "\n\n"
             path = self.root / record["destination"]
-            self.assertEqual(path.read_text(), "\n\n".join(expected) + "\n")
+            self.assertEqual(path.read_text(), prefix + "\n\n".join(expected) + "\n")
             self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), record["sha256"])
+
+    def test_accesskit_notice_is_single_macos_record_with_verified_attribution(self):
+        index = json.loads((self.root / "licenses/notices/index.json").read_text())
+        records = [record for record in index["records"] if record["record"] == "accesskit"]
+        self.assertEqual(len(records), 1)
+        record = records[0]
+        self.assertEqual(record["kind"], "component")
+        self.assertEqual(record["platform"], "macos")
+        self.assertEqual(record["license"], "Expat")
+        self.assertEqual(record["destination"], "licenses/notices/macos/component-accesskit-expat.txt")
+        inventory_lines = (self.root / "licenses/GODOT-COPYRIGHT-INVENTORY.txt").read_text().split("\n")
+        attribution = record["inventory_attribution_source"]
+        prefix = "\n".join(inventory_lines[attribution["start_line"] - 1:attribution["end_line"]])
+        self.assertEqual(hashlib.sha256(prefix.encode()).hexdigest(), attribution["sha256"])
+        self.assertIn("Files: thirdparty/accesskit/*", prefix)
+        self.assertIn("The AccessKit Authors", prefix)
+        source = record["legal_text_sources"][0]
+        grant = "\n".join(inventory_lines[source["start_line"] - 1:source["end_line"]])
+        self.assertEqual(hashlib.sha256(grant.encode()).hexdigest(), source["sha256"])
+        self.assertTrue(grant.startswith("License: Expat\n Permission is hereby granted"))
+        path = self.root / record["destination"]
+        self.assertEqual(path.read_text(), prefix + "\n\n" + grant + "\n")
+        self.assertNotEqual(record["sha256"], source["sha256"])
+        shared_expat = hashlib.sha256((self.root / "licenses/GODOT-LICENSE-MIT.txt").read_bytes()).hexdigest()
+        self.assertNotEqual(record["sha256"], shared_expat)
 
     def test_probe_filters_to_embedded_font_mark_rows(self):
         stream = {"offset": 123, "sha256": reconcile.OPEN_SANS_SEMIBOLD_WOFF2_SHA256}

@@ -1,5 +1,5 @@
 {
-  "record_count": 72,
+  "record_count": 73,
   "records": [
     {
       "destination": "licenses/notices/linux_x86_64/component-icu4c-unicode.txt",
@@ -906,6 +906,29 @@
       "platform": "macos",
       "record": "miniupnp",
       "sha256": "d2f6e69329c7a047fc0f23e5e6e1407f73d1439fcee9b8d7203ee3cbb7fd42c2"
+    },
+    {
+      "destination": "licenses/notices/macos/component-accesskit-expat.txt",
+      "inventory_attribution_source": {
+        "end_line": 192,
+        "sha256": "7e3fc01693fe5596a344864a15913a00e53032bc5ef1ba43fed6787b31bece79",
+        "start_line": 189
+      },
+      "inventory_entry": "licenses/GODOT-COPYRIGHT-INVENTORY.txt: Files: thirdparty/accesskit/*",
+      "inventory_files_line": 189,
+      "kind": "component",
+      "legal_text_sources": [
+        {
+          "end_line": 1411,
+          "license": "Expat",
+          "sha256": "505d2eb81c65005ef8d1995b757a001e4001cf76b900e779a4866e7025a7f024",
+          "start_line": 1393
+        }
+      ],
+      "license": "Expat",
+      "platform": "macos",
+      "record": "accesskit",
+      "sha256": "5e534ae726e14ecc72fad26b0b50ac943a0d9015c884b5d940651790086e11bd"
     },
     {
       "destination": "licenses/notices/windows_x86_64/component-icu4c-unicode.txt",
