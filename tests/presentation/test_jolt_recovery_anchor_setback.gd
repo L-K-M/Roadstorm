@@ -39,7 +39,7 @@ func _run() -> void:
 	for entry in CASES:
 		await _case(str(entry[0]), float(entry[1]), str(entry[2]))
 	print("JOLT_RECOVERY_ANCHOR_TEST ", JSON.stringify({"checks": checks, "failures": failures}))
-	quit(0 if failures.is_empty() else 1)
+	AppQuit.request(self, 0 if failures.is_empty() else 1)
 
 
 func _case(p_course: String, p_station: float, p_id: String) -> void:

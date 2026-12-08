@@ -110,7 +110,7 @@ func _run() -> void:
 	var passed := _failures.is_empty() and _checks >= MIN_CHECKS
 	print("COURSE_SPECTACLES_WORLD_TEST ", JSON.stringify({"pass": passed, "checks": _checks, "min_checks": MIN_CHECKS,
 		"failed": _failures.size(), "failures": _failures, "summary": _summary}))
-	quit(0 if passed else 1)
+	AppQuit.request(self, 0 if passed else 1)
 
 
 ## Structure, interpolation and clock checks shared by every course.

@@ -51,7 +51,7 @@ func _run() -> void:
 		_isolated_dynamics()
 		await _jolt_isolated_dynamics()
 	print("STABILITY_ASSIST_ISOLATION_TEST ", JSON.stringify({"checks": checks, "failures": failures}))
-	quit(0 if failures.is_empty() else 1)
+	AppQuit.request(self, 0 if failures.is_empty() else 1)
 
 
 func check(condition: bool, label: String) -> void:

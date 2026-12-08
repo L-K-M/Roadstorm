@@ -39,7 +39,7 @@ func _run() -> void:
 	await _local_layout_unchanged()
 	FlowScene.profile_snapshot = {}
 	print("RACE_WORLD_SOLO_HUD_LAYOUT_TEST ", JSON.stringify({"checks": checks, "failures": failures}))
-	quit(0 if failures.is_empty() else 1)
+	AppQuit.request(self, 0 if failures.is_empty() else 1)
 
 
 func profile_with_hud_scale(scale: float) -> Dictionary:

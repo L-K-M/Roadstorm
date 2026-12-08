@@ -46,7 +46,7 @@ func _run() -> void:
 	await _local_seats()
 	FlowScene.profile_snapshot = {}
 	print("RACE_WORLD_SEAT_SETTINGS_TEST ", JSON.stringify({"checks": checks, "failures": failures}))
-	quit(0 if failures.is_empty() else 1)
+	AppQuit.request(self, 0 if failures.is_empty() else 1)
 
 
 func assisted_profile() -> Dictionary:
