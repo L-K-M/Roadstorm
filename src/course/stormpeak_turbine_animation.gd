@@ -2,46 +2,24 @@ class_name StormpeakTurbineAnimation
 extends Node3D
 
 ## Visual-only owner for the three authored turbine rotors. All pivots and
-## meshes are cached at construction; advancing time only updates three angles.
+## meshes are cached at construction; presenting only updates three angles.
+## It has no clock of its own: StormpeakSpectacles poses the rotors from the
+## `stormpeak_finale.sp.turbines` phase of the shared race clock, one turn per
+## authored period, so they stop while the race is paused.
 
-const DEFAULT_PERIOD_S := 5.0
-const SPEED_DEG_PER_S := 360.0
-
-var period_s := DEFAULT_PERIOD_S
-var paused := false
-var _elapsed_s := 0.0
 var _pivots: Array[Node3D] = []
 var _phases: Array[float] = []
 
-func configure(p_period_s: float) -> void:
-	period_s = p_period_s if p_period_s > 0.0 else DEFAULT_PERIOD_S
+## Adds a rotor pivot at its fixed phase (degrees about local X). The static
+## silhouette at phase zero is the authored one.
+func add_rotor(p_pivot: Node3D, p_phase_deg: float) -> void:
+	add_child(p_pivot)
+	_pivots.append(p_pivot)
+	_phases.append(p_phase_deg)
+	p_pivot.rotation_degrees.x = p_phase_deg
 
-func _ready() -> void:
-	set_process(false)
-	# Geometry constructs these children before the owner enters the tree.
-	for index in range(get_child_count()):
-		var pivot := get_child(index) as Node3D
-		if pivot == null:
-			continue
-		_pivots.append(pivot)
-		_phases.append(float(pivot.get_meta(&"rotor_phase", 0.0)))
-		pivot.rotation_degrees.x = fposmod(_phases[-1] + SPEED_DEG_PER_S * _elapsed_s / period_s, 360.0)
-	set_process(true)
-
-func _process(delta: float) -> void:
-	if not paused:
-		advance(delta)
-
-func advance(delta: float) -> void:
-	if paused or delta < 0.0 or _pivots.is_empty():
-		return
-	sample_at(_elapsed_s + delta)
-
-func set_scenic_paused(value: bool) -> void:
-	paused = value
-
-func sample_at(elapsed_s: float) -> void:
-	_elapsed_s = fposmod(maxf(0.0, elapsed_s), period_s)
-	var turn := SPEED_DEG_PER_S * _elapsed_s / period_s
+## Turns every rotor to a phase in [0, 1) of one authored period.
+func present(p_phase: float) -> void:
+	var turn := 360.0 * fposmod(p_phase, 1.0)
 	for index in range(_pivots.size()):
 		_pivots[index].rotation_degrees.x = fposmod(_phases[index] + turn, 360.0)

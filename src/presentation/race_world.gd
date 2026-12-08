@@ -122,19 +122,13 @@ var _minimap: Minimap = null
 var _race_ui_theme: Theme = null
 var flow: Flow = null
 var attempt_id := 0
-var paused := false:
-	set(value):
-		if paused == value:
-			return
-		paused = value
-		if _scenic_animation_owner != null:
-			_scenic_animation_owner.call("set_scenic_paused", value)
-var _scenic_animation_owner: Node3D
+var paused := false
 ## Shared spectacle state, advanced only by committed simulation ticks, and the
-## one per-world view that renders it for every camera (Riviera only so far).
-## Nothing flows back into the simulation.
+## course's one per-world view that renders it for every camera. Scenic
+## animation (cable cars, turbines, water) follows this clock, so it stops
+## while the race is paused. Nothing flows back into the simulation.
 var _spectacle_state: CourseSpectacleState = null
-var _spectacle_view: RivieraSpectacles = null
+var _spectacle_view: CourseSpectacleView = null
 var _spectacle_samples: Array[CourseSpectacleState.CarSample] = []
 var lab_driver_enabled := false
 var setup_error := ""
@@ -447,16 +441,17 @@ func _initialize() -> bool:
 		"course.stormpeak_finale": "res://content/courses/scenery/stormpeak_finale.json",
 	}
 	# Landmarks resolve before the bake: their scenery resolution decides where
-	# Riviera's finish spectators need the roadside trees cleared.
+	# a spectacle view needs the roadside trees cleared.
 	var landmarks := {}
 	var bake_options := {"progress": progress_options}
 	if landmark_paths.has(course_id):
 		landmarks = CourseLandmarks.build_for_course(FileAccess.get_file_as_string(landmark_paths[course_id]), document)
 		var early_error: String = "" if landmarks["ok"] else "Course landmarks: " + str(landmarks["error"])
-		if early_error.is_empty() and course_id == RivieraSpectacles.COURSE_ID:
-			var clearings := RivieraSpectacles.tree_clearings(landmarks["resolution"])
-			early_error = "" if clearings["ok"] else "Riviera spectacles: " + str(clearings["error"])
-			bake_options[CourseBaker.OPTION_TREE] = {CourseTreeGenerator.OPTION_TREE_CLEARINGS: clearings["clearings"]}
+		if early_error.is_empty():
+			var clearings := CourseSpectacleViews.tree_clearings(course_id, landmarks["resolution"])
+			early_error = "" if clearings["ok"] else "Course spectacles: " + str(clearings["error"])
+			if not (clearings["clearings"] as Array).is_empty():
+				bake_options[CourseBaker.OPTION_TREE] = {CourseTreeGenerator.OPTION_TREE_CLEARINGS: clearings["clearings"]}
 		if not early_error.is_empty():
 			_free_landmarks(landmarks)
 			setup_error = early_error
@@ -478,7 +473,7 @@ func _initialize() -> bool:
 		return false
 	var landmark_root: Node3D = null
 	if not landmarks.is_empty():
-		var landmark_error := _build_spectacles(course_id, landmarks, RivieraSpectacles.tree_obstacles(baked["scene"]))
+		var landmark_error := _build_spectacles(course_id, landmarks, CourseSpectacleView.tree_obstacles(baked["scene"]))
 		if not landmark_error.is_empty():
 			_free_landmarks(landmarks)
 			instantiated["root"].free()
@@ -491,9 +486,6 @@ func _initialize() -> bool:
 		if landmarks["root"] != null:
 			instantiated["root"].add_child(landmarks["root"])
 			landmark_root = landmarks["root"]
-			_scenic_animation_owner = landmarks.get("animation_owner")
-			if _scenic_animation_owner != null:
-				_scenic_animation_owner.call("set_scenic_paused", paused)
 		if _spectacle_view != null:
 			instantiated["root"].add_child(_spectacle_view)
 	# Presentation-only ground and sea beyond the terrain ribbon, attached
@@ -502,11 +494,9 @@ func _initialize() -> bool:
 	var horizon := CourseHorizon.build(frames["frame_table"], baked["scene"], look.get("look"), landmark_root) \
 		if bool(look.get("ok", false)) else {"ok": false, "error": "course look: " + str(look.get("error", ""))}
 	if not bool(horizon["ok"]):
-		# The spectacle view and the scenic animation owner, if any, are
-		# inside the course root freed here.
+		# The spectacle view is inside the course root freed here.
 		_spectacle_view = null
 		_spectacle_state = null
-		_scenic_animation_owner = null
 		instantiated["root"].free()
 		if instantiated["environment"] != null:
 			instantiated["environment"].free()
@@ -2016,8 +2006,8 @@ func _free_landmarks(p_landmarks: Dictionary) -> void:
 		(p_landmarks["root"] as Node).free()
 
 
-## Builds the shared spectacle state from the course's resolved scenery and,
-## on Riviera, the one per-world view that renders it. Returns an error or "".
+## Builds the shared spectacle state from the course's resolved scenery and
+## the course's one per-world view that renders it. Returns an error or "".
 func _build_spectacles(p_course_id: String, p_landmarks: Dictionary, p_trees: Array[Vector4]) -> String:
 	var resolution: Variant = p_landmarks.get("resolution")
 	if not resolution is CourseScenerySource.Resolution:
@@ -2027,15 +2017,13 @@ func _build_spectacles(p_course_id: String, p_landmarks: Dictionary, p_trees: Ar
 	if not bool(built["ok"]):
 		return "Course spectacles: " + str(built["error"])
 	_spectacle_state = built["state"]
-	if p_course_id != RivieraSpectacles.COURSE_ID:
-		return ""
-	var view := RivieraSpectacles.build(resolution, p_landmarks["frame_table"], p_landmarks["recipe_spectacles"], p_trees)
+	var view := CourseSpectacleViews.build(p_course_id, p_landmarks, p_trees)
 	if not bool(view["ok"]):
-		return "Riviera spectacles: " + str(view["error"])
-	var bound := (view["root"] as RivieraSpectacles).bind(_spectacle_state)
+		return "Course spectacles: " + str(view["error"])
+	var bound := (view["root"] as CourseSpectacleView).bind(_spectacle_state)
 	if not bool(bound["ok"]):
-		(view["root"] as RivieraSpectacles).free()
-		return "Riviera spectacles: " + str(bound["error"])
+		(view["root"] as CourseSpectacleView).free()
+		return "Course spectacles: " + str(bound["error"])
 	_spectacle_view = view["root"]
 	return ""
 

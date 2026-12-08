@@ -2,21 +2,18 @@ class_name AlpineCableCarAnimation
 extends Node3D
 
 ## One deterministic visual owner for the two authored cable-car cabins.
-## No queries, collision, physics or input: cached meshes move on a local clock.
+## No queries, collision, physics, input or clock of its own: AlpineSpectacles
+## poses the cached cabins from the `alpine_switchback.sp.cable_cars` phase of
+## the shared race clock, so they stop while the race is paused.
 
 const CABIN_HALF_WIDTH := 2.2
 const TOWER_SPAN_FRACTION := 0.42
 const CABLE_Z := 2.2
-const PERIOD_S := 40.0
 
 var _cabins: Array[MeshInstance3D] = []
-var _elapsed_s := 0.0
-var _period_s := PERIOD_S
 var _travel_half_span := 0.0
-var _paused := false
 
-func configure(across_m: float, period_s: float) -> void:
-	_period_s = maxf(0.001, period_s)
+func configure(across_m: float) -> void:
 	_travel_half_span = maxf(0.0, across_m * TOWER_SPAN_FRACTION - CABIN_HALF_WIDTH)
 	var cabin_mesh := _cabin_mesh()
 	for index in range(2):
@@ -26,33 +23,16 @@ func configure(across_m: float, period_s: float) -> void:
 		add_child(cabin)
 		_cabins.append(cabin)
 	set_meta(&"travel_half_span_m", _travel_half_span)
-	advance(0.0)
+	present(0.0)
 
-func _process(delta: float) -> void:
-	if not _paused:
-		advance(delta)
-
-## Shared by the render loop and deterministic labs. The cosine turnaround keeps
-## cabins at their stops without a velocity discontinuity; opposing phases pass
-## on the separate return cable.
-func advance(delta_s: float) -> void:
-	if delta_s < 0.0:
-		return
-	_elapsed_s = fmod(_elapsed_s + delta_s, _period_s)
+## Poses both cabins at a phase in [0, 1) of one authored period. The cosine
+## turnaround keeps cabins at their stops without a velocity discontinuity;
+## opposing phases pass on the separate return cable.
+func present(p_phase: float) -> void:
 	for index in range(_cabins.size()):
-		var phase := fmod(_elapsed_s / _period_s + float(index) * 0.5, 1.0)
+		var phase := fposmod(p_phase + float(index) * 0.5, 1.0)
 		var travel := -cos(phase * TAU)
 		_cabins[index].position = Vector3(travel * _travel_half_span, 0.0, CABLE_Z * (1.0 if index == 0 else -1.0))
-
-func set_scenic_paused(value: bool) -> void:
-	_paused = value
-
-func reset() -> void:
-	_elapsed_s = 0.0
-	advance(0.0)
-
-func is_scenic_paused() -> bool:
-	return _paused
 
 func cabin_positions() -> Array[Vector3]:
 	var positions: Array[Vector3] = []

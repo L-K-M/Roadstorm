@@ -1,15 +1,11 @@
 class_name RivieraSpectacles
-extends Node3D
+extends CourseSpectacleView
 
 ## Per-world visuals for Riviera Run's four authored spectacles, staged from
 ## the J35 resolution on the canonical 2 m transported frames.
 ##
-## One node per race world. RaceWorld calls `present()` once per committed tick
-## and once per rendered frame with the shared CourseSpectacleState; every
-## split-screen viewport renders these same nodes, so all cameras see the same
-## event. Visual only: no collision, physics, audio, input or road ownership,
-## and nothing reads a camera. Every mesh is built once here; presenting only
-## moves cached instances.
+## One CourseSpectacleView per race world (see that class for the shared
+## presentation, interpolation and ownership rules).
 ##
 ## - `riviera.sp.aircraft_crossing` (zone_event, overhead): a small original
 ##   high-wing aircraft crosses the far end of the range from right to left,
@@ -24,7 +20,9 @@ extends Node3D
 ##   points at the authored left offset at the two ends of the range; the
 ##   outer leg lies further out to sea. Both are kept inside the footprint of
 ##   the sea_vista landmark that shares their set piece, on the Riviera sea
-##   (RivieraLandmarkGeometry.SEA_LEVEL_Y_M), the one water surface.
+##   (RivieraLandmarkGeometry.SEA_LEVEL_Y_M), the one water surface. They are
+##   large yachts (sails about 34 m tall) so they read from the chase camera
+##   at racing speed, 160 m and more out to sea.
 ## - `riviera.sp.finish_spectators` (zone_event): two rows of simple geometric
 ##   spectators on a low stand whose front edge is at the authored left offset
 ##   before the finish line. They stand still between runs and jump and raise
@@ -41,8 +39,6 @@ extends Node3D
 ##
 ## No text, brands, emblems, registration marks or national flags.
 
-const Scenery := preload("res://src/course/course_scenery_source.gd")
-const Frames := preload("res://src/course/road_transport_frame.gd")
 const RivieraGeometry := preload("res://src/course/riviera_landmark_geometry.gd")
 
 const COURSE_ID := "course.riviera_run"
@@ -107,7 +103,9 @@ const REGATTA_LANE_SPACING_M := 100.0
 ## The loop, turns included, stays this far inside the sea vista's water.
 const REGATTA_WATER_MARGIN_M := 60.0
 const SAILBOAT_COUNT := 4
-const SAILBOAT_SCALE := 1.5
+## At 1.5 the boats (sails 17 m tall) were hard to pick out at racing speed;
+## at 3.0 a 21 m hull carries 34 m sails.
+const SAILBOAT_SCALE := 3.0
 const SAILBOAT_HEEL_DEG := 7.0
 const SAILBOAT_BOB_M := 0.18
 const SAIL_COLORS: Array[Color] = [CREAM, CORAL, TURQUOISE, SUN]
@@ -131,7 +129,6 @@ const SPECTATOR_RAMP_OUT_S := 0.6
 const SHIRT_COLORS: Array[Color] = [CORAL, TURQUOISE, SUN, SKY_BLUE, CREAM, LEAF]
 const HEAD_TONES: Array[Color] = [Color("#e0b48e"), Color("#b98560"), Color("#8a5a3c"), Color("#f0c9a4")]
 
-var _state: CourseSpectacleState = null
 var _aircraft_index := -1
 var _flags_index := -1
 var _sailboats_index := -1
@@ -162,14 +159,11 @@ var _spectators_idle := false
 ## the baked tree positions to keep clear of (see `tree_obstacles`).
 static func build(p_resolution: Variant, p_frames: Variant, p_recipe_spectacles: Array,
 		p_trees: Array[Vector4] = []) -> Dictionary:
-	if not p_resolution is Scenery.Resolution:
-		return _refuse("expected CourseScenerySource.Resolution")
-	if not p_frames is Frames.FrameTable:
-		return _refuse("expected RoadTransportFrame.FrameTable")
-	var resolution: Dictionary = (p_resolution as Scenery.Resolution).to_dictionary()
+	var input := _course_input(COURSE_ID, p_resolution, p_frames)
+	if not bool(input["ok"]):
+		return _refuse(str(input["error"]))
+	var resolution: Dictionary = input["resolution"]
 	var frames: Frames.FrameTable = p_frames
-	if str(resolution["course_id"]) != COURSE_ID or frames.course_id != COURSE_ID:
-		return _refuse("Riviera spectacles need the Riviera resolution and frames")
 	var view := RivieraSpectacles.new()
 	view.name = ROOT_NAME
 	view._trees = p_trees.duplicate()
@@ -210,9 +204,7 @@ static func build(p_resolution: Variant, p_frames: Variant, p_recipe_spectacles:
 
 
 ## Resolves subject indexes once. Every built visual needs its subject.
-func bind(p_state: CourseSpectacleState) -> Dictionary:
-	if p_state == null:
-		return {"ok": false, "error": "missing spectacle state"}
+func _bind_subjects(p_state: CourseSpectacleState) -> Dictionary:
 	_aircraft_index = p_state.subject_index(AIRCRAFT_ID) if _aircraft != null else -1
 	_flags_index = p_state.subject_index(FLAGS_ID) if _flag_mesh != null else -1
 	_sailboats_index = p_state.subject_index(SAILBOATS_ID) if not _boats.is_empty() else -1
@@ -221,15 +213,10 @@ func bind(p_state: CourseSpectacleState) -> Dictionary:
 			[_boats[0] if not _boats.is_empty() else null, _sailboats_index], [_torsos, _spectators_index]]:
 		if pair[0] != null and int(pair[1]) < 0:
 			return {"ok": false, "error": "spectacle state lacks a subject for a built visual"}
-	_state = p_state
 	_spectators_idle = false
-	present(0.0)
 	return {"ok": true, "error": ""}
 
 
-## Poses every visual from the shared state. `p_offset_s` (zero or up to one
-## tick negative) interpolates inside the last committed tick; it is the same
-## for every camera because this runs once per world.
 func present(p_offset_s: float = 0.0) -> void:
 	if _state == null:
 		return
@@ -287,23 +274,6 @@ func spectator_transforms() -> Array[Transform3D]:
 		for index in range(_torsos.multimesh.instance_count):
 			out.append(_torsos.multimesh.get_instance_transform(index))
 	return out
-
-
-## Pose sample at a station: position, horizontal forward and horizontal left.
-static func frame_at(p_frames: Frames.FrameTable, p_station_s: float) -> Dictionary:
-	var spacing := p_frames.sample_spacing_m
-	var index := clampi(int(floor(p_station_s / spacing)), 0, p_frames.frame_count - 2)
-	var a := p_frames.frame(index)
-	var b := p_frames.frame(index + 1)
-	var t := clampf((p_station_s - float(a["s"])) / (float(b["s"]) - float(a["s"])), 0.0, 1.0)
-	var forward: Vector3 = (a["forward"] as Vector3).lerp(b["forward"], t)
-	var flat := Vector3(forward.x, 0.0, forward.z).normalized()
-	return {
-		"position": (a["position"] as Vector3).lerp(b["position"], t),
-		"forward": flat,
-		"left": Vector3.UP.cross(flat),
-		"width_m": lerpf(float(a["width_m"]), float(b["width_m"]), t),
-	}
 
 
 func _build_aircraft(p_record: Dictionary, p_frames: Frames.FrameTable) -> Dictionary:
@@ -654,21 +624,6 @@ static func tree_clearings(p_resolution: Variant) -> Dictionary:
 	return {"ok": false, "clearings": [], "error": "missing " + SPECTATORS_ID}
 
 
-## Base position and uniform scale (x, y, z, scale) of every baked tree, from
-## the CourseSceneBaker scene RaceWorld instantiates.
-static func tree_obstacles(p_scene: CourseSceneBaker.SceneDescription) -> Array[Vector4]:
-	var out: Array[Vector4] = []
-	if p_scene == null:
-		return out
-	var element: CourseGeneratorElement = p_scene.elements.get(CourseSceneBaker.ELEMENT_KEY_TREE)
-	if element == null:
-		return out
-	for instance: Dictionary in element.instances:
-		var transform: Transform3D = instance["transform"]
-		out.append(Vector4(transform.origin.x, transform.origin.y, transform.origin.z, transform.basis.get_scale().x))
-	return out
-
-
 ## True when a point of the given plan radius stays outside every tree canopy.
 func _clear_of_trees(p_point: Vector3, p_radius: float) -> bool:
 	for tree in _trees:
@@ -676,65 +631,6 @@ func _clear_of_trees(p_point: Vector3, p_radius: float) -> bool:
 		if Vector2(p_point.x - tree.x, p_point.z - tree.z).length_squared() < reach * reach:
 			return false
 	return true
-
-
-func _multimesh_instance(p_name: String, p_mesh: Mesh, p_colors: Array[Color]) -> MultiMeshInstance3D:
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_colors = true
-	multimesh.mesh = p_mesh
-	multimesh.instance_count = p_colors.size()
-	for index in range(p_colors.size()):
-		multimesh.set_instance_color(index, p_colors[index])
-	var instance := MultiMeshInstance3D.new()
-	instance.name = p_name
-	instance.multimesh = multimesh
-	add_child(instance)
-	return instance
-
-
-static func _material(p_color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = p_color
-	material.roughness = 0.9
-	return material
-
-
-## White albedo tinted by vertex colour times MultiMesh instance colour.
-static func _tinted_material() -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.9
-	return material
-
-
-## Appends one primitive in a flat vertex colour.
-static func _append(p_tool: SurfaceTool, p_mesh: PrimitiveMesh, p_transform: Transform3D, p_color: Color) -> void:
-	var arrays := p_mesh.get_mesh_arrays()
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var normal_basis := p_transform.basis.inverse().transposed()
-	for index in indices:
-		p_tool.set_color(p_color)
-		p_tool.set_normal((normal_basis * normals[index]).normalized())
-		p_tool.add_vertex(p_transform * vertices[index])
-
-
-static func _box(p_size: Vector3) -> BoxMesh:
-	var box := BoxMesh.new()
-	box.size = p_size
-	return box
-
-
-static func _cone(p_bottom: float, p_top: float, p_height: float, p_segments: int = 8) -> CylinderMesh:
-	var cone := CylinderMesh.new()
-	cone.bottom_radius = p_bottom
-	cone.top_radius = p_top
-	cone.height = p_height
-	cone.radial_segments = p_segments
-	cone.rings = 0
-	return cone
 
 
 ## Original small high-wing aircraft, nose along local -Z, about 12 m span.
@@ -831,25 +727,3 @@ static func _arms_mesh() -> ArrayMesh:
 		_append(tool, _box(Vector3(0.15, 0.68, 0.15)), Transform3D(Basis.IDENTITY, Vector3(side * 0.37, -0.32, 0)), Color.WHITE)
 	tool.set_material(_tinted_material())
 	return tool.commit()
-
-
-static func _authored(p_records: Array, p_id: String) -> Dictionary:
-	for record: Dictionary in p_records:
-		if str(record.get("spectacle_id", "")) == p_id:
-			return record
-	return {}
-
-
-static func _triangles(p_mesh: Mesh) -> int:
-	var total := 0
-	for surface in range(p_mesh.get_surface_count()):
-		var arrays := p_mesh.surface_get_arrays(surface)
-		var indices: Variant = arrays[Mesh.ARRAY_INDEX]
-		var count: int = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() if indices == null \
-			else (indices as PackedInt32Array).size()
-		total += count / 3
-	return total
-
-
-static func _refuse(p_error: String) -> Dictionary:
-	return {"ok": false, "root": null, "summary": {}, "error": p_error}

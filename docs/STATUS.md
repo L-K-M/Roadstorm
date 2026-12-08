@@ -2626,3 +2626,25 @@ fourth passed with one declined minor. StepFun's important findings on
 rounds 1 to 3 were applied, one lobby finding and one minor were refuted
 with evidence, and the declined minors are recorded.
 [Evidence](evidence/remap-20261207.md).
+
+Course spectacles on the other five courses: Alpine's waterfall flows and
+its cable cars run on the shared spectacle clock; Canyon's ten wind farm
+rotors turn and a freight train crosses the rail bridge when a human
+passes its trigger; an original helicopter follows the leading human
+through Emerald's zone and its cascade flows; a second cargo ship sails a
+loop in Metro Sunset's harbour, clear of the docks; Stormpeak's spillway
+flows and its turbines share the clock. RaceWorld builds every course's
+view through one course-agnostic path, Riviera's sailboats are twice
+their former size, and the cause of Godot's MultiMesh interpolation
+warning is removed (3 warnings in 40 s on base, none with the change).
+Canyon's rail bridge lost its three parked freight cars for an open
+track, portal frames and two sheds. Scenic animation now stops at the
+finish with the race clock, where the Alpine cable cars and Stormpeak
+turbines used to keep turning; that, Metro's ship being hard to see from
+the chase camera, the sailboat size and the bridge redesign are owner
+decisions. Race traces and lab digests are unchanged and no four-view
+budget ceiling is exceeded. Only an agent has read the captures; no
+human has looked at or played the result. StepFun's important finding
+(the Metro ship cut through the quay) was fixed in round 2, and both
+reviewers passed round 2 with minors, which are recorded.
+[Evidence](evidence/spectacles-courses-20261208.md).

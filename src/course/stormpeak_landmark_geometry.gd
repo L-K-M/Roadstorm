@@ -2,8 +2,9 @@ class_name StormpeakLandmarkGeometry
 extends RefCounted
 
 ## Original Stormpeak Finale silhouettes. The meshes have no collision, audio
-## or road ownership. Turbine supports stay static; one visual process owner
-## rotates the three batched rotors. Local dimensions are metres.
+## or road ownership. Turbine supports stay static; one visual owner holds
+## the three rotors, which StormpeakSpectacles turns from the shared race
+## clock. Local dimensions are metres.
 ## Side landmarks face the road along +X.
 
 const SLATE := Color("#465368")
@@ -72,7 +73,10 @@ static func _dam(parent: Node3D, placement: Dictionary) -> void:
 	wall.rotation.z = -0.055
 	_box(parent, Vector3(across * 0.36, height * 0.055, along * 0.90),
 		Vector3(-across * 0.065, height * 0.79, 0), PALE_SLATE)
-	# Static spillway sheets are coarse gold/blue planes, not animated water.
+	# Spillway sheets are coarse gold/blue planes; StormpeakSpectacles slides
+	# foam down each lane just in front of its gold strip, from the apron's top
+	# to the top of the sheet.
+	var sheets: Array[Dictionary] = []
 	for lane in range(3):
 		var z := -along * 0.27 + float(lane) * along * 0.27
 		_box(parent, Vector3(2.0, height * 0.62, along * 0.105),
@@ -85,6 +89,10 @@ static func _dam(parent: Node3D, placement: Dictionary) -> void:
 			Vector3(face_x + 0.6, height * 0.325, z + along * 0.065), DEEP_SLATE)
 		_box(parent, Vector3(across * 0.25, height * 0.045, along * 0.13),
 			Vector3(face_x + 1.0, height * 0.025, z), GOLD)
+		var apron_top := height * (0.025 + 0.0225)
+		sheets.append({"bottom": Vector3(face_x + 2.0, apron_top, z), "height": height * 0.63 - apron_top,
+			"width": along * 0.105 * 0.9, "columns": 6})
+	parent.set_meta(CourseSpectacleView.WATER_SHEETS_META, sheets)
 	# Buttresses and footings deliberately continue below the road datum.
 	for index in range(7):
 		var z := -along * 0.38 + float(index) * along * 0.127
@@ -180,9 +188,7 @@ static func _turbine(parent: Node3D, owner: StormpeakTurbineAnimation, at: Vecto
 	var pivot := Node3D.new()
 	pivot.name = "Rotor"
 	pivot.position = hub
-	pivot.set_meta(&"rotor_phase", rad_to_deg(phase))
-	owner.add_child(pivot)
-	pivot.rotation.x = phase
+	owner.add_rotor(pivot, rad_to_deg(phase))
 	var rotor := MeshInstance3D.new()
 	rotor.mesh = rotor_mesh
 	rotor.scale = Vector3.ONE * tower_height

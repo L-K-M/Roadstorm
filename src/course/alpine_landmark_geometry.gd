@@ -2,8 +2,9 @@ class_name AlpineLandmarkGeometry
 extends RefCounted
 
 ## Authored visual silhouettes for Alpine Switchback. Cables/supports remain
-## static; the two cabins have one separate deterministic visual owner. Nothing
-## here adds collision or mutates the generated viaduct deck/piers.
+## static; the two cabins have one separate visual owner that AlpineSpectacles
+## poses from the shared race clock. Nothing here adds collision or mutates the
+## generated viaduct deck/piers.
 
 const CableCarAnimation := preload("res://src/course/alpine_cable_car_animation.gd")
 
@@ -62,6 +63,9 @@ static func _waterfall(parent: Node3D, placement: Dictionary) -> void:
 	_box(parent, Vector3(2.2, height, 5.4), Vector3(3.3, height * 0.5, 0), WATER)
 	_box(parent, Vector3(0.35, height * 0.92, 1.3), Vector3(4.5, height * 0.48, 1.15), SNOW)
 	_box(parent, Vector3(12, 0.8, 15), Vector3(6, 0.2, 0), COBALT)
+	# Where AlpineSpectacles slides its foam: just in front of the water and
+	# foam strip, from the pool's top (0.6 m) to the top of the fall.
+	parent.set_meta(CourseSpectacleView.WATER_SHEETS_META, [{"bottom": Vector3(5.0, 0.6, 0.0), "height": height - 0.6, "width": 5.0, "columns": 4}])
 	for side in [-1.0, 1.0]:
 		for offset in [-10.0, 8.0]:
 			_cylinder(parent, 0.45, 8, Vector3(side * 10, 4, offset), PINE)
@@ -83,11 +87,11 @@ static func _cable_line(parent: Node3D, placement: Dictionary) -> void:
 	for z in [-2.2, 2.2]:
 		_box(parent, Vector3(across * 0.88, 0.22, 0.22), Vector3(0, -0.2, z), PINE)
 
-static func add_cable_car_animation(parent: Node3D, placement: Dictionary, period_s: float) -> AlpineCableCarAnimation:
+static func add_cable_car_animation(parent: Node3D, placement: Dictionary) -> AlpineCableCarAnimation:
 	var animation := CableCarAnimation.new()
 	animation.name = "CableCarAnimation"
 	parent.add_child(animation)
-	animation.configure(float(placement["across_m"]), period_s)
+	animation.configure(float(placement["across_m"]))
 	return animation
 
 static func _peaks_and_viaduct(parent: Node3D, placement: Dictionary) -> void:

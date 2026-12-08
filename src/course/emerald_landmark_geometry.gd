@@ -2,7 +2,8 @@ class_name EmeraldLandmarkGeometry
 extends RefCounted
 
 ## Authored visual silhouettes for Emerald Rally. Static only: no process
-## owner, animation, collision or mutation of the road, gates or grid.
+## owner, collision or mutation of the road, gates or grid. The cascade lists
+## its water sheets for EmeraldSpectacles, which slides foam down them.
 
 const EMERALD := Color("#176b52")
 const DEEP_EMERALD := Color("#0d4438")
@@ -116,12 +117,19 @@ static func _cascade(parent: Node3D, placement: Dictionary) -> void:
 	ridge.rotation.y = 0.41
 	_box(parent, Vector3(across * 0.26, 0.55, along * 0.21),
 		Vector3(across * 0.23, height * 0.76, 0), LAKE_BLUE)
+	# Foam slides down each tier just in front of its foam strip; the lowest
+	# tier's starts on the pool's foam (0.81 m).
+	var sheets: Array[Dictionary] = []
 	for tier in range(3):
 		var tier_height: float = height * float([0.27, 0.24, 0.22][tier])
 		var bottom: float = height * float([0.0, 0.24, 0.50][tier])
 		var z: float = float([-along * 0.025, along * 0.018, -along * 0.01][tier])
 		_box(parent, Vector3(1.0, tier_height, along * 0.16), Vector3(face_x + float(tier), bottom + tier_height * 0.5, z), LAKE_BLUE)
 		_box(parent, Vector3(0.22, tier_height * 0.92, along * 0.025), Vector3(face_x + 0.62 + float(tier), bottom + tier_height * 0.48, z - along * 0.025), FOAM)
+		var foot := maxf(bottom, 0.81)
+		sheets.append({"bottom": Vector3(face_x + 1.0 + float(tier), foot, z), "height": bottom + tier_height - foot,
+			"width": along * 0.16 * 0.9, "columns": 4})
+	parent.set_meta(CourseSpectacleView.WATER_SHEETS_META, sheets)
 	_box(parent, Vector3(across * 0.22, 0.7, along * 0.38), Vector3(face_x + 2.0, 0.35, 0), LAKE_BLUE)
 	_box(parent, Vector3(across * 0.12, 0.18, along * 0.28), Vector3(face_x + 3.5, 0.72, 0), FOAM)
 	for side in [-1.0, 1.0]:

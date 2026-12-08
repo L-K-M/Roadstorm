@@ -67,14 +67,14 @@ static func build_for_course(p_scenery_text: String, p_road: RoadSourceDocument)
 	if not transported["ok"]:
 		return _refuse("canonical frame transport failed")
 	var recipe: Dictionary = parsed["recipe"].to_dictionary()
-	var built := build(resolved["resolution"], transported["frame_table"], recipe["landmarks"], recipe["spectacles"])
+	var built := build(resolved["resolution"], transported["frame_table"], recipe["landmarks"])
 	# RaceWorld stages spectacles from this same resolution and frame table.
 	built["resolution"] = resolved["resolution"]
 	built["frame_table"] = transported["frame_table"]
 	built["recipe_spectacles"] = recipe["spectacles"]
 	return built
 
-static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks: Array, p_spectacles: Array = []) -> Dictionary:
+static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks: Array) -> Dictionary:
 	if typeof(p_resolution) != TYPE_OBJECT or not p_resolution is Scenery.Resolution:
 		return _refuse("expected CourseScenerySource.Resolution")
 	if typeof(p_frames) != TYPE_OBJECT or not p_frames is Frames.FrameTable:
@@ -149,10 +149,7 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 			"dam", "storm_vista", "summit":
 				StormpeakGeometry.generate(group, kind, placement)
 			"turbine_ridge":
-				var turbines := StormpeakGeometry.generate(group, kind, placement)
-				turbines.configure(_spectacle_period(resolution.get("spectacles", []),
-					"stormpeak_finale.sp.turbines", StormpeakTurbineAnimation.DEFAULT_PERIOD_S))
-				animation_owner = turbines
+				animation_owner = StormpeakGeometry.generate(group, kind, placement)
 		var primitive_count := group.find_children("*", "MeshInstance3D", true, false).size()
 		if placement["side"] != "overhead":
 			_fit_side_footprint(group, float(landmark["across_m"]), float(landmark["along_m"]), float(landmark["height_m"]))
@@ -174,9 +171,18 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 					minf(1.0, float(placement["height_m"]) / bounds.end.y),
 					minf(1.0, float(placement["along_m"]) * 0.5 / maxf(absf(bounds.position.z), absf(bounds.end.z)))
 				)
+		# Triangles of landmark parts kept outside the batched group that still
+		# belong to this landmark's record.
+		var unbatched_triangles := 0
+		if kind == "wind_farm":
+			# Rotors stay out of the batched group so CanyonSpectacles can turn them.
+			var rotors := CanyonGeometry.add_wind_farm_rotors(root, placement)
+			rotors.transform = group.transform
+			animation_owner = rotors
+			unbatched_triangles = _triangle_count_of(rotors.multimesh.mesh) * rotors.multimesh.instance_count
+			_apply_cull_band(rotors, cull["band"])
 		if kind == "cable_car_line":
-			var cable_car := AlpineGeometry.add_cable_car_animation(root, placement, _spectacle_period(
-				p_spectacles, "alpine_switchback.sp.cable_cars", AlpineCableCarAnimation.PERIOD_S))
+			var cable_car := AlpineGeometry.add_cable_car_animation(root, placement)
 			animation_owner = cable_car
 			cable_car.transform = group.transform
 			var travel := float(cable_car.get_meta(&"travel_half_span_m"))
@@ -193,14 +199,14 @@ static func build(p_resolution: Variant, p_frames: Variant, p_authored_landmarks
 			"anchor_s": float(landmark["anchor_s"]), "position": pose["position"],
 			"heading_deg": float(landmark["heading_deg"]), "mesh_instances": group.find_children("*", "MeshInstance3D", true, false).size(),
 			"primitive_count": primitive_count, "surfaces": surface_count,
-			"collision_bodies": 0, "triangles": mesh_triangles,
+			"collision_bodies": 0, "triangles": mesh_triangles + unbatched_triangles,
 			"lod_distances_m": (landmark["lod_distances_m"] as Array).duplicate(),
 			"lod_levels_built": BUILT_LOD_LEVELS, "visibility_range": cull["band"],
 		}
 		if kind == "turbine_ridge":
 			record["animated_surfaces"] = animation_owner.find_children("*", "MeshInstance3D", true, false).size()
 		records.append(record)
-		triangles += mesh_triangles
+		triangles += mesh_triangles + unbatched_triangles
 	root.set_meta(&"course_scenery_resolution_sha256", p_resolution.canonical_sha256)
 	root.set_meta(&"course_landmark_summary", {
 		"recipe_sha256": p_resolution.to_dictionary()["recipe_sha256"],
@@ -227,13 +233,6 @@ static func _cull_band(p_distances: Variant) -> Dictionary:
 static func _apply_cull_band(p_node: Node, p_band: Dictionary) -> void:
 	for node in p_node.find_children("*", "GeometryInstance3D", true, false):
 		SceneInstance.apply_lod_band(node as GeometryInstance3D, p_band)
-
-
-static func _spectacle_period(spectacles: Array, id: String, fallback: float) -> float:
-	for record: Dictionary in spectacles:
-		if record["spectacle_id"] == id:
-			return float(record["period_s"])
-	return fallback
 
 
 static func _pose(p_frames: Frames.FrameTable, station: float, landmark: Dictionary) -> Dictionary:
@@ -441,11 +440,16 @@ static func _batch_by_material(parent: Node3D) -> int:
 static func _triangle_count(parent: Node3D) -> int:
 	var total := 0
 	for child: MeshInstance3D in parent.find_children("*", "MeshInstance3D", true, false):
-		for surface_index in range(child.mesh.get_surface_count()):
-			var arrays: Array = child.mesh.surface_get_arrays(surface_index)
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			var count: int = arrays[Mesh.ARRAY_VERTEX].size() if indices.is_empty() else indices.size()
-			total += count / 3
+		total += _triangle_count_of(child.mesh)
+	return total
+
+static func _triangle_count_of(mesh: Mesh) -> int:
+	var total := 0
+	for surface_index in range(mesh.get_surface_count()):
+		var arrays: Array = mesh.surface_get_arrays(surface_index)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var count: int = arrays[Mesh.ARRAY_VERTEX].size() if indices.is_empty() else indices.size()
+		total += count / 3
 	return total
 
 static func _refuse(error: String) -> Dictionary:

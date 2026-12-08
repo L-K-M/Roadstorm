@@ -1,6 +1,8 @@
 extends SceneTree
 ## Pinned-engine rotation, pause and swept-clearance proof for the actual
-## Stormpeak Practice scene. No rendering, GUI or physics queries are used.
+## Stormpeak Practice scene. StormpeakSpectacles turns the rotors from the
+## shared race clock, one revolution per authored `stormpeak_finale.sp.turbines`
+## period. No rendering, GUI or physics queries are used.
 
 const RaceScene := preload("res://scenes/race.tscn")
 const Scenery := preload("res://src/course/course_scenery_source.gd")
@@ -9,6 +11,7 @@ const RotorAnimation := preload("res://src/course/stormpeak_turbine_animation.gd
 const Sampler := preload("res://src/course/road_arc_sampler.gd")
 const Frames := preload("res://src/course/road_transport_frame.gd")
 const RoadSource := preload("res://src/course/road_source.gd")
+const TURBINES_ID := "stormpeak_finale.sp.turbines"
 
 var failures: Array[String] = []
 var checks := 0
@@ -55,13 +58,21 @@ func _run() -> void:
 		quit(1)
 		return
 	var ridge: Node3D = world.course_root.get_node("StormpeakAuthoredLandmarks/stormpeak_finale_lm_turbine_ridge")
-	var owner: RotorAnimation = world._scenic_animation_owner
-	check(owner != null and owner.get_parent() == ridge, "builder owner adopted once by RaceWorld")
-	if owner == null:
+	var view: Node3D = world.get("_spectacle_view")
+	var state: CourseSpectacleState = world.get("_spectacle_state")
+	var owner: RotorAnimation = (view as StormpeakSpectacles).turbines() if view is StormpeakSpectacles else null
+	check(owner != null and owner.get_parent() == ridge, "the race's Stormpeak spectacle view poses the ridge's rotor owner")
+	check(ridge.find_children("*", "StormpeakTurbineAnimation", true, false).size() == 1, "one rotor owner on the ridge")
+	if owner == null or state == null:
 		quit(1)
 		return
-	owner.set_process(false)
-	check(owner.period_s == 5.0, "authored turbines period_s=5.0")
+	check(not owner.is_processing(), "the owner keeps no clock of its own")
+	var resolved := Scenery.load_course(FileAccess.get_file_as_string("res://content/courses/scenery/stormpeak_finale.json"), FileAccess.get_file_as_string("res://content/courses/stormpeak_finale.json"), 2.0)
+	var period_s := 0.0
+	for record: Dictionary in resolved["resolution"].to_dictionary()["spectacles"]:
+		if record["spectacle_id"] == TURBINES_ID:
+			period_s = float(record["period_s"])
+	check(period_s == 5.0, "authored turbines period_s=5.0")
 	check(owner.get_child_count() == 3, "three cached pivot owners")
 	var blades := 0
 	var shared_mesh: Mesh
@@ -84,44 +95,51 @@ func _run() -> void:
 	check(ridge.find_children("*", "CollisionShape3D", true, false).is_empty(), "no turbine collision shapes")
 	var points := vertices(ridge)
 	check(not points.is_empty(), "real mesh vertices available for swept proof")
-	owner.sample_at(0.0)
+	owner.present(0.0)
 	var phase_zero: Array = angles(owner)
 	check(absf(phase_zero[0] - rad_to_deg(0.34)) < 0.001 and absf(phase_zero[1] - rad_to_deg(0.81)) < 0.001 and absf(phase_zero[2] - rad_to_deg(1.28)) < 0.001, "fixed authored phases preserved at time zero")
 	var frame_records: Array = []
 	for frame_index in range(301):
-		owner.sample_at(float(frame_index) / 60.0)
+		owner.present(float(frame_index) / 60.0 / period_s)
 		if frame_index in [0, 1, 60, 150, 300]:
 			frame_records.append([frame_index, angles(owner)])
 	check(absf(float(angles(owner)[0]) - phase_zero[0]) < 0.001, "one full 300-frame period returns to fixed phase")
 	check(is_equal_approx(float(frame_records[2][1][0]) - float(frame_records[0][1][0]), 72.0), "actual 60 frame rotation advances exactly 72 degrees")
 	print("TURBINE_TURN_FRAMES " + JSON.stringify(frame_records))
-	owner.sample_at(0.0)
-	owner.advance(0.25)
-	owner.advance(0.50)
-	var split: Array = angles(owner)
-	owner.sample_at(0.75)
-	check(angles(owner) == split, "frame-rate-independent split-delta integration")
-	owner.sample_at(0.0)
-	owner.advance(1.25)
+	owner.present(0.15)
+	var once: Array = angles(owner)
+	owner.present(0.6)
+	owner.present(0.15)
+	check(angles(owner) == once, "angles depend only on the phase, not on earlier presents")
+	owner.present(0.25)
 	check(absf(float(angles(owner)[0]) - 109.4806) < 0.001, "actual quarter-period advances exactly 90 degrees")
-	owner.sample_at(0.0)
-	owner.set_process(false)
-	owner._process(1.0)
-	var unpaused: Array = angles(owner)
-	check(float(unpaused[0]) > 90.0, "scenic process advances when unpaused")
+	# Committed ticks turn the rotors from the shared clock; a paused race
+	# commits none, so they hold; resuming continues from the same phase.
+	var index := state.subject_index(TURBINES_ID)
+	for tick in range(181):
+		world.advance_fixed_tick()
+	check(world.flow.snapshot()["state"] == world.flow.State.RACING, "actual practice reaches racing state")
+	var ticked: Array = angles(owner)
+	owner.present(state.phase_at(index))
+	check(angles(owner) == ticked and is_equal_approx(state.phase_at(index), fposmod(state.clock_s() / period_s, 1.0)),
+		"committed ticks turn the rotors at the shared clock's phase")
+	var tick_before := state.tick()
 	world.paused = true
-	check(owner.paused, "RaceWorld paused state reaches owner")
-	owner._process(1.0)
-	check(angles(owner) == unpaused, "pause freezes rotor time and transforms")
+	for tick in range(60):
+		world.advance_fixed_tick()
+	world._process(1.0)
+	check(state.tick() == tick_before and angles(owner) == ticked, "pause freezes rotor time and transforms")
 	world.paused = false
-	owner._process(1.0)
-	check(not owner.paused and float(angles(owner)[0]) > float(unpaused[0]) + 70.0, "resume continues from frozen phase")
+	for tick in range(60):
+		world.advance_fixed_tick()
+	var resumed := fposmod(float(angles(owner)[0]) - float(ticked[0]), 360.0)
+	check(state.tick() == tick_before + 60 and absf(resumed - 72.0) < 0.001, "resume continues from the frozen phase, 72 degrees per second")
 	# Sweep every authored vertex through 360 one-degree turns in ridge space.
 	var swept := AABB()
 	var first := true
 	var clear := true
 	for degree in range(360):
-		owner.sample_at(float(degree) * owner.period_s / 360.0)
+		owner.present(float(degree) / 360.0)
 		var turn_points := vertices(ridge)
 		for point: Vector3 in turn_points:
 			if first:
@@ -129,7 +147,6 @@ func _run() -> void:
 				first = false
 			else:
 				swept = swept.expand(point)
-	var resolved := Scenery.load_course(FileAccess.get_file_as_string("res://content/courses/scenery/stormpeak_finale.json"), FileAccess.get_file_as_string("res://content/courses/stormpeak_finale.json"), 2.0)
 	var placement: Dictionary = {}
 	for record: Dictionary in resolved["resolution"].to_dictionary()["landmarks"]:
 		if record["landmark_id"] == "stormpeak_finale.lm.turbine_ridge":

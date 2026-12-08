@@ -796,7 +796,7 @@ func _check_landmark_refusals() -> void:
 		for landmark in data["landmarks"]:
 			landmark["lod_distances_m"] = bad
 		var resolution := Scenery.Resolution.make(data, original.canonical_sha256)
-		var built := Landmarks.build(resolution, frames["frame_table"], recipe["landmarks"], recipe["spectacles"])
+		var built := Landmarks.build(resolution, frames["frame_table"], recipe["landmarks"])
 		_check(not bool(built["ok"]) and built["root"] == null and str(built.get("error", "")).contains("LOD"),
 			"landmark with LOD distances %s is refused" % str(bad))
 		if bool(built["ok"]) and built["root"] != null:
