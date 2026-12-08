@@ -2811,3 +2811,11 @@ all 144 cars finish on each tree. Invalid-world recoveries fall from 196
 to 185, with one extra recovery each on two seeds. Both kinematic trace
 chains match the base. StepFun and GLM 5.3 Flash passed the checkpoint.
 [Jolt evidence](evidence/jolt-grazing-endpoint-20261208.md).
+
+The Riviera tutorial now reads the simulation's committed drift event.
+Recoveries clear the event, and a refused Jolt attempt restores the
+previous event with the rest of the drift state. The tutorial passes 114
+assertions and the two-backend recovery test passes 21. Four 3,600-tick
+solo and local trace chains match the base, two per backend. StepFun and
+Mistral Large 4 passed the scoped reviews.
+[Tutorial evidence](evidence/tutorial-course-20261208.md#committed-drift-events).

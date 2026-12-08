@@ -38,7 +38,6 @@ extends PanelContainer
 ## DriftPhaseModel's; the drift is not tied to a place on the course.
 
 const DriftPhase := preload("res://src/simulation/drift_phase_model.gd")
-const RaceDrift := preload("res://src/race/race_drift_phase.gd")
 const DriftZones := preload("res://src/course/course_drift_zones.gd")
 const Labels := preload("res://src/input/binding_labels.gd")
 
@@ -81,10 +80,6 @@ const BASE_OUTLINE := 4
 const HEADER_FONT_SIZE := 22
 const PROMPT_FONT_SIZE := 30
 const HINT_FONT_SIZE := 20
-## Tick.drift_event when the phase changed for a reason the tutorial could
-## not reproduce (not a DriftPhaseModel.Event value).
-const UNCLASSIFIED := -1
-
 enum Stage { ACCELERATE, BRAKE, BEND, DRIFT, RECOVER, RESET, COMPLETE, SKIPPED }
 
 const STAGE_BY_NAME := {
@@ -100,26 +95,14 @@ class Tick extends RefCounted:
 	var forward_speed_m_s := 0.0
 	var brake := 0.0
 	var drift_phase: int = DriftPhase.Phase.GRIP
-	## Why the drift phase changed on this tick (DriftPhaseModel.Event):
-	## NONE when it did not change (or changed without an event, as a contact
-	## reset does), UNCLASSIFIED when the tutorial cannot tell.
+	## Event published by the simulation with the committed drift phase.
 	var drift_event: int = DriftPhase.Event.NONE
 	var distance_m := 0.0
 	var on_road := true
 	var recoveries := 0
 	var manual_resets := 0
-	# What the simulation's next drift proposal reads
-	# (RaceSimulation._propose_drift): the committed car, drift state, previous
-	# forward speed and contact flag. On an ordinary kinematic tick, the car
-	# and drift state are replaced, so these references retain the inputs.
-	# Recovery can mutate the car in place and is handled before replay.
-	var _car: CarState = null
-	var _drift_state: DriftPhase.State = null
-	var _previous_forward_speed_m_s := 0.0
-	var _drift_contact := false
 
-	## `p_previous` is the tick observed just before, or null for a baseline.
-	static func read(p_simulation: RaceSimulation, p_participant_id: String, p_previous: Tick = null) -> Tick:
+	static func read(p_simulation: RaceSimulation, p_participant_id: String) -> Tick:
 		var runtime: RaceSimulation.CarRuntime = p_simulation.cars[p_participant_id]
 		var tick := Tick.new()
 		tick.forward_speed_m_s = runtime.car.forward_speed_m_s()
@@ -130,26 +113,8 @@ class Tick extends RefCounted:
 		tick.recoveries = runtime.recovery_count
 		# Solo Practice has one car, so the count is this car's.
 		tick.manual_resets = p_simulation.manual_reset_count
-		tick._car = runtime.car
-		tick._drift_state = runtime.drift_phase_state
-		tick._previous_forward_speed_m_s = runtime.previous_forward_speed_m_s
-		tick._drift_contact = runtime.drift_contact
-		if p_previous != null and p_previous.drift_phase != tick.drift_phase:
-			tick.drift_event = p_previous._event_into(runtime)
+		tick.drift_event = runtime.drift_event
 		return tick
-
-	## The simulation publishes the drift phase but not why it changed, so the
-	## reason is recomputed: the same pure proposal from the inputs this tick
-	## started with and the command it executed. It counts only if it
-	## reproduces the committed phase.
-	func _event_into(p_runtime: RaceSimulation.CarRuntime) -> int:
-		if _car == null or _drift_state == null or p_runtime.drift_tuning == null:
-			return UNCLASSIFIED
-		var result := RaceDrift.propose(_car, p_runtime.executed_command, _drift_state,
-			_previous_forward_speed_m_s, _drift_contact, p_runtime.drift_tuning)
-		if not bool(result.get("ok", false)) or result["proposal"].phase != p_runtime.drift_phase:
-			return UNCLASSIFIED
-		return result["proposal"].event
 
 
 ## The step rules, pure: committed ticks in, the current stage out.
@@ -175,8 +140,7 @@ class Steps extends RefCounted:
 		unwound = false
 		_previous = p_baseline
 
-	## The tick the next `advance` compares against; the next tick's drift
-	## event is read relative to it.
+	## The last observed tick, including its committed drift event.
 	func previous() -> Tick:
 		return _previous
 
@@ -344,7 +308,7 @@ func restart(p_simulation: RaceSimulation, p_participant_id: String) -> void:
 
 ## Read the tick the simulation just committed; true when the stage changed.
 func observe(p_simulation: RaceSimulation, p_participant_id: String) -> bool:
-	return steps.advance(Tick.read(p_simulation, p_participant_id, steps.previous()))
+	return steps.advance(Tick.read(p_simulation, p_participant_id))
 
 
 func skip() -> void:

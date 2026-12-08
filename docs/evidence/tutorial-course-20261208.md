@@ -439,3 +439,24 @@ test passed all 111 assertions with no script errors. It emitted an
 11-object shutdown warning, also observed in the earlier round-2 run.
 This run uses synthesized inputs and provides no physical controller
 evidence.
+
+## Committed drift events
+
+The tutorial previously re-ran drift classification from a snapshot of the
+previous tick. That snapshot held a reference to a `CarState` the backend
+could modify. The simulation now publishes the event with the committed
+phase and blend. Recovery clears the event, and Jolt's preparation
+checkpoint restores it after a refusal. Tutorial steps read the published
+event directly.
+
+On base `b00afd0`, the added assertions fail in three tutorial exits and in
+both recovery backends. The candidate passes all 114 tutorial assertions
+and all 21 recovery assertions with the pinned Godot version and isolated
+profiles. Six checkpoint digests in each of four 3,600-tick traces match
+for solo and two-seat local racing on Jolt and kinematic backends.
+
+[StepFun](../../review/implementation/committed-drift-event-step-5-20261208.md)
+and [Mistral Large 4](../../review/implementation/committed-drift-event-mistral-large-4-20261208.md)
+passed the same scoped source. The existing kinematic failure after drift
+commit leaves the existing drift phase and the event together. Fixing that
+broader transaction path was deferred.

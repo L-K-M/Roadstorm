@@ -340,7 +340,7 @@ func _pure_recover_rules() -> void:
 	var cases := {
 		"leaving the ground": [[phase.AIRBORNE, event.AIRBORNE]],
 		"a contact reset": [[phase.GRIP, event.NONE]],
-		"an unclassified change": [[phase.RECOVERY, int(constants["UNCLASSIFIED"])]],
+		"an unclassified change": [[phase.RECOVERY, -1]],
 		"leaving the ground after the unwind": [[phase.RECOVERY, event.STEERING_UNWIND_RECOVERY], [phase.AIRBORNE, event.AIRBORNE]],
 	}
 	for label: String in cases:
@@ -641,7 +641,11 @@ func _drift(p_speed_m_s := 30.0) -> void:
 ## of why it ended (DriftPhaseModel.Event), or -1 without one.
 func _run_to_drift_exit() -> int:
 	run(MAX_WAIT_TICKS, func() -> bool: return runtime().drift_phase not in [ENTRY, SUSTAINED])
-	return int(tut().get("drift_event", -1))
+	var reported := int(tut().get("drift_event", -1))
+	var committed = runtime().get("drift_event")
+	check(typeof(committed) == TYPE_INT and reported == committed,
+		"the tutorial reads the simulation's committed drift event: %s / %d" % [committed, reported])
+	return reported
 
 
 func _prompt_font_size() -> int:

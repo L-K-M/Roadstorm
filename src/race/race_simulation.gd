@@ -94,6 +94,8 @@ class CarRuntime extends RefCounted:
 	var proximity_ticks := 0
 	var drift_phase_state: DriftPhase.DriftPhaseModel.State
 	var drift_phase: int = DriftPhase.DriftPhaseModel.Phase.GRIP
+	## Event from the committed drift proposal, or NONE when grip resets.
+	var drift_event: int = DriftPhase.DriftPhaseModel.Event.NONE
 	var drift_blend := 0.0
 	var drift_tuning: DriftPhase.DriftPhaseModel.Tuning
 	## Slot stability level behind `drift_tuning`. Only a human participant
@@ -946,6 +948,7 @@ func _propose_drift(p_runtime: CarRuntime, p_command: DriverCommand) -> Dictiona
 func _commit_drift(p_runtime: CarRuntime, p_proposal: Dictionary) -> void:
 	p_runtime.drift_phase_state = p_proposal["state"]
 	p_runtime.drift_phase = p_proposal["phase"]
+	p_runtime.drift_event = p_proposal["event"]
 	p_runtime.drift_blend = p_proposal["blend"]
 	p_runtime.previous_forward_speed_m_s = p_runtime.car.forward_speed_m_s()
 	p_runtime.drift_contact = false
@@ -955,6 +958,7 @@ func _reset_drift(p_runtime: CarRuntime) -> void:
 	p_runtime.drift_phase_state = DriftPhase.reset(p_runtime.executed_command.handbrake,
 		p_runtime.executed_command.brake)
 	p_runtime.drift_phase = DriftPhase.DriftPhaseModel.Phase.GRIP
+	p_runtime.drift_event = DriftPhase.DriftPhaseModel.Event.NONE
 	p_runtime.drift_blend = 0.0
 	p_runtime.previous_forward_speed_m_s = p_runtime.car.forward_speed_m_s()
 

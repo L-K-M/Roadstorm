@@ -13,6 +13,7 @@ extends SceneTree
 ## keep is large enough to see.
 
 const RACE := preload("res://scenes/race.tscn")
+const DriftPhase := preload("res://src/simulation/drift_phase_model.gd")
 const PAST_GO_TICKS := 200
 const DRIVE_TICKS := 240
 const AFTER_TICKS := 120
@@ -94,6 +95,9 @@ func _stuck_tick(world: RaceWorld, label: String) -> void:
 	world.advance_fixed_tick()
 	check(world.last_step_error.is_empty(), "%s: the stuck tick commits: %s" % [label, world.last_step_error])
 	check(human.recovery_count == counts[id] + 1, "%s: the human car recovers once" % label)
+	var event = human.get("drift_event")
+	check(typeof(event) == TYPE_INT and int(event) == DriftPhase.Event.NONE and human.drift_phase == DriftPhase.Phase.GRIP,
+		"%s: recovery publishes grip and clears the committed drift event" % label)
 	check(human.distance_m <= distance,
 		"%s: the stuck recovery is never ahead: %.4f m after %.4f m" % [label, human.distance_m, distance])
 	participant = sim.state.participant(id)

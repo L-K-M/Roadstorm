@@ -62,6 +62,7 @@ class PreparationCheckpoint extends RefCounted:
 	var previous_physics: Variant
 	var drift_state: Variant
 	var drift_phase := 0
+	var drift_event := 0
 	var drift_blend := 0.0
 	var previous_forward_speed := 0.0
 	var drift_contact := false
@@ -995,6 +996,7 @@ func _capture_tick_car(id: String, item: CarBody, runtime, will_plan: bool) -> v
 	saved.previous_physics = runtime.last_rules.get("physics")
 	saved.drift_state = runtime.drift_phase_state
 	saved.drift_phase = runtime.drift_phase
+	saved.drift_event = runtime.drift_event
 	saved.drift_blend = runtime.drift_blend
 	saved.previous_forward_speed = runtime.previous_forward_speed_m_s
 	saved.drift_contact = runtime.drift_contact
@@ -1036,6 +1038,7 @@ func _restore_tick_cars() -> void:
 			runtime.last_rules.erase("physics")
 		runtime.drift_phase_state = saved.drift_state
 		runtime.drift_phase = saved.drift_phase
+		runtime.drift_event = saved.drift_event
 		runtime.drift_blend = saved.drift_blend
 		runtime.previous_forward_speed_m_s = saved.previous_forward_speed
 		runtime.drift_contact = saved.drift_contact
