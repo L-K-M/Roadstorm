@@ -246,6 +246,35 @@ class FixtureChecks(unittest.TestCase):
         self.assertEqual(code, crr.EXIT_INPUT_ERROR, out)
         self.assertIn("assets/manifest.json", out)
 
+    def add_harness_route(self) -> None:
+        # A second route for the same model family, reached through another harness.
+        self.tree.routes["routes"].append(
+            {"id": "oc-alpha", "status": "COMPATIBLE-WITH-CONDITIONS", "roles": ["review"],
+             "family": "alpha", "terms": [], "identifiers": ["alpha-ns/model-1"], "manifest_keys": [],
+             "header_patterns": ["Alpha Model 1 (via|through) OC", "alpha-ns/model-1"]})
+        self.tree.save_routes()
+        self.tree.write("provenance/PROVIDER_TERMS.md", REGISTER
+                        + "\n| Route ID | Service | Verification |\n| --- | --- | --- |\n"
+                          "| `oc-alpha` | Alpha through OC | **COMPATIBLE-WITH-CONDITIONS** |\n")
+
+    def test_explicit_harness_header_and_identifier_attribute_to_that_route(self):
+        self.add_harness_route()
+        self.tree.write("review/x-3333333.md", "Reviewer route: Alpha Model 1 via OC\n")
+        self.tree.write("review/implementation/x-alpha-4444444.md", "Reviewer: Model 1 (`alpha-ns/model-1`)\n")
+        self.tree.write("docs/evidence/m1-decision-20261204.md", "Reviewer route: Alpha Model 1 through OC\n")
+        out = self.tree.run()[1]
+        self.assertNotIn('"kind"', out)
+        attributions = json.JSONDecoder().raw_decode(out)[0]["attributions"]
+        self.assertEqual(attributions["review/x-3333333.md"], "oc-alpha")
+        self.assertEqual(attributions["review/implementation/x-alpha-4444444.md"], "oc-alpha")
+
+    def test_model_name_alone_does_not_attribute(self):
+        self.add_harness_route()
+        self.tree.write("review/implementation/x-alpha-5555555.md", "# Alpha Model 1 review rounds\n")
+        self.tree.write("review/x-6666666.md", "Alpha Model 1 via an unstated harness\n")
+        out = self.assertFinding("review-unattributed")
+        self.assertEqual(out.count('"kind": "review-unattributed"'), 2)
+
     def test_stale_attribution_fails(self):
         self.tree.routes["review_attributions"] = {"review/gone.md": {"route": "beta-cli", "basis": "x"}}
         self.tree.save_routes()

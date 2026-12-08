@@ -224,7 +224,9 @@
         "`stepfun/step-5-preview` through Pi",
         "StepFun 5 Preview via Pi",
         "`stepfun/step-5` through Pi",
-        "StepFun 5 via Pi"
+        "StepFun 5 via Pi",
+        "`pi-stepfun`",
+        "StepFun Step 5 (via|through) Pi"
       ]
     },
     {
@@ -237,14 +239,16 @@
       "family": "stepfun",
       "service": "StepFun Step Plan provider through the OpenCode harness",
       "models": [
-        "stepfun-ai-step-plan/step-5-preview"
+        "stepfun-ai-step-plan/step-5-preview",
+        "stepfun-ai-step-plan/step-5"
       ],
       "terms": [
         "provenance/provider_terms/pi-stepfun/INTAKE.md",
         "provenance/provider_terms/opencode/INTAKE.md"
       ],
       "identifiers": [
-        "stepfun-ai-step-plan/step-5-preview"
+        "stepfun-ai-step-plan/step-5-preview",
+        "stepfun-ai-step-plan/step-5"
       ],
       "manifest_keys": [
         {
@@ -254,7 +258,13 @@
         }
       ],
       "header_patterns": [
-        "stepfun-ai-step-plan/step-5-preview"
+        "stepfun-ai-step-plan/step-5-preview",
+        "stepfun-ai-step-plan/step-5",
+        "StepFun Step 5 (via|through) OpenCode",
+        "Step 5 via OpenCode",
+        "StepFun Step 5 review of.*?via OpenCode",
+        "Reviewer route StepFun plan / OpenCode, Step 5",
+        "Reviewer: opencode, step-5"
       ]
     },
     {
@@ -581,7 +591,8 @@
       ],
       "manifest_keys": [],
       "header_patterns": [
-        "Mistral Large 4 via Pi"
+        "Mistral Large 4 via Pi",
+        "`pi-mistral`"
       ]
     },
     {
@@ -604,7 +615,9 @@
       ],
       "manifest_keys": [],
       "header_patterns": [
-        "zai-glm-5-3-flash"
+        "zai-glm-5-3-flash",
+        "GLM 5\\.3 Flash (via|through) (Mistral )?Vibe",
+        "`vibe-zai-glm`"
       ]
     },
     {
@@ -635,7 +648,9 @@
         "VIBE_ACTIVE_MODEL=",
         "through Vibe",
         "Mistral Large 4 via Vibe",
-        "Mistral Medium 3\\.5 via Vibe"
+        "Mistral Medium 3\\.5 via Vibe",
+        "Mistral Large 4 review of.*?via Vibe",
+        "/ Vibe, mistral-large-4-0-3"
       ]
     },
     {
