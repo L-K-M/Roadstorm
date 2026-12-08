@@ -227,3 +227,13 @@ Packaged legal text hashes passed on all three targets. The macOS
 application showed all 74 offline notice cards. The exact linked-component
 and font/mark reconciliation under OI-04/OI-10 remains open.
 [Package evidence](../docs/evidence/playable-cba06a8-packages-20261204.md).
+
+## 2026-12-08 development follow-through
+
+OI-06 has a verified local CPython 3.11.9 environment. The Python.org
+detached source signature validated before extraction. The 25 locked
+wheel hashes and installed files passed audit, with warnings on nine
+historical metadata items. Wheel publisher signatures and
+measurement-derived production training preregistration remain open.
+The previous environment and training records were preserved.
+[Pinned environment evidence](../docs/evidence/learning-python-3119-20261208.md).

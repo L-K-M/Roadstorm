@@ -28,3 +28,20 @@ The capture establishes the mixed signal and headroom in these two scenes.
 No review route passed the blinded waveform control. Perceptual balance,
 speaker or headphone output, device latency and the final listening gate
 remain open.
+
+## Listening controls
+
+Two local Qwen2.5-Omni builds received the same blinded 6.5-second WAV
+through the llama.cpp audio input. The 3B model returned a third onset
+outside the file. The 7B model located all three groups within 0.25
+seconds and reported two pitch directions and one tone count incorrectly.
+The WAV was synthetic and the answer key was withheld. Both weight files
+and projectors matched their publisher hashes.
+[3B weights](https://huggingface.co/ggml-org/Qwen2.5-Omni-3B-GGUF),
+[7B weights](https://huggingface.co/ggml-org/Qwen2.5-Omni-7B-GGUF).
+
+The controls yielded no reliable listening reviewer. No Roadstorm audio
+was sent to either model. The measured captures, separate theme cues
+and blinded control results are retained for review under
+`work/agents/resume-audio-listening-pack/` and
+`work/agents/resume-listening-capability/`.

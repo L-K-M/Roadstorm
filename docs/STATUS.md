@@ -2896,3 +2896,9 @@ witness from two committed cast substeps. No RaceState gate was credited,
 and relabeling the same segments as corrections earned no witness.
 The probe uses existing CourseProgress and route-sweep geometry.
 [Quarter-lap proof](evidence/jolt-quarter-witness-20261208.md).
+
+The pinned macOS build at `d7e83ee` completed a two-hour kinematic
+mixed-mode soak. It advanced 405,314 ticks across 60 legs, each with
+verified synthetic throttle. All 60 teardowns left zero orphan nodes.
+The final candidate and physical input checks remain open.
+[Soak evidence](evidence/mixed-mode-soak-20261208.md).
