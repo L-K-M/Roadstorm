@@ -80,6 +80,33 @@ editor. Every 1,500-tick Riviera run passed with the original trace.
 The trials remain in `work/agents/jolt-support-mask/` and
 `work/agents/jolt-typed-tick/`. Neither changed the performance gate.
 
+## Paired resolver and audio trial
+
+On `d7e83ee`, two diagnostic PCKs ran with the same verified dev.2
+Windows executable and the same 1,500-tick, eight-car Riviera workload.
+The second PCK added an overlap rejection that preserves the existing
+pair thresholds, plus a more selective audio admission sort that preserves
+the existing voice order. All four runs used the same profiler. The Ryzen
+7 5800X3D reported 5% CPU load before the trial and 2% afterward, with
+the Balanced power plan. The diagnostic APPDATA was private.
+
+| Run | Whole-tick mean (ms) | Whole-tick p99 (ms) | Pair-resolver mean (ms) |
+| --- | ---: | ---: | ---: |
+| Base | 6.732 | 8.276 | 0.468 |
+| Candidate | 6.659 | 8.168 | 0.461 |
+| Candidate | 6.651 | 8.174 | 0.458 |
+| Base | 6.728 | 8.240 | 0.468 |
+
+The trace SHA-256 was `f6b222bfae3b6a0b58121c9aec31d463f224060857e34753575e128ff1cdda86`
+on all four runs and the final digests matched. Separate local checks
+preserved the pair-test summaries and 60 seeded audio admission sequences.
+The paired trial cannot isolate each change's whole-tick cost. Both
+changes remain in scratch given the small measured gain and the 4 ms
+target. This is headless timing and does not establish audible mix quality.
+The script, pack hashes, exact candidates and logs are retained under
+`work/agents/resume-windows-cost-abba/`, `work/agents/resume-pair-separation-cost/`
+and `work/agents/resume-audio-admission-cost/`.
+
 ## Four-view lab on Windows
 
 The Windows renderer could initialize OpenGL Compatibility on the RTX
