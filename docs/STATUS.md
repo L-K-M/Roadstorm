@@ -2921,3 +2921,27 @@ All six courses started in the probe. Riviera completed a 46-gate
 flying lap in 97.501822 seconds with Classic steering and throttle.
 The production backend and medal references remain open.
 [Time Attack evidence](evidence/jolt-time-attack-20261208.md).
+
+Local CI on `4c4a56a` passed 55 strict checks and 121 fast labs.
+The three desktop smoke packages each verified 891 packed entries and
+their platform notice manifests. The macOS and Windows packages
+passed the native headless race, save, restart and offline Licenses
+journey with both profile canaries unchanged.
+[Package checks](evidence/latest-source-package-checks-20261208.md).
+
+The standing-start Jolt probe measured four sectors on every course
+with a stock balanced starter and no wall or car contact ticks in
+the reported attempts. Riviera repeated its result five times.
+The final Arcade Rush reference set and margins remain open.
+[Standing-start evidence](evidence/jolt-standing-start-timing-20261208.md).
+
+The current Windows release template ran the eight-car Jolt lab on
+all six courses at 7.841–8.221 ms p99 with the profiler disabled.
+Four Riviera runs preserved the same trace and final digest with
+the profiler off and on. Production Jolt remains above the 4 ms gate.
+[Budget evidence](evidence/jolt-windows-budget-20261208.md#current-release-template-calibration).
+
+A 19.2-second gameplay preview from `4c4a56a` shows Riviera and
+Canyon solo and Metro in four-way split-screen. It uses committed
+RaceWorld ticks driven by the existing scripted controller path.
+[Capture evidence](evidence/latest-source-package-checks-20261208.md#gameplay-capture).

@@ -147,3 +147,66 @@ Mistral's optional progress-output suppression is deferred. The focused
 Windows query returned clean numeric stdout, and the PowerShell progress
 record in the comparison log came from the outer runner's stderr. The
 stall path returns before the scene-reached memory sample.
+
+## Clear translation probe
+
+A private diagnostic tested an expanded-hull clearance check before
+the original per-segment casts. On six 1,500-tick course runs, no
+translation reached the initial four-segment cutoff. A three-segment
+Riviera diagnostic certified 15,218 plans with zero disagreements.
+Its guard issued 46,672 queries, while the certified plans had 45,654
+original casts to remove.
+
+A separate two-query candidate checked that the original rounded
+segments fit inside an expanded straight sweep. It retained the
+original commit and rotated endpoint checks. The motion and
+post-commit suites passed 445 and 56 checks respectively. The same
+verified Windows release executable ran the exact diagnostic base
+and candidate packs in baseline/candidate/candidate/baseline order.
+
+| Cell | Mean (ms) | p99 (ms) |
+| --- | ---: | ---: |
+| Baseline 1 | 6.668 | 8.089 |
+| Candidate 1 | 6.595 | 7.986 |
+| Candidate 2 | 6.598 | 8.056 |
+| Baseline 2 | 6.655 | 8.139 |
+
+All traces and final digests matched. Mean savings were about
+0.065 ms. The candidate remains private. The 4 ms target remains
+open. The query counts, candidate, pack hashes and Windows cleanup
+proof are under `work/agents/resume-jolt-clear-sweep-cost/`.
+
+## Current release-template calibration
+
+At source `4c4a56a`, the same verified Windows release executable ran
+a fresh private diagnostic PCK, with the budget lab as the entry
+scene. Only the entry seam and the pack filter were changed. The
+Ryzen 7 5800X3D used the Balanced power plan. Every trial completed
+1,500 committed ticks with eight racers. On Riviera, the profiler
+was off, on, on, off across four separate launches.
+
+| Course or repetition | Profiler | Mean (ms) | p99 (ms) |
+| --- | --- | ---: | ---: |
+| Riviera 1 | Off | 6.621 | 8.057 |
+| Riviera 2 | On | 6.682 | 8.105 |
+| Riviera 3 | On | 6.674 | 8.090 |
+| Riviera 4 | Off | 6.603 | 7.999 |
+| Alpine Switchback | Off | 6.635 | 8.001 |
+| Canyon Voltage | Off | 6.548 | 8.009 |
+| Emerald Rally | Off | 6.858 | 8.221 |
+| Metro Sunset | Off | 6.615 | 7.841 |
+| Stormpeak Finale | Off | 6.522 | 7.910 |
+
+The four Riviera runs had the same trace SHA-256 and final digest.
+Profiling added about 0.066 ms to the paired means. All six courses
+still exceeded the 4 ms p99 target without it. This calibration
+measures fixed-step scripted gameplay on one Windows host. Rendered
+production pacing and the handling freeze remain open.
+
+A separate macOS observer counted a potential redundant endpoint
+query when a nonempty final travel plan had zero correction and a
+byte-identical correction basis. The six 1,500-tick course runs
+observed 477–1,078 opportunities per course, or about 0.32–0.72
+queries per tick. The observer skipped no queries and changed no
+published code. The calibration, observer and logs are under
+`work/agents/resume-jolt-production-budget-next/`.
