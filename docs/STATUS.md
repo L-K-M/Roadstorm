@@ -2902,3 +2902,11 @@ mixed-mode soak. It advanced 405,314 ticks across 60 legs, each with
 verified synthetic throttle. All 60 teardowns left zero orphan nodes.
 The final candidate and physical input checks remain open.
 [Soak evidence](evidence/mixed-mode-soak-20261208.md).
+
+The opt-in Jolt backend exposes a passive launch-line timing witness.
+A Riviera crossing used two committed cast substeps and measured
+123,318 µs while RaceState kept its existing gate sequence. The
+standalone macOS AccessKit notice adds the verified copyright lines and
+Expat text to the archive-side selection. The published dev.2 package
+already contains the full inventory inside its PCK.
+[Review and package evidence](evidence/macos-accesskit-notice-20261208.md).

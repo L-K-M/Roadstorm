@@ -24,3 +24,14 @@ The exact PCK result, symbol lines and coordinator logs are in
 `work/agents/resume-template-notice-audit/`. The observed symbols apply
 to the checked macOS binary. Full linked-component reconciliation and
 final release verification remain open.
+
+## Review and tests
+
+The independent checks covered the exact candidate patch
+`c02b1ee176b564115d90f2cbd53d50549c961dc2a0df6a53a7d766e088611631`
+against `0bee22d`. Both reviews accepted the candidate. The coordinator
+ran 18 export-notice tests, 70 release-package tests and 279 offline
+Licenses assertions. The Mistral report assigns the Python totals to
+individual source files. They are suite totals.
+[GLM 5.4](../../review/implementation/jolt-seam-accesskit-glm54-20261208.md),
+[Mistral Medium 3.5](../../review/implementation/jolt-seam-accesskit-mistral-medium-20261208.md).
