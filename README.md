@@ -75,7 +75,8 @@ The suites live in `tests/` and run through the game's entry point
 - `menu_flow` clicks through the title, car, course and Coast Run pages and
   back again.
 - `coast_edges` runs the clock out on the tick of a fork or the goal and
-  before a fork, and drives at the divider in the middle of a fork.
+  before a fork, and drives the player and traffic at the divider in the
+  middle of a fork.
 - `fork_ground` drives through forks and checks that nothing from the
   stage behind or the road not taken lies over the chosen road.
 - `race_sim [track] [laps]` races eight AI cars and fails if one does not

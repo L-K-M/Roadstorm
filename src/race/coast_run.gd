@@ -376,19 +376,19 @@ func _drive_tick(dt: float) -> void:
 	# The road starts here: no reversing back into the previous stage.
 	if b.hit.s < 1.0 and b.vel.dot(b.hit.fwd) < 0.0:
 		b.vel -= b.hit.fwd * b.vel.dot(b.hit.fwd)
-	_nose_contact(b)
+	_nose_contact(b, stage)
 	if b.impact > 4.0:
 		camera.add_shake(clampf(b.impact / 20.0, 0.1, 0.8))
 	_update_progress(player)
 
 
-## The divider up the middle of the fork flare (StageGenerator.NOSE_LENGTH):
-## the car glances off its sides, or stops when it runs square into its
-## blunt front.
-func _nose_contact(b: CarBody) -> void:
-	if StageGenerator.is_final(stage.level):
+## The divider up the middle of the fork flare (StageGenerator.NOSE_LENGTH)
+## of `st`, the stage `b` is on: the car glances off its sides, or stops when
+## it runs square into its blunt front.
+static func _nose_contact(b: CarBody, st: Stage) -> void:
+	if StageGenerator.is_final(st.level):
 		return
-	var into := b.hit.s - (stage.path.length - StageGenerator.NOSE_LENGTH)
+	var into := b.hit.s - (st.path.length - StageGenerator.NOSE_LENGTH)
 	if into < -b.spec.length * 0.5:
 		return
 	var overlap := b.spec.width * 0.5 + StageGenerator.nose_half_width(into) - absf(b.hit.lat)
@@ -562,6 +562,7 @@ func _traffic_tick(dt: float) -> void:
 		if v.stage == null:
 			continue
 		v.body.step(dt, v.driver.think(v.body, bodies), v.stage.path)
+		_nose_contact(v.body, v.stage)
 		if v.body.hit.s >= v.stage.path.length - 1.0:
 			_carry_on(v)
 	for i in traffic.size():

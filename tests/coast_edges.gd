@@ -23,6 +23,7 @@ func run(_args: PackedStringArray) -> int:
 	failures += _time_up_centred()
 	failures += _nose_head_on()
 	failures += _nose_glance()
+	failures += _traffic_at_divider()
 	failures += _time_up_on_goal_tick()
 	print("coast_edges: %s" % ("PASS" if failures == 0 else "%d failures" % failures))
 	return failures
@@ -141,7 +142,8 @@ func _coast_down(run: CoastRun, what: String) -> int:
 
 
 ## Driven square at the front of the fork divider: the car stops against it,
-## still on the stage, without jumping sideways onto a branch.
+## still on the stage, without jumping sideways onto a branch or rolling
+## back.
 func _nose_head_on() -> int:
 	var run := _new_run("LLLL")
 	var ok := _drive_until(run, func() -> bool: return run.to_stage_end() < 300.0)
@@ -153,19 +155,22 @@ func _nose_head_on() -> int:
 		_step(run)
 	var b := run.player.body
 	var tip := run.stage.path.length - StageGenerator.NOSE_LENGTH
+	# Gap between the front of the car and the front of the divider.
+	var short := tip - (b.hit.s + b.spec.length * 0.5)
 	var failures := 0
-	if run.stage.level != level or b.hit.s > tip or b.speed > 5.0 or _jump > MAX_JUMP:
-		print("FAIL head-on: level %d -> %d, s %.1f (divider front at %.1f), speed %.1f, jumped %.2f m" % [
-			level, run.stage.level, b.hit.s, tip, b.speed, _jump])
+	if run.stage.level != level or short < -0.1 or short > 1.0 or b.speed > 0.5 or _jump > MAX_JUMP:
+		print("FAIL head-on: level %d -> %d, front of the car %.1f m short of the divider, speed %.1f, jumped %.2f m" % [
+			level, run.stage.level, short, b.speed, _jump])
 		failures += 1
 	else:
-		print("head-on: stopped %.1f m short of the divider front" % (tip - b.hit.s))
+		print("head-on: stopped against the divider, %.2f m short" % short)
 	run.queue_free()
 	return failures
 
 
-## Driven just off the middle: the car slides along the widening divider
-## onto the right-hand road and through the checkpoint, without a jump.
+## Driven just off the middle, clipping the divider's front: the car slides
+## along the widening divider, which pushes it out to the right-hand road
+## before the fork, and goes through the checkpoint without a jump.
 func _nose_glance() -> int:
 	var run := _new_run("LLLL")
 	var ok := _drive_until(run, func() -> bool: return run.to_stage_end() < 300.0)
@@ -173,15 +178,22 @@ func _nose_glance() -> int:
 		return _fail(run, "glance: never reached the fork")
 	var level := run.stage.level
 	var route := run.route.size()
-	_place(run, StageGenerator.NOSE_LENGTH + 60.0, 1.7, 40.0)
+	_place(run, StageGenerator.NOSE_LENGTH + 60.0, 1.2, 40.0)
+	var b := run.player.body
+	var touched := false
+	var last_lat := 0.0
 	for i in 60 * 4:
 		_step(run)
-	var b := run.player.body
+		if run.stage.level == level:
+			touched = touched or b.scraping >= 1.0
+			last_lat = b.hit.lat
 	var inside := b.hit.lat >= -(b.hit.wall_l - b.spec.width * 0.5) - 0.01 and b.hit.lat <= b.hit.wall_r - b.spec.width * 0.5 + 0.01
 	var failures := 0
-	if run.stage.level != level + 1 or run.stage.side != 1 or run.route.size() != route + 1 or not inside or _jump > MAX_JUMP:
-		print("FAIL glance: level %d -> %d (side %d), route %d -> %d, lat %.2f, jumped %.2f m" % [
-			level, run.stage.level, run.stage.side, route, run.route.size(), b.hit.lat, _jump])
+	var pushed := last_lat >= StageGenerator.nose_half_width(StageGenerator.NOSE_LENGTH) + b.spec.width * 0.5 - 0.05
+	if not touched or not pushed or run.stage.level != level + 1 or run.stage.side != 1 or run.route.size() != route + 1 \
+			or not inside or _jump > MAX_JUMP:
+		print("FAIL glance: touched %s, lat %.2f at the fork, level %d -> %d (side %d), route %d -> %d, lat %.2f, jumped %.2f m" % [
+			touched, last_lat, level, run.stage.level, run.stage.side, route, run.route.size(), b.hit.lat, _jump])
 		failures += 1
 	else:
 		print("glance: slid off the divider onto the right road, largest move beyond speed %.2f m" % _jump)
@@ -206,6 +218,38 @@ func _time_up_on_goal_tick() -> int:
 		failures += 1
 	else:
 		print("goal tick: one finish, goal reached")
+	run.queue_free()
+	return failures
+
+
+## A traffic car shoved into the middle of the flare stops against the
+## divider like the player's, instead of driving through it.
+func _traffic_at_divider() -> int:
+	var run := _new_run("LLLL")
+	var ok := _drive_until(run, func() -> bool: return run.to_stage_end() < 300.0)
+	if not ok:
+		return _fail(run, "traffic: never reached the fork")
+	_place(run, StageGenerator.NOSE_LENGTH + 80.0, -6.0, 0.0)
+	var v: CoastRun.Vehicle = run.traffic[0]
+	var p := run.stage.path
+	v.stage = run.stage
+	v.node.visible = true
+	v.body.setup(v.body.spec, p.frame_at(p.length - StageGenerator.NOSE_LENGTH - 30.0, 0.0), p)
+	v.body.vel = v.body.forward() * 25.0
+	v.driver.path = p
+	v.driver.lane = 0.0
+	v.driver.cruise = 25.0
+	for i in 60 * 4:
+		run.step_simulation()
+	var tip := p.length - StageGenerator.NOSE_LENGTH
+	var front := v.body.hit.s + v.body.spec.length * 0.5
+	var failures := 0
+	if v.stage != run.stage or front > tip + 0.1:
+		print("FAIL traffic: %s, front at s %.1f (divider front at %.1f)" % [
+			"still on the stage" if v.stage == run.stage else "carried off the stage", front, tip])
+		failures += 1
+	else:
+		print("traffic: a car in the middle stopped %.2f m short of the divider" % (tip - front))
 	run.queue_free()
 	return failures
 
