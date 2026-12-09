@@ -132,7 +132,14 @@ func refresh(profile: Dictionary, car_id: String, display_name: String, writable
 		button.set_pressed_no_signal(index == int(entry["paint_index"]))
 		button.disabled = not writable
 		button.text = str(paints[index].get("name", index)).capitalize() if index < paints.size() else str(index + 1)
-		button.tooltip_text = str(paints[index].get("hex", "")) if index < paints.size() else ""
+		button.icon = _paint_swatch(Color.html(str(paints[index]["hex"]))) if index < paints.size() else null
+
+
+func _paint_swatch(color: Color) -> ImageTexture:
+	var swatch := Image.create_empty(16, 12, false, Image.FORMAT_RGBA8)
+	swatch.fill(Color(0.043, 0.063, 0.114))
+	swatch.fill_rect(Rect2i(1, 1, 14, 10), color)
+	return ImageTexture.create_from_image(swatch)
 
 
 func focus_first() -> void:

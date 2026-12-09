@@ -56,6 +56,11 @@ func _run() -> void:
 	menu._name_edit.text = "Pending menu edit"
 	menu._garage_button.pressed.emit()
 	_check(menu._garage_panel.visible, "Garage button opens its controls")
+	var paint_buttons := menu._garage_panel._paint_buttons
+	_check_paint_choice(paint_buttons[0], "Hatch Gold", "ffd14f")
+	_check_paint_choice(paint_buttons[1], "Sparrow Blue", "84d8f6")
+	_check_paint_choice(paint_buttons[2], "Spring Leaf", "8ae26c")
+	_check_paint_choice(paint_buttons[3], "Peach Rocket", "fdb34b")
 	_check(menu._garage_panel._buy_buttons[Loadout.Category.ENGINE].has_focus(), "Garage button receives normal keyboard/gamepad focus")
 	menu._garage_panel.mutation_requested.emit(Loadout.Category.ENGINE, -1)
 	var bought := ProfileSessionScript.new(PRIMARY, BACKUP).load()
@@ -73,6 +78,7 @@ func _run() -> void:
 	menu._garage_panel.paint_requested.emit(2)
 	var painted := ProfileSessionScript.new(PRIMARY, BACKUP).load()
 	_check(painted.ok and painted.profile["upgrades"]["car.sparrow"]["paint_index"] == 2 and painted.profile["credits"] == 3400, "paint selection is free and durable")
+	_check(paint_buttons[2].button_pressed and not paint_buttons[0].button_pressed, "selected paint keeps a non-color pressed cue")
 	var before_pending := painted.profile.duplicate(true)
 	menu._garage_panel.mutation_requested.emit(Loadout.Category.CHASSIS, -1)
 	var after_pending := ProfileSessionScript.new(PRIMARY, BACKUP).load()
@@ -98,6 +104,17 @@ func _run() -> void:
 	menu._load_profile()
 	_check(not menu._profile_write_refused and menu._has_valid_profile, "explicit reload restores a writable Garage")
 	menu._car_option.select(0)
+	menu._garage_button.pressed.emit()
+	_check(menu._garage_panel.visible and paint_buttons[2].button_pressed, "saved paint is selected after a profile reload")
+	var original_car := menu._car_option.selected
+	for index in menu._car_option.item_count:
+		if menu._car_option.get_item_metadata(index) == "car.trailbox":
+			menu._car_option.select(index)
+			break
+	menu._refresh_garage()
+	_check_paint_choice(paint_buttons[0], "Rally Apricot", "ffc05d")
+	_check(paint_buttons[0].button_pressed and not paint_buttons[2].button_pressed, "changing cars refreshes the selected paint")
+	menu._car_option.select(original_car)
 	menu._refresh_garage()
 	menu._career_cup.select(1)
 	menu._refresh_career()
@@ -135,3 +152,13 @@ func _finish() -> void:
 	print("GARAGE_INTEGRATION_SUMMARY ", JSON.stringify(summary))
 	print("CHECKS_TOTAL=", _checks, " CHECKS_FAILED=", _failures.size())
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _check_paint_choice(button: Button, expected_label: String, expected_hex: String) -> void:
+	_check(button.text == expected_label, "paint label reads " + expected_label)
+	if button.icon == null:
+		_check(false, "missing swatch for " + expected_label)
+		return
+	var image := button.icon.get_image()
+	var center := image.get_pixelv(Vector2i(Vector2(image.get_size()) * 0.5))
+	_check(center.to_html(false) == expected_hex, "authored swatch color for " + expected_label)
