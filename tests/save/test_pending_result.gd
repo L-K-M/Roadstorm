@@ -168,10 +168,20 @@ func _quick_race_failure_and_retry() -> void:
 	exports = _export_files()
 	_check(exports.size() == 2, "quick: a second export creates a new file")
 	_check(not first_export.is_empty() and exports.has(first_export) and FileAccess.get_sha256(first_export) == first_export_hash, "quick: the first export is never overwritten")
-	world._on_button("retry_save")
+	var retry := root.gui_get_focus_owner() as Button
+	_check(retry != null and retry.text == "Retry Save", "quick: pending save retry receives initial focus")
+	var accept_retry := InputEventJoypadButton.new()
+	accept_retry.device = RaceWorld.CONTROLLER_DEVICE
+	accept_retry.button_index = ControllerMap.JOY_BUTTON_A
+	accept_retry.pressed = true
+	root.push_input(accept_retry)
+	accept_retry.pressed = false
+	root.push_input(accept_retry)
 	record = _pending()
 	_check(not record.is_empty() and int(record.get("attempts", 0)) == 2 and _seam.failed_writes == 2, "quick: retry during the fault fails and counts the attempt")
-	_check(world._results.text.contains(NOT_SAVED) and world._flow_button_texts() == PENDING_BUTTONS, "quick: failed retry keeps the pending view")
+	_check(world._results.text.contains(NOT_SAVED)
+		and world._flow_button_texts() == ["Retry Save", "Export Result", "Return to Menu (Back)"],
+		"quick: failed pad retry keeps pending actions and refreshes the device prompt")
 	# Leave through the real deferred change_scene_to_file. Guest selection keeps
 	# that scene-file menu away from the default profile paths.
 	FlowScene.selected_profile_slot = 0
