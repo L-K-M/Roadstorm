@@ -87,12 +87,18 @@ static func mix_themes(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 	return {"sky": _mix_dict(a.sky, b.sky, t), "light": _mix_dict(a.light, b.light, t)}
 
 
+## Numeric look values that select a shape rather than an amount: blending
+## them would redraw the mountains (seed) or the gradient steps (bands) on
+## every frame of the blend.
+const SWITCH_KEYS := ["seed", "bands"]
+
+
 static func _mix_dict(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 	var out := {}
 	for k: Variant in b.keys():
 		var vb: Variant = b[k]
 		var va: Variant = a.get(k, vb)
-		if typeof(va) != typeof(vb):
+		if typeof(va) != typeof(vb) or k in SWITCH_KEYS:
 			out[k] = vb if t >= 0.5 else va
 			continue
 		match typeof(vb):

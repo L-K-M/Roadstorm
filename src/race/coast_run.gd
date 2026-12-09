@@ -67,6 +67,9 @@ signal checkpoint_reached(extension: float)
 
 var stage: Stage
 var previous: Stage
+## The road not taken at the last fork, kept in view (with its traffic) until
+## the player is KEEP_PREVIOUS metres into the chosen one.
+var passed: Stage
 ## The two stages ahead, [left, right]; empty on the last level.
 var branches: Array[Stage] = []
 ## [level, index] of every stage driven, in order.
@@ -251,11 +254,31 @@ func _stage_time(st: Stage) -> float:
 
 
 func _enter_branch(side: int) -> void:
+	_switch_to_branch(side)
+	route.push_back([stage.level, stage.index])
+	splits.push_back(race_time)
+	if player.ai != null and stage.line != null:
+		player.ai = AIDriver.new(stage.line, player.ai.skill, 0.0, 0.0)
+	var ext := _stage_time(stage)
+	time_left += ext
+	checkpoint_reached.emit(ext)
+	if hud != null:
+		hud.flash_message("CHECKPOINT", 2.6, UiKit.SIGNAL, "TIME +%.1f" % ext)
+	_request_branches()
+
+
+## Moves the player (and the scene's idea of "current") onto the branch on
+## `side`. The checkpoint, clock and route are the caller's business.
+func _switch_to_branch(side: int) -> void:
 	var next: Stage = branches[0 if side < 0 else 1]
 	var other: Stage = branches[1 if side < 0 else 0]
 	_upload_now(next)
-	_drop_stage(other)
 	_drop_stage(previous)
+	_drop_stage(passed)
+	passed = other if other.built else null
+	if passed == null:
+		_drop_stage(other)
+	branches.clear()
 	_blend_from = _current_look()
 	_blend_t = 0.0
 	if stage.ground != null:
@@ -267,19 +290,9 @@ func _enter_branch(side: int) -> void:
 	theme = stage.theme
 	if stage.ground != null:
 		stage.ground.visible = true
-	route.push_back([stage.level, stage.index])
-	splits.push_back(race_time)
 	var b := player.body
 	b.road_index = path.project(b.pos, 0, b.hit)
 	player.node.lights_on = theme.get("night", false)
-	if player.ai != null and stage.line != null:
-		player.ai = AIDriver.new(stage.line, player.ai.skill, 0.0, 0.0)
-	var ext := _stage_time(stage)
-	time_left += ext
-	checkpoint_reached.emit(ext)
-	if hud != null:
-		hud.flash_message("CHECKPOINT", 2.6, UiKit.SIGNAL, "TIME +%.1f" % ext)
-	_request_branches()
 
 
 func _current_look() -> Dictionary:
@@ -320,12 +333,20 @@ func _spawn_player() -> void:
 func step_simulation() -> void:
 	super.step_simulation()
 	_traffic_tick(TICK)
+	# The line comes first: reaching a fork or the goal on the tick the clock
+	# runs out counts.
+	if phase == Phase.RACING:
+		_check_stage_end()
 	if phase == Phase.RACING:
 		_clock_tick(TICK)
-		_check_stage_end()
+	elif time_up:
+		_roll_on()
 	if previous != null and player.body.hit.s > KEEP_PREVIOUS:
 		_drop_stage(previous)
 		previous = null
+	if passed != null and player.body.hit.s > KEEP_PREVIOUS:
+		_drop_stage(passed)
+		passed = null
 	for v in traffic:
 		if v.stage != null:
 			v.node.capture()
@@ -367,9 +388,11 @@ func _finish_controls(dt: float) -> CarBody.Controls:
 		_finish_driver = TrafficDriver.new(path, clampf(b.hit.lat, -5.6, 5.6), maxf(b.forward_speed, 0.0))
 	_finish_driver.path = path
 	_finish_driver.cruise = maxf(_finish_driver.cruise - _finish_decel * dt, 0.0)
-	# Always stop before the road runs out.
-	var room := maxf(path.length - b.hit.s - 8.0, 0.0)
-	_finish_driver.cruise = minf(_finish_driver.cruise, sqrt(2.0 * 10.0 * room))
+	# Always stop before the road runs out. A fork is not the end of the road:
+	# the car rolls on into the branch (_roll_on).
+	if StageGenerator.is_final(stage.level):
+		var room := maxf(path.length - b.hit.s - 8.0, 0.0)
+		_finish_driver.cruise = minf(_finish_driver.cruise, sqrt(2.0 * 10.0 * room))
 	var c := _finish_driver.think(b, [])
 	c.throttle = minf(c.throttle, 0.4)
 	return c
@@ -392,6 +415,19 @@ func _check_stage_end() -> void:
 		return
 	if b.hit.s >= stage.path.length - 0.6:
 		_enter_branch(-1 if b.hit.lat < 0.0 else 1)
+
+
+## After TIME UP the car coasts to a stop; if it reaches a fork first it
+## rolls on into the branch on its side instead of sliding off the end of
+## the road. No checkpoint, time or route entry.
+func _roll_on() -> void:
+	var b := player.body
+	if StageGenerator.is_final(stage.level) or branches.size() != 2:
+		return
+	if b.hit.s < stage.path.length - 0.6:
+		return
+	_switch_to_branch(-1 if b.hit.lat < 0.0 else 1)
+	_finish_driver = null
 
 
 func _clock_tick(dt: float) -> void:
