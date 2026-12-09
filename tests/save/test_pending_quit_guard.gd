@@ -8,7 +8,7 @@ const MENU := preload("res://scenes/main_menu.tscn")
 const PendingResults := preload("res://src/save/pending_result_store.gd")
 const Session := preload("res://src/save/profile_session.gd")
 const Store := preload("res://src/save/profile_store.gd")
-const MIN_CHECKS := 10
+const MIN_CHECKS := 18
 ## Literal rather than the menu constant, so the old menu fails a check
 ## instead of failing to parse.
 const CONFIRM_TEXT := "Quit and Lose Unsaved Result"
@@ -52,6 +52,23 @@ func _run() -> void:
 		# now and override that code before the frame ends.
 		_finish()
 		return
+	AppQuit.install(self)
+	await process_frame
+	var quit_handler := root.get_node("AppQuit") as AppQuit
+	quit_handler.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	var dialog := quit_handler.get_node_or_null("PendingResultQuit") as ConfirmationDialog
+	_check(not quit_handler._requested and PendingResults.has_pending(), "system close keeps the pending result")
+	_check(dialog != null and dialog.visible, "system close shows the confirmation from any scene")
+	if dialog == null:
+		_finish()
+		return
+	quit_handler.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	_check(not quit_handler._requested and dialog.visible, "repeat system close cannot confirm")
+	dialog.get_cancel_button().pressed.emit()
+	await process_frame
+	_check(not dialog.visible and PendingResults.has_pending(), "cancel keeps the result and dismisses the prompt")
+	quit_handler.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	_check(dialog.visible, "a later close offers the choice again")
 	menu._on_pending_export_pressed()
 	_check(PendingResults.has_pending() and menu._quit_button.text == quit_text, "another pending action disarms Quit")
 	menu._on_quit_pressed()
@@ -65,20 +82,30 @@ func _run() -> void:
 	menu._on_pending_discard_pressed()
 	_check(not PendingResults.has_pending() and digest != "", "confirmed discard clears the result")
 	_check(menu._quit_button.text == quit_text, "Quit returns to normal once nothing is pending")
+	dialog.get_ok_button().pressed.emit()
+	await process_frame
+	_check(not quit_handler._requested, "confirmation for a cleared result does not quit")
 	if intentional_failure:
 		_check(false, "deliberate failure probe")
 	current_scene = null
 	menu.queue_free()
 	await process_frame
 	await create_timer(0.5).timeout
-	_finish()
+	var renewed := PendingResults.register(frozen.record, "write_failed", "injected again")
+	_check(renewed.ok, "a pending result can be offered for explicit quit")
+	quit_handler.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	dialog.get_ok_button().pressed.emit()
+	await process_frame
+	_check(quit_handler._requested, "Quit Anyway enters the ordinary shutdown path")
+	_finish(quit_handler._requested)
 
 
-func _finish() -> void:
+func _finish(shutdown_requested := false) -> void:
 	_remove_tree(ProjectSettings.globalize_path(_folder))
 	var passed := _failures.is_empty() and _checks >= MIN_CHECKS
 	print("PENDING_QUIT_GUARD ", JSON.stringify({"pass": passed, "checks": _checks, "failed": _failures.size(), "failures": _failures}))
-	quit(0 if passed else 1)
+	if not passed or not shutdown_requested:
+		quit(0 if passed else 1)
 
 
 func _check(condition: bool, message: String) -> void:
