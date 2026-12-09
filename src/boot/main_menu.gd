@@ -830,7 +830,9 @@ func _refresh_career() -> void:
 	var rounds: Array[String] = []
 	for index in cup["course_ids"].size():
 		var course := _course_display_name_for(str(cup["course_ids"][index]))
-		if index < track.get("event_results", []).size():
+		if not active and not completed:
+			rounds.append(course)
+		elif index < track.get("event_results", []).size():
 			var places: Dictionary = track["event_results"][index]["classification"]
 			var place := (places["finish_order"] as Array).find(str(track.get("human_id", "human"))) + 1
 			rounds.append("R%d %s: done %d/8" % [index + 1, course, place])
@@ -867,17 +869,24 @@ func _refresh_career() -> void:
 		_career_button.text = "Locked"
 		_career_button.disabled = true
 	else:
-		lines.append("Not started: %s, %d laps each, AI preset %d/%d/%d (%s)." % ["; ".join(rounds), int(cup["laps"]), int(cup["career_ai_upgrades"]["engine"]), int(cup["career_ai_upgrades"]["tires"]), int(cup["career_ai_upgrades"]["chassis"]), physics["message"]])
-		_career_button.text = "Start %s" % str(cup["display_name"]) if bool(physics["ok"]) else "Pending: AI preset physics unavailable"
+		lines.append("%s. %d laps each." % [", then ".join(rounds), int(cup["laps"])])
+		var equipment: Array[String] = []
+		for category: String in CupCatalog.UPGRADE_CATEGORIES:
+			if int(upgrades[category]) > 0:
+				equipment.append("%s level %d" % [category, int(upgrades[category])])
+		lines.append("Rivals drive stock cars." if equipment.is_empty() else "Rivals use %s." % ", ".join(equipment))
+		if not bool(physics["ok"]):
+			lines.append("This cup needs rival upgrades that are unavailable.")
+		_career_button.text = "Start %s" % str(cup["display_name"]) if bool(physics["ok"]) else "Cup unavailable"
 		_career_button.disabled = not bool(physics["ok"])
 	if _guest:
-		lines.append("Guest is read-only. Career is unavailable.")
+		lines.append("Choose a saved profile to play Career.")
 		_career_button.disabled = true
-	if not _has_valid_profile and not _guest:
-		lines.append("Save a profile to start Career.")
-		_career_button.disabled = true
-	if _profile_write_refused or _profile_load_refused:
+	elif _profile_write_refused or _profile_load_refused:
 		lines.append("Resolve or restore the profile to continue Career.")
+		_career_button.disabled = true
+	elif not _has_valid_profile:
+		lines.append("Save a profile to start Career.")
 		_career_button.disabled = true
 	if not _career_refusal.is_empty():
 		lines.append(_career_refusal)

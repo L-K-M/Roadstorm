@@ -35,6 +35,11 @@ func _run() -> void:
 		_finish()
 		return
 	_check(menu._career_button.disabled, "Career waits for a saved profile")
+	var preview := menu._career_status.text
+	_check(preview.contains("Riviera Run, then Emerald Rally") and preview.contains("3 laps each") and preview.contains("stock cars"), "Coastal preview gives the schedule and rival equipment")
+	menu._select_profile_slot(0)
+	_check(menu._career_button.disabled and menu._career_status.text.contains("Choose a saved profile") and not menu._career_status.text.contains("restore"), "Guest gets profile selection guidance without a recovery warning")
+	menu._select_profile_slot(1)
 	_check(menu._career_note.text.contains("Classic Only"), "the menu states the Classic Only field explicitly")
 	menu._career_cup.select(3)
 	menu._refresh_career()
@@ -189,6 +194,7 @@ func _run() -> void:
 	_check(menu._career_replay_pending == COASTAL and menu._career_button.text.begins_with("Confirm replay") and menu.get_tree().current_scene == menu, "replay requires confirmation before replacing the completed track")
 	menu._career_cup.select(1)
 	menu._refresh_career()
+	_check(menu._career_status.text.contains("engine level 1"), "Highlands preview names the rivals' engine upgrade")
 	_check(not menu._career_button.disabled and menu._career_button.text == "Start Highlands Cup", "completed Coastal unlocks Highlands with real Engine preset physics")
 	menu._career_button.pressed.emit()
 	race = (await _await_scene(RACE)) as RaceWorld
@@ -235,7 +241,7 @@ func _run() -> void:
 				return
 		menu._career_cup.select(2)
 		menu._refresh_career()
-		_check(menu._career_button.disabled and menu._career_button.text.contains("physics unavailable"),
+		_check(menu._career_button.disabled and menu._career_button.text == "Cup unavailable" and menu._career_status.text.contains("rival upgrades that are unavailable"),
 			"Skyline unlocks but explains the pending Tires and Chassis preset")
 	_check(menu._race_graybox_button.text == "Quick Race" and menu._join_button.text == "Practice" and menu._time_attack_button.disabled == false, "Quick Race, Practice and Time Attack entries are untouched")
 	_finish()
