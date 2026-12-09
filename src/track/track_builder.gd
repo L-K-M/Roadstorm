@@ -494,6 +494,10 @@ func _profile_for(r: int, side: int) -> Array:
 		var d: float = pt[0]
 		if k >= 2:
 			d *= f
+		# Never past the ground this road owns: the minimum squeeze above
+		# would otherwise reach 2% of a 900 m profile (18 m) over a road
+		# beside it.
+		d = minf(d, maxf(avail, 0.0))
 		var rel: float = pt[1]
 		if k >= 2:
 			# A squeezed profile (inside of a bend, next to other road) keeps
