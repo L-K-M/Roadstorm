@@ -1487,8 +1487,7 @@ func _on_licenses_pressed() -> void:
 
 
 ## A pending result lives only in memory, so quitting would lose it. The
-## first press warns; a second press on the same result quits. Closing the
-## window is not intercepted.
+## first press warns; a second press on the same result quits.
 func _on_quit_pressed() -> void:
 	var digest := PendingResults.pending_digest()
 	if not digest.is_empty() and _quit_armed_digest != digest:

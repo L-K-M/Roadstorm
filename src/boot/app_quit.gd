@@ -26,7 +26,7 @@ extends Node
 ##
 ## The boot scene installs one instance and turns off
 ## SceneTree.auto_accept_quit, so a window close request (Cmd+Q on macOS
-## arrives as one) takes the same path. Every quit in src/ calls request().
+## arrives as one) checks for an unsaved result before starting the drain.
 
 const NODE_NAME := &"AppQuit"
 const DRAIN_TIMEOUT_MSEC := 500
@@ -45,6 +45,8 @@ var _freed_ids: Array[int] = []
 ## Weak references to the playbacks that must be released before quitting.
 var _playbacks: Array[WeakRef] = []
 var _sentinel: AudioStreamPlayer = null
+var _close_confirmation: ConfirmationDialog
+var _close_result_digest := ""
 
 
 ## Adds the quit handler to the root and routes window close requests through
@@ -88,7 +90,37 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_request_window_close()
+
+
+func _request_window_close() -> void:
+	if _requested:
+		return
+	var digest := PendingResultStore.pending_digest()
+	if digest.is_empty():
 		_begin(0)
+		return
+	if _close_confirmation == null:
+		_close_confirmation = ConfirmationDialog.new()
+		_close_confirmation.name = "PendingResultQuit"
+		_close_confirmation.title = "Unsaved Race Result"
+		_close_confirmation.dialog_text = "Quitting will lose your unsaved race result.\nKeep the game open to retry the save or export a copy."
+		_close_confirmation.ok_button_text = "Quit Anyway"
+		_close_confirmation.cancel_button_text = "Keep Open"
+		_close_confirmation.confirmed.connect(_confirm_window_close)
+		_close_confirmation.canceled.connect(func() -> void: _close_result_digest = "")
+		add_child(_close_confirmation)
+	if _close_confirmation.visible:
+		return
+	_close_result_digest = digest
+	_close_confirmation.popup_centered()
+	_close_confirmation.get_cancel_button().grab_focus()
+
+
+func _confirm_window_close() -> void:
+	if not _close_result_digest.is_empty() and _close_result_digest == PendingResultStore.pending_digest():
+		_begin(0)
+	_close_result_digest = ""
 
 
 func _begin(exit_code: int) -> void:
