@@ -156,6 +156,7 @@ func _spawn_field() -> void:
 		if not is_player or autopilot:
 			var skill := _skill_for(slot, total, difficulty, rng)
 			e.ai = AIDriver.new(line, skill, rng.randf_range(-1.2, 1.2), rng.randf() * TAU)
+			body.brake_drift = false
 		entrants.push_back(e)
 		if is_player:
 			player = e

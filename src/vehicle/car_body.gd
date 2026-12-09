@@ -20,6 +20,9 @@ const REVERSE_MAX := 9.0
 const IDLE_RPM := 900.0
 const REDLINE_RPM := 7600.0
 const SHIFT_TIME := 0.16
+## Yaw correction per radian of slip while gripping, 1/s.
+const GRIP_STABILITY := 3.0
+const DRIFT_CARRY_SCALE := 0.7
 
 class Controls:
 	extends RefCounted
@@ -77,6 +80,9 @@ var forward_speed := 0.0
 var lateral_speed := 0.0
 ## Seconds the car has been nearly stopped against something.
 var stuck_time := 0.0
+## Whether a quick brake stab while steering starts a drift. Off for AI and
+## traffic, whose braking in corners is not meant as a drift request.
+var brake_drift := true
 
 var _stop_time := 0.0
 var _brake_hold := 0.0
@@ -200,9 +206,9 @@ func step(dt: float, c: Controls, path: RoadPath) -> void:
 	var drift_lat := a_lat
 	if drifting:
 		var into := steer * drift_dir
-		var angle := spec.drift_angle * (0.8 + 0.45 * maxf(into, 0.0))
-		if into < -0.4:
-			angle *= 0.35
+		# The angle follows the stick: steer into the turn to hold or widen
+		# the drift, centre the stick to let it straighten out.
+		var angle := spec.drift_angle * clampf(0.15 + 1.05 * into, 0.0, 1.25)
 		if c.handbrake:
 			angle *= 1.3
 		var desired := drift_dir * deg_to_rad(angle)
@@ -212,15 +218,19 @@ func step(dt: float, c: Controls, path: RoadPath) -> void:
 		response *= 0.8
 	else:
 		yaw_target = clampf(yaw_target, -yaw_limit, yaw_limit)
+		# Gripping: the nose leads the velocity by a few degrees at the
+		# limit; this keeps that slip angle bounded instead of building up.
+		yaw_target -= nose * GRIP_STABILITY
 	if not grounded:
 		yaw_target = yaw_rate
 	yaw_rate = lerpf(yaw_rate, yaw_target, 1.0 - exp(-response * dt))
+	# World velocity before the car rotates: the body turns, the velocity
+	# does not, and only the tyres pull it back in line below.
+	var hv := fwd * v_f + rgt * v_l
 	heading = wrapf(heading + yaw_rate * dt, -PI, PI)
 
-	# Re-express velocity in the new heading and let the tyres pull it in line.
 	fwd = forward()
 	rgt = right()
-	var hv := fwd * v_f + rgt * v_l
 	v_f = hv.x * fwd.x + hv.z * fwd.z
 	v_l = hv.x * rgt.x + hv.z * rgt.z
 	if grounded:
@@ -231,7 +241,9 @@ func step(dt: float, c: Controls, path: RoadPath) -> void:
 		v_l = move_toward(v_l, 0.0, lat_grip * dt)
 		var removed := before - absf(v_l)
 		if drifting and v_f > 0.0:
-			v_f += removed * spec.drift_carry
+			# Part of the scrubbed sideways speed carries on forward, so a
+			# drift costs little speed; never more than driving straight.
+			v_f += removed * spec.drift_carry * DRIFT_CARRY_SCALE
 		# Tyre scrub while sliding.
 		v_f -= signf(v_f) * absf(v_l) * 0.25 * dt
 	vel = Vector3(fwd.x * v_f + rgt.x * v_l, 0.0, fwd.z * v_f + rgt.z * v_l)
@@ -350,7 +362,7 @@ func _update_drift(dt: float, c: Controls, v_f: float, nose: float) -> void:
 	var spd := absf(v_f)
 	if not drifting:
 		# Brake tap: a short stab of the brake while steering hard at speed.
-		if c.brake > 0.5:
+		if c.brake > 0.5 and brake_drift:
 			_brake_hold += dt
 			_brake_tap_ready = _brake_hold < 0.45 and spd > 26.0 and absf(steer) > 0.45
 		else:

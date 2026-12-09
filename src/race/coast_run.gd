@@ -312,6 +312,7 @@ func _spawn_player() -> void:
 	e.node = node
 	if autopilot:
 		e.ai = AIDriver.new(stage.line, 0.97, 0.0, 0.0)
+		body.brake_drift = false
 	entrants.push_back(e)
 	player = e
 
@@ -440,6 +441,7 @@ func _spawn_traffic() -> void:
 		var v := Vehicle.new()
 		v.body = CarBody.new()
 		v.body.setup(spec, path.frame_at(0.0, 0.0), path)
+		v.body.brake_drift = false
 		v.node = CarNode.new()
 		add_child(v.node)
 		v.node.setup(v.body, spec.liveries[(i * 5 + 1) % spec.liveries.size()], 0)
