@@ -424,6 +424,14 @@ func _resolve_barriers() -> void:
 		pen = lim_l - hit.lat
 	else:
 		return
+	barrier_contact(n, pen, hit.fwd)
+
+
+## Answers a barrier hit: moves the car `pen` metres back out along `n` (the
+## horizontal direction into the barrier), bounces and scrubs the speed into
+## it, and turns the nose toward `along` (the barrier's direction). A zero
+## `along` (a head-on hit on the end of a barrier) leaves the heading alone.
+func barrier_contact(n: Vector3, pen: float, along: Vector3) -> void:
 	pos -= n * pen
 	var vn := vel.dot(n)
 	if vn <= 0.0:
@@ -435,10 +443,14 @@ func _resolve_barriers() -> void:
 	var scrub := clampf(angle * 1.1, 0.02, 0.85)
 	vel *= 1.0 - scrub
 	impact = vn
-	impact_point = pos + n * half
+	# The point of the body's outline that meets the barrier.
+	var reach := absf(n.dot(forward())) * spec.length * 0.5 + absf(n.dot(right())) * spec.width * 0.5
+	impact_point = pos + n * reach
 	scraping = 1.0
+	if along == Vector3.ZERO:
+		yaw_rate *= 0.5
+		return
 	# Turn the nose to run along the barrier.
-	var along := hit.fwd
 	var along_h := atan2(along.x, -along.z)
 	var fwd_dot := forward().dot(Vector3(along.x, 0.0, along.z).normalized())
 	if fwd_dot < 0.0:

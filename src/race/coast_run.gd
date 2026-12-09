@@ -32,6 +32,10 @@ const LIGHT_BLEND_TIME := 6.0
 const CHUNKS_PER_FRAME := 6
 const FINISH_DECEL := 9.0
 const TIME_UP_DECEL := 5.0
+## A car that reaches the blunt front of a fork divider with more than this
+## much of its width (metres) in line with it stops against it; less and it
+## glances off to the side.
+const NOSE_CLIP := 0.5
 
 class Stage:
 	extends RefCounted
@@ -89,6 +93,8 @@ var _blend_from: Dictionary
 var _blend_t := 1.0
 var _rng := RandomNumberGenerator.new()
 var _finish_driver: TrafficDriver
+## Run distance when the player finished (see distance()).
+var _finish_distance := 0.0
 var _finish_decel := FINISH_DECEL
 ## Worker task that lays out and generates both branches.
 var _branch_task := -1
@@ -370,9 +376,30 @@ func _drive_tick(dt: float) -> void:
 	# The road starts here: no reversing back into the previous stage.
 	if b.hit.s < 1.0 and b.vel.dot(b.hit.fwd) < 0.0:
 		b.vel -= b.hit.fwd * b.vel.dot(b.hit.fwd)
+	_nose_contact(b)
 	if b.impact > 4.0:
 		camera.add_shake(clampf(b.impact / 20.0, 0.1, 0.8))
 	_update_progress(player)
+
+
+## The divider up the middle of the fork flare (StageGenerator.NOSE_LENGTH):
+## the car glances off its sides, or stops when it runs square into its
+## blunt front.
+func _nose_contact(b: CarBody) -> void:
+	if StageGenerator.is_final(stage.level):
+		return
+	var into := b.hit.s - (stage.path.length - StageGenerator.NOSE_LENGTH)
+	if into < -b.spec.length * 0.5:
+		return
+	var overlap := b.spec.width * 0.5 + StageGenerator.nose_half_width(into) - absf(b.hit.lat)
+	if overlap <= 0.0:
+		return
+	var fwd := Vector3(b.hit.fwd.x, 0.0, b.hit.fwd.z).normalized()
+	if into < 0.0 and overlap > NOSE_CLIP:
+		b.barrier_contact(fwd, into + b.spec.length * 0.5, Vector3.ZERO)
+		return
+	var side := 1.0 if b.hit.lat >= 0.0 else -1.0
+	b.barrier_contact(-b.hit.right_h * side, overlap, fwd)
 
 
 func _steer_autopilot_to_fork() -> void:
@@ -385,7 +412,12 @@ func _steer_autopilot_to_fork() -> void:
 func _finish_controls(dt: float) -> CarBody.Controls:
 	var b := player.body
 	if _finish_driver == null:
-		_finish_driver = TrafficDriver.new(path, clampf(b.hit.lat, -5.6, 5.6), maxf(b.forward_speed, 0.0))
+		var lane := clampf(b.hit.lat, TRAFFIC_LANES[0], TRAFFIC_LANES[3])
+		if not StageGenerator.is_final(stage.level):
+			# Coast past the fork divider, not into its front.
+			var side := 1.0 if lane >= 0.0 else -1.0
+			lane = side * maxf(absf(lane), TRAFFIC_LANES[2])
+		_finish_driver = TrafficDriver.new(path, lane, maxf(b.forward_speed, 0.0))
 	_finish_driver.path = path
 	_finish_driver.cruise = maxf(_finish_driver.cruise - _finish_decel * dt, 0.0)
 	# Always stop before the road runs out. A fork is not the end of the road:
@@ -436,6 +468,7 @@ func _clock_tick(dt: float) -> void:
 		return
 	time_left = 0.0
 	time_up = true
+	_finish_distance = distance()
 	_finish_decel = TIME_UP_DECEL
 	player.finished = true
 	player.finish_time = race_time
@@ -447,6 +480,7 @@ func _clock_tick(dt: float) -> void:
 
 func _reach_goal() -> void:
 	reached_goal = true
+	_finish_distance = distance()
 	splits.push_back(race_time)
 	player.finished = true
 	player.finish_time = race_time
@@ -459,7 +493,11 @@ func _reach_goal() -> void:
 
 
 ## Run distance covered so far, metres.
+## Frozen at the finish: the roll-on after TIME UP or the goal is not
+## distance driven.
 func distance() -> float:
+	if player.finished:
+		return _finish_distance
 	return player.progress - START_SPOT
 
 

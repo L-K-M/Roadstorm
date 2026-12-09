@@ -1,19 +1,28 @@
 extends Node
 ## Edge cases around the end of a Coast Run stage, driven on autopilot:
 ## the clock running out on the tick the car reaches a fork or the goal,
-## the clock running out just before a fork, and the sky blend between
-## stage looks.
+## the clock running out before a fork, a car driven at the divider in the
+## middle of a fork, and the sky blend between stage looks.
 
 const TICK := RaceWorld.TICK
 const MAX_TICKS := 60 * 60 * 8
+## Furthest a car may move in a tick beyond what its speed carries it:
+## anything more is a jump, not driving.
+const MAX_JUMP := 0.5
 
 var _finished := 0
+var _checkpoints := 0
+## Largest per-tick move beyond the car's speed seen by _step().
+var _jump := 0.0
 
 
 func run(_args: PackedStringArray) -> int:
 	var failures := _blend()
 	failures += _time_up_on_fork_tick()
 	failures += _time_up_before_fork()
+	failures += _time_up_centred()
+	failures += _nose_head_on()
+	failures += _nose_glance()
 	failures += _time_up_on_goal_tick()
 	print("coast_edges: %s" % ("PASS" if failures == 0 else "%d failures" % failures))
 	return failures
@@ -70,19 +79,112 @@ func _time_up_before_fork() -> int:
 	if not ok:
 		return _fail(run, "before fork: never reached the fork")
 	var speed := run.player.body.speed
-	run.time_left = 0.001
-	for i in 60 * 30:
-		run.step_simulation()
-	var b := run.player.body
-	var failures := 0
-	var on_road := absf(b.hit.lat) <= b.hit.half_width and b.hit.s < run.stage.path.length - 1.0
-	if _finished != 1 or not on_road or b.speed > 0.5:
-		print("FAIL before fork: %d finishes, stopped at s %.0f of %.0f, lat %.1f (road half width %.1f), speed %.1f" % [
-			_finished, b.hit.s, run.stage.path.length, b.hit.lat, b.hit.half_width, b.speed])
-		failures += 1
-	else:
+	var failures := _coast_down(run, "before fork")
+	if failures == 0:
+		var b := run.player.body
 		print("before fork: time up at %.0f m/s, stopped on '%s' at s %.0f, lat %.1f" % [
 			speed, run.stage.def.name, b.hit.s, b.hit.lat])
+	run.queue_free()
+	return failures
+
+
+## The clock runs out with the car in the middle of the road 200 m before a
+## fork: it coasts past the divider onto a branch without jumping sideways.
+func _time_up_centred() -> int:
+	var run := _new_run("LLLL")
+	var ok := _drive_until(run, func() -> bool: return run.to_stage_end() < 400.0)
+	if not ok:
+		return _fail(run, "centred: never reached the fork")
+	_place(run, 200.0, 0.0, 50.0)
+	var failures := _coast_down(run, "centred")
+	if failures == 0:
+		var b := run.player.body
+		print("centred: coasted past the divider onto '%s', stopped at s %.0f, lat %.1f" % [
+			run.stage.def.name, b.hit.s, b.hit.lat])
+	run.queue_free()
+	return failures
+
+
+## Runs the clock out and coasts for 30 s. The car must roll on into the
+## branch and stop on its road, without a checkpoint, time, route entry or
+## split, with the distance frozen at TIME UP and without jumping sideways.
+func _coast_down(run: CoastRun, what: String) -> int:
+	var level := run.stage.level
+	var route := run.route.size()
+	var splits := run.splits.size()
+	run.time_left = 0.001
+	_step(run)
+	var dist := run.distance()
+	for i in 60 * 30:
+		_step(run)
+	var b := run.player.body
+	var on_road := absf(b.hit.lat) <= b.hit.half_width and b.hit.s < run.stage.path.length - 1.0
+	var problems: Array[String] = []
+	if _finished != 1:
+		problems.push_back("%d finishes" % _finished)
+	if run.stage.level != level + 1:
+		problems.push_back("on level %d, not rolled on from %d" % [run.stage.level, level])
+	if not on_road or b.speed > 0.5:
+		problems.push_back("stopped at s %.0f of %.0f, lat %.1f (half width %.1f), speed %.1f" % [
+			b.hit.s, run.stage.path.length, b.hit.lat, b.hit.half_width, b.speed])
+	if _checkpoints != 0 or run.time_left != 0.0 or run.route.size() != route or run.splits.size() != splits:
+		problems.push_back("%d checkpoints, %.1f s left, route %d -> %d, splits %d -> %d after TIME UP" % [
+			_checkpoints, run.time_left, route, run.route.size(), splits, run.splits.size()])
+	if absf(run.distance() - dist) > 0.01:
+		problems.push_back("distance went from %.1f to %.1f m after TIME UP" % [dist, run.distance()])
+	if _jump > MAX_JUMP:
+		problems.push_back("jumped %.2f m in one tick" % _jump)
+	if problems.is_empty():
+		return 0
+	print("FAIL %s: %s" % [what, ", ".join(problems)])
+	return 1
+
+
+## Driven square at the front of the fork divider: the car stops against it,
+## still on the stage, without jumping sideways onto a branch.
+func _nose_head_on() -> int:
+	var run := _new_run("LLLL")
+	var ok := _drive_until(run, func() -> bool: return run.to_stage_end() < 300.0)
+	if not ok:
+		return _fail(run, "head-on: never reached the fork")
+	var level := run.stage.level
+	_place(run, StageGenerator.NOSE_LENGTH + 60.0, 0.0, 40.0)
+	for i in 60 * 4:
+		_step(run)
+	var b := run.player.body
+	var tip := run.stage.path.length - StageGenerator.NOSE_LENGTH
+	var failures := 0
+	if run.stage.level != level or b.hit.s > tip or b.speed > 5.0 or _jump > MAX_JUMP:
+		print("FAIL head-on: level %d -> %d, s %.1f (divider front at %.1f), speed %.1f, jumped %.2f m" % [
+			level, run.stage.level, b.hit.s, tip, b.speed, _jump])
+		failures += 1
+	else:
+		print("head-on: stopped %.1f m short of the divider front" % (tip - b.hit.s))
+	run.queue_free()
+	return failures
+
+
+## Driven just off the middle: the car slides along the widening divider
+## onto the right-hand road and through the checkpoint, without a jump.
+func _nose_glance() -> int:
+	var run := _new_run("LLLL")
+	var ok := _drive_until(run, func() -> bool: return run.to_stage_end() < 300.0)
+	if not ok:
+		return _fail(run, "glance: never reached the fork")
+	var level := run.stage.level
+	var route := run.route.size()
+	_place(run, StageGenerator.NOSE_LENGTH + 60.0, 1.7, 40.0)
+	for i in 60 * 4:
+		_step(run)
+	var b := run.player.body
+	var inside := b.hit.lat >= -(b.hit.wall_l - b.spec.width * 0.5) - 0.01 and b.hit.lat <= b.hit.wall_r - b.spec.width * 0.5 + 0.01
+	var failures := 0
+	if run.stage.level != level + 1 or run.stage.side != 1 or run.route.size() != route + 1 or not inside or _jump > MAX_JUMP:
+		print("FAIL glance: level %d -> %d (side %d), route %d -> %d, lat %.2f, jumped %.2f m" % [
+			level, run.stage.level, run.stage.side, route, run.route.size(), b.hit.lat, _jump])
+		failures += 1
+	else:
+		print("glance: slid off the divider onto the right road, largest move beyond speed %.2f m" % _jump)
 	run.queue_free()
 	return failures
 
@@ -117,8 +219,32 @@ func _new_run(route: String) -> CoastRun:
 	run.set_process(false)
 	add_child(run)
 	_finished = 0
+	_checkpoints = 0
+	_jump = 0.0
 	run.player_finished.connect(func(_place: int) -> void: _finished += 1)
+	run.checkpoint_reached.connect(func(_ext: float) -> void: _checkpoints += 1)
 	return run
+
+
+## Puts the player `before_end` metres before the end of the stage at `lat`,
+## pointing down the road at `speed`, with nobody driving (no input).
+static func _place(run: CoastRun, before_end: float, lat: float, speed: float) -> void:
+	var b := run.player.body
+	var p := run.stage.path
+	b.setup(b.spec, p.frame_at(p.length - before_end, lat), p)
+	b.vel = b.forward() * speed
+	b.yaw_rate = 0.0
+	b.gear = b.max_gear()
+	run.player.ai = null
+
+
+## One tick, tracking the largest move beyond what the car's speed covers.
+func _step(run: CoastRun) -> void:
+	var b := run.player.body
+	var before := Vector2(b.pos.x, b.pos.z)
+	var reach := Vector2(b.vel.x, b.vel.z).length() * TICK
+	run.step_simulation()
+	_jump = maxf(_jump, (Vector2(b.pos.x, b.pos.z) - before).length() - reach)
 
 
 func _drive_until(run: CoastRun, cond: Callable) -> bool:

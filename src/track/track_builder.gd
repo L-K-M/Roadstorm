@@ -1014,6 +1014,8 @@ func _place_landmarks() -> void:
 				frame.origin = path.point_at(s, (wr2 - wl2) * 0.5)
 				mb.xform = frame
 				Props.fork_sign(mb, wl2 + wr2 - 2.0, String(lm.get("left", "")), String(lm.get("right", "")))
+			"fork_nose":
+				_emit_fork_nose(mb)
 			"grandstand":
 				var side := float(lm.get("side", 1))
 				var wall := path.wall_l[i] if side < 0.0 else path.wall_r[i]
@@ -1034,6 +1036,52 @@ func _place_landmarks() -> void:
 				mb.xform = Transform3D(basis, p)
 				_emit_prop(mb, kind, lrng)
 		mb.xform = Transform3D.IDENTITY
+
+
+## The divider up the middle of a fork flare (StageGenerator.NOSE_LENGTH up
+## to the end of the stage): a concrete wedge from a blunt, striped front to
+## the two inner barriers of the fork roads. CoastRun gives it its collision.
+func _emit_fork_nose(mb: MeshBuilder) -> void:
+	const H := 1.05
+	const SECTIONS := 10
+	const STRIPES := 4
+	var hazard: Array[Color] = [Color("f8d020"), Color("1a1a1a")]
+	var w: Dictionary = theme.wall
+	var face: Color = w.a if w.type == "concrete" else Color("b4b0a6")
+	var top := Vector3(0.0, H, 0.0)
+	var tip_s := path.length - StageGenerator.NOSE_LENGTH
+	var half := StageGenerator.NOSE_TIP_HALF
+	for j in STRIPES:
+		var a := path.point_at(tip_s, lerpf(-half, half, float(j) / float(STRIPES)))
+		var b := path.point_at(tip_s, lerpf(-half, half, float(j + 1) / float(STRIPES)))
+		mb.quad_raw(a, b, b + top, a + top, hazard[j % 2])
+	for k in SECTIONS:
+		var into0 := StageGenerator.NOSE_LENGTH * float(k) / float(SECTIONS)
+		var into1 := StageGenerator.NOSE_LENGTH * float(k + 1) / float(SECTIONS)
+		var w0 := StageGenerator.nose_half_width(into0)
+		var w1 := StageGenerator.nose_half_width(into1)
+		var l0 := path.point_at(tip_s + into0, -w0)
+		var l1 := path.point_at(tip_s + into1, -w1)
+		var r0 := path.point_at(tip_s + into0, w0)
+		var r1 := path.point_at(tip_s + into1, w1)
+		# Yellow and black bands on the first section warn of the point.
+		var col := face
+		if k == 0:
+			for j in STRIPES:
+				var a := float(j) / float(STRIPES)
+				var b := float(j + 1) / float(STRIPES)
+				var band := hazard[j % 2]
+				var la := l0.lerp(l1, a)
+				var lb := l0.lerp(l1, b)
+				var ra := r0.lerp(r1, a)
+				var rb := r0.lerp(r1, b)
+				mb.quad_raw(la, la + top, lb + top, lb, band)
+				mb.quad_raw(ra, rb, rb + top, ra + top, band)
+		else:
+			col = face if k % 2 == 0 else face.darkened(0.08)
+			mb.quad_raw(l0, l0 + top, l1 + top, l1, col)
+			mb.quad_raw(r0, r1, r1 + top, r0 + top, col)
+		mb.quad_raw(l0 + top, r0 + top, r1 + top, l1 + top, face.darkened(0.1))
 
 
 # --- Ground and sea ---------------------------------------------------------

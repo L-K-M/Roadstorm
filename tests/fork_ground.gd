@@ -37,6 +37,9 @@ func _drive(route: String) -> int:
 			failures += _check(run)
 			if level >= route.length():
 				break
+	if level < route.length():
+		print("FAIL %s: reached level %d of %d in the time allowed" % [route, level, route.length()])
+		failures += 1
 	run.queue_free()
 	return failures
 

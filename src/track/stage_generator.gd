@@ -14,6 +14,15 @@ extends RefCounted
 const LEVELS := 5
 const FORK_OFFSET := 9.5
 const ROAD_WIDTH := 15.0
+## Shoulder between a fork road and its barrier on the side facing its
+## sibling, metres. The two inner barriers start 2 m apart at the fork.
+const FORK_INNER_SHOULDER := 1.0
+## Length of the divider that runs up the middle of the fork flare to the
+## start of the two inner barriers, metres. It widens from a blunt, striped
+## front (NOSE_TIP_HALF each side of the middle) to meet them, so a car is
+## steered off its sides onto one road or the other.
+const NOSE_LENGTH := 40.0
+const NOSE_TIP_HALF := 0.5
 ## The two roads out of a fork stay at least this far to their own side of
 ## the fork's axis (centreline, measured sideways from where the fork
 ## points), so they never cross or crowd each other. Each road's terrain
@@ -89,7 +98,7 @@ static func make(level: int, index: int, side: int, start: Transform3D) -> Dicti
 		length += 160.0
 	else:
 		# Peel away from the sibling road, then straighten up.
-		var inner := {"shoulder_r" if side < 0 else "shoulder_l": 1.0}
+		var inner := {"shoulder_r" if side < 0 else "shoulder_l": FORK_INNER_SHOULDER}
 		var turn := "L" if side < 0 else "R"
 		var back := "R" if side < 0 else "L"
 		segs.push_back([turn, PEEL_ANGLE, PEEL_RADIUS, inner])
@@ -197,6 +206,7 @@ static func make(level: int, index: int, side: int, start: Transform3D) -> Dicti
 		landmarks.push_back({"at": length - 250.0, "kind": "fork_sign",
 			"left": stage_name(level + 1, index), "right": stage_name(level + 1, index + 1)})
 		landmarks.push_back({"at": length - 40.0, "kind": "gantry", "label": "CHECKPOINT"})
+		landmarks.push_back({"at": length - NOSE_LENGTH, "kind": "fork_nose"})
 	if level == 0:
 		landmarks.push_back({"at": 70.0, "kind": "gantry", "label": "START"})
 	if row[3] in ["coast", "city"]:
@@ -283,6 +293,14 @@ class SideGuard:
 	func recovery(h: float, rng: RandomNumberGenerator) -> Array:
 		var a := rad_to_deg(angle_away(h))
 		return [clampf(-a + rng.randf_range(8.0, 25.0), 22.0, 90.0)]
+
+
+## Half width of the fork divider `into` metres past its front: NOSE_TIP_HALF
+## at the front, and at the end of the stage as wide as the gap between the
+## two inner barriers it meets.
+static func nose_half_width(into: float) -> float:
+	var full := FORK_OFFSET - ROAD_WIDTH * 0.5 - FORK_INNER_SHOULDER
+	return lerpf(NOSE_TIP_HALF, full, clampf(into / NOSE_LENGTH, 0.0, 1.0))
 
 
 ## Start transform of the branch on `side` of a stage that ended at `end`.

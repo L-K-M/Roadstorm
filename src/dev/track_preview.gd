@@ -39,6 +39,8 @@ func _ready() -> void:
 	var root := builder.build(_path, theme, options)
 	var t2 := Time.get_ticks_msec()
 	add_child(root)
+	if track_id.begins_with("stage:"):
+		_add_branches(def)
 	var tris := 0
 	for c in root.get_children():
 		if c is MeshInstance3D:
@@ -60,6 +62,30 @@ func _ready() -> void:
 		# The approach to the fork (or the goal) and the split itself.
 		_views[n - 2] = _path.length - 330.0
 		_views[n - 1] = _path.length - 90.0
+		_views.push_back(_path.length - 30.0)
+
+
+## Both roads out of a stage's fork, built as a Coast Run builds them, so the
+## views of the split show the junction.
+func _add_branches(def: Dictionary) -> void:
+	if StageGenerator.is_final(int(def.level)):
+		return
+	var end := _path.end_transform()
+	var paths: Array = []
+	var defs: Array = []
+	for side in [-1, 1]:
+		var lv := int(def.level) + 1
+		var idx := int(def.index) + (0 if side < 0 else 1)
+		var start := StageGenerator.branch_start(end, side)
+		var bd := StageGenerator.make(lv, idx, side, start)
+		defs.push_back(bd)
+		paths.push_back(StageGenerator.make_path(bd, start))
+	for k in 2:
+		var bd: Dictionary = defs[k]
+		var root := TrackBuilder.new().build(paths[k], StageGenerator.stage_theme(int(bd.level), int(bd.index)), {
+			"seed": 7, "landmarks": bd.landmarks, "obstacles": [_path, paths[1 - k]],
+			"start_line": false, "base_level": CoastRun.RUN_BASE})
+		add_child(root)
 
 
 func _process(_delta: float) -> void:
