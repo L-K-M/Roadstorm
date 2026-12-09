@@ -14,9 +14,9 @@ const START_SPOT := 40.0
 ## neighbouring stages meet the same horizon.
 const RUN_BASE := 0.0
 ## Reference pace for the time each stage grants, m/s by level. The
-## autopilot averages about 63 m/s with traffic, so it finishes with roughly
+## autopilot averages about 66 m/s with traffic, so it finishes with roughly
 ## 15% of the clock to spare; the first stage is the most forgiving.
-const PACE := [50.0, 53.0, 54.5, 55.5, 56.5]
+const PACE := [53.0, 56.0, 58.0, 59.0, 60.0]
 ## Pace multiplier by difficulty (easy, normal, hard).
 const DIFFICULTY_PACE := [0.88, 1.0, 1.06]
 ## Extra seconds on the first stage for the standing start.

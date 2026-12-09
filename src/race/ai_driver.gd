@@ -13,8 +13,23 @@ var catch_up := 1.0
 var lane_bias := 0.0
 var controls := CarBody.Controls.new()
 
-var _avoid := 0.0
+## Clearance kept beside a car being passed, beyond both half widths.
+const PASS_MARGIN := 0.9
+## Seconds a pass keeps its side after the blocker drops out of view.
+const PASS_HOLD := 0.9
+## How fast (per second, 0..1) the car moves from its line to the pass
+## position; a sudden full swerve at speed slides the car into the wall.
+const PASS_EASE := 2.5
+
+## Lateral position to pass at, and how far (0..1) the car has moved from its
+## line toward it.
+var _avoid_lat := 0.0
+var _avoid_mix := 0.0
+## Side of the blocker the car passes on (-1 left, 1 right, 0 none).
+var _avoid_side := 0.0
 var _avoid_hold := 0.0
+## Speed of a blocker that cannot be passed on either side, else INF.
+var _follow_speed := INF
 var _stuck := 0.0
 var _reverse_time := 0.0
 var _wobble := 0.0
@@ -56,7 +71,8 @@ func think(car: CarBody, others: Array, dt: float) -> CarBody.Controls:
 	var look := clampf(absf(v) * 0.42 + 7.0, 9.0, 34.0)
 	var target_s := s + look
 	var hw := path.half_width[path.sample_index_at(target_s)]
-	var lat_target := line.offset_at(target_s) + lane_bias + _avoid + sin(_wobble * 0.37 + _phase) * 0.4
+	var line_lat := line.offset_at(target_s) + lane_bias
+	var lat_target := lerpf(line_lat, _avoid_lat, _avoid_mix) + sin(_wobble * 0.37 + _phase) * 0.4
 	lat_target = clampf(lat_target, -hw + 1.3, hw - 1.3)
 	var target := path.point_at(target_s, lat_target)
 	var to := target - car.pos
@@ -72,7 +88,7 @@ func think(car: CarBody, others: Array, dt: float) -> CarBody.Controls:
 	var authority := maxf(minf(kin_max, car.spec.grip * 1.25 / spd), 0.05)
 	c.steer = clampf(spd * k / authority, -1.0, 1.0)
 
-	var want := line.min_speed_ahead(s, maxf(v * 0.6, 10.0)) * skill * catch_up
+	var want := minf(line.min_speed_ahead(s, maxf(v * 0.6, 10.0)) * skill * catch_up, _follow_speed)
 	if v < want - 1.0:
 		c.throttle = 1.0
 	elif v > want + 1.5:
@@ -89,6 +105,7 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 	_avoid_hold -= dt
 	var best_gap := INF
 	var block_lat := 0.0
+	var block: CarBody = null
 	for o: CarBody in others:
 		if o == car:
 			continue
@@ -105,13 +122,30 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 		if gap < best_gap:
 			best_gap = gap
 			block_lat = o.hit.lat
-	if best_gap < INF:
-		var hw := car.hit.half_width
-		var room_left := block_lat + hw
-		var room_right := hw - block_lat
-		var want := 3.2 if room_right > room_left else -3.2
-		if _avoid_hold <= 0.0 or signf(want) != signf(_avoid):
-			_avoid = want
-		_avoid_hold = 0.9
-	elif _avoid_hold <= 0.0:
-		_avoid = move_toward(_avoid, 0.0, dt * 1.5)
+			block = o
+	_follow_speed = INF
+	if block == null:
+		if _avoid_hold <= 0.0:
+			_avoid_mix = move_toward(_avoid_mix, 0.0, dt * 0.5)
+			if _avoid_mix == 0.0:
+				_avoid_side = 0.0
+		return
+	# Pass beside the blocker on the side nearer the car (the smaller swerve),
+	# and keep that side for the rest of the pass so the car does not weave.
+	var hw := car.hit.half_width - 1.3
+	var clear := (car.spec.width + block.spec.width) * 0.5 + PASS_MARGIN
+	if _avoid_side == 0.0:
+		_avoid_side = 1.0 if car.hit.lat > block_lat else -1.0
+	var lat := block_lat + _avoid_side * clear
+	if absf(lat) > hw:
+		# No room on this side: try the other, else sit behind it.
+		var other := block_lat - _avoid_side * clear
+		if absf(other) <= hw:
+			_avoid_side = -_avoid_side
+			lat = other
+		else:
+			lat = clampf(lat, -hw, hw)
+			_follow_speed = maxf(block.forward_speed - 1.0, 0.0)
+	_avoid_lat = lat
+	_avoid_mix = move_toward(_avoid_mix, 1.0, dt * PASS_EASE)
+	_avoid_hold = PASS_HOLD

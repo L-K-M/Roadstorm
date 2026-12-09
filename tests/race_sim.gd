@@ -35,7 +35,7 @@ func run(args: PackedStringArray) -> int:
 			break
 	var ms := Time.get_ticks_msec() - t0
 	print("simulated %.1f s race time in %d ms (%.3f ms/tick)" % [world.race_time, ms, float(ms) / maxf(world.ticks, 1)])
-	print("track length %.0f m" % world.path.length)
+	print("track length %.0f m, car-to-car contacts %d" % [world.path.length, world.contacts])
 	var order := world.entrants.duplicate()
 	order.sort_custom(func(a, b): return a.place < b.place)
 	var failures := 0

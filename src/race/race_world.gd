@@ -56,6 +56,8 @@ var attract := false
 var finish_order: Array[Entrant] = []
 ## Simulation ticks since the race started (for tests).
 var ticks := 0
+## Car-to-car contacts harder than 2 m/s so far (for tests and tuning).
+var contacts := 0
 
 var _controls := CarBody.Controls.new()
 var _intro_cam_s := 0.0
@@ -276,6 +278,8 @@ func _drive_tick(dt: float) -> void:
 	for i in entrants.size():
 		for j in range(i + 1, entrants.size()):
 			var hit := entrants[i].body.collide(entrants[j].body)
+			if hit > 2.0:
+				contacts += 1
 			if hit > 2.0 and (entrants[i].is_player or entrants[j].is_player) and not attract:
 				camera.add_shake(clampf(hit / 18.0, 0.1, 0.6))
 				audio.bump(hit)
