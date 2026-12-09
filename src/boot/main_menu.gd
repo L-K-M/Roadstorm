@@ -867,7 +867,10 @@ func _refresh_career() -> void:
 		_career_button.text = "Locked"
 		_career_button.disabled = true
 	else:
-		lines.append("Not started: %s, %d laps each, AI preset %d/%d/%d (%s)." % ["; ".join(rounds), int(cup["laps"]), int(cup["career_ai_upgrades"]["engine"]), int(cup["career_ai_upgrades"]["tires"]), int(cup["career_ai_upgrades"]["chassis"]), physics["message"]])
+		# The physics message already embeds the engine preset level, so only
+		# append it when it says something the preset triple does not.
+		var physics_note := "" if bool(physics["ok"]) else " (%s)" % str(physics["message"])
+		lines.append("Not started: %s, %d laps each, AI preset %d/%d/%d%s." % ["; ".join(rounds), int(cup["laps"]), int(cup["career_ai_upgrades"]["engine"]), int(cup["career_ai_upgrades"]["tires"]), int(cup["career_ai_upgrades"]["chassis"]), physics_note])
 		_career_button.text = "Start %s" % str(cup["display_name"]) if bool(physics["ok"]) else "Pending: AI preset physics unavailable"
 		_career_button.disabled = not bool(physics["ok"])
 	if _guest:
@@ -1313,12 +1316,13 @@ func _on_race_graybox_pressed() -> void:
 		return
 	var course_id := _selected_course_id()
 	var car_id := _selected_car_id()
-	if not course_id.is_empty() and car_id.is_empty():
-		_car_status.visible = true
-		_car_status.text = "Race refused: no valid car selected"
-	if course_id.is_empty() or car_id.is_empty():
+	if course_id.is_empty():
 		_course_status.visible = true
 		_course_status.text = "Race refused: " + (_course_catalog_error if not _course_catalog_error.is_empty() else "no valid course selected")
+		return
+	if car_id.is_empty():
+		_car_status.visible = true
+		_car_status.text = "Race refused: no valid car selected"
 		return
 	if not _profile.get("unlocked_car_ids", []).has(car_id):
 		_car_status.visible = true
