@@ -6,10 +6,15 @@ extends Node
 ##   --race=<track>[,<car>] [--autopilot]           start a race directly (screenshots, playtests)
 ##   --coast[=<car>] [--autopilot] [--route=LRLR]   start a Coast Run directly
 ##   --gallery                                      every scenery prop on a grid
+##   --pixels                                       turn on arcade pixels for this run
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.has("--pixels"):
+		# Preview the arcade pixels option without saving it.
+		Game.settings.retro_pixels = true
+		Game.apply_settings()
 	for a in args:
 		if a.begins_with("--preview="):
 			var p := preload("res://src/dev/track_preview.gd").new()

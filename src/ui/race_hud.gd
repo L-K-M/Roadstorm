@@ -65,7 +65,7 @@ func _process(delta: float) -> void:
 	_message_time += delta
 	_lap_flash = maxf(_lap_flash - delta, 0.0)
 	var size := _draw.get_viewport_rect().size
-	var map_size := clampf(size.y * 0.3, 140.0, 260.0)
+	var map_size := size.y * 0.3
 	var map_w := map_size * (1.25 if world is CoastRun else 1.0)
 	_map.position = Vector2(24.0, size.y - map_size - 24.0)
 	_map.size = Vector2(map_w, map_size)

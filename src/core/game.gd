@@ -4,6 +4,8 @@ extends Node
 
 const SETTINGS_PATH := "user://settings.cfg"
 const RECORDS_PATH := "user://records.cfg"
+const BASE_SIZE := Vector2i(1280, 720)
+const RETRO_SIZE := Vector2i(640, 360)
 
 const SCREENS := {
 	"title": "res://src/ui/title_screen.gd",
@@ -95,6 +97,21 @@ func apply_settings() -> void:
 	if DisplayServer.get_name() != "headless" and DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
 	get_viewport().msaa_3d = Viewport.MSAA_4X if settings.msaa else Viewport.MSAA_DISABLED
+	_apply_pixels(settings.retro_pixels)
+
+
+## Arcade pixels: the whole picture renders at 640x360 and is scaled up
+## with hard pixel edges, like an early-90s arcade monitor.
+func _apply_pixels(on: bool) -> void:
+	var root := get_tree().root
+	if on:
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+		root.content_scale_size = RETRO_SIZE
+		root.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	else:
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		root.content_scale_size = BASE_SIZE
+		root.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
 
 
 func _set_bus_volume(bus_name: String, v: float) -> void:
