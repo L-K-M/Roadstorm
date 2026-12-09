@@ -85,7 +85,8 @@ func _on_draw() -> void:
 	if world is CoastRun:
 		_draw_coast(c, size, u, world as CoastRun)
 	else:
-		_draw_position(c, size, u, p)
+		if world.entrants.size() > 1:
+			_draw_position(c, size, u, p)
 		_draw_laps(c, size, u, p)
 	_draw_speed(c, size, u, p)
 	_draw_countdown(c, size, u)

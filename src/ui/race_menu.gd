@@ -50,7 +50,7 @@ func _build_pause() -> void:
 	UiKit.chain_focus([resume, restart, view, quit])
 	resume.pressed.connect(close_pause)
 	restart.pressed.connect(func() -> void: world.restart())
-	view.pressed.connect(func() -> void: world.camera.cycle_view())
+	view.pressed.connect(world.cycle_view)
 	quit.pressed.connect(func() -> void: world.quit_to_menu())
 	_pause.set_meta("first", resume)
 
@@ -88,6 +88,8 @@ func _on_player_finished(_place: int) -> void:
 
 
 func _show_results() -> void:
+	if _results_shown:
+		return
 	_results_shown = true
 	_results = Control.new()
 	_results.set_anchors_preset(Control.PRESET_FULL_RECT)

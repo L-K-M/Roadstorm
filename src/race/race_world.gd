@@ -165,6 +165,8 @@ func _spawn_field() -> void:
 		entrants.push_back(e)
 		if is_player:
 			player = e
+	# Grid order until the first racing tick sorts the field by progress.
+	_update_places()
 
 
 func _skill_for(slot: int, total: int, difficulty: int, rng: RandomNumberGenerator) -> float:
@@ -184,8 +186,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if attract:
 		return
 	if event.is_action_pressed("camera") and not get_tree().paused:
-		camera.cycle_view()
-		Game.settings.camera = camera.view
+		cycle_view()
 	elif event.is_action_pressed("pause") and phase != Phase.FINISHED:
 		_menu.open_pause()
 	elif phase == Phase.INTRO and (event.is_action_pressed("ui_accept") or event.is_action_pressed("accelerate")):
@@ -347,6 +348,12 @@ func _on_line_crossed(e: Entrant) -> void:
 				e.ai = AIDriver.new(line, 0.7, 0.0, 0.0)
 			_set_phase(Phase.FINISHED)
 			player_finished.emit(finish_order.size())
+
+
+## Next camera view, remembered for the next race.
+func cycle_view() -> void:
+	camera.cycle_view()
+	Game.settings.camera = camera.view
 
 
 func _update_places() -> void:

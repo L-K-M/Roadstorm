@@ -53,6 +53,9 @@ step compile_all -- --test=compile_all
 step handling -- --test=handling
 step input_drive -- --test=input_drive
 step stage_joins -- --test=stage_joins
+step race_rules -- --test=race_rules
+step menu_flow -- --test=menu_flow
+step coast_edges -- --test=coast_edges
 if [ "$quick" -eq 1 ]; then
   step race_palm_bay -- --test=race_sim palm_bay 1
   step coast_run -- --test=coast_sim LRRL

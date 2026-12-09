@@ -154,6 +154,8 @@ func goto(screen: String) -> void:
 	tw.tween_property(_fade, "color:a", 1.0, 0.22)
 	await tw.finished
 	_swap(screen)
+	# A pause opened on the old screen during the fade must not freeze the new one.
+	get_tree().paused = false
 	# Let the new screen build (track meshes) before fading in.
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -167,13 +169,30 @@ func show_first(screen: String) -> void:
 	_swap(screen)
 
 
+## Makes `node` the current screen, for developer entry points that build and
+## configure a screen themselves (--race, --coast). Leaving it through goto()
+## frees it like any other screen.
+func show_node(node: Node) -> void:
+	_replace_current(node)
+
+
+## Arcade pixels for this run only (--pixels); the saved setting is untouched.
+func preview_pixels() -> void:
+	_apply_pixels(true)
+
+
 func _swap(screen: String) -> void:
+	var script: GDScript = load(SCREENS[screen])
+	var node: Node = script.new()
+	node.name = screen.capitalize().replace(" ", "")
+	_replace_current(node)
+
+
+func _replace_current(node: Node) -> void:
 	if _current != null and is_instance_valid(_current):
 		_current.queue_free()
-	var script: GDScript = load(SCREENS[screen])
-	_current = script.new()
-	_current.name = screen.capitalize().replace(" ", "")
-	get_tree().root.add_child.call_deferred(_current)
+	_current = node
+	get_tree().root.add_child.call_deferred(node)
 
 
 func start_race() -> void:

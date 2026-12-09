@@ -16,9 +16,7 @@ func _ready() -> void:
 	if args.has("--perf-log"):
 		add_child(load("res://src/dev/perf_log.gd").new())
 	if args.has("--pixels"):
-		# Preview the arcade pixels option without saving it.
-		Game.settings.retro_pixels = true
-		Game.apply_settings()
+		Game.preview_pixels()
 	for a in args:
 		if a.begins_with("--preview="):
 			var p := preload("res://src/dev/track_preview.gd").new()
@@ -42,7 +40,7 @@ func _ready() -> void:
 				Game.session.car = parts[1]
 			var w := RaceWorld.new()
 			w.autopilot = args.has("--autopilot")
-			add_child(w)
+			Game.show_node(w)
 			return
 		if a.begins_with("--menu="):
 			preload("res://src/ui/main_menu.gd").start_page = a.get_slice("=", 1)
@@ -57,7 +55,7 @@ func _ready() -> void:
 			for b in args:
 				if b.begins_with("--route="):
 					cw.autopilot_route = b.get_slice("=", 1)
-			add_child(cw)
+			Game.show_node(cw)
 			return
 	Game.show_first("title")
 
