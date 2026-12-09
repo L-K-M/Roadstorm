@@ -48,8 +48,11 @@ func _ready() -> void:
 		_shared["beep"] = Synth.tone(880.0, 880.0, 0.16, "square", 0.3)
 		_shared["go"] = Synth.tone(1760.0, 1760.0, 0.55, "square", 0.3, 0.004, 0.2)
 		_shared["lap"] = Synth.sequence([Synth.tone(988.0, 988.0, 0.08, "square", 0.25), Synth.tone(1319.0, 1319.0, 0.18, "square", 0.25)])
+	# Every player joins the tree, even the ones attract mode never uses,
+	# so none outlives the race.
+	for p in [_music, _idle, _load, _coast, _tyres, _wind, _rumble, _scrape, _beeper]:
+		add_child(p)
 	_music.bus = "Music"
-	add_child(_music)
 	var music_id: String = MUSIC.get(world.track_def.theme, "race_theme_candidate")
 	var ms: AudioStream = load("res://assets/audio/%s.wav" % music_id)
 	if ms != null:
@@ -72,7 +75,6 @@ func _ready() -> void:
 	for p in [_tyres, _wind, _rumble, _scrape]:
 		p.bus = "SFX"
 		p.volume_db = -80.0
-		add_child(p)
 	_tyres.stream = _shared["squeal"]
 	_wind.stream = _shared["wind"]
 	_rumble.stream = _shared["rumble"]
@@ -85,7 +87,6 @@ func _ready() -> void:
 		add_child(h)
 		_hits.push_back(h)
 	_beeper.bus = "SFX"
-	add_child(_beeper)
 	world.lap_completed.connect(_on_lap)
 
 
@@ -93,7 +94,6 @@ func _setup_engine(p: AudioStreamPlayer, id: String) -> void:
 	p.stream = load(ENGINE_DIR + "engine_%s.wav" % id)
 	p.bus = "SFX"
 	p.volume_db = -80.0
-	add_child(p)
 	p.play()
 
 
