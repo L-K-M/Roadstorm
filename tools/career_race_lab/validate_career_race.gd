@@ -36,6 +36,8 @@ func _run() -> void:
 		return
 	_check(menu._career_button.disabled, "Career waits for a saved profile")
 	_check(menu._career_note.text.contains("Classic Only"), "the menu states the Classic Only field explicitly")
+	_check(menu._career_status.text.get_slice("\n", 0) == "Riviera Run then Emerald Rally. 3 laps per round.",
+		"fresh Coastal Cup lists both courses in order with 3 laps per round and no round diagnostics")
 	menu._career_cup.select(3)
 	menu._refresh_career()
 	_check(menu._career_button.text == "Locked", "Storm Tour is locked on a fresh profile")
