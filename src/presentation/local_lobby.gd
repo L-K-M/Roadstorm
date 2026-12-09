@@ -891,10 +891,14 @@ func _refresh() -> void:
 	elif active_cup != null:
 		_status.text += " Cup complete."
 	_notice.text = model.notice
-	if not focus_meta.is_empty():
-		_focus_action(focus_meta)
-	else:
-		_back_button.grab_focus()
+	if not focus_meta.is_empty() and _focus_action(focus_meta):
+		return
+	# Shared controls survive this rebuild. A hosting change can move their
+	# ownership while the previous host's input is still being processed.
+	if focus is Button and is_ancestor_of(focus) and focus.is_visible_in_tree() and not focus.disabled:
+		if _acting_slot == PlayerRoster.NO_HOST or _device_can_act(focus, _acting_slot, roster.host_slot()):
+			return
+	_back_button.grab_focus()
 
 
 ## Seat settings start folded to one summary line so four joined seats still
@@ -1017,11 +1021,12 @@ func _on_setting_selected(index: int, slot: int, field: String, option: OptionBu
 	_notice.text = result["message"]
 
 
-func _focus_action(meta: Dictionary) -> void:
+func _focus_action(meta: Dictionary) -> bool:
 	for control in _focusables():
 		if control.has_meta("lobby_action") and control.get_meta("lobby_action") == meta:
 			control.grab_focus()
-			return
+			return true
+	return false
 
 func _handle_menu(frames: Dictionary) -> void:
 	var roster: PlayerRoster = model.router.roster()
