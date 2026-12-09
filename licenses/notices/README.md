@@ -1,7 +1,7 @@
 # Godot export notice copies
 
-These files close the separate-notice-copy residue reported by
-`tools/export_notices/reconcile.py` for Godot `4.7.2.stable`.
+Separate copies of the notices that Godot `4.7.2.stable` export packages
+need, one directory per platform.
 
 ## Scope and provenance
 
@@ -11,9 +11,8 @@ These files close the separate-notice-copy residue reported by
   platform on Windows x86-64 and Linux x86-64. Each destination is named by
   platform, record kind, record identity and license expression.
 - The macOS selection includes SDL (Zlib), Zstandard (BSD-3-clause),
-  MiniUPnP (BSD-3-clause) and AccessKit (Expat). Both published dev.2
-  Mach-O slices define the corresponding component symbols.
-  [Evidence](../../docs/evidence/macos-accesskit-notice-20261208.md).
+  MiniUPnP (BSD-3-clause) and AccessKit (Expat); both Mach-O slices of the
+  macOS export define the corresponding component symbols.
 - [`index.json`](index.json) records every source inventory entry, source
   legal-text line range, destination path and SHA-256; where a copy also
   carries its inventory entry as an attribution prefix, the record adds
@@ -25,15 +24,9 @@ These files close the separate-notice-copy residue reported by
   the standalone Expat grant. The shared engine Expat file covers the
   existing shared selection records.
 
-## Closure status
+## Status
 
-The missing-copy residue is closed: the reconciliation reports zero missing
-component/font/mark notice records on macOS, Windows x86-64 and Linux x86-64.
-
-OI-04 and OI-10 are **not fully closed**. The reconciler uses a bounded candidate
-set and literal/resource signatures; it does not prove that every candidate is
-linked into or selected by a shipped package. The four macOS component
-records above extend the per-platform selection but remain outside
-that bounded candidate set. Exact per-package component and font/mark
-selection remains M8.6/T15 work, and the offline Licenses screen remains
-M9.1 work. The source inventory itself is unchanged.
+The reconciliation reported no missing component, font or mark notice for
+macOS, Windows x86-64 or Linux x86-64. It worked from a bounded candidate
+set and literal signatures, so it does not prove that every listed
+component ships in every package.

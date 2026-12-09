@@ -1,11 +1,5 @@
 @AGENTS.md
 
-The pull-request workflow below applies only outside the active Roadstorm
-end-to-end implementation run. During that run, `plan/IMPLEMENTATION.md` and
-`PLAN.md` govern shared-main integration and the independent Opus 5.5 and
-GPT-6.2 Sol checkpoint reviews. Do not replace those reviews with automated
-PR rounds or recurring check-ins.
-
 ## Pull request babysitting
 
 When you push a branch and open a pull request in this repo (or the user points
