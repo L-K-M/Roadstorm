@@ -6,6 +6,8 @@ The pinned source booted on an Apple M4 Max with GL Compatibility. The walkthrou
 
 The palette, compact cars and sharp silhouettes give the circuits a useful arcade identity. Keep the bold paint and authored landscapes. For the shell, take cues from a race timing board. Put the next event and its main action up front. Give results a legible running order and a high-contrast background. Bring character in with actual track outlines, course colors and the selected livery. For macOS, make the window, keyboard shortcuts, resizing and close behavior dependable. Keep the race itself expressive.
 
+A second review of `0e13745` rendered fresh and loaded title screens and inspected the December 8 race, finish and split-screen captures. Two implementation PRs cover the fresh cup itinerary and the finish clock on each local seat. Check their disposition before starting related work. [Career itinerary](https://github.com/L-K-M/Roadstorm/pull/15), [local finish countdown](https://github.com/L-K-M/Roadstorm/pull/16).
+
 ## Improvements
 
 ### Finish the controller-only route from the title
@@ -18,11 +20,15 @@ At 960×540 the rendered first screen devotes its top half to settings and persi
 
 Turn the landing screen into a short mode list with Quick Race initially focused on a fresh profile. Use a route silhouette and one inline line naming the car and track. Give race configuration its own sheet or dedicated scene. Move profile and volume maintenance to a predictable Settings entry and keep Garage next to car choice. Show recovery only when it requires attention. Phrase the Career summary as the next round and unlock condition, reusing existing data. Prototype with existing skin and no new font dependency. At 960×540 and 1280×800, verify first race in one confirm with defaults, keyboard and controller traversal, no hidden focused controls, Guest and pending-save recovery, and back navigation that restores the launching field.
 
+**Prove that every menu action scrolls fully into view.** Run `tools/menu_visual_lab/run_menu_visual_lab.sh` on the current tree. At `0e13745` the default and loaded profiles each reported 3 clipped rectangles at 100% and 33 at 150%, with zero name overflows, undersized controls or sibling overlaps. At 150% the scroll container itself spans x = −6 to 966 in the 960-pixel fixture. The lab scales a parent Control, while the native window uses viewport stretch. At 960×540 and 1280×800, tab from first focus through Quit, then reverse direction. Measure each focused rect against the scroll viewport after it settles. Check horizontal fit independently, including the scrollbar. Retain the deliberately shrunken name field as a failing control. This distinguishes actual lost controls from reachable content below the fold.
+
 ### Design a results board that can be read in a glance
 
 The Riviera results capture places a small unbacked list over the sky, retains a mostly idle speed widget and leaves the stopped field bunched across the finish. The current focus position and next-course action are useful. Keep them and make place, time and reward visually distinct.
 
 Make one legible results layer with player row, race time or DNF reason, rewards and save state. Put Rematch, Race Next Course and Return on one clear focus path. Use the route color and number plate motif. Use a static course angle or the current camera behind the overlay. Address the visible pile with presentation first. If finished cars later roll away, verify the treatment has no effect on contacts or ranking of active entrants. Prove long names, full eight-car results, pending save, four-seat standings and 150% text.
+
+In the recorded Riviera finish the player's speed stays at 138 km/h. Compare a stationary trackside view of the gantry against the final chase frame. Verify the timing board against the brightest sky and measure finish-to-rematch delay before selecting a camera.
 
 ### Reclaim the road in split-screen
 
@@ -46,6 +52,8 @@ Prior headless evidence puts the capped 600-tick race telemetry window at roughl
 
 The old four-view lab also measured about 0.14 ms median per redundant `_update_presentation(0.0)` call. The current tick path still calls it and `_process` calls the frame path. If the cost persists, keep transition cues, simulation and replay-visible state on their committed tick and move only purely visual updates to the frame path. Preserve the headless assertions that rely on synchronous UI updates. Validate a countdown, local disconnect, manual recovery, HUD drift and championship results on a real window with trace parity. Audit the multilistener mixer separately, where `update_multi()` and `advance_multi()` each rebuild targets. Preserve standalone atomic validation and smoothed mixer snapshots at every call boundary. [Duplicate work measurements](docs/evidence/four-view-budget-20261206.md#duplicate-work-audit).
 
+Time Attack provides a specific allocation probe. Each HUD refresh in `RaceWorld._update_status` requests a full GameFlow snapshot. During a flying lap it also requests a TimeAttackSession snapshot that copies identity, thresholds and gate arrays. Count calls and profile allocations during run-up, a flying lap, pause and results at 60 and 120 Hz. If material, read committed scalar time and cache the stable medal text for the attempt. Compare the full visible clock and medal states, including an ineligible car and a reset, and verify replay parity.
+
 ### Prototype an elevated camera for the top-down play style
 
 The three existing camera modes are chase, near chase and hood. Add a reversible solo Practice prototype with a higher, less foreshortened view and speed-based look-ahead. Test Riviera's hairpin and an elevation-heavy track using identical input traces, with a player-car silhouette that survives both pale and dark road surfaces. Compare how early the exit becomes visible, whether it is easy to distinguish reverse from forward motion and whether the car is ever hidden by scenery. Only offer it in multiplayer after one-seat readability, corner perception and two/four-view performance hold. Keep this a camera option, with no changes to grip or checkpoints.
@@ -54,13 +62,19 @@ The three existing camera modes are chase, near chase and hood. Add a reversible
 
 The Riviera capture reads the road edge well but repeats tree forms and cyan/yellow roadside marks at high frequency. Metro's skyline and long shadows are legible and give the route a separate identity. Add three situated landmarks per course whose silhouettes can be spotted before a meaningful turn. Prefer a switchback's clearing, a tunnel mouth, an overlook or a sculpture over repeating more scenery. Use existing generated route geometry for a course-selection silhouette and a short course note. At race speed run a three-second approach capture per landmark and check recognition, turn direction and road-edge contrast at 1280×800 split-screen.
 
+**Keep car silhouettes legible in direct sun.** In the Riviera drift capture and the two-seat Alpine start, the pale roof and rear deck lose facet detail. Capture one existing starter livery at a fixed driving distance in sun, shade and a tunnel approach. Try a darker rear-deck facet using an existing material slot and compare it at quarter-screen size. Require a distinct roof, glass and deck in all three lighting conditions and unchanged draw calls before applying the treatment to more cars.
+
 ### Finish accessibility and desktop behavior with an actionable matrix
 
 The plan calls for per-player FOV and scale, non-color cues, more audio controls and reduced motion. Main menu exposes music, effects and units. Inventory which options reach the production scene versus labs. Start with one focused change. Candidate changes include reliable fullscreen/window shortcuts with remembered valid window bounds, a persisted HUD scale applied in solo and split, or separate music/engine/environment/UI and mono controls backed by the existing audio routing. Verify keyboard-only navigation in all available states, a readable 150% scale, a padding-safe localized string stress fixture and the actual macOS window lifecycle. Preserve drag-resize and Cmd+Q semantics. Document real devices/platforms tested.
 
+For the macOS window pass, resize at the title, start with the keyboard, hold throttle, move focus to a second display and return. Check focus restoration, fresh throttle input on resume, access to close/minimize/resize, and a single Command-Q request. Include the pending-save case.
+
 ### Offer friendly competition without widening the release
 
 Two bounded experiments suit the existing game. Add a Time Attack sector comparison against the local personal-best ghost using the committed timing gates. Give the delta a clear plus or minus sign and let players hide it. Give Practice one repeatable corner challenge using the existing drift-zone definitions and safe reset rules. Report whether the drift qualified and how many points it earned. Keep these optional, offline and separate from race progression. Measure whether someone can retry the corner or compare a sector before opening a manual. Leave new cups, learned opponents and cosmetic damage rollout to their existing milestone gates.
+
+For the sector comparison, try a Riviera marshal's pit board at an existing timing gate. Use the owning driver's signed split, with a brief readable text equivalent. Verify the first lap, a missing ghost, and an invalidated or reset lap before producing artwork for other circuits.
 
 ### Turn landmarks into unlockable garage postcards
 
