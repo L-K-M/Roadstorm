@@ -7,10 +7,13 @@ extends Node
 ##   --coast[=<car>] [--autopilot] [--route=LRLR]   start a Coast Run directly
 ##   --gallery                                      every scenery prop on a grid
 ##   --pixels                                       turn on arcade pixels for this run
+##   --perf-log                                     print frame rate and draw calls each second, vsync off
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.has("--perf-log"):
+		add_child(load("res://src/dev/perf_log.gd").new())
 	if args.has("--pixels"):
 		# Preview the arcade pixels option without saving it.
 		Game.settings.retro_pixels = true
