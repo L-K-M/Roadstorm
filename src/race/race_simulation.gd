@@ -56,6 +56,7 @@ const ClassicPlanner := preload("res://src/race/classic_planner.gd")
 const ArcadeMotor := preload("res://src/simulation/arcade_motor.gd")
 const CarState := preload("res://src/simulation/car_state.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
+const AutomaticGearbox := preload("res://src/simulation/automatic_gearbox.gd")
 const JoltBackend := preload("res://src/race/race_jolt_backend.gd")
 const DriftPhase := preload("res://src/race/race_drift_phase.gd")
 const CourseDriftZones := preload("res://src/course/course_drift_zones.gd")
@@ -79,6 +80,10 @@ enum Refusal { NONE, BAD_COURSE, BAD_PARTICIPANTS, BAD_TUNING, BAD_OPTIONS, TICK
 
 class CarRuntime extends RefCounted:
 	var car := CarState.new()
+	## Canonical gear indicator for this car; `car.gear_index` is its committed
+	## mirror for HUD/audio consumers. Presentation-only: the mirror is absent
+	## from tick telemetry and result digests.
+	var gearbox: AutomaticGearbox = null
 	var planner := ClassicPlanner.new()
 	var command := DriverCommand.create()
 	var executed_command := DriverCommand.create()
@@ -226,6 +231,9 @@ static func build(
 		if top_speed <= 0.0:
 			return _refuse(Refusal.BAD_TUNING, "recipe '%s' has no positive top speed" % id)
 		var runtime := CarRuntime.new()
+		runtime.gearbox = AutomaticGearbox.create(AutomaticGearbox.GearboxConfig.new())
+		if runtime.gearbox == null:
+			return _refuse(Refusal.BAD_TUNING, "gearbox config refused for '%s'" % id)
 		runtime.car.surface_id = record.get("surface_id", &"asphalt")
 		runtime.drift_phase_state = DriftPhase.reset()
 		var assist: Variant = record.get("stability_assist", PlayerRoster.STABILITY_STANDARD)
@@ -511,7 +519,10 @@ func _validate_overrides(p_overrides: Dictionary) -> Dictionary:
 
 func _step_tick(p_overrides: Dictionary) -> Dictionary:
 	if jolt_backend != null:
-		return jolt_backend.step(p_overrides)
+		var jolt_result := jolt_backend.step(p_overrides)
+		if bool(jolt_result.get("ok", false)):
+			_commit_gear_indication()
+		return jolt_result
 	var manual_resets := 0
 	var tick_inputs: Dictionary = {}
 	var rules_input: Dictionary = {}
@@ -607,6 +618,7 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		var participant: RaceState.RaceParticipant = state.participant(id)
 		assert(participant.progress_m == float(tick_inputs[id]["progress_m"]),
 			"participant/runtime progress diverged after tick commit")
+	_commit_gear_indication()
 	var tick_record := {
 		"tick": state.race_ticks,
 		"phase_before": "running" if not proposed.is_empty() else "countdown",
@@ -616,6 +628,26 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 	}
 	_append_telemetry(tick_record)
 	return {"ok": true}
+
+
+## Proposes each active car's gearbox exactly once per accepted tick from its
+## committed CarState and mirrors the gear back into the committed
+## `CarState.gear_index` field the speed HUD displays. A refused proposal
+## leaves the previous mirror untouched.
+func _commit_gear_indication() -> void:
+	for id in state.ranking():
+		var participant: RaceState.RaceParticipant = state.participant(id)
+		if participant.status != RaceState.ParticipantStatus.ACTIVE:
+			continue
+		var runtime: CarRuntime = cars[id]
+		if runtime.gearbox == null:
+			continue
+		var proposal := runtime.gearbox.propose(runtime.car)
+		if proposal == null:
+			continue
+		var mirrored := runtime.gearbox.mirror_gear(runtime.car)
+		if mirrored != null and mirrored.is_finite():
+			runtime.car = mirrored
 
 
 func _needs_replan(p_tick: int, p_runtime: CarRuntime) -> bool:
