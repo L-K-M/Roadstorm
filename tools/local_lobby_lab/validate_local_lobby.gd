@@ -216,6 +216,28 @@ func _test_screen() -> void:
 	screen.submit_test_frame(pad.id(), frame(1 << JOY_BUTTON_A))
 	await process_frame
 	check(screen.model.router.roster().player_count() == 1, "scene explicit controller join")
+	# A horizontal stick edge can change the car without leaving its picker.
+	screen._focus_action({"kind": "car", "slot": 0})
+	var car_picker := root.gui_get_focus_owner() as OptionButton
+	var old_car := screen.selected_car(0)
+	screen.submit_test_frame(pad.id(), frame(0, [], 0.8))
+	check(screen.selected_car(0) != old_car, "stick right changes the car")
+	check(root.gui_get_focus_owner() == car_picker, "stick right leaves focus on the car picker")
+
+	var new_car := screen.selected_car(0)
+	screen.submit_test_frame(pad.id(), frame(0, [], 0.8))
+	check(screen.selected_car(0) == new_car, "held right does not cycle again")
+	screen.submit_test_frame(pad.id(), frame(), 0.8)
+	var next_focus := root.gui_get_focus_owner()
+	check(next_focus != car_picker, "stick down moves focus")
+	check(screen.selected_car(0) == new_car, "stick down does not change the car")
+	screen.submit_test_frame(pad.id(), frame(), 0.8)
+	check(root.gui_get_focus_owner() == next_focus, "held down does not move focus again")
+	screen.submit_test_frame(pad.id(), frame())
+	screen.submit_test_frame(pad.id(), frame(), -0.8)
+	check(root.gui_get_focus_owner() == car_picker, "stick up returns focus to the car picker")
+	screen.submit_test_frame(pad.id(), frame())
+	screen._back_button.grab_focus()
 	# Exercise the actual controller-only navigation/activation path.
 	var initial: Control = root.gui_get_focus_owner()
 	screen.submit_test_frame(pad.id(), frame(1 << JOY_BUTTON_DPAD_DOWN))

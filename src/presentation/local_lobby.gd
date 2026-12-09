@@ -632,14 +632,15 @@ func _process(delta: float) -> void:
 	if model == null or _test_emit_only:
 		return
 	var frames := {}
+	var stick_y_by_device := {}
 	_discover_devices()
 	for device in _device_list:
-		frames[device.id()] = _raw_frame(device)
-	_apply_frames(delta, frames)
+		frames[device.id()] = _raw_frame(device, stick_y_by_device)
+	_apply_frames(delta, frames, stick_y_by_device)
 
 
-func _apply_frames(delta: float, frames: Dictionary) -> Dictionary:
-	_handle_menu(frames)
+func _apply_frames(delta: float, frames: Dictionary, stick_y_by_device: Dictionary) -> Dictionary:
+	_handle_menu(frames, stick_y_by_device)
 	var result: Dictionary = model.poll(delta, frames)
 	if not result["results"].is_empty():
 		_refresh()
@@ -656,8 +657,8 @@ func attach_test_device(p_device: PlayerRoster.Device) -> Dictionary:
 	return result
 
 
-func submit_test_frame(p_id: String, p_frame: Dictionary) -> Dictionary:
-	return _apply_frames(1.0 / 60.0, {p_id: p_frame})
+func submit_test_frame(p_id: String, p_frame: Dictionary, p_stick_y := 0.0) -> Dictionary:
+	return _apply_frames(1.0 / 60.0, {p_id: p_frame}, {p_id: p_stick_y})
 
 
 func _build_ui() -> void:
@@ -690,7 +691,7 @@ func _build_ui() -> void:
 	heading.add_theme_font_size_override("font_size", 24)
 	column.add_child(heading)
 	var help := Label.new()
-	help.text = "Join with A or Enter. Navigate with the D-pad or arrow keys. Leave your slot with B or Escape."
+	help.text = "Join with A or Enter. Navigate with the D-pad, left stick or arrow keys. Leave your slot with B or Escape."
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(help)
@@ -1023,7 +1024,7 @@ func _focus_action(meta: Dictionary) -> void:
 			control.grab_focus()
 			return
 
-func _handle_menu(frames: Dictionary) -> void:
+func _handle_menu(frames: Dictionary, stick_y_by_device: Dictionary) -> void:
 	var roster: PlayerRoster = model.router.roster()
 	for device in _device_list:
 		if not frames.has(device.id()):
@@ -1032,8 +1033,9 @@ func _handle_menu(frames: Dictionary) -> void:
 		var previous: Dictionary = _last_actions.get(device.id(), {})
 		var left := _menu_left(device, frame)
 		var right := _menu_right(device, frame)
-		var up := _menu_up(device, frame)
-		var down := _menu_down(device, frame)
+		var stick_y := float(stick_y_by_device.get(device.id(), 0.0))
+		var up := _dpad(device, frame, JOY_BUTTON_DPAD_UP) or stick_y < -0.6
+		var down := _dpad(device, frame, JOY_BUTTON_DPAD_DOWN) or stick_y > 0.6
 		var activate := _menu_activate(device, frame)
 		var back := _menu_back(device, frame)
 		if device.kind == PlayerRoster.Device.DeviceKind.KEYBOARD:
@@ -1074,7 +1076,7 @@ func _device_can_act(control: Control, slot: int, host_slot: int) -> bool:
 	return true
 
 
-func _raw_frame(p_device: PlayerRoster.Device) -> Dictionary:
+func _raw_frame(p_device: PlayerRoster.Device, p_stick_y_by_device: Dictionary) -> Dictionary:
 	var frame := InputRouter.neutral_frame()
 	if p_device.kind == PlayerRoster.Device.DeviceKind.KEYBOARD:
 		for key in [KEY_A, KEY_D, KEY_W, KEY_S, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_SPACE, KEY_C, KEY_R, KEY_SHIFT, KEY_ESCAPE, KEY_ENTER]:
@@ -1087,6 +1089,8 @@ func _raw_frame(p_device: PlayerRoster.Device) -> Dictionary:
 	if String(Input.get_joy_guid(index)) != p_device.guid:
 		return frame
 	frame["steer"] = Input.get_joy_axis(index, JOY_AXIS_LEFT_X)
+	# Vertical navigation belongs to the lobby, outside the race input frame.
+	p_stick_y_by_device[p_device.id()] = Input.get_joy_axis(index, JOY_AXIS_LEFT_Y)
 	frame["throttle"] = Input.get_joy_axis(index, JOY_AXIS_TRIGGER_RIGHT)
 	frame["brake"] = Input.get_joy_axis(index, JOY_AXIS_TRIGGER_LEFT)
 	for button in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_START, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
@@ -1130,14 +1134,6 @@ func _menu_left(device: PlayerRoster.Device, frame: Dictionary) -> bool:
 
 func _menu_right(device: PlayerRoster.Device, frame: Dictionary) -> bool:
 	return _dpad(device, frame, JOY_BUTTON_DPAD_RIGHT) or float(frame["steer"]) > 0.6
-
-
-func _menu_up(device: PlayerRoster.Device, frame: Dictionary) -> bool:
-	return _dpad(device, frame, JOY_BUTTON_DPAD_UP) or float(frame["steer"]) < -0.6
-
-
-func _menu_down(device: PlayerRoster.Device, frame: Dictionary) -> bool:
-	return _dpad(device, frame, JOY_BUTTON_DPAD_DOWN) or float(frame["steer"]) > 0.6
 
 
 func _dpad(device: PlayerRoster.Device, frame: Dictionary, button: int) -> bool:
