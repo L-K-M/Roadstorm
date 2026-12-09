@@ -753,7 +753,11 @@ func _toggle_garage() -> void:
 		_garage_button.grab_focus()
 
 
-func _save_garage_candidate(candidate: Dictionary, success: String) -> void:
+func _save_garage_candidate(result: GarageLoadout.Result, success: String) -> void:
+	if result.code == GarageLoadout.CODE_UNCHANGED:
+		_refresh_garage()
+		_garage_panel.set_status("Already selected.")
+		return
 	if not _has_valid_profile or _profile_write_refused or _profile_load_refused:
 		_garage_panel.set_status("Not saved: load a writable profile first.")
 		return
@@ -762,7 +766,7 @@ func _save_garage_candidate(candidate: Dictionary, success: String) -> void:
 		_garage_panel.set_status("Not saved: " + _profile_status.text)
 		return
 	_session.filesystem = _filesystem if _filesystem != null else Recovery.FileSystem.new()
-	var saved := _session.save(candidate, _recovered_primary)
+	var saved := _session.save(result.profile, _recovered_primary)
 	if not saved.ok:
 		_garage_panel.set_status("Not saved (%s): %s" % [saved.code, saved.message])
 		if saved.code in [ProfileSession.CONFLICT, ProfileSession.STALE_WRITER, ProfileSession.CONTESTED, ProfileSession.READ_ONLY, "identity_mismatch"]:
@@ -788,7 +792,7 @@ func _on_garage_mutation(category: int, level: int) -> void:
 		_refresh_garage()
 		_garage_panel.set_status("Not saved: " + result.message)
 		return
-	_save_garage_candidate(result.profile, "%s %s." % [GarageLoadout.CATEGORY_NAMES[category].capitalize(), "purchased" if level < 0 else "equipped"])
+	_save_garage_candidate(result, "%s %s." % [GarageLoadout.CATEGORY_NAMES[category].capitalize(), "purchased" if level < 0 else "equipped"])
 
 
 func _on_garage_paint(paint_index: int) -> void:
@@ -800,7 +804,7 @@ func _on_garage_paint(paint_index: int) -> void:
 		_refresh_garage()
 		_garage_panel.set_status("Not saved: " + result.message)
 		return
-	_save_garage_candidate(result.profile, "Paint selected.")
+	_save_garage_candidate(result, "Paint selected.")
 
 
 func _selected_cup_id() -> String:
