@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Roadstorm checks, the same locally and in CI: import the project, compile
-# every script, then run the headless suites (handling, AI races on every
-# circuit, Coast Run on autopilot).
+# every script, then run the headless suites (handling, driving through the
+# input actions, AI races on every circuit, Coast Run on autopilot).
 #
 #   tools/ci/run_checks.sh [--godot BIN] [--quick]
 #
@@ -51,6 +51,7 @@ step() {
 step import --import
 step compile_all -- --test=compile_all
 step handling -- --test=handling
+step input_drive -- --test=input_drive
 if [ "$quick" -eq 1 ]; then
   step race_palm_bay -- --test=race_sim palm_bay 1
   step coast_run -- --test=coast_sim LRRL

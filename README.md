@@ -65,6 +65,7 @@ The suites live in `tests/` and run through the game's entry point
 
 - `compile_all` loads every script.
 - `handling` measures acceleration, steering, turning circle and drifts.
+- `input_drive` drives the player car through the input actions.
 - `race_sim [track] [laps]` races eight AI cars and fails if one does not
   finish.
 - `coast_sim [routes]` drives Coast Run routes (for example `LLLL,RRRR`) on
