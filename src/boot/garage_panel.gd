@@ -23,10 +23,8 @@ func _init() -> void:
 	_heading = _label("Garage", 24)
 	_summary = _label("", 20)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary.custom_minimum_size.x = 640
 	_status = _label("", 20)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size.x = 640
 	for category in [Loadout.Category.ENGINE, Loadout.Category.TIRES, Loadout.Category.CHASSIS]:
 		_build_category(category)
 	_build_paint()

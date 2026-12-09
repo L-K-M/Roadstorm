@@ -193,9 +193,19 @@ func _prepare_responsive_layout() -> void:
 		if not _garage_panel.is_ancestor_of(button):
 			_menu_button_minima[button] = button.custom_minimum_size
 	get_window().size_changed.connect(_update_menu_layout, CONNECT_DEFERRED)
-	resized.connect(_center_visible_menu, CONNECT_DEFERRED)
+	resized.connect(_update_menu_layout, CONNECT_DEFERRED)
 	panel.minimum_size_changed.connect(_center_visible_menu, CONNECT_DEFERRED)
 	_update_menu_layout.call_deferred()
+	# Focus is assigned before the scroll area receives its first size.
+	# Reveal the heading once layout settles, keeping the slot selected.
+	_show_menu_start.call_deferred()
+
+
+func _show_menu_start() -> void:
+	if _profile_slot.has_focus():
+		var center := $Center as ScrollContainer
+		center.scroll_vertical = 0
+		center.ensure_control_visible(_profile_slot)
 
 
 func _update_menu_layout() -> void:
@@ -210,6 +220,9 @@ func _update_menu_layout() -> void:
 	var minimum_font := ceili(MENU_BODY_SCREEN_PX / scale_factor) if compact else 0
 	panel.theme.default_font_size = maxi(16, minimum_font)
 	var width := minf(880.0 / scale_factor, 0.84 * get_viewport_rect().size.x) if compact else 640.0
+	# The scroll container includes its vertical bar in its own minimum width.
+	var center := $Center as ScrollContainer
+	width = minf(width, maxf(0.0, size.x - center.get_v_scroll_bar().get_combined_minimum_size().x))
 	panel.custom_minimum_size.x = width
 	for label: Label in _menu_font_sizes:
 		label.add_theme_font_size_override("font_size", maxi(_menu_font_sizes[label], minimum_font))
@@ -530,13 +543,11 @@ func _build_career_controls() -> void:
 	_career_status = Label.new()
 	_career_status.name = "CareerStatus"
 	_career_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_career_status.custom_minimum_size.x = 640
 	_career_status.add_theme_font_size_override("font_size", 12)
 	_career_box.add_child(_career_status)
 	_career_note = Label.new()
 	_career_note.name = "CareerNote"
 	_career_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_career_note.custom_minimum_size.x = 640
 	_career_note.add_theme_font_size_override("font_size", 12)
 	_career_note.text = "Classic Only. Select an unlocked car above. The cup sets the course."
 	_career_box.add_child(_career_note)
@@ -1043,7 +1054,6 @@ func _build_pending_controls() -> void:
 	_pending_status = Label.new()
 	_pending_status.name = "PendingResultStatus"
 	_pending_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pending_status.custom_minimum_size.x = 640
 	_pending_status.add_theme_font_size_override("font_size", 12)
 	_pending_box.add_child(_pending_status)
 	var row := HBoxContainer.new()

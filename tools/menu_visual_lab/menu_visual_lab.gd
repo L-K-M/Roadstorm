@@ -193,12 +193,28 @@ func _inspect_geometry(menu: Control, spec: Dictionary) -> Dictionary:
 	var text_overflow: Array[Dictionary] = []
 	var line_edit_fit: Array[Dictionary] = []
 	var missing_glyphs: Array[Dictionary] = []
+	var center := menu.get_node("Center") as ScrollContainer
+	var panel := menu.get_node("Center/Panel") as Control
+	var frame := Rect2(Vector2.ZERO, Vector2(PROOF_SIZE))
+	var scroll_area := center.get_global_rect().intersection(frame)
+	var bar := center.get_v_scroll_bar()
+	if bar.visible:
+		scroll_area.size.x -= bar.get_global_rect().size.x
+	# Express the reachable content interval in current capture coordinates.
+	# A scrolled title must be reachable at the top and Quit at the bottom.
+	var scale_y := center.get_global_transform().get_scale().y
+	var available_above := bar.value - bar.min_value
+	var available_below := maxf(0.0, bar.max_value - bar.page - bar.value)
+	scroll_area = scroll_area.grow_individual(0.0, available_above * scale_y, 0.0, available_below * scale_y)
 	for control in controls:
 		var node := control["node"] as Control
 		if not node.is_visible_in_tree():
 			continue
 		var rect := node.get_global_rect()
-		if rect.position.x < -0.01 or rect.position.y < -0.01 or rect.end.x > PROOF_SIZE.x + 0.01 or rect.end.y > PROOF_SIZE.y + 0.01:
+		var bounds := scroll_area if node == panel or panel.is_ancestor_of(node) else frame
+		if node == panel.get_node("Title"):
+			bounds = bounds.intersection(frame)
+		if not bounds.grow(0.01).encloses(rect):
 			clipping.append(_rect_dictionary(node, rect))
 		if node is Label or node is Button or node is LineEdit or node is OptionButton:
 			var minimum := node.get_combined_minimum_size()
