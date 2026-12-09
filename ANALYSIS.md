@@ -12,6 +12,8 @@ A third review of `0e13745` read the player-facing flow, the race core and the C
 
 The third review also confirmed the baseline is genuinely playable and worth keeping: boot, menu, Practice, Quick Race, Time Attack, Arcade Rush, Career and the local lobby all reach and guard; profile save/quarantine/recovery is explicit and refuses loudly instead of failing silently; focus loss pauses a live race, abandonment is confirmed, and a pending unsaved result blocks profile writes with a visible banner; the geometric UI font covers every string used in code with `allow_system_fallback = false`; the HUD widgets are themed, scale-aware (100–150%) and carry dark panels; the drift cue uses text, colour and shape rather than colour alone; single-view rendering stays within the 250 draw-call budget with a bounded audio voice budget; and the labs, tests and CI genuinely guard the contracts.
 
+A fourth review of `0e13745` re-verified every code claim against the source and confirmed the same baseline. Its four shortlist items are in review as PRs: HUD overlay backdrops plus dirty-checked status text with a regression test (#18), the two menu copy fixes (#23), the committed gear/reverse mirror in races (#24), and the menu polish of gradient backdrop, Quick Race accent and version footer (#25). They overlap the third review's PRs #20–#22; merge whichever lands first and close the duplicate. One new lab finding from this review is folded into "Repair stale extended-tier lab expectations" below.
+
 ## Improvements
 
 ### Finish the controller-only route from the title
@@ -39,7 +41,7 @@ Turn the landing screen into a short mode list with Quick Race initially focused
 
 ### Design a results board that can be read in a glance
 
-The Riviera results capture places a small unbacked list over the sky, retains a mostly idle speed widget and leaves the stopped field bunched across the finish. The current focus position and next-course action are useful. Keep them and make place, time and reward visually distinct. (PR #20 already gives the standings label a dark translucent backdrop; the richer board below is still open.)
+The Riviera results capture places a small unbacked list over the sky, retains a mostly idle speed widget and leaves the stopped field bunched across the finish. The current focus position and next-course action are useful. Keep them and make place, time and reward visually distinct. (PRs #20 and #18 already give the standings and status labels dark translucent backdrops and dirty-checked updates; the richer board below is still open.)
 
 Make one legible results layer with player row, race time or DNF reason, rewards and save state. Put Rematch, Race Next Course and Return on one clear focus path. Use the route color and number plate motif. Use a static course angle or the current camera behind the overlay. Address the visible pile with presentation first. If finished cars later roll away, verify the treatment has no effect on contacts or ranking of active entrants. Prove long names, full eight-car results, pending save, four-seat standings and 150% text.
 
@@ -60,17 +62,21 @@ At 1280×800 the rendered four-seat HUD repeats a broad dark speed/drift panel i
 
 ### Publish accurate gear and reverse status
 
-**In review (PR #21).** The native Riviera results capture on `0e13745` showed
+**In review (PR #21 and PR #24).** The native Riviera results capture on `0e13745` showed
 209 km/h in gear 1: `SpeedHud` faithfully displays `CarState.gear_index`,
 which starts at 1, DriveLab mirrors committed `AutomaticGearbox` state, and
-production `RaceSimulation` had no gearbox owner. PR #21 gives every
-`CarRuntime` one gearbox, advances it once per committed running tick on both
-the kinematic and Jolt backends, resets it on recovery, and mirrors the field
-into `CarState.gear_index`. The gearbox is indication-only, so committed
-motion, ranking, timing and replay records are unchanged. Still worth proving
-after it lands: the HUD against committed forward and reverse motion on a real
-race entry, and drift/reset traces, replay signatures and the training bridge
-for parity.
+production `RaceSimulation` had no gearbox owner. Both PRs give every
+`CarRuntime` one gearbox, advance it once per accepted tick on both
+the kinematic and Jolt backends, and mirror the field
+into `CarState.gear_index`. The gearbox is indication-only: `gear_index` is
+absent from `_tick_car_telemetry()` and from the result digest payload, and no
+fixture pins it, so committed motion, ranking, timing and replay records are
+unchanged — PR #24 verifies this with a regression test (upshift to gear 6,
+reverse -1, telemetry shape, determinism, replay digest invariant), the
+seeded-race lab (86 checks) and the replay lab against its branch HEAD.
+Still worth proving after it lands: the HUD against committed forward and
+reverse motion on a real race entry, and drift/reset traces, replay
+signatures and the training bridge for parity.
 
 ### Check physics interpolation on visual car roots
 
@@ -154,7 +160,7 @@ Give each course a postcard showing a recognizably Roadstorm landmark, a route o
 
 ### Harden menu copy and the primary action
 
-**In review (PR #22).** Two copy defects from the third review: the Career
+**In review (PR #22 and PR #23).** Two copy defects from the third review: the Career
 "Not started" line printed the AI engine preset twice because the physics
 message already embeds `Engine preset (%d/0/0)`, and a valid course with no car
 made Quick Race blame the course instead of the car. Verify the fixed strings
@@ -163,17 +169,20 @@ Guest, and a valid course with no car.
 
 ### Give the shell a high-value macOS identity
 
-The title screen is one flat `ColorRect` (`Color(0.043, 0.063, 0.114, 1)`) with
+The title screen was one flat `ColorRect` (`Color(0.043, 0.063, 0.114, 1)`) with
 eleven equally styled buttons and no version string; the Licenses screen already
-computes a build description (`licenses_screen.gd::describe_build`). Give the
-primary action (Quick Race) a distinct accent and larger title, add a subtle
-gradient or radial glow (optionally a faint diagonal speed-stripe echoing the
-road edge lines), and show the build version in a corner. Keep text contrast.
-Reuse the existing skin and font; verify at 960×540 and 1280×800, keyboard and
-pad focus, and 150% text. Two optional, gated flourishes: a slow, blurred,
-parallaxed lap of the selected course with AI cars behind the panel at low
-opacity (deterministic, cheap, behind a lab), and a small wiggle on the title's
-`!` on hover.
+computes a build description (`licenses_screen.gd::describe_build`). **Landed in
+PR #25:** a subtle vertical navy gradient backdrop (same hue family), the amber
+accent the HUD uses for the drift-entry cue on the primary action (Quick Race,
+with hover/pressed/focus/disabled variants and dark text), and a quiet
+bottom-right footer showing the real build version. Remaining from the original
+item: a larger title, an optional faint diagonal speed-stripe motif echoing the
+road edge lines, and the two gated flourishes — a slow, blurred, parallaxed lap
+of the selected course with AI cars behind the panel at low opacity
+(deterministic, cheap, behind a lab), and a small wiggle on the title's `!` on
+hover. Reuse the existing skin and font; verify at 960×540 and 1280×800,
+keyboard and pad focus, and 150% text. PR #25 kept the menu visual lab's defect
+profile identical to baseline (only the pre-existing small-window clipping).
 
 ### Add bounded race feedback
 
@@ -226,6 +235,20 @@ do). The course and car pickers are plain OptionButtons; previews are covered
 under the menu and Garage preview items above. Drift-zone shading and an
 upcoming-corner highlight on the minimap would help at speed, and the player
 marker could pulse while a drift is qualifying.
+
+### Repair stale extended-tier lab expectations
+
+The extended-tier `race_world` lab fails on main (verified at `0e13745` and
+`b600f02`) while the fast-tier tests pass: `hud_units_and_drift_slip` feeds a
+10° slip and expects a drift readout but gets GRIP (either a real drift-cue
+classification regression in `SpeedHud` or a stale expectation — check the phase
+mapping first), and `finish_results_rematch_menu` plus
+`forced_human_dnf_results_rematch` expect exactly
+`["Rematch (R)", "Return to Menu (Esc)"]` while the results screen now also
+offers `Race <next course>` from the next-course shortcut; update the expected
+button lists to the current set. The desktop-tier `menu_visual` lab likewise
+fails on main with the 960×540/150% clipping recorded under "Put play first";
+keep it red until that layout work lands rather than weakening the checker.
 
 ### Restore hosted PR review feedback
 
