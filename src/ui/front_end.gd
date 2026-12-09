@@ -430,7 +430,10 @@ func _draw_car_page(c: Control, size: Vector2, u: float) -> void:
 			var r := Rect2(Vector2(x + 130.0 * u + float(k) * 42.0 * u, sy), Vector2(34.0 * u, 26.0 * u))
 			UiKit.draw_slant(c, r, UiKit.SIGNAL if k < int(st[1]) else Color(1, 1, 1, 0.15), 0.3)
 		sy += 40.0 * u
-	UiKit.draw_text(c, Vector2(x, sy + 30.0 * u), "TOP SPEED  %d KM/H" % spec.top_speed_kmh(), int(22 * u), UiKit.INK)
+	var top := "TOP SPEED  %d KM/H" % spec.top_speed_kmh()
+	if Game.settings.get("units", "kmh") == "mph":
+		top = "TOP SPEED  %d MPH" % roundi(spec.top_speed * 2.237)
+	UiKit.draw_text(c, Vector2(x, sy + 30.0 * u), top, int(22 * u), UiKit.INK)
 	var trans := "MANUAL" if _manual else "AUTOMATIC"
 	UiKit.draw_text(c, Vector2(x, sy + 62.0 * u), "GEARBOX  " + trans, int(22 * u), UiKit.SIGNAL if _manual else UiKit.INK)
 	var hint := "LEFT/RIGHT CAR    UP/DOWN COLOUR    Q/E GEARBOX    ENTER CHOOSE"
@@ -487,8 +490,12 @@ func _draw_course_preview(c: Control, size: Vector2, u: float) -> void:
 ## right, two roads out of every stage but the last.
 func _draw_coast_map(c: Control, size: Vector2, u: float) -> void:
 	var x0 := 80.0 * u
-	UiKit.draw_text(c, Vector2(x0, size.y * 0.5 - 90.0 * u), "DRIVE FIVE STAGES AGAINST THE CLOCK.", int(20 * u), UiKit.INK, 0, UiKit.text_font())
-	UiKit.draw_text(c, Vector2(x0, size.y * 0.5 - 62.0 * u), "AT EVERY FORK, CHOOSE THE ROAD AHEAD. CHECKPOINTS ADD TIME.", int(20 * u), UiKit.INK, 0, UiKit.text_font())
+	var lines := ["FIVE STAGES AGAINST THE CLOCK.", "CHOOSE A ROAD AT EVERY FORK.", "CHECKPOINTS ADD TIME."]
+	var ty := size.y * 0.5 + 135.0 * u
+	UiKit.draw_slant(c, Rect2(Vector2(x0 - 24.0 * u, ty - 30.0 * u), Vector2(440.0 * u, 30.0 * u * lines.size() + 20.0 * u)), UiKit.PANEL, 0.08)
+	for line: String in lines:
+		UiKit.draw_text(c, Vector2(x0, ty), line, int(20 * u), UiKit.INK, 0, UiKit.text_font())
+		ty += 30.0 * u
 	var box := Rect2(Vector2(size.x * 0.43, size.y * 0.17), Vector2(size.x * 0.54, size.y * 0.66))
 	UiKit.draw_slant(c, box, UiKit.PANEL, 0.05)
 	var levels := StageGenerator.LEVELS
@@ -516,4 +523,4 @@ func _draw_coast_map(c: Control, size: Vector2, u: float) -> void:
 		if t > 0.0:
 			best = minf(best, t)
 	if best < INF:
-		UiKit.draw_text(c, Vector2(x0, size.y * 0.5 + 130.0 * u), "BEST RUN  " + UiKit.format_time(best), int(22 * u), UiKit.INK)
+		UiKit.draw_text(c, Vector2(x0, ty + 24.0 * u), "BEST RUN  " + UiKit.format_time(best), int(22 * u), UiKit.SIGNAL)

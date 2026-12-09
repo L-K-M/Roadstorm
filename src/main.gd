@@ -7,6 +7,7 @@ extends Node
 ##   --coast[=<car>] [--autopilot] [--route=LRLR]   start a Coast Run directly
 ##   --gallery                                      every scenery prop on a grid
 ##   --pixels                                       turn on arcade pixels for this run
+##   --menu=<main|car|course|coast|options>         open the menus on that page
 ##   --perf-log                                     print frame rate and draw calls each second, vsync off
 
 
@@ -42,6 +43,10 @@ func _ready() -> void:
 			var w := RaceWorld.new()
 			w.autopilot = args.has("--autopilot")
 			add_child(w)
+			return
+		if a.begins_with("--menu="):
+			preload("res://src/ui/main_menu.gd").start_page = a.get_slice("=", 1)
+			Game.show_first("menu")
 			return
 		if a == "--coast" or a.begins_with("--coast="):
 			if a.contains("="):
