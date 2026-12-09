@@ -51,6 +51,14 @@ const HudScene := preload("res://scenes/ui/speed_hud.tscn")
 ## are pixel-identical while the 1.5 widget clears them.
 const OVERLAY_GAP_X := 44.0
 const OVERLAY_GAP_Y := 32.0
+## Shared backdrop for the free-floating HUD text overlays (race status, results,
+## per-seat status): the same dark translucent panel the speed widget and minimap
+## use, so text stays readable over bright scenery. Slightly more opaque than the
+## speed panel because these labels carry the essential race state.
+const OVERLAY_BG_COLOR := Color(0.035, 0.05, 0.075, 0.8)
+const OVERLAY_CORNER_RADIUS := 8
+const OVERLAY_MARGIN_X := 12.0
+const OVERLAY_MARGIN_Y := 8.0
 const MAIN_MENU_SCENE := "res://scenes/main_menu.tscn"
 const Director := preload("res://src/audio/audio_director.gd")
 const MixPlayer := preload("res://src/audio/audio_mix_player.gd")
@@ -123,6 +131,20 @@ enum ButtonSet { RACING, RESULTS, MENU_ONLY }
 ## profile's control presets (SoloRaceBindings), these defaults without one.
 ## Prompts name the remapped binding of the active device: the local host's
 ## device, or the solo device used last (BindingLabels).
+
+
+## One shared backdrop style for HUD text overlays. Each overlay gets its own
+## instance so a later tweak cannot leak into another label.
+static func _overlay_backdrop() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = OVERLAY_BG_COLOR
+	box.set_corner_radius_all(OVERLAY_CORNER_RADIUS)
+	box.content_margin_left = OVERLAY_MARGIN_X
+	box.content_margin_right = OVERLAY_MARGIN_X
+	box.content_margin_top = OVERLAY_MARGIN_Y
+	box.content_margin_bottom = OVERLAY_MARGIN_Y
+	return box
+
 
 var simulation: Simulation = null
 var progress: CourseProgress.Progress = null
@@ -1275,6 +1297,7 @@ func _initialize_hud() -> bool:
 	_status.add_theme_font_size_override("font_size", 28)
 	_status.add_theme_color_override("font_outline_color", Color.BLACK)
 	_status.add_theme_constant_override("outline_size", 5)
+	_status.add_theme_stylebox_override("normal", _overlay_backdrop())
 	_hud_layer.add_child(_status)
 	_initialize_start_signal()
 	_buttons = VBoxContainer.new()
@@ -1290,6 +1313,7 @@ func _initialize_hud() -> bool:
 	_results.add_theme_font_size_override("font_size", 22)
 	_results.add_theme_color_override("font_outline_color", Color.BLACK)
 	_results.add_theme_constant_override("outline_size", 4)
+	_results.add_theme_stylebox_override("normal", _overlay_backdrop())
 	_results.visible = false
 	_hud_layer.add_child(_results)
 	_layout_solo_overlays()
@@ -3047,57 +3071,59 @@ func _refresh_prompts() -> void:
 	_refresh_tutorial()
 
 
+## Builds the current status line into `text`, then commits it only when it
+## changed: this runs every rendered frame, and re-assigning an unchanged
+## Label text re-shapes it for nothing.
 func _update_status() -> void:
 	_update_start_signal()
+	var text := ""
 	if flow.snapshot()["state"] == Flow.State.RESULTS:
-		_status.text = "RESULTS  |  Attempt %d" % attempt_id
+		text = "RESULTS  |  Attempt %d" % attempt_id
 		if not _local_notice.is_empty():
-			_status.text += "\n" + _local_notice
-		return
-	if paused:
-		_status.text = "PAUSED"
+			text += "\n" + _local_notice
+	elif paused:
+		text = "PAUSED"
 		if not _local_notice.is_empty():
-			_status.text += "\n" + _local_notice
-		return
-	if _arcade_rush != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+			text += "\n" + _local_notice
+	elif _arcade_rush != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 		var timer := _arcade_rush.timer
 		var remaining := float(timer.deadline_us - timer.clock_us) * 0.000001
-		_status.text = "ARCADE RUSH  %s    GATE %d / 4" % [_format_race_time(remaining), timer.next_gate_index + 1]
-		return
-	if _time_attack != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
+		text = "ARCADE RUSH  %s    GATE %d / 4" % [_format_race_time(remaining), timer.next_gate_index + 1]
+	elif _time_attack != null and simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 		var timed := _time_attack.session.snapshot()
 		if timed["state"] == "running":
 			var flying_us := int(timed["clock_us"]) - int(timed["lap_start_us"])
-			_status.text = "FLYING LAP   " + _format_race_time(float(flying_us) / 1000000.0)
+			text = "FLYING LAP   " + _format_race_time(float(flying_us) / 1000000.0)
 			if timed["medal_status"] == "ready":
-				_status.text += "   GOLD " + _format_race_time(float(timed["thresholds_us"]["gold"]) / 1000000.0) \
+				text += "   GOLD " + _format_race_time(float(timed["thresholds_us"]["gold"]) / 1000000.0) \
 					+ "  SILVER " + _format_race_time(float(timed["thresholds_us"]["silver"]) / 1000000.0) \
 					+ "  BRONZE " + _format_race_time(float(timed["thresholds_us"]["bronze"]) / 1000000.0)
 			elif timed["medal_status"] == "ineligible":
-				_status.text += "   Medals: stock Comet only"
+				text += "   Medals: stock Comet only"
 		else:
-			_status.text = "RUN-UP   Cross the start line"
-		return
-	if simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
-		_status.text = _career_prefix() + "GET READY"
+			text = "RUN-UP   Cross the start line"
+	elif simulation.state.phase == Simulation.RaceState.Phase.COUNTDOWN:
+		text = _career_prefix() + "GET READY"
 	elif simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 		var host_id := _host_participant()
 		var participant := simulation.state.participant(host_id)
 		if _active_event.mode == "practice":
-			_status.text = "PRACTICE    FREE LAP %d    ATTEMPT %d" % [int(participant.lap_index) + 1, attempt_id]
-			return
-		var rank := simulation.state.ranking().find(host_id) + 1
-		# lap_index counts completed laps, so a finished car would read N+1.
-		var laps := maxi(1, int(simulation.state.laps))
-		var lap := clampi(int(participant.lap_index) + 1, 1, laps)
-		_status.text = _career_prefix() + "POS %d / %d    LAP %d / %d    ATTEMPT %d" % [rank, _active_event.participant_count, lap, laps, attempt_id]
-		var deadline := simulation.deadline_status()
-		if float(deadline["seconds_remaining"]) >= 0.0:
-			_status.text += "    DEADLINE %s" % _format_race_time(float(deadline["seconds_remaining"]))
-		elif bool(deadline["safety_warning"]):
-			_status.text += "    SAFETY CAP %s" % _format_race_time(float(deadline["safety_cap_seconds_remaining"]))
+			text = "PRACTICE    FREE LAP %d    ATTEMPT %d" % [int(participant.lap_index) + 1, attempt_id]
+		else:
+			var rank := simulation.state.ranking().find(host_id) + 1
+			# lap_index counts completed laps, so a finished car would read N+1.
+			var laps := maxi(1, int(simulation.state.laps))
+			var lap := clampi(int(participant.lap_index) + 1, 1, laps)
+			text = _career_prefix() + "POS %d / %d    LAP %d / %d    ATTEMPT %d" % [rank, _active_event.participant_count, lap, laps, attempt_id]
+			var deadline := simulation.deadline_status()
+			if float(deadline["seconds_remaining"]) >= 0.0:
+				text += "    DEADLINE %s" % _format_race_time(float(deadline["seconds_remaining"]))
+			elif bool(deadline["safety_warning"]):
+				text += "    SAFETY CAP %s" % _format_race_time(float(deadline["safety_cap_seconds_remaining"]))
 	else:
-		_status.text = _career_prefix() + "GRID"
+		text = _career_prefix() + "GRID"
+	if text != _status.text:
+		_status.text = text
 
 
 func _career_prefix() -> String:

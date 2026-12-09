@@ -40,6 +40,13 @@ const UI_FONT: FontFile = preload("res://assets/fonts/roadstorm_ui.ttf")
 const SPARE_LAYER := 11
 const MINIMAP_MARGIN_BASE := 16.0
 const SNAPSHOT_SCHEMA := "roadstorm.local_race_presentation.snapshot.v1"
+## Dark translucent backdrop behind each seat's free-floating status label so
+## place/lap/time stay readable over bright scenery, matching the SpeedHud and
+## minimap panels.
+const STATUS_BG_COLOR := Color(0.035, 0.05, 0.075, 0.8)
+const STATUS_CORNER_RADIUS := 8
+const STATUS_MARGIN_X := 12.0
+const STATUS_MARGIN_Y := 6.0
 
 var rig: FourViewRig = null
 
@@ -311,7 +318,9 @@ func set_seat_status(p_slot: int, p_text: String) -> bool:
 	if index < 0:
 		return false
 	var label := _hud_layers[index].get_node("Status") as Label
-	label.text = p_text
+	# Called once per rendered frame; only re-shape the label when it changed.
+	if label.text != p_text:
+		label.text = p_text
 	return true
 
 
@@ -435,6 +444,17 @@ func _rebind_targets() -> void:
 			rig.camera_rigs[index].set_target(_targets[slot])
 
 
+static func _status_backdrop() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = STATUS_BG_COLOR
+	box.set_corner_radius_all(STATUS_CORNER_RADIUS)
+	box.content_margin_left = STATUS_MARGIN_X
+	box.content_margin_right = STATUS_MARGIN_X
+	box.content_margin_top = STATUS_MARGIN_Y
+	box.content_margin_bottom = STATUS_MARGIN_Y
+	return box
+
+
 func _build_huds() -> void:
 	for index in rig.viewports.size():
 		var layer := CanvasLayer.new()
@@ -450,6 +470,7 @@ func _build_huds() -> void:
 		status.add_theme_font_size_override("font_size", 26)
 		status.add_theme_color_override("font_outline_color", Color.BLACK)
 		status.add_theme_constant_override("outline_size", 4)
+		status.add_theme_stylebox_override("normal", _status_backdrop())
 		layer.add_child(status)
 		status.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		status.offset_left = -285
