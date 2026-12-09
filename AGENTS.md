@@ -53,6 +53,10 @@ Direct tool entry points remain available for focused work:
 During the implementation run, use isolated source snapshots and scratch
 copies for checks; the main checkout may contain other agents' active work.
 
+## Build installation
+
+Before wrapping up, agents must try to install the latest build on every available platform, verify each install where possible, and report what succeeded, queued, or was blocked.
+
 <!-- shared-rules:start -->
 
 ## Working practices
