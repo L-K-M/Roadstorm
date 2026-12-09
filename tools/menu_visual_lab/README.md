@@ -11,7 +11,7 @@ instantiates the real scene under a private `SubViewport`, so the menu's public
 | Loaded generation 7 profile | 100% | 960x540 |
 | Loaded generation 7 profile | 150% | 640x360 under a 1.5 transform |
 
-The 960x540 output matches the project's base window. The 150% case uses the
+The lab captures a 960x540 output. The 150% case uses the
 same `canvas_items`-style logical viewport as a 960x540 window at 150% UI
 scale, so it exercises the tighter layout the menu must survive.
 
@@ -19,7 +19,7 @@ scale, so it exercises the tighter layout the menu must survive.
 
 For every capture the lab records and reports:
 
-- viewport clipping of any visible `Control` against the 960x540 output;
+- viewport clipping against the 960x540 output, allowing vertically scrolled panel content only within the reachable scrollbar range;
 - visible sibling `Control` intersections;
 - undersized controls (`size` below `get_combined_minimum_size()`);
 - `LineEdit` text fit for the displayed value and the representative names
