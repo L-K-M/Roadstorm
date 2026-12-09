@@ -50,6 +50,12 @@ const PENDING_QUIT_CONFIRM_TEXT := "Quit and Lose Unsaved Result"
 const MENU_BODY_SCREEN_PX := 12.0
 const MENU_BUTTON_SCREEN_PX := 21.0
 const MENU_ACTION_SCREEN_PX := 18.0
+## Accent for the primary menu action (Quick Race): the amber the race HUD
+## already uses for the drift-entry cue, so the menu shares the game's palette.
+const ACCENT_COLOR := Color(0.96, 0.62, 0.04, 1.0)
+const ACCENT_HOVER_COLOR := Color(1.0, 0.72, 0.18, 1.0)
+const ACCENT_PRESSED_COLOR := Color(0.78, 0.48, 0.02, 1.0)
+const ACCENT_TEXT_COLOR := Color(0.09, 0.06, 0.02, 1.0)
 const PENDING_REFUSAL := "%s refused: an unsaved race result is pending. Retry Save, Export Result or Discard Result first."
 
 @onready var _profile_slot: OptionButton = %ProfileSlot
@@ -176,10 +182,45 @@ func _ready() -> void:
 	_save_button.pressed.connect(_on_save_pressed)
 	_profile_slot.grab_focus()
 	_start_menu_music()
+	_apply_menu_branding()
 	_prepare_responsive_layout()
 	# Stable ready marker, printed last so it proves _ready completed. The boot
 	# smoke wrapper and the exported-package launch probe require this exact line.
 	print("[menu] main menu ready")
+
+
+## Gives the primary action (Quick Race) the accent fill and writes the build
+## version into the quiet footer; every other control keeps the default theme.
+func _apply_menu_branding() -> void:
+	var accent := StyleBoxFlat.new()
+	accent.bg_color = ACCENT_COLOR
+	accent.set_corner_radius_all(4)
+	accent.content_margin_left = 8
+	accent.content_margin_right = 8
+	accent.content_margin_top = 4
+	accent.content_margin_bottom = 4
+	var hover := accent.duplicate() as StyleBoxFlat
+	hover.bg_color = ACCENT_HOVER_COLOR
+	var pressed := accent.duplicate() as StyleBoxFlat
+	pressed.bg_color = ACCENT_PRESSED_COLOR
+	var disabled := accent.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color(0.45, 0.36, 0.22, 0.55)
+	var focus := StyleBoxFlat.new()
+	focus.bg_color = Color(0, 0, 0, 0)
+	focus.border_color = ACCENT_HOVER_COLOR
+	focus.set_border_width_all(2)
+	focus.set_corner_radius_all(4)
+	_race_graybox_button.add_theme_stylebox_override("normal", accent)
+	_race_graybox_button.add_theme_stylebox_override("hover", hover)
+	_race_graybox_button.add_theme_stylebox_override("pressed", pressed)
+	_race_graybox_button.add_theme_stylebox_override("disabled", disabled)
+	_race_graybox_button.add_theme_stylebox_override("focus", focus)
+	_race_graybox_button.add_theme_color_override("font_color", ACCENT_TEXT_COLOR)
+	_race_graybox_button.add_theme_color_override("font_hover_color", ACCENT_TEXT_COLOR)
+	_race_graybox_button.add_theme_color_override("font_pressed_color", ACCENT_TEXT_COLOR)
+	_race_graybox_button.add_theme_color_override("font_disabled_color", Color(0.09, 0.06, 0.02, 0.7))
+	var footer := $Background/VersionFooter as Label
+	footer.text = "v%s" % str(ProjectSettings.get_setting("application/config/version", ""))
 
 
 func _prepare_responsive_layout() -> void:
