@@ -203,8 +203,8 @@ func _build_car() -> void:
 	_pages[Page.CAR] = pg
 	# Mouse controls. Keyboard and gamepad drive this page through the actions
 	# in _unhandled_input, so these buttons never take focus.
-	_car_page_button(pg, "<", Vector2(0.44, 0.6), 64.0, func() -> void: _cycle_car(-1))
-	_car_page_button(pg, ">", Vector2(0.965, 0.6), 64.0, func() -> void: _cycle_car(1))
+	_car_page_button(pg, "<", Vector2(0.45, 0.6), 64.0, func() -> void: _cycle_car(-1))
+	_car_page_button(pg, ">", Vector2(0.955, 0.6), 64.0, func() -> void: _cycle_car(1))
 	_car_page_button(pg, "CHOOSE CAR", Vector2(1.0, 1.0), 300.0, _choose_car)
 	_car_page_button(pg, "BACK", Vector2(1.0, 1.0), 180.0, _go_back, 60.0 + 300.0 + 20.0)
 
