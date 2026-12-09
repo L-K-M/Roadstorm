@@ -55,3 +55,91 @@ static func sequence(parts: Array) -> AudioStreamWAV:
 	w.mix_rate = RATE
 	w.data = data
 	return w
+
+
+static func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.data = data
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = samples.size()
+	return w
+
+
+## Seamless filtered-noise loop; the tail is crossfaded into the head.
+static func noise_loop(length: float, lowpass: float, highpass: float, seed: int) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var fade := int(0.1 * RATE)
+	var raw := PackedFloat32Array()
+	raw.resize(n + fade)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var lp := 0.0
+	var hp_prev := 0.0
+	var hp := 0.0
+	var a_lp := 1.0 - exp(-TAU * lowpass / float(RATE))
+	var a_hp := exp(-TAU * highpass / float(RATE))
+	for i in n + fade:
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * a_lp
+		hp = a_hp * (hp + lp - hp_prev)
+		hp_prev = lp
+		raw[i] = hp
+	var peak := 0.0001
+	for v in raw:
+		peak = maxf(peak, absf(v))
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var v := raw[i]
+		if i < fade:
+			var t := float(i) / float(fade)
+			v = raw[i] * t + raw[n + i] * (1.0 - t)
+		out[i] = v / peak * 0.8
+	return _wav(out, true)
+
+
+## Tyre squeal: wavering tones over band-passed noise. Integer frequencies
+## complete whole cycles over the one-second loop, so the seam is clean.
+static func squeal_loop() -> AudioStreamWAV:
+	var n := RATE
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var lp := 0.0
+	var bp := 0.0
+	for i in n:
+		var t := float(i) / float(RATE)
+		var wob := sin(TAU * 7.0 * t) * 0.5 + sin(TAU * 3.0 * t) * 0.5
+		var v := sin(TAU * 980.0 * t + wob * 2.2) * 0.45 + sin(TAU * 1330.0 * t + wob * 1.6) * 0.25
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.35
+		bp += (lp - bp) * 0.2
+		v += (lp - bp) * 0.6
+		out[i] = v * 0.6
+	return _wav(out, true)
+
+
+## Barrier impact: a noise burst sweeping down plus a low thump.
+static func crash(length: float = 0.55) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / float(RATE)
+		var cutoff := lerpf(6000.0, 300.0, t / length)
+		var a := 1.0 - exp(-TAU * cutoff / float(RATE))
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * a
+		var thump := sin(TAU * (70.0 - t * 60.0) * t) * exp(-t * 14.0)
+		var env := exp(-t * 7.0) * minf(t / 0.003, 1.0)
+		out[i] = (lp * 1.6 + thump * 0.9) * env
+	return _wav(out, false)

@@ -60,6 +60,10 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade_layer.add_child(_fade)
 	apply_settings()
+	# Engines, music and impacts can stack; keep the mix out of clipping.
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -0.5
+	AudioServer.add_bus_effect(0, limiter)
 
 
 func _load_settings() -> void:

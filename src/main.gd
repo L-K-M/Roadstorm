@@ -4,6 +4,7 @@ extends Node
 ##   --preview=<track_id> [--debug-view=s,size]   fly-through stills (use with --write-movie)
 ##   --test=<name> [args...]                        run res://tests/<name>.gd and exit with its result
 ##   --race=<track>[,<car>] [--autopilot]           start a race directly (screenshots, playtests)
+##   --gallery                                      every scenery prop on a grid
 
 
 func _ready() -> void:
@@ -17,6 +18,9 @@ func _ready() -> void:
 					var v := b.get_slice("=", 1).split(",")
 					p.debug_view = Vector3(float(v[0]), float(v[1]), 0.0)
 			add_child(p)
+			return
+		if a == "--gallery":
+			add_child(load("res://src/dev/prop_gallery.gd").new())
 			return
 		if a.begins_with("--test="):
 			_run_test(a.get_slice("=", 1), args)
