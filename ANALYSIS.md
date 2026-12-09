@@ -39,8 +39,8 @@ The Riviera results capture places a small unbacked list over the sky, retains a
 
 Make one legible results layer with player row, race time or DNF reason, rewards and save state. Put Rematch, Race Next Course and Return on one clear focus path. Use the route color and number plate motif. Use a static course angle or the current camera behind the overlay. Address the visible pile with presentation first. If finished cars later roll away, verify the treatment has no effect on contacts or ranking of active entrants. Prove long names, full eight-car results, pending save, four-seat standings and 150% text.
 
-The recorded Riviera finish retained the last speed on the HUD. A separate
-native capture on `0e13745` reproduced the standings over bright grass
+The recorded Riviera finish retained the last speed, 138 km/h, on the HUD.
+A separate native capture on `0e13745` reproduced the standings over bright grass
 and focus on Race Alpine Switchback. Remove the attempt identifier from
 player-facing status while preserving it in diagnostics and save/retry
 ownership. Compare a stationary trackside view of the gantry with the
@@ -137,7 +137,8 @@ For the sector comparison, try a Riviera marshal's pit board at an existing timi
 A concrete Practice challenge is a Riviera shakedown from a named
 landmark to the next useful bend. Preview it with a short pace note.
 Use the existing drift-zone definitions and report entry speed, exit
-speed, drift qualification and style points from committed observations. Retry from the same safe anchor. Test resets near the
+speed, drift qualification and style points from committed observations. Use the existing safe reset rules to retry from the same
+anchor. Test resets near the
 boundaries, a reverse crossing, skipping and repeat attempts. If the
 prototype earns persistence, store only a local personal best.
 
