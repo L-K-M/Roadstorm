@@ -1,0 +1,158 @@
+extends Node
+## Global game state: input bindings, settings, records, the current race
+## session and screen changes with a short fade.
+
+const SETTINGS_PATH := "user://settings.cfg"
+const RECORDS_PATH := "user://records.cfg"
+
+const SCREENS := {
+	"title": "res://src/ui/title_screen.gd",
+	"menu": "res://src/ui/main_menu.gd",
+	"race": "res://src/race/race_world.gd",
+}
+
+var settings := {
+	"master_volume": 0.9,
+	"music_volume": 0.7,
+	"sfx_volume": 0.9,
+	"fullscreen": false,
+	"msaa": true,
+	"retro_pixels": false,
+	"manual": false,
+	"units": "kmh",
+	"camera": 0,
+	"car": "tempest",
+	"livery": 0,
+	"track": "palm_bay",
+	"difficulty": 1,
+}
+
+## Parameters of the race being set up or played.
+var session := {
+	"mode": "circuit",
+	"track": "palm_bay",
+	"car": "tempest",
+	"livery": 0,
+	"manual": false,
+	"laps": 3,
+	"difficulty": 1,
+	"opponents": 7,
+}
+
+var _records := ConfigFile.new()
+var _fade: ColorRect
+var _fade_layer: CanvasLayer
+var _current: Node
+var _busy := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	InputSetup.register()
+	_load_settings()
+	_records.load(RECORDS_PATH)
+	_fade_layer = CanvasLayer.new()
+	_fade_layer.layer = 100
+	add_child(_fade_layer)
+	_fade = ColorRect.new()
+	_fade.color = Color(0.02, 0.02, 0.05, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade_layer.add_child(_fade)
+	apply_settings()
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	for k in settings.keys():
+		if cfg.has_section_key("settings", k):
+			var v: Variant = cfg.get_value("settings", k)
+			if typeof(v) == typeof(settings[k]) or (typeof(settings[k]) == TYPE_FLOAT and typeof(v) == TYPE_INT):
+				settings[k] = v
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	for k in settings.keys():
+		cfg.set_value("settings", k, settings[k])
+	var err := cfg.save(SETTINGS_PATH)
+	if err != OK:
+		push_warning("Game: could not save settings (%s)" % error_string(err))
+
+
+func apply_settings() -> void:
+	_set_bus_volume("Master", settings.master_volume)
+	_set_bus_volume("Music", settings.music_volume)
+	_set_bus_volume("SFX", settings.sfx_volume)
+	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.get_name() != "headless" and DisplayServer.window_get_mode() != mode:
+		DisplayServer.window_set_mode(mode)
+	get_viewport().msaa_3d = Viewport.MSAA_4X if settings.msaa else Viewport.MSAA_DISABLED
+
+
+func _set_bus_volume(bus_name: String, v: float) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		idx = AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, bus_name)
+		AudioServer.set_bus_send(idx, "Master")
+	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.0001)))
+	AudioServer.set_bus_mute(idx, v <= 0.001)
+
+
+# --- Records -------------------------------------------------------------------
+
+func best_time(key: String) -> float:
+	return float(_records.get_value("best", key, 0.0))
+
+
+## Stores `t` if it beats the record. Returns true for a new record.
+func submit_time(key: String, t: float) -> bool:
+	var old := best_time(key)
+	if old > 0.0 and t >= old:
+		return false
+	_records.set_value("best", key, t)
+	var err := _records.save(RECORDS_PATH)
+	if err != OK:
+		push_warning("Game: could not save records (%s)" % error_string(err))
+	return true
+
+
+# --- Screens -------------------------------------------------------------------
+
+func goto(screen: String) -> void:
+	if _busy:
+		return
+	_busy = true
+	get_tree().paused = false
+	var tw := create_tween()
+	tw.tween_property(_fade, "color:a", 1.0, 0.22)
+	await tw.finished
+	_swap(screen)
+	# Let the new screen build (track meshes) before fading in.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var tw2 := create_tween()
+	tw2.tween_property(_fade, "color:a", 0.0, 0.3)
+	await tw2.finished
+	_busy = false
+
+
+func show_first(screen: String) -> void:
+	_swap(screen)
+
+
+func _swap(screen: String) -> void:
+	if _current != null and is_instance_valid(_current):
+		_current.queue_free()
+	var script: GDScript = load(SCREENS[screen])
+	_current = script.new()
+	_current.name = screen.capitalize().replace(" ", "")
+	get_tree().root.add_child.call_deferred(_current)
+
+
+func start_race() -> void:
+	goto("race")

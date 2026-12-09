@@ -1,0 +1,904 @@
+class_name TrackBuilder
+extends RefCounted
+## Turns a RoadPath and a theme into chunked, flat-shaded meshes: road with
+## markings, shoulders, barriers, terrain strips, tunnels, bridges and props.
+##
+## Geometry is generated in rings every RING_STRIDE samples. Each ring holds a
+## cross-section from the far left terrain to the far right terrain. Rings are
+## grouped into chunks so the renderer can cull what is behind the camera or
+## beyond the fog.
+
+const RING_STRIDE := 2
+const CHUNK_RINGS := 40
+const KERB_CURVATURE := 1.0 / 260.0
+const KERB_WIDTH := 1.3
+const EDGE_LINE := 0.35
+const CENTER_LINE := 0.13
+const TUNNEL_HEIGHT := 7.2
+const GRID_CELL := 40.0
+
+var path: RoadPath
+var theme: Dictionary
+var base_level := 0.0
+var sea_level := -1000.0
+var seed := 1
+var rng := RandomNumberGenerator.new()
+var chunks: Array[MeshBuilder] = []
+var ring_samples := PackedInt32Array()
+var ring_count := 0
+## Per ring: lateral offsets and heights of the left and right terrain
+## profiles, outermost last, measured from the centreline.
+var prof_l: Array = []
+var prof_r: Array = []
+var ext_l := PackedFloat32Array()
+var ext_r := PackedFloat32Array()
+var tunnel_amt := PackedFloat32Array()
+var grid := {}
+var landmarks: Array = []
+var night := false
+
+
+func build(p_path: RoadPath, p_theme: Dictionary, options: Dictionary = {}) -> Node3D:
+	path = p_path
+	theme = p_theme
+	seed = options.get("seed", 1)
+	landmarks = options.get("landmarks", [])
+	night = theme.get("night", false)
+	rng.seed = seed
+	var min_y := INF
+	for v in path.pos:
+		min_y = minf(min_y, v.y)
+	if theme.sea != null:
+		sea_level = theme.sea.level
+		base_level = sea_level
+	else:
+		base_level = min_y - 6.0
+
+	_make_rings()
+	_build_grid()
+	_compute_extents()
+	_compute_tunnel_amounts()
+	_compute_profiles()
+
+	var n_chunks := int(ceil(float(ring_count) / float(CHUNK_RINGS)))
+	chunks.clear()
+	for c in n_chunks:
+		chunks.push_back(MeshBuilder.new())
+
+	var segs := ring_count if path.closed else ring_count - 1
+	for r in segs:
+		var mb := chunks[r / CHUNK_RINGS]
+		_emit_road(mb, r)
+		_emit_side(mb, r, -1)
+		_emit_side(mb, r, 1)
+		if _is_tunnel(r):
+			_emit_tunnel(mb, r)
+		if _is_bridge(r):
+			_emit_bridge(mb, r)
+	_emit_tunnel_portals()
+	_emit_start_line()
+	_place_scenery()
+	_place_chevrons()
+	_place_landmarks()
+
+	var root := Node3D.new()
+	root.name = "Track"
+	var mat := WorldLook.world_material()
+	var fog_far: float = theme.light.fog_far
+	for c in n_chunks:
+		if chunks[c].is_empty():
+			continue
+		var mi := MeshInstance3D.new()
+		mi.name = "Chunk%d" % c
+		mi.mesh = chunks[c].commit()
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = fog_far + 600.0
+		root.add_child(mi)
+	root.add_child(_build_ground(mat))
+	return root
+
+
+# --- Rings -----------------------------------------------------------------
+
+func _make_rings() -> void:
+	ring_samples.clear()
+	var i := 0
+	while i < path.count:
+		ring_samples.push_back(i)
+		i += RING_STRIDE
+	if not path.closed and ring_samples[ring_samples.size() - 1] != path.count - 1:
+		ring_samples.push_back(path.count - 1)
+	ring_count = ring_samples.size()
+
+
+func _ring_next(r: int) -> int:
+	return (r + 1) % ring_count if path.closed else mini(r + 1, ring_count - 1)
+
+
+func _ring_s(r: int) -> float:
+	return float(ring_samples[r]) * RoadPath.STEP
+
+
+func _sample(r: int) -> int:
+	return ring_samples[r]
+
+
+func _is_tunnel(r: int) -> bool:
+	return (path.flags[_sample(r)] & RoadPath.Flag.TUNNEL) != 0 and (path.flags[_sample(_ring_next(r))] & RoadPath.Flag.TUNNEL) != 0
+
+
+func _is_bridge(r: int) -> bool:
+	return (path.flags[_sample(r)] & RoadPath.Flag.BRIDGE) != 0 or (path.flags[_sample(_ring_next(r))] & RoadPath.Flag.BRIDGE) != 0
+
+
+# --- Spatial grid of samples (for keeping terrain and props off other road) --
+
+func _cell(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / GRID_CELL), floori(z / GRID_CELL))
+
+
+func _build_grid() -> void:
+	grid.clear()
+	var i := 0
+	while i < path.count:
+		var p := path.pos[i]
+		var c := _cell(p.x, p.z)
+		if not grid.has(c):
+			grid[c] = PackedInt32Array()
+		var arr: PackedInt32Array = grid[c]
+		arr.push_back(i)
+		grid[c] = arr
+		i += 4
+
+
+## Distance (horizontal) from `p` to the nearest road sample that is more
+## than `exclude` samples away (along the road) from sample `near_i`.
+func _distance_to_other_road(p: Vector3, near_i: int, exclude: int, radius: float) -> float:
+	var best := INF
+	var c0 := _cell(p.x - radius, p.z - radius)
+	var c1 := _cell(p.x + radius, p.z + radius)
+	for cx in range(c0.x, c1.x + 1):
+		for cz in range(c0.y, c1.y + 1):
+			var key := Vector2i(cx, cz)
+			if not grid.has(key):
+				continue
+			for j in grid[key]:
+				var di := absi(j - near_i)
+				if path.closed:
+					di = mini(di, path.count - di)
+				if di <= exclude:
+					continue
+				var q := path.pos[j]
+				var d := Vector2(q.x - p.x, q.z - p.z).length() - path.half_width[j]
+				best = minf(best, d)
+	return best
+
+
+func _compute_extents() -> void:
+	_build_owner_raster()
+	ext_l.resize(ring_count)
+	ext_r.resize(ring_count)
+	var far_l: float = _profile_far(theme.left)
+	var far_r: float = _profile_far(theme.right)
+	for r in ring_count:
+		var i := _sample(r)
+		var el := path.wall_l[i] + far_l
+		var er := path.wall_r[i] + far_r
+		# Inside of a long bend: stop before the strips fold over.
+		var k := _wide_curvature(i)
+		if k > 1e-5:
+			er = minf(er, 0.9 / k)
+		elif k < -1e-5:
+			el = minf(el, 0.9 / -k)
+		# Stop where another part of the circuit owns the ground.
+		el = minf(el, _owner_limit(i, -1, el))
+		er = minf(er, _owner_limit(i, 1, er))
+		ext_l[r] = maxf(el, path.wall_l[i] + 1.0)
+		ext_r[r] = maxf(er, path.wall_r[i] + 1.0)
+	ext_l = _min_then_smooth(ext_l, 3, 3)
+	ext_r = _min_then_smooth(ext_r, 3, 3)
+
+
+# --- Ownership raster ---------------------------------------------------------
+# Every ground cell belongs to the road sample nearest to it (approximately,
+# by multi-source flood fill). Terrain strips and props stay inside the cells
+# their own stretch of road owns, so neighbouring parts of a circuit never
+# build terrain over each other.
+
+const OWNER_CELL := 10.0
+var _own_origin := Vector2.ZERO
+var _own_w := 0
+var _own_h := 0
+var _owner := PackedInt32Array()
+
+
+func _build_owner_raster() -> void:
+	var margin := maxf(_profile_far(theme.left), _profile_far(theme.right)) + 60.0
+	var mn := Vector2(INF, INF)
+	var mx := Vector2(-INF, -INF)
+	for v in path.pos:
+		mn = Vector2(minf(mn.x, v.x), minf(mn.y, v.z))
+		mx = Vector2(maxf(mx.x, v.x), maxf(mx.y, v.z))
+	_own_origin = mn - Vector2(margin, margin)
+	_own_w = int(ceil((mx.x - mn.x + 2.0 * margin) / OWNER_CELL)) + 1
+	_own_h = int(ceil((mx.y - mn.y + 2.0 * margin) / OWNER_CELL)) + 1
+	_owner.resize(_own_w * _own_h)
+	_owner.fill(-1)
+	var queue := PackedInt32Array()
+	queue.resize(_own_w * _own_h)
+	var tail := 0
+	for i in range(0, path.count, 2):
+		var c := _own_index(path.pos[i].x, path.pos[i].z)
+		if c >= 0 and _owner[c] == -1:
+			_owner[c] = i
+			queue[tail] = c
+			tail += 1
+	var head := 0
+	while head < tail:
+		var c := queue[head]
+		head += 1
+		var o := _owner[c]
+		var cx := c % _own_w
+		var cy := c / _own_w
+		if cx > 0 and _owner[c - 1] == -1:
+			_owner[c - 1] = o
+			queue[tail] = c - 1
+			tail += 1
+		if cx < _own_w - 1 and _owner[c + 1] == -1:
+			_owner[c + 1] = o
+			queue[tail] = c + 1
+			tail += 1
+		if cy > 0 and _owner[c - _own_w] == -1:
+			_owner[c - _own_w] = o
+			queue[tail] = c - _own_w
+			tail += 1
+		if cy < _own_h - 1 and _owner[c + _own_w] == -1:
+			_owner[c + _own_w] = o
+			queue[tail] = c + _own_w
+			tail += 1
+
+
+func _own_index(x: float, z: float) -> int:
+	var cx := int(floor((x - _own_origin.x) / OWNER_CELL))
+	var cy := int(floor((z - _own_origin.y) / OWNER_CELL))
+	if cx < 0 or cy < 0 or cx >= _own_w or cy >= _own_h:
+		return -1
+	return cy * _own_w + cx
+
+
+## Owner sample of the ground at (x, z), or -1 outside the raster.
+func owner_at(x: float, z: float) -> int:
+	var c := _own_index(x, z)
+	return -1 if c < 0 else _owner[c]
+
+
+func _index_gap(a: int, b: int) -> int:
+	var d := absi(a - b)
+	if path.closed:
+		d = mini(d, path.count - d)
+	return d
+
+
+func _owner_limit(i: int, side: int, max_d: float) -> float:
+	var p := path.pos[i]
+	var dir := path.right_h[i] * float(side)
+	var wall := path.wall_l[i] if side < 0 else path.wall_r[i]
+	var d := wall + 4.0
+	while d < max_d:
+		var q := p + dir * d
+		var o := owner_at(q.x, q.z)
+		if o >= 0 and _index_gap(o, i) > 45:
+			return maxf(d - OWNER_CELL, wall + 1.0)
+		d += OWNER_CELL * 0.8
+	return max_d
+
+
+func _wide_curvature(i: int) -> float:
+	var acc := 0.0
+	var n := 0
+	for k in range(-30, 31, 3):
+		acc += path.curv[path.wrap_index(i + k)]
+		n += 1
+	return acc / float(n)
+
+
+func _min_then_smooth(src: PackedFloat32Array, radius: int, passes: int) -> PackedFloat32Array:
+	var n := src.size()
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var m := src[i]
+		for k in range(-radius * 2, radius * 2 + 1):
+			m = minf(m, src[_ring_wrap(i + k)])
+		out[i] = m
+	for _p in passes:
+		var nxt := PackedFloat32Array()
+		nxt.resize(n)
+		for i in n:
+			var acc := 0.0
+			for k in range(-radius, radius + 1):
+				acc += out[_ring_wrap(i + k)]
+			nxt[i] = minf(acc / float(2 * radius + 1), src[i])
+		out = nxt
+	return out
+
+
+func _ring_wrap(r: int) -> int:
+	if path.closed:
+		return posmod(r, ring_count)
+	return clampi(r, 0, ring_count - 1)
+
+
+func _compute_tunnel_amounts() -> void:
+	tunnel_amt.resize(ring_count)
+	var raw := PackedFloat32Array()
+	raw.resize(ring_count)
+	for r in ring_count:
+		raw[r] = 1.0 if (path.flags[_sample(r)] & RoadPath.Flag.TUNNEL) != 0 else 0.0
+	# Widen with a max filter, then soften, so hills rise before the portal.
+	for r in ring_count:
+		var m := 0.0
+		for k in range(-10, 11):
+			var w := 1.0 - absf(float(k)) / 11.0
+			m = maxf(m, raw[_ring_wrap(r + k)] * w)
+		tunnel_amt[r] = m
+
+
+static func _profile_far(profile: Array) -> float:
+	if profile.is_empty():
+		return 0.0
+	return float(profile[profile.size() - 1][0])
+
+
+func _noise(key: float, s: float, scale: float) -> float:
+	var x := s / scale
+	var i := floorf(x)
+	var t := x - i
+	t = t * t * (3.0 - 2.0 * t)
+	var a := _hash(key, i)
+	var b := _hash(key, i + 1.0)
+	return lerpf(a, b, t) * 2.0 - 1.0
+
+
+func _hash(key: float, i: float) -> float:
+	var h := sin(i * 127.1 + key * 311.7 + float(seed) * 74.7) * 43758.5453
+	return h - floorf(h)
+
+
+## Per ring, the terrain cross-section on each side: Array of [lat_abs, y, colour_key].
+func _compute_profiles() -> void:
+	prof_l.resize(ring_count)
+	prof_r.resize(ring_count)
+	for r in ring_count:
+		prof_l[r] = _profile_for(r, -1)
+		prof_r[r] = _profile_for(r, 1)
+
+
+func _profile_for(r: int, side: int) -> Array:
+	var i := _sample(r)
+	var s := _ring_s(r)
+	var profile: Array = theme.left if side < 0 else theme.right
+	var wall := path.wall_l[i] if side < 0 else path.wall_r[i]
+	var ext := ext_l[r] if side < 0 else ext_r[r]
+	var avail := ext - wall
+	var far := _profile_far(profile)
+	var f := 1.0
+	if far > 0.0 and avail < far:
+		f = clampf(avail / far, 0.02, 1.0)
+	var edge_y := path.point_at(s, float(side) * wall).y
+	var ta := tunnel_amt[r]
+	var out: Array = []
+	for k in profile.size():
+		var pt: Array = profile[k]
+		var d: float = pt[0]
+		if k >= 2:
+			d *= f
+		var rel: float = pt[1]
+		var absh: float = pt[2]
+		var blend: float = pt[3] * f
+		var amp: float = pt[5]
+		var y := lerpf(edge_y + rel, base_level + absh, blend)
+		if amp > 0.0:
+			y += _noise(float(k * 13 + (7 if side > 0 else 0)), s, 46.0 + float(k) * 22.0) * amp
+		var key: String = pt[4]
+		if ta > 0.0:
+			# Hills over and around tunnels.
+			var hill: float = edge_y + lerpf(TUNNEL_HEIGHT + 2.6, 26.0, clampf(d / 60.0, 0.0, 1.0)) if k <= 3 else y
+			y = lerpf(y, maxf(y, hill), ta)
+			if k <= 3 and ta > 0.5:
+				key = "rock" if theme.colors.has("rock") else key
+		out.push_back([float(side) * (wall + d), y, key])
+	return out
+
+
+# --- Road surface ----------------------------------------------------------
+
+func _road_breaks(i: int) -> Array:
+	var hw := path.half_width[i]
+	var wl := path.wall_l[i]
+	var wr := path.wall_r[i]
+	var lane := hw * 0.5
+	return [
+		-wl, -hw - KERB_WIDTH, -hw, -hw + EDGE_LINE,
+		-lane - CENTER_LINE, -lane + CENTER_LINE, -CENTER_LINE, CENTER_LINE,
+		lane - CENTER_LINE, lane + CENTER_LINE, hw - EDGE_LINE, hw, hw + KERB_WIDTH, wr,
+	]
+
+
+func _emit_road(mb: MeshBuilder, r: int) -> void:
+	var r2 := _ring_next(r)
+	var i0 := _sample(r)
+	var i1 := _sample(r2)
+	var s0 := _ring_s(r)
+	var s1 := s0 + float(i1 - i0 if i1 > i0 else path.count - i0 + i1) * RoadPath.STEP
+	var b0 := _road_breaks(i0)
+	var b1 := _road_breaks(i1)
+	var rc: Dictionary = theme.road
+	var cc: Dictionary = theme.colors
+	var band := (r / 2) % 2 == 0
+	var dash := (r / 3) % 2 == 0
+	var k := path.curv[i0]
+	var kerb_l := k < -KERB_CURVATURE or (k > KERB_CURVATURE * 1.6)
+	var kerb_r := k > KERB_CURVATURE or (k < -KERB_CURVATURE * 1.6)
+	var kerb_col: Color = rc.kerb_a if r % 2 == 0 else rc.kerb_b
+	var shoulder: Color = cc.shoulder if band else cc.shoulder_alt
+	var asphalt: Color = rc.asphalt if band else rc.asphalt_alt
+	var lanes := path.half_width[i0] >= 7.5
+	var bridge := _is_bridge(r)
+	if bridge:
+		shoulder = theme.bridge.deck
+	var cols := [
+		shoulder,
+		kerb_col if kerb_l else shoulder,
+		rc.line,
+		asphalt,
+		(rc.line if dash else asphalt) if lanes else asphalt,
+		asphalt,
+		rc.line if dash else asphalt,
+		asphalt,
+		(rc.line if dash else asphalt) if lanes else asphalt,
+		asphalt,
+		rc.line,
+		kerb_col if kerb_r else shoulder,
+		shoulder,
+	]
+	for b in cols.size():
+		var la: float = b0[b]
+		var lb: float = b0[b + 1]
+		var la1: float = b1[b]
+		var lb1: float = b1[b + 1]
+		var p00 := path.point_at(s0, la)
+		var p01 := path.point_at(s0, lb)
+		var p10 := path.point_at(s1, la1)
+		var p11 := path.point_at(s1, lb1)
+		# Seen from above, travelling toward -z: left-near, left-far, right-far, right-near.
+		mb.quad_raw(p00, p10, p11, p01, cols[b])
+
+
+# --- Terrain and barriers ------------------------------------------------------
+
+func _emit_side(mb: MeshBuilder, r: int, side: int) -> void:
+	var r2 := _ring_next(r)
+	var i0 := _sample(r)
+	var s0 := _ring_s(r)
+	var i1 := _sample(r2)
+	var s1 := s0 + float(i1 - i0 if i1 > i0 else path.count - i0 + i1) * RoadPath.STEP
+	var bridge := _is_bridge(r)
+	if not bridge:
+		var pa: Array = prof_l[r] if side < 0 else prof_r[r]
+		var pb: Array = prof_l[r2] if side < 0 else prof_r[r2]
+		var band := (r / 2) % 2 == 0
+		for k in range(pa.size() - 1):
+			var key: String = pa[k][2]
+			var col: Color = theme.colors.get(key, theme.colors.grass)
+			if k == 0:
+				var alt_key := key + "_alt"
+				if theme.colors.has(alt_key) and not band:
+					col = theme.colors[alt_key]
+			col = _tint(col, r, k + side * 17)
+			var a0 := _terrain_point(s0, pa[k])
+			var a1 := _terrain_point(s0, pa[k + 1])
+			var c0 := _terrain_point(s1, pb[k])
+			var c1 := _terrain_point(s1, pb[k + 1])
+			if side < 0:
+				mb.quad_raw(a1, c1, c0, a0, col)
+			else:
+				mb.quad_raw(a0, c0, c1, a1, col)
+	if not _is_tunnel(r):
+		_emit_barrier(mb, r, side, s0, s1, bridge)
+
+
+func _terrain_point(s: float, pt: Array) -> Vector3:
+	var lat: float = pt[0]
+	var p := path.point_at(s, lat)
+	p.y = pt[1]
+	return p
+
+
+func _tint(c: Color, r: int, k: int) -> Color:
+	var h := _hash(float(k) * 3.7, float(r))
+	return c.lightened((h - 0.5) * 0.06) if h > 0.5 else c.darkened((0.5 - h) * 0.06)
+
+
+func _emit_barrier(mb: MeshBuilder, r: int, side: int, s0: float, s1: float, bridge: bool) -> void:
+	var i0 := _sample(r)
+	var w: Dictionary = theme.wall
+	var kind: String = w.type
+	if bridge:
+		kind = "bridge"
+	var lat0 := float(side) * path.wall_l[i0] if side < 0 else path.wall_r[i0]
+	var i1 := _sample(_ring_next(r))
+	var lat1 := float(side) * path.wall_l[i1] if side < 0 else path.wall_r[i1]
+	var p0 := path.point_at(s0, lat0)
+	var p1 := path.point_at(s1, lat1)
+	var out := path.right_h[i0] * float(side)
+	var out1 := path.right_h[i1] * float(side)
+	match kind:
+		"concrete":
+			var h := 1.05
+			var t := 0.55
+			var col: Color = w.a if (r / 2) % 2 == 0 else w.b
+			var top := Vector3(0.0, h, 0.0)
+			mb.quad_raw(p0, p0 + top, p1 + top, p1, col)
+			mb.quad_raw(p0 + top, p0 + top + out * t, p1 + top + out1 * t, p1 + top, Color(w.a).darkened(0.1))
+			mb.quad_raw(p0 + out * t, p1 + out1 * t, p1 + top + out1 * t, p0 + top + out * t, Color(w.a).darkened(0.25))
+		"rail", "bridge":
+			var post: Color = w.post if kind == "rail" else theme.bridge.rail
+			var rail_a: Color = w.a if kind == "rail" else theme.bridge.rail
+			var y0 := Vector3(0.0, 0.42, 0.0)
+			var y1 := Vector3(0.0, 0.82, 0.0)
+			if kind == "bridge":
+				y1 = Vector3(0.0, 1.1, 0.0)
+			mb.quad_raw(p0 + y0, p0 + y1, p1 + y1, p1 + y0, rail_a)
+			mb.quad_raw(p0 + y1, p0 + y1 + out * 0.12, p1 + y1 + out1 * 0.12, p1 + y1, rail_a.darkened(0.1))
+			mb.xform = Transform3D(Basis.IDENTITY, p0 + out * 0.15)
+			mb.box(Vector3(0.0, 0.45, 0.0), Vector3(0.14, 0.9 if kind == "rail" else 1.15, 0.14), post)
+			mb.xform = Transform3D.IDENTITY
+		_:
+			pass
+
+
+# --- Tunnels and bridges ------------------------------------------------------
+
+func _emit_tunnel(mb: MeshBuilder, r: int) -> void:
+	var r2 := _ring_next(r)
+	var i0 := _sample(r)
+	var i1 := _sample(r2)
+	var s0 := _ring_s(r)
+	var s1 := s0 + float(i1 - i0 if i1 > i0 else path.count - i0 + i1) * RoadPath.STEP
+	var tc: Dictionary = theme.tunnel
+	var wl0 := path.wall_l[i0]
+	var wr0 := path.wall_r[i0]
+	var wl1 := path.wall_l[i1]
+	var wr1 := path.wall_r[i1]
+	var h := TUNNEL_HEIGHT
+	var cham := 2.2
+	var pts0 := [
+		path.point_at(s0, -wl0), path.point_at(s0, -wl0, h - cham), path.point_at(s0, -wl0 + cham, h),
+		path.point_at(s0, wr0 - cham, h), path.point_at(s0, wr0, h - cham), path.point_at(s0, wr0),
+	]
+	var pts1 := [
+		path.point_at(s1, -wl1), path.point_at(s1, -wl1, h - cham), path.point_at(s1, -wl1 + cham, h),
+		path.point_at(s1, wr1 - cham, h), path.point_at(s1, wr1, h - cham), path.point_at(s1, wr1),
+	]
+	var stripe := (r / 2) % 2 == 0
+	var cols := [tc.wall if stripe else tc.wall_alt, tc.ceiling, tc.ceiling, tc.ceiling, tc.wall if stripe else tc.wall_alt]
+	for k in 5:
+		mb.quad_raw(pts0[k], pts1[k], pts1[k + 1], pts0[k + 1], cols[k])
+	# Lamps along both upper chamfers.
+	if r % 3 == 0:
+		var lamp := MeshBuilder.emissive(tc.lamp)
+		for side in [-1.0, 1.0]:
+			var lat: float = side * ((wl0 if side < 0.0 else wr0) - 1.2)
+			var c := path.point_at(s0, lat, h - 1.0)
+			mb.xform = Transform3D(Basis.IDENTITY, c)
+			mb.box(Vector3.ZERO, Vector3(0.5, 0.25, 1.6), lamp)
+			mb.xform = Transform3D.IDENTITY
+	# Roof cap so the tunnel reads as part of the hill from outside.
+	var rock: Color = theme.colors.get("rock", theme.colors.hill)
+	var lift := 2.6
+	mb.quad_raw(path.point_at(s0, -wl0, h + lift), path.point_at(s1, -wl1, h + lift), path.point_at(s1, wr1, h + lift), path.point_at(s0, wr0, h + lift), _tint(rock, r, 5))
+
+
+func _emit_tunnel_portals() -> void:
+	var segs := ring_count if path.closed else ring_count - 1
+	for r in segs:
+		var t0 := (path.flags[_sample(r)] & RoadPath.Flag.TUNNEL) != 0
+		var t1 := (path.flags[_sample(_ring_next(r))] & RoadPath.Flag.TUNNEL) != 0
+		if t0 == t1:
+			continue
+		var at_r := _ring_next(r) if t1 else r
+		var i := _sample(at_r)
+		var s := _ring_s(at_r)
+		var mb := chunks[at_r / CHUNK_RINGS]
+		var frame := path.flat_frame_at(s)
+		var wl := path.wall_l[i]
+		var wr := path.wall_r[i]
+		var col: Color = theme.tunnel.portal
+		var depth := 1.6
+		mb.xform = frame
+		var hcap := TUNNEL_HEIGHT + 3.2
+		mb.box(Vector3(-wl - 2.0, hcap * 0.5 - 1.0, 0.0), Vector3(4.0, hcap + 2.0, depth), col)
+		mb.box(Vector3(wr + 2.0, hcap * 0.5 - 1.0, 0.0), Vector3(4.0, hcap + 2.0, depth), col)
+		mb.box(Vector3((wr - wl) * 0.5, TUNNEL_HEIGHT + 1.6, 0.0), Vector3(wl + wr + 8.0, 3.2, depth), col.darkened(0.08))
+		mb.box(Vector3((wr - wl) * 0.5, TUNNEL_HEIGHT + 0.35, 0.0), Vector3(wl + wr, 0.7, depth + 0.1), Color("f2c230"))
+		mb.xform = Transform3D.IDENTITY
+
+
+func _emit_bridge(mb: MeshBuilder, r: int) -> void:
+	var r2 := _ring_next(r)
+	var i0 := _sample(r)
+	var i1 := _sample(r2)
+	var s0 := _ring_s(r)
+	var s1 := s0 + float(i1 - i0 if i1 > i0 else path.count - i0 + i1) * RoadPath.STEP
+	var bc: Dictionary = theme.bridge
+	var depth := 1.8
+	var down := Vector3(0.0, -depth, 0.0)
+	var l0 := path.point_at(s0, -path.wall_l[i0])
+	var l1 := path.point_at(s1, -path.wall_l[i1])
+	var r0 := path.point_at(s0, path.wall_r[i0])
+	var r1 := path.point_at(s1, path.wall_r[i1])
+	mb.quad_raw(l0, l0 + down, l1 + down, l1, bc.deck.darkened(0.1))
+	mb.quad_raw(r1, r1 + down, r0 + down, r0, bc.deck.darkened(0.1))
+	mb.quad_raw(l0 + down, r0 + down, r1 + down, l1 + down, bc.deck.darkened(0.35))
+	if r % 7 == 0:
+		var c := path.point_at(s0, 0.0)
+		var bottom := sea_level if theme.sea != null else base_level
+		var h := c.y - depth - bottom + 2.0
+		if h > 1.0:
+			var frame := path.flat_frame_at(s0)
+			mb.xform = frame
+			var span := path.wall_l[i0] + path.wall_r[i0]
+			mb.box(Vector3((path.wall_r[i0] - path.wall_l[i0]) * 0.5, -depth - h * 0.5, 0.0), Vector3(span * 0.7, h, 2.6), bc.pillar)
+			mb.xform = Transform3D.IDENTITY
+
+
+# --- Start line ------------------------------------------------------------
+
+func _emit_start_line() -> void:
+	var mb := chunks[0]
+	var hw := path.half_width[0]
+	var cols := int(hw * 2.0 / 1.0)
+	var cw := hw * 2.0 / float(cols)
+	for row in 3:
+		var s0 := float(row) * 0.9 + 1.0
+		var s1 := s0 + 0.9
+		for c in cols:
+			var la := -hw + float(c) * cw
+			var lb := la + cw
+			var col := Color("f4f4f4") if (c + row) % 2 == 0 else Color("161616")
+			mb.quad_raw(path.point_at(s0, la, 0.05), path.point_at(s1, la, 0.05), path.point_at(s1, lb, 0.05), path.point_at(s0, lb, 0.05), col)
+
+
+# --- Scenery -----------------------------------------------------------------
+
+func terrain_height(r: int, lat: float) -> float:
+	var prof: Array = prof_l[r] if lat < 0.0 else prof_r[r]
+	var a := absf(lat)
+	for k in range(prof.size() - 1):
+		var la := absf(float(prof[k][0]))
+		var lb := absf(float(prof[k + 1][0]))
+		if a >= la and a <= lb:
+			var t := (a - la) / maxf(lb - la, 0.001)
+			return lerpf(prof[k][1], prof[k + 1][1], t)
+	return prof[prof.size() - 1][1]
+
+
+func _place_scenery() -> void:
+	var props: Array = theme.props
+	var prng := RandomNumberGenerator.new()
+	for rule_i in props.size():
+		var rule: Dictionary = props[rule_i]
+		prng.seed = seed * 1000 + rule_i * 77
+		var spacing: float = rule.spacing
+		var sides: Array = [-1, 1] if int(rule.side) == 0 else [int(rule.side)]
+		var s := prng.randf() * spacing
+		var limit := path.length - 1.0
+		while s < limit:
+			for side in sides:
+				if prng.randf() > float(rule.chance):
+					continue
+				_try_place(rule, s + prng.randf_range(-0.3, 0.3) * spacing, side, prng)
+			s += spacing
+
+
+func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerator) -> void:
+	s = path.wrap_s(s)
+	var i := path.sample_index_at(s)
+	if (path.flags[i] & (RoadPath.Flag.NO_SCENERY | RoadPath.Flag.TUNNEL | RoadPath.Flag.BRIDGE)) != 0:
+		return
+	if s < 40.0 or (path.closed and s > path.length - 40.0):
+		return
+	var r := clampi(i / RING_STRIDE, 0, ring_count - 1)
+	var wall := path.wall_l[i] if side < 0 else path.wall_r[i]
+	var lat_range: Array = rule.lat
+	var lat := wall + prng.randf_range(float(lat_range[0]), float(lat_range[1]))
+	var ext := ext_l[r] if side < 0 else ext_r[r]
+	var floating: bool = rule.kind == "sailboat"
+	if not floating and lat > ext - 3.0:
+		return
+	var p := path.point_at(s, float(side) * lat)
+	var y := terrain_height(r, float(side) * lat) if lat <= ext else base_level
+	if floating:
+		if theme.sea == null or y > sea_level - 1.0:
+			return
+		y = sea_level
+	elif theme.sea != null and y < sea_level + 0.3:
+		return
+	p.y = y - 0.15
+	var o := owner_at(p.x, p.z)
+	if o >= 0 and _index_gap(o, i) > 45:
+		return
+	if _distance_to_other_road(p, i, 40, 60.0) < 7.0:
+		return
+	var sc := prng.randf_range(float(rule.scale[0]), float(rule.scale[1]))
+	var rh := path.right_h[i]
+	var fw := Vector3(rh.z, 0.0, -rh.x)
+	var to_road := -rh * float(side)
+	var z_axis := to_road
+	var kind: String = rule.kind
+	if kind == "billboard" or kind == "neon":
+		z_axis = (to_road + -fw * 0.9).normalized()
+	elif kind in ["fence", "streetlight"]:
+		z_axis = to_road
+	else:
+		var a := prng.randf() * TAU
+		z_axis = Vector3(cos(a), 0.0, sin(a))
+	var basis := Basis(Vector3.UP.cross(z_axis).normalized(), Vector3.UP, z_axis).scaled(Vector3(sc, sc, sc))
+	if kind == "fence":
+		# Rails run along the road.
+		basis = Basis(Vector3.UP.cross(fw).normalized(), Vector3.UP, fw)
+	var mb := chunks[r / CHUNK_RINGS]
+	mb.xform = Transform3D(basis, p)
+	_emit_prop(mb, kind, prng)
+	mb.xform = Transform3D.IDENTITY
+
+
+func _emit_prop(mb: MeshBuilder, kind: String, prng: RandomNumberGenerator) -> void:
+	match kind:
+		"palm":
+			Props.palm(mb, prng)
+		"pine":
+			Props.pine(mb, prng)
+		"tree":
+			Props.tree(mb, prng)
+		"autumn_tree":
+			Props.autumn_tree(mb, prng)
+		"bush":
+			Props.bush(mb, prng)
+		"rock":
+			Props.rock(mb, prng, theme.colors.get("rock", Color("9a8a78")))
+		"cactus":
+			Props.cactus(mb, prng)
+		"mesa":
+			Props.mesa(mb, prng)
+		"villa":
+			Props.villa(mb, prng)
+		"umbrella":
+			Props.umbrella(mb, prng)
+		"billboard":
+			Props.billboard(mb, prng)
+		"sailboat":
+			Props.sailboat(mb, prng)
+		"chalet":
+			Props.chalet(mb, prng)
+		"barn":
+			Props.barn(mb, prng)
+		"tower":
+			Props.tower(mb, prng, night)
+		"streetlight":
+			Props.streetlight(mb, prng, night)
+		"neon":
+			Props.neon(mb, prng)
+		"windmill":
+			Props.windmill(mb, prng)
+		"fence":
+			Props.fence(mb, prng)
+		"lighthouse":
+			Props.lighthouse(mb, prng)
+		_:
+			push_warning("TrackBuilder: unknown prop %s" % kind)
+
+
+func _place_chevrons() -> void:
+	var s := 60.0
+	var limit := path.length - 30.0
+	while s < limit:
+		var i := path.sample_index_at(s)
+		var k := path.curv[i]
+		if absf(k) > 1.0 / 140.0 and (path.flags[i] & (RoadPath.Flag.TUNNEL | RoadPath.Flag.BRIDGE)) == 0:
+			var dir := 1.0 if k > 0.0 else -1.0
+			# Outside of the bend.
+			var side := -dir
+			var wall := path.wall_l[i] if side < 0.0 else path.wall_r[i]
+			var p := path.point_at(s, side * (wall + 1.2))
+			var rh := path.right_h[i]
+			var fw := Vector3(rh.z, 0.0, -rh.x)
+			var z_axis := (-fw + rh * side * 0.35).normalized()
+			var basis := Basis(Vector3.UP.cross(z_axis).normalized(), Vector3.UP, z_axis).scaled(Vector3(1.4, 1.4, 1.4))
+			var r := clampi(i / RING_STRIDE, 0, ring_count - 1)
+			var mb := chunks[r / CHUNK_RINGS]
+			mb.xform = Transform3D(basis, p)
+			Props.chevron_sign(mb, dir)
+			mb.xform = Transform3D.IDENTITY
+			s += 18.0
+		else:
+			s += 6.0
+
+
+func _place_landmarks() -> void:
+	var lrng := RandomNumberGenerator.new()
+	lrng.seed = seed * 31 + 5
+	for lm: Dictionary in landmarks:
+		var s: float = path.wrap_s(float(lm.get("at", 0.0)))
+		var i := path.sample_index_at(s)
+		var r := clampi(i / RING_STRIDE, 0, ring_count - 1)
+		var mb := chunks[r / CHUNK_RINGS]
+		var kind: String = lm.kind
+		var frame := path.flat_frame_at(s)
+		match kind:
+			"gantry":
+				var wl := path.wall_l[i]
+				var wr := path.wall_r[i]
+				frame.origin = path.point_at(s, (wr - wl) * 0.5)
+				# Face oncoming cars (local +z = backward along the road).
+				mb.xform = frame
+				Props.gantry(mb, wl + wr, String(lm.get("label", "ROADSTORM")))
+			"grandstand":
+				var side := float(lm.get("side", 1))
+				var wall := path.wall_l[i] if side < 0.0 else path.wall_r[i]
+				var p := path.point_at(s, side * (wall + 6.0))
+				var to_road := -path.right_h[i] * side
+				var basis := Basis(Vector3.UP.cross(to_road).normalized(), Vector3.UP, to_road)
+				mb.xform = Transform3D(basis, p)
+				Props.grandstand(mb, lrng, float(lm.get("length", 60.0)))
+			_:
+				var side := float(lm.get("side", 1))
+				var wall := path.wall_l[i] if side < 0.0 else path.wall_r[i]
+				var lat := wall + float(lm.get("lat", 20.0))
+				var p := path.point_at(s, side * lat)
+				p.y = terrain_height(r, side * lat)
+				var to_road := -path.right_h[i] * side
+				var sc := float(lm.get("scale", 1.0))
+				var basis := Basis(Vector3.UP.cross(to_road).normalized(), Vector3.UP, to_road).scaled(Vector3(sc, sc, sc))
+				mb.xform = Transform3D(basis, p)
+				_emit_prop(mb, kind, lrng)
+		mb.xform = Transform3D.IDENTITY
+
+
+# --- Ground and sea ---------------------------------------------------------
+
+func _build_ground(mat: Material) -> Node3D:
+	var mb := MeshBuilder.new()
+	var mn := Vector2(INF, INF)
+	var mx := Vector2(-INF, -INF)
+	for v in path.pos:
+		mn = Vector2(minf(mn.x, v.x), minf(mn.y, v.z))
+		mx = Vector2(maxf(mx.x, v.x), maxf(mx.y, v.z))
+	var c := (mn + mx) * 0.5
+	var half := maxf(mx.x - mn.x, mx.y - mn.y) * 0.5 + 3500.0
+	var cells := 24
+	var y := base_level - 0.4
+	var col: Color = theme.colors.far
+	var sea_col: Color = Color.BLACK
+	if theme.sea != null:
+		y = sea_level
+		col = theme.sea.color
+		sea_col = theme.sea.alt
+	for gx in cells:
+		for gz in cells:
+			var x0 := c.x - half + 2.0 * half * float(gx) / float(cells)
+			var x1 := c.x - half + 2.0 * half * float(gx + 1) / float(cells)
+			var z0 := c.y - half + 2.0 * half * float(gz) / float(cells)
+			var z1 := c.y - half + 2.0 * half * float(gz + 1) / float(cells)
+			var cc := col
+			if theme.sea != null and (gx + gz) % 2 == 1:
+				cc = sea_col
+			mb.quad_raw(Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1), cc)
+	var mi := MeshInstance3D.new()
+	mi.name = "Ground"
+	mi.mesh = mb.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi

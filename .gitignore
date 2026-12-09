@@ -1,29 +1,27 @@
-# Private local orchestration sessions, logs, snapshots and scratch builds.
-/work/
-
 # Godot import cache.
 .godot/
+
+# Private local orchestration sessions, logs and scratch builds.
+/work/
+/build/
+/dist/
 
 # Python bytecode caches.
 __pycache__/
 *.py[cod]
-/tools/learning_pilot/artifacts/style-eval/roadstormer_policy.gd
 
-# Local credentials and disposable build or player data.
+# Local credentials and editor files.
 /.env
 /.env.*
-!/.env.example
-/build/
-/dist/
-/captures/tmp/
-/saves/
 .DS_Store
 .idea/
 .vscode/
-local.properties
 
 # Signing keys and keystores must never enter source or distribution input.
 *.p12
 *.p8
 *.pem
 *.keystore
+
+# Leftover output of the previous CI tooling.
+/tools/ci/out/
