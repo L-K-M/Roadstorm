@@ -87,8 +87,6 @@ var _conflict_choices: OptionButton
 var _resolve_button: Button
 var _reload_button: Button
 var _profile: Dictionary = {}
-var _loaded_music_slider_value: float
-var _loaded_effects_slider_value: float
 var _solo_configuration: OptionButton
 var _configuration_status: Label
 var _has_valid_profile := false
@@ -396,18 +394,8 @@ func _on_profile_slot_selected(index: int) -> void:
 	_select_profile_slot(index)
 
 func _has_unsaved_changes() -> bool:
-	return _name_edit.text != _profile["display_name"] or _settings_from_controls() != _profile["settings"]
-
-
-func _settings_from_controls() -> Dictionary:
-	var settings: Dictionary = _profile["settings"].duplicate()
-	# Profiles can store finer volume steps than the menu can display.
-	if _music_slider.value != _loaded_music_slider_value:
-		settings["music_volume"] = _music_slider.value
-	if _effects_slider.value != _loaded_effects_slider_value:
-		settings["effects_volume"] = _effects_slider.value
-	settings["units"] = _units_option.get_item_text(_units_option.selected).to_lower()
-	return settings
+	var settings: Dictionary = _profile.get("settings", {})
+	return _name_edit.text != str(_profile.get("display_name", "")) or _music_slider.value != float(settings.get("music_volume", 0.75)) or _effects_slider.value != float(settings.get("effects_volume", 0.5)) or _units_option.selected != (0 if settings.get("units", "metric") == "metric" else 1)
 
 ## While a result is pending only Guest (writes nothing) and the pending
 ## result's own profile may be selected, so no other profile is loaded for
@@ -1209,8 +1197,6 @@ func _apply_profile(profile: Dictionary) -> void:
 	_music_slider.set_value_no_signal(float(profile["settings"]["music_volume"]))
 	_update_menu_music(_music_slider.value)
 	_effects_slider.set_value_no_signal(float(profile["settings"]["effects_volume"]))
-	_loaded_music_slider_value = _music_slider.value
-	_loaded_effects_slider_value = _effects_slider.value
 	_units_option.select(0 if profile["settings"]["units"] == "metric" else 1)
 	_credits.text = "%d credits" % int(profile.get("credits", 0))
 	_refresh_garage()
@@ -1232,7 +1218,11 @@ func _on_save_pressed() -> void:
 	var candidate := _profile.duplicate(true)
 	candidate["display_name"] = _name_edit.text
 	candidate["generation"] = int(_profile["generation"]) + 1 if _has_valid_profile else 1
-	candidate["settings"] = _settings_from_controls()
+	candidate["settings"] = {
+		"music_volume": _music_slider.value,
+		"effects_volume": _effects_slider.value,
+		"units": _units_option.get_item_text(_units_option.selected).to_lower(),
+	}
 	var checked := ProfileStore.serialize_profile(candidate)
 	if not checked.ok:
 		_profile_status.text = "Settings not saved: %s. Use a 1-32 character name without surrounding whitespace or control characters." % checked.message
