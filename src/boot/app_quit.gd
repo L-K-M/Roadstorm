@@ -29,6 +29,8 @@ extends Node
 ## arrives as one) checks for an unsaved result before starting the drain.
 
 const NODE_NAME := &"AppQuit"
+const QUIT_DIALOG_FONT := preload("res://assets/fonts/roadstorm_ui.ttf")
+const QUIT_DIALOG_FONT_SIZE := 24
 const DRAIN_TIMEOUT_MSEC := 500
 const PLAYER_CLASSES: Array[String] = ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]
 const SENTINEL_BUFFER_SECONDS := 0.05
@@ -107,6 +109,11 @@ func _request_window_close() -> void:
 		_close_confirmation.dialog_text = "Quitting will lose your unsaved race result.\nKeep the game open to retry the save or export a copy."
 		_close_confirmation.ok_button_text = "Quit Anyway"
 		_close_confirmation.cancel_button_text = "Keep Open"
+		var dialog_theme := Theme.new()
+		dialog_theme.default_font = QUIT_DIALOG_FONT
+		dialog_theme.default_font_size = QUIT_DIALOG_FONT_SIZE
+		dialog_theme.set_font_size(&"title_font_size", &"Window", QUIT_DIALOG_FONT_SIZE)
+		_close_confirmation.theme = dialog_theme
 		_close_confirmation.confirmed.connect(_confirm_window_close)
 		_close_confirmation.canceled.connect(func() -> void: _close_result_digest = "")
 		add_child(_close_confirmation)
