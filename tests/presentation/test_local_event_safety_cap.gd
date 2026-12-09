@@ -95,8 +95,39 @@ func _local_cup_round() -> void:
 		race.advance_fixed_tick(null, samples)
 	_check(race.last_step_error.is_empty() and not race.simulation.state.is_finished,
 		"local cup: the round steps on the derived cap: %s" % race.last_step_error)
+	_check_seat_clocks(race)
 	await _close_scene()
 	LocalLobbyScreen.reset_cup()
+
+
+## Exercise the actual seat labels at the boundaries without simulating ten minutes.
+func _check_seat_clocks(race: RaceWorld) -> void:
+	var state := race.simulation.state
+	state._phase = State.Phase.RUNNING
+	var hz := state.tick_rate_hz
+	state._race_ticks = state.safety_cap_tick - 60 * hz
+	race._update_local_status()
+	_check_seat_clock(race, "", "ordinary lap clock")
+	state._deadline_tick = state.race_ticks + 45 * hz
+	race._update_local_status()
+	_check_seat_clock(race, "FINISH IN 0:45", "first finisher starts the countdown")
+	state._race_ticks = state.safety_cap_tick - 30 * hz
+	state._deadline_tick = state.race_ticks + 40 * hz
+	race._update_local_status()
+	_check_seat_clock(race, "FINISH IN 0:30", "the earlier safety cap takes precedence")
+	state._deadline_tick = -1
+	state._race_ticks = state.safety_cap_tick - 1
+	race._update_local_status()
+	_check_seat_clock(race, "FINISH IN 0:01", "the last live tick still has time left")
+
+
+func _check_seat_clock(race: RaceWorld, warning: String, description: String) -> void:
+	for slot: int in CUP_SEATS:
+		var seat_hud := race._local_view.get_hud_for_slot(slot)
+		var label := seat_hud.get_node("../Status") as Label
+		var expected := label.text.ends_with(warning) if not warning.is_empty() else not label.text.contains("FINISH IN")
+		_check(label.is_visible_in_tree() and label.text.contains("LAP 1/") and expected,
+			"seat %d: %s (%s)" % [slot + 1, description, label.text])
 
 
 ## One-lap Stormpeak exhibition: the reference is set, the cap stays 600 s.

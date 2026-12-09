@@ -2071,13 +2071,23 @@ func _update_local_status() -> void:
 	_status.visible = paused or _results.visible
 	var ranks := simulation.state.ranking()
 	var time := _format_race_time(float(simulation.state.race_ticks) / simulation.state.tick_rate_hz)
+	var deadline := simulation.deadline_status()
+	var remaining := float(deadline["seconds_remaining"])
+	var cap := float(deadline["safety_cap_seconds_remaining"])
+	if bool(deadline["safety_warning"]) or (remaining >= 0.0 and cap >= 0.0 and cap < remaining):
+		remaining = cap if remaining < 0.0 else minf(remaining, cap)
+	if remaining >= 0.0:
+		var seconds := ceili(remaining)
+		time = "\nFINISH IN %d:%02d" % [seconds / 60, seconds % 60]
+	else:
+		time = "   " + time
 	for slot: int in _participant_for_slot:
 		var id: String = _participant_for_slot[slot]
 		var player := "P%d" % (slot + 1)
 		var label := player
 		if simulation.state.phase == Simulation.RaceState.Phase.RUNNING:
 			var lap := mini(simulation.state.participant(id).lap_index + 1, simulation.state.laps)
-			label += "   POS %d/%d\nLAP %d/%d   %s" % [ranks.find(id) + 1, ranks.size(), lap, simulation.state.laps, time]
+			label += "   POS %d/%d\nLAP %d/%d%s" % [ranks.find(id) + 1, ranks.size(), lap, simulation.state.laps, time]
 		_local_view.set_seat_status(slot, label)
 
 
