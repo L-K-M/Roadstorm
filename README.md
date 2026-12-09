@@ -66,10 +66,12 @@ The suites live in `tests/` and run through the game's entry point
 - `compile_all` loads every script.
 - `handling` measures acceleration, steering, turning circle and drifts.
 - `input_drive` drives the player car through the input actions.
+- `stage_joins` lays out every Coast Run stage and checks that each road
+  continues its parent's surface at the fork without a step.
 - `race_sim [track] [laps]` races eight AI cars and fails if one does not
   finish.
 - `coast_sim [routes]` drives Coast Run routes (for example `LLLL,RRRR`) on
-  autopilot and fails if a route misses its goal.
+  autopilot and fails if a route misses its goal or a car leaves the road.
 
 CI runs the same script on the pinned official Godot editor after
 verifying its digest, and builds the Linux and Windows packages.

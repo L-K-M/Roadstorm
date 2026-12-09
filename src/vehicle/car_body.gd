@@ -15,6 +15,10 @@ enum Surface { ROAD, KERB, SHOULDER, OFFROAD }
 const GRAVITY := 22.0
 const KERB_WIDTH := 1.3
 const AIR_THRESHOLD := 0.14
+## How much faster than the surface slope implies the car may rise or sink
+## while following the ground. A seam or step in the surface is absorbed by
+## the snap instead of becoming a launch.
+const GROUND_VY_MARGIN := 3.0
 const REVERSE_DELAY := 0.3
 const REVERSE_MAX := 9.0
 const IDLE_RPM := 900.0
@@ -264,7 +268,8 @@ func step(dt: float, c: Controls, path: RoadPath) -> void:
 			air_time = 0.0
 		else:
 			pos.y = ground
-			_vy = (ground - old_y) / dt
+			var slope_vy := _surface_vy()
+			_vy = clampf((ground - old_y) / dt, slope_vy - GROUND_VY_MARGIN, slope_vy + GROUND_VY_MARGIN)
 	if not grounded:
 		_vy -= GRAVITY * dt
 		pos.y = old_y + _vy * dt
@@ -394,6 +399,15 @@ func _start_drift(dir: float) -> void:
 	_drift_age = 0.0
 	_drift_calm = 0.0
 	yaw_rate += dir * 0.6
+
+
+## Vertical speed of a point moving with the car's horizontal velocity over
+## the (banked, sloped) surface plane under it.
+func _surface_vy() -> float:
+	var n := hit.up
+	if n.y < 0.2:
+		return 0.0
+	return -(n.x * vel.x + n.z * vel.z) / n.y
 
 
 func _resolve_barriers() -> void:

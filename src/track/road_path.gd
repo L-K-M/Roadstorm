@@ -11,6 +11,10 @@ extends RefCounted
 ## direction of travel. Positive curvature is a right-hand bend.
 
 const STEP := 2.0
+## Distance over which an open road's bank eases out to level at each end.
+## Stages start from a level transform and hand over to a level fork, so a
+## banked end would leave a step at the join.
+const OPEN_END_BANK_EASE := 60.0
 
 enum Flag {
 	TUNNEL = 1,
@@ -186,18 +190,29 @@ func _build(spec: Dictionary) -> void:
 	for i in count:
 		pos[i] = Vector3(xz[i].x, y[i], xz[i].y)
 
-	# Recompute curvature from the final positions, then derive banking.
+	# Recompute curvature from the final positions, then derive banking. An
+	# open road has no sample beyond its ends, so the end samples copy their
+	# neighbours instead of measuring a turn against a zero-length step.
 	curv.resize(count)
 	for i in count:
 		var a := _heading_of(_at(i + 1) - _at(i))
 		var b := _heading_of(_at(i) - _at(i - 1))
 		curv[i] = wrapf(a - b, -PI, PI) / STEP
+	if not closed:
+		curv[0] = curv[1]
+		curv[count - 1] = curv[count - 2]
 	curv = _smooth(curv, 6, 2)
 	var auto_bank := PackedFloat32Array()
 	auto_bank.resize(count)
 	for i in count:
 		auto_bank[i] = clampf(curv[i] * 420.0 * bank_scale, -1.0, 1.0) * deg_to_rad(7.0) + raw_bank[i]
 	bank = _smooth(auto_bank, 12, 2)
+	if not closed:
+		var ease_n := int(OPEN_END_BANK_EASE / STEP)
+		for i in count:
+			var d := mini(i, count - 1 - i)
+			if d < ease_n:
+				bank[i] *= smoothstep(0.0, 1.0, float(d) / float(ease_n))
 
 	fwd.resize(count)
 	up.resize(count)
