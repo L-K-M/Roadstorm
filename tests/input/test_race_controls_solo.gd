@@ -336,6 +336,16 @@ func _arcade_rush() -> void:
 	pad_tap(JOY_BUTTON_Y)
 	check(world.attempt_id == attempt + 2, "a fresh Y press races again")
 	world._submit_arcade_rush_result("time_limit")
+	# Solo results focus their first enabled action so the pad's A confirms it,
+	# as the pause menu's A does (docs/GAME_DESIGN.md:9).
+	var focused := world.get_viewport().gui_get_focus_owner() as Button
+	check(focused != null and focused.text.begins_with("Retry"),
+		"solo results focus Retry for the pad: %s" % [buttons(world)])
+	pad_tap(JOY_BUTTON_A)
+	check(world.attempt_id == attempt + 3 and world.flow.snapshot()["state"] == GameFlow.State.RACING,
+		"pad A accepts the focused results button")
+	check(world._controller_buttons.is_empty(), "the results screen's A is not a held handbrake")
+	world._submit_arcade_rush_result("time_limit")
 	tap(KEY_ESCAPE)
 	check(world.flow.snapshot()["state"] == GameFlow.State.MENU, "Escape on the results screen returns to the menu")
 	for _frame in 120:

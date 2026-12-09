@@ -2997,6 +2997,23 @@ func _rebuild_buttons(button_set: ButtonSet) -> void:
 		destination = "Return to Lobby"
 	# In a live race the pause key pauses; the keyboard leaves through this button.
 	_add_hint_button(destination, "menu", "leave_racing" if button_set == ButtonSet.RACING else "leave")
+	if button_set == ButtonSet.RESULTS and _local_controls == null \
+			and flow.snapshot()["state"] == Flow.State.RESULTS:
+		_focus_solo_results_button()
+
+
+## Solo results screens give the pad's A a focused flow button to press, so
+## the first enabled action takes focus: Retry Save while a result is
+## pending, the retry/rematch where one is offered, Return to Menu otherwise.
+## Quick Race's next-course launch keeps the focus it already grabbed.
+func _focus_solo_results_button() -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is Button and focused.get_parent() == _buttons:
+		return
+	for child in _buttons.get_children():
+		if child is Button and not (child as Button).disabled:
+			(child as Button).grab_focus()
+			return
 
 
 ## A flow button whose prompt names the active device's binding; the base
@@ -3196,13 +3213,11 @@ func _pause_menu_pad_accept(event: InputEventJoypadButton) -> bool:
 	return true
 
 
-## A solo Quick Race's results screen keeps the pause menu's pad contract: A
-## accepts the focused flow button and the D-pad moves focus, so the next
-## course launch works in one confirm. Other modes' results input is unchanged
-## (career, Time Attack, Arcade Rush and local races keep their own contracts).
+## Every solo results screen keeps the pause menu's pad contract: A accepts
+## the focused flow button and the D-pad moves focus. Local races keep their
+## own contract through `_handle_local_menu_input`.
 func _results_pad_accept_open() -> bool:
-	return not paused and _active_event != null and _active_event.mode == "quick_race" \
-		and flow.snapshot()["state"] == Flow.State.RESULTS
+	return not paused and _active_event != null and flow.snapshot()["state"] == Flow.State.RESULTS
 
 
 func _notification(what: int) -> void:
