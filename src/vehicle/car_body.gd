@@ -485,9 +485,16 @@ func collide(other: CarBody) -> float:
 	var delta: Vector2 = pair[1] - pair[0]
 	var sep := delta.length()
 	var r := ra + rb
-	if sep >= r or sep < 1e-4:
+	if sep >= r:
 		return 0.0
-	var nrm := Vector3(delta.x, 0.0, delta.y) / sep
+	var nrm := Vector3(delta.x, 0.0, delta.y)
+	if sep > 1e-4:
+		nrm /= sep
+	else:
+		# The centre lines cross (a deep overlap, or a car placed on another):
+		# push apart along the line between the centres.
+		nrm = Vector3(d.x, 0.0, d.z)
+		nrm = nrm.normalized() if nrm.length_squared() > 1e-6 else right()
 	var overlap := r - sep
 	var wa := other.spec.mass / (spec.mass + other.spec.mass)
 	var wb := 1.0 - wa

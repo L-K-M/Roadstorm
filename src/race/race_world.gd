@@ -18,6 +18,9 @@ class Entrant:
 	var ai: AIDriver
 	var is_player := false
 	var lap := -1
+	## Highest lap reached. Backing over the line and crossing it again
+	## restores `lap` without completing another one.
+	var lap_reached := -1
 	var progress := 0.0
 	var last_s := 0.0
 	var lap_start := 0.0
@@ -303,7 +306,9 @@ func _update_progress(e: Entrant) -> void:
 	var d := s - e.last_s
 	if d < -path.length * 0.5:
 		e.lap += 1
-		_on_line_crossed(e)
+		if e.lap > e.lap_reached:
+			e.lap_reached = e.lap
+			_on_line_crossed(e)
 	elif d > path.length * 0.5:
 		e.lap -= 1
 	e.last_s = s
