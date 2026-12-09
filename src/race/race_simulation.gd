@@ -55,6 +55,7 @@ const RaceRules := preload("res://src/race/race_rules.gd")
 const ClassicPlanner := preload("res://src/race/classic_planner.gd")
 const ArcadeMotor := preload("res://src/simulation/arcade_motor.gd")
 const CarState := preload("res://src/simulation/car_state.gd")
+const AutomaticGearbox := preload("res://src/simulation/automatic_gearbox.gd")
 const DriverCommand := preload("res://src/simulation/driver_command.gd")
 const JoltBackend := preload("res://src/race/race_jolt_backend.gd")
 const DriftPhase := preload("res://src/race/race_drift_phase.gd")
@@ -79,6 +80,11 @@ enum Refusal { NONE, BAD_COURSE, BAD_PARTICIPANTS, BAD_TUNING, BAD_OPTIONS, TICK
 
 class CarRuntime extends RefCounted:
 	var car := CarState.new()
+	## Automatic-transmission indication for this car. It is advanced once per
+	## committed running tick by `RaceSimulation._commit_gears()` and only
+	## mirrors its selected gear into `car.gear_index`; it never feeds the
+	## motor, so it cannot change committed motion, ranking or timing.
+	var gearbox: AutomaticGearbox = null
 	var planner := ClassicPlanner.new()
 	var command := DriverCommand.create()
 	var executed_command := DriverCommand.create()
@@ -226,6 +232,9 @@ static func build(
 		if top_speed <= 0.0:
 			return _refuse(Refusal.BAD_TUNING, "recipe '%s' has no positive top speed" % id)
 		var runtime := CarRuntime.new()
+		runtime.gearbox = AutomaticGearbox.create(AutomaticGearbox.GearboxConfig.new())
+		if runtime.gearbox == null:
+			return _refuse(Refusal.BAD_OPTIONS, "automatic gearbox refused its configuration")
 		runtime.car.surface_id = record.get("surface_id", &"asphalt")
 		runtime.drift_phase_state = DriftPhase.reset()
 		var assist: Variant = record.get("stability_assist", PlayerRoster.STABILITY_STANDARD)
@@ -607,6 +616,8 @@ func _step_tick(p_overrides: Dictionary) -> Dictionary:
 		var participant: RaceState.RaceParticipant = state.participant(id)
 		assert(participant.progress_m == float(tick_inputs[id]["progress_m"]),
 			"participant/runtime progress diverged after tick commit")
+	if state.phase == RaceState.Phase.RUNNING:
+		_commit_gears()
 	var tick_record := {
 		"tick": state.race_ticks,
 		"phase_before": "running" if not proposed.is_empty() else "countdown",
@@ -763,6 +774,28 @@ func _recover(p_participant: RaceState.RaceParticipant, p_runtime: CarRuntime, p
 	rules.note_respawn(p_participant.participant_id)
 	if drift_phase_revision != 0:
 		_reset_drift(p_runtime)
+	if p_runtime.gearbox != null:
+		# A recovery resets the car to a forward crawl; clear the indication
+		# state so the recovered car starts from gear 1 with a fresh dwell.
+		p_runtime.gearbox.reset()
+		p_runtime.car.gear_index = 1
+
+
+## Advance each active car's automatic-gear indication once for the committed
+## running tick and mirror the selected gear into `CarState.gear_index` for the
+## HUD. Called from both the kinematic and Jolt commit points after the tick's
+## motion and rules are final, so it is indication-only: the motor never reads
+## the gear, and this cannot change committed motion, ranking or timing.
+func _commit_gears() -> void:
+	for id in cars:
+		var runtime: CarRuntime = cars[id]
+		var participant: RaceState.RaceParticipant = state.participant(id)
+		if participant.status != RaceState.ParticipantStatus.ACTIVE or runtime.gearbox == null:
+			continue
+		var proposal := runtime.gearbox.propose(runtime.car)
+		if proposal == null:
+			continue
+		runtime.car.gear_index = proposal.gear_index
 
 
 func _road_lateral(p_station: float, p_lateral: float) -> float:

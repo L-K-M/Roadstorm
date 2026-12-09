@@ -893,6 +893,7 @@ func _step_running(p_overrides: Dictionary, p_stuck_resets: Dictionary) -> Dicti
 	sim._finish_manual_resets(manual_resets)
 	if not style_move.is_empty():
 		sim._commit_style(sim.cars[sim._style_driver_id], style_move)
+	sim._commit_gears()
 	_recovery_journal.clear()
 	_held_tick_journal.clear()
 	_tick_car_journal.clear()
