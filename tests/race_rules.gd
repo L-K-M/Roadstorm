@@ -1,6 +1,7 @@
 extends Node
 ## Rules a race must keep whatever the driving: a lap counts once however
-## often a car backs over the line, and two overlapping cars always separate.
+## often a car backs over the line, two overlapping cars always separate, and
+## an AI car never passes into a place another car holds.
 
 
 func run(_args: PackedStringArray) -> int:
@@ -12,7 +13,7 @@ func run(_args: PackedStringArray) -> int:
 	world.set_physics_process(false)
 	world.set_process(false)
 	add_child(world)
-	var failures := _lap_once(world) + _deep_overlap(world)
+	var failures := _lap_once(world) + _deep_overlap(world) + _pass_slots(world)
 	world.queue_free()
 	print("race_rules: %s" % ("PASS" if failures == 0 else "%d failures" % failures))
 	return failures
@@ -55,3 +56,34 @@ func _deep_overlap(world: RaceWorld) -> int:
 		return 1
 	print("overlap: crossed cars pushed from %.2f to %.2f m apart" % [before, after])
 	return 0
+
+
+## A slower car ahead with another car beside it: the AI passes on the free
+## side, and sits behind the slower car when both sides are taken.
+func _pass_slots(world: RaceWorld) -> int:
+	var failures := 0
+	var car := _body_at(world, 200.0, 0.6, 50.0)
+	var block := _body_at(world, 215.0, 0.0, 30.0)
+	var right := _body_at(world, 217.0, 3.0, 30.0)
+	var ai := AIDriver.new(world.line, 1.0, 0.0, 0.0)
+	ai.think(car, [car, block, right], RaceWorld.TICK)
+	if ai._avoid_side > 0.0 or ai._avoid_lat > block.hit.lat - 2.0:
+		print("FAIL pass: aimed at lateral %.2f beside a car at %.2f, with a car at %.2f on that side" % [ai._avoid_lat, block.hit.lat, right.hit.lat])
+		failures += 1
+	var left := _body_at(world, 217.0, -3.0, 30.0)
+	ai = AIDriver.new(world.line, 1.0, 0.0, 0.0)
+	ai.think(car, [car, block, right, left], RaceWorld.TICK)
+	if is_inf(ai._follow_speed) or absf(ai._avoid_lat - car.hit.lat) > 0.01:
+		print("FAIL pass: with both sides taken it aimed at %.2f (follow speed %.1f) instead of sitting behind" % [ai._avoid_lat, ai._follow_speed])
+		failures += 1
+	if failures == 0:
+		print("pass: takes the free side, and follows when both sides are taken")
+	return failures
+
+
+func _body_at(world: RaceWorld, s: float, lat: float, speed: float) -> CarBody:
+	var b := CarBody.new()
+	b.setup(CarLibrary.get_spec("tempest"), world.path.frame_at(s, lat), world.path)
+	b.vel = b.forward() * speed
+	b.forward_speed = speed
+	return b

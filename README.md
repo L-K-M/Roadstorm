@@ -69,8 +69,9 @@ The suites live in `tests/` and run through the game's entry point
 - `stage_joins` lays out every Coast Run stage and checks that each road
   continues its parent's surface at the fork without a step, and that the
   two roads out of a fork never cross or come back over their parent.
-- `race_rules` checks that backing over the line never counts a lap and
-  that overlapping cars always separate.
+- `race_rules` checks that backing over the line never counts a lap, that
+  overlapping cars always separate, and that an AI car passes only where
+  there is room.
 - `menu_flow` clicks through the title, car, course and Coast Run pages.
 - `coast_edges` runs the clock out on the tick of a fork or the goal and
   just before a fork.

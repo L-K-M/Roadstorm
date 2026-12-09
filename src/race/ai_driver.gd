@@ -28,6 +28,10 @@ var _avoid_mix := 0.0
 ## Side of the blocker the car passes on (-1 left, 1 right, 0 none).
 var _avoid_side := 0.0
 var _avoid_hold := 0.0
+## A passing position must be clear of cars from this far behind the car
+## (alongside it) to this far beyond the blocker, metres.
+const SLOT_BEHIND := 6.0
+const SLOT_AHEAD := 15.0
 ## Speed of a blocker that cannot be passed on either side, else INF.
 var _follow_speed := INF
 var _stuck := 0.0
@@ -104,24 +108,31 @@ func think(car: CarBody, others: Array, dt: float) -> CarBody.Controls:
 func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 	_avoid_hold -= dt
 	var best_gap := INF
-	var block_lat := 0.0
 	var block: CarBody = null
+	# Everything a passing position must be clear of: cars beside this one
+	# and ahead of it, in any lane.
+	var near: Array[CarBody] = []
+	var gaps: Array[float] = []
 	for o: CarBody in others:
 		if o == car:
 			continue
 		var gap := path.delta_s(car.hit.s, o.hit.s)
 		var closing := car.forward_speed - o.forward_speed
 		# Look further ahead when closing fast (slow traffic in Coast Run).
-		if gap <= 0.0 or gap > maxf(26.0, closing * 1.6):
+		var reach := maxf(26.0, closing * 1.6)
+		if gap < -SLOT_BEHIND or gap > reach + SLOT_AHEAD:
 			continue
-		var dlat := o.hit.lat - (car.hit.lat)
+		near.push_back(o)
+		gaps.push_back(gap)
+		if gap <= 0.0 or gap > reach:
+			continue
+		var dlat := o.hit.lat - car.hit.lat
 		if absf(dlat) > (car.spec.width + o.spec.width) * 0.5 + 0.7:
 			continue
 		if closing < 0.5 and gap > 8.0:
 			continue
 		if gap < best_gap:
 			best_gap = gap
-			block_lat = o.hit.lat
 			block = o
 	_follow_speed = INF
 	if block == null:
@@ -132,20 +143,33 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 		return
 	# Pass beside the blocker on the side nearer the car (the smaller swerve),
 	# and keep that side for the rest of the pass so the car does not weave.
-	var hw := car.hit.half_width - 1.3
-	var clear := (car.spec.width + block.spec.width) * 0.5 + PASS_MARGIN
 	if _avoid_side == 0.0:
-		_avoid_side = 1.0 if car.hit.lat > block_lat else -1.0
-	var lat := block_lat + _avoid_side * clear
-	if absf(lat) > hw:
-		# No room on this side: try the other, else sit behind it.
-		var other := block_lat - _avoid_side * clear
-		if absf(other) <= hw:
-			_avoid_side = -_avoid_side
-			lat = other
-		else:
-			lat = clampf(lat, -hw, hw)
+		_avoid_side = 1.0 if car.hit.lat > block.hit.lat else -1.0
+	var lat := _pass_slot(car, block, _avoid_side, best_gap, near, gaps)
+	if is_nan(lat):
+		lat = _pass_slot(car, block, -_avoid_side, best_gap, near, gaps)
+		if is_nan(lat):
+			# Both sides taken (by the road edge or other cars): hold the
+			# lane and sit behind the blocker until a side opens.
+			lat = car.hit.lat
 			_follow_speed = maxf(block.forward_speed - 1.0, 0.0)
+		else:
+			_avoid_side = -_avoid_side
 	_avoid_lat = lat
 	_avoid_mix = move_toward(_avoid_mix, 1.0, dt * PASS_EASE)
 	_avoid_hold = PASS_HOLD
+
+
+## Lateral position beside `block` on `side`, or NAN when it is off the road
+## or another car (`near`, at `gaps` metres ahead) is in the way there.
+func _pass_slot(car: CarBody, block: CarBody, side: float, block_gap: float, near: Array[CarBody], gaps: Array[float]) -> float:
+	var lat := block.hit.lat + side * ((car.spec.width + block.spec.width) * 0.5 + PASS_MARGIN)
+	if absf(lat) > car.hit.half_width - 1.3:
+		return NAN
+	for i in near.size():
+		var o := near[i]
+		if o == block or gaps[i] > block_gap + SLOT_AHEAD:
+			continue
+		if absf(o.hit.lat - lat) < (car.spec.width + o.spec.width) * 0.5 + 0.5:
+			return NAN
+	return lat
