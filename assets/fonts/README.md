@@ -80,6 +80,6 @@ later CC0 dedication described in `licenses/README.md` and
 Unlicense. This record does not resolve third-party trademark or provider
 rights questions and is not a visual approval.
 
-See `docs/evidence/original-ui-font-20261202.md` for exact commands, hashes,
-coverage results, proof-sheet path, and remaining perceptual/accessibility
-limits.
+The generation record with exact commands, hashes and coverage results
+(`docs/evidence/original-ui-font-20261202.md`) is in the repository history
+before commit `1427c33`.
