@@ -87,6 +87,8 @@ var _conflict_choices: OptionButton
 var _resolve_button: Button
 var _reload_button: Button
 var _profile: Dictionary = {}
+var _loaded_music_slider_value: float
+var _loaded_effects_slider_value: float
 var _solo_configuration: OptionButton
 var _configuration_status: Label
 var _has_valid_profile := false
@@ -394,8 +396,18 @@ func _on_profile_slot_selected(index: int) -> void:
 	_select_profile_slot(index)
 
 func _has_unsaved_changes() -> bool:
-	var settings: Dictionary = _profile.get("settings", {})
-	return _name_edit.text != str(_profile.get("display_name", "")) or _music_slider.value != float(settings.get("music_volume", 0.75)) or _effects_slider.value != float(settings.get("effects_volume", 0.5)) or _units_option.selected != (0 if settings.get("units", "metric") == "metric" else 1)
+	return _name_edit.text != _profile["display_name"] or _settings_from_controls() != _profile["settings"]
+
+
+func _settings_from_controls() -> Dictionary:
+	var settings: Dictionary = _profile["settings"].duplicate()
+	# Profiles can store finer volume steps than the menu can display.
+	if _music_slider.value != _loaded_music_slider_value:
+		settings["music_volume"] = _music_slider.value
+	if _effects_slider.value != _loaded_effects_slider_value:
+		settings["effects_volume"] = _effects_slider.value
+	settings["units"] = _units_option.get_item_text(_units_option.selected).to_lower()
+	return settings
 
 ## While a result is pending only Guest (writes nothing) and the pending
 ## result's own profile may be selected, so no other profile is loaded for
@@ -830,7 +842,9 @@ func _refresh_career() -> void:
 	var rounds: Array[String] = []
 	for index in cup["course_ids"].size():
 		var course := _course_display_name_for(str(cup["course_ids"][index]))
-		if index < track.get("event_results", []).size():
+		if not active and not completed:
+			rounds.append(course)
+		elif index < track.get("event_results", []).size():
 			var places: Dictionary = track["event_results"][index]["classification"]
 			var place := (places["finish_order"] as Array).find(str(track.get("human_id", "human"))) + 1
 			rounds.append("R%d %s: done %d/8" % [index + 1, course, place])
@@ -867,17 +881,24 @@ func _refresh_career() -> void:
 		_career_button.text = "Locked"
 		_career_button.disabled = true
 	else:
-		lines.append("Not started: %s, %d laps each, AI preset %d/%d/%d (%s)." % ["; ".join(rounds), int(cup["laps"]), int(cup["career_ai_upgrades"]["engine"]), int(cup["career_ai_upgrades"]["tires"]), int(cup["career_ai_upgrades"]["chassis"]), physics["message"]])
-		_career_button.text = "Start %s" % str(cup["display_name"]) if bool(physics["ok"]) else "Pending: AI preset physics unavailable"
+		lines.append("%s. %d laps each." % [", then ".join(rounds), int(cup["laps"])])
+		var equipment: Array[String] = []
+		for category: String in CupCatalog.UPGRADE_CATEGORIES:
+			if int(upgrades[category]) > 0:
+				equipment.append("%s level %d" % [category, int(upgrades[category])])
+		lines.append("Rivals drive stock cars." if equipment.is_empty() else "Rivals use %s." % ", ".join(equipment))
+		if not bool(physics["ok"]):
+			lines.append("This cup needs rival upgrades that are unavailable.")
+		_career_button.text = "Start %s" % str(cup["display_name"]) if bool(physics["ok"]) else "Cup unavailable"
 		_career_button.disabled = not bool(physics["ok"])
 	if _guest:
-		lines.append("Guest is read-only. Career is unavailable.")
+		lines.append("Choose a saved profile to play Career.")
 		_career_button.disabled = true
-	if not _has_valid_profile and not _guest:
-		lines.append("Save a profile to start Career.")
-		_career_button.disabled = true
-	if _profile_write_refused or _profile_load_refused:
+	elif _profile_write_refused or _profile_load_refused:
 		lines.append("Resolve or restore the profile to continue Career.")
+		_career_button.disabled = true
+	elif not _has_valid_profile:
+		lines.append("Save a profile to start Career.")
 		_career_button.disabled = true
 	if not _career_refusal.is_empty():
 		lines.append(_career_refusal)
@@ -1188,6 +1209,8 @@ func _apply_profile(profile: Dictionary) -> void:
 	_music_slider.set_value_no_signal(float(profile["settings"]["music_volume"]))
 	_update_menu_music(_music_slider.value)
 	_effects_slider.set_value_no_signal(float(profile["settings"]["effects_volume"]))
+	_loaded_music_slider_value = _music_slider.value
+	_loaded_effects_slider_value = _effects_slider.value
 	_units_option.select(0 if profile["settings"]["units"] == "metric" else 1)
 	_credits.text = "%d credits" % int(profile.get("credits", 0))
 	_refresh_garage()
@@ -1209,11 +1232,7 @@ func _on_save_pressed() -> void:
 	var candidate := _profile.duplicate(true)
 	candidate["display_name"] = _name_edit.text
 	candidate["generation"] = int(_profile["generation"]) + 1 if _has_valid_profile else 1
-	candidate["settings"] = {
-		"music_volume": _music_slider.value,
-		"effects_volume": _effects_slider.value,
-		"units": _units_option.get_item_text(_units_option.selected).to_lower(),
-	}
+	candidate["settings"] = _settings_from_controls()
 	var checked := ProfileStore.serialize_profile(candidate)
 	if not checked.ok:
 		_profile_status.text = "Settings not saved: %s. Use a 1-32 character name without surrounding whitespace or control characters." % checked.message
