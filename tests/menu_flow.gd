@@ -2,7 +2,8 @@ extends Node
 ## Clicks through the front end with the mouse: the title screen, the mode
 ## buttons, the car page (swatches, gearbox, arrows, choose), the course and
 ## Coast Run pages, which share one difficulty setting and hide what a time
-## trial does not use, and a BACK button on every page.
+## trial does not use, and a BACK button on every page. In arcade pixels
+## mode (a 640x360 screen) every page must still fit on the screen.
 
 
 func run(_args: PackedStringArray) -> int:
@@ -58,9 +59,37 @@ func run(_args: PackedStringArray) -> int:
 	failures += _expect(fe.page == FrontEnd.Page.COURSE and fe._mode == "time_trial", "TIME TRIAL and CHOOSE CAR open the course page")
 	failures += _expect(not fe._laps_button.visible and not fe._rivals_button.visible, "a time trial hides laps and rivals")
 
+	# A 16:9 screen whatever the shape of the (headless) window.
+	var root := get_tree().root
+	var aspect := root.content_scale_aspect
+	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	Game._apply_pixels(true)
+	await _frames(2)
+	var screen := get_viewport().get_visible_rect()
+	failures += _expect(screen.size.is_equal_approx(Vector2(640, 360)), "arcade pixels shrink the screen to 640x360 (%s)" % screen.size)
+	for p: int in [FrontEnd.Page.MAIN, FrontEnd.Page.CAR, FrontEnd.Page.COURSE, FrontEnd.Page.COAST, FrontEnd.Page.OPTIONS]:
+		fe._show(p)
+		await _frames(1)
+		var off := _off_screen(fe, p, screen)
+		failures += _expect(off.is_empty(), "page %d fits the arcade pixels screen%s" % [p, "" if off.is_empty() else " (off: %s)" % ", ".join(off)])
+	Game._apply_pixels(false)
+	root.content_scale_aspect = aspect
+
 	fe.queue_free()
 	await _frames(1)
 	return failures
+
+
+## Labels of the buttons showing on `page` that reach outside `screen`.
+func _off_screen(fe: FrontEnd, page: int, screen: Rect2) -> Array[String]:
+	var off: Array[String] = []
+	for b: Button in (fe._pages[page] as Control).find_children("*", "Button", true, false):
+		if not b.is_visible_in_tree():
+			continue
+		var r := b.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, b.size)
+		if not screen.grow(0.5).encloses(r):
+			off.push_back(b.text)
+	return off
 
 
 func _click(at: Vector2) -> void:

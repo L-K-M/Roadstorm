@@ -25,6 +25,25 @@ static var _display: FontVariation
 static var _text: FontVariation
 
 
+## Lays the menu controls under `root` out at the 1280x720 design size (or
+## wider or taller, to fill the screen's shape) and scales `layer` to fit the
+## viewport. Menus are built in design pixels; in arcade pixels mode the
+## viewport is only 640x360, so without this they would draw at twice the
+## size and run off the screen. Call once `layer` is in the tree.
+static func fit_layer(layer: CanvasLayer, root: Control) -> void:
+	var vp := layer.get_viewport()
+	var refit := func() -> void:
+		var size := vp.get_visible_rect().size
+		var k := minf(size.x / float(Game.BASE_SIZE.x), size.y / float(Game.BASE_SIZE.y))
+		layer.scale = Vector2(k, k)
+		root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		root.position = Vector2.ZERO
+		root.size = size / k
+	vp.size_changed.connect(refit)
+	layer.tree_exiting.connect(func() -> void: vp.size_changed.disconnect(refit))
+	refit.call()
+
+
 ## Heavy oblique face for numbers, headings and buttons.
 static func display_font() -> Font:
 	if _display == null:

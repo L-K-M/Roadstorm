@@ -73,7 +73,7 @@ The suites live in `tests/` and run through the game's entry point
   overlapping cars always separate, and that an AI car passes only where
   there is room, without weaving.
 - `menu_flow` clicks through the title, car, course and Coast Run pages and
-  back again.
+  back again, and checks that every page fits the screen in arcade pixels.
 - `coast_edges` runs the clock out on the tick of a fork or the goal and
   before a fork, and drives the player and traffic at the divider in the
   middle of a fork.

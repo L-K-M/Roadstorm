@@ -15,10 +15,10 @@ func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.theme = UiKit.theme()
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	UiKit.fit_layer(self, _root)
 	_build_pause()
 	world.player_finished.connect(_on_player_finished)
 
@@ -126,7 +126,7 @@ func _process(_delta: float) -> void:
 
 func _draw_board() -> void:
 	var c := _board
-	var size := c.get_viewport_rect().size
+	var size := c.size
 	var u := size.y / 720.0
 	if world is CoastRun:
 		_draw_coast_board(c, size, u, world as CoastRun)

@@ -54,11 +54,11 @@ func _ready() -> void:
 	layer.layer = 5
 	add_child(layer)
 	_ui = Control.new()
-	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ui.theme = UiKit.theme()
 	# Clicks on empty space go on to _unhandled_input (the title screen).
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_ui)
+	UiKit.fit_layer(layer, _ui)
 	_draw = Control.new()
 	_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -230,6 +230,9 @@ func _car_page_button(pg: Control, text: String, anchor: Vector2, width: float, 
 		b.offset_right = width * 0.5
 		b.offset_top = -h * 0.5
 		b.offset_bottom = h * 0.5
+		# Stay centred on the anchor if the theme makes the button wider.
+		b.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		b.grow_vertical = Control.GROW_DIRECTION_BOTH
 	b.pressed.connect(action)
 	pg.add_child(b)
 
@@ -453,7 +456,7 @@ func _cycle_livery(d: int) -> void:
 
 func _on_draw() -> void:
 	var c := _draw
-	var size := c.get_viewport_rect().size
+	var size := c.size
 	var u := size.y / 720.0
 	match page:
 		Page.TITLE:
