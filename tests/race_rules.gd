@@ -59,7 +59,8 @@ func _deep_overlap(world: RaceWorld) -> int:
 
 
 ## A slower car ahead with another car beside it: the AI passes on the free
-## side, and sits behind the slower car when both sides are taken.
+## side, sits behind the slower car when both sides are taken, and keeps
+## its side while that side is only briefly taken instead of weaving.
 func _pass_slots(world: RaceWorld) -> int:
 	var failures := 0
 	var car := _body_at(world, 200.0, 0.6, 50.0)
@@ -76,8 +77,22 @@ func _pass_slots(world: RaceWorld) -> int:
 	if is_inf(ai._follow_speed) or absf(ai._avoid_lat - car.hit.lat) > 0.01:
 		print("FAIL pass: with both sides taken it aimed at %.2f (follow speed %.1f) instead of sitting behind" % [ai._avoid_lat, ai._follow_speed])
 		failures += 1
+	var from_left := _body_at(world, 200.0, -0.6, 50.0)
+	ai = AIDriver.new(world.line, 1.0, 0.0, 0.0)
+	ai.think(from_left, [from_left, block], RaceWorld.TICK)
+	var side := ai._avoid_side
+	var in_slot := _body_at(world, 216.0, -3.0, 30.0)
+	ai.think(from_left, [from_left, block, in_slot], RaceWorld.TICK)
+	if side >= 0.0 or ai._avoid_side != side or is_inf(ai._follow_speed):
+		print("FAIL pass: side %.0f became %.0f (follow speed %.1f) the tick its side was taken" % [side, ai._avoid_side, ai._follow_speed])
+		failures += 1
+	for i in roundi(AIDriver.SIDE_SWITCH_DELAY / RaceWorld.TICK) + 1:
+		ai.think(from_left, [from_left, block, in_slot], RaceWorld.TICK)
+	if ai._avoid_side != -side:
+		print("FAIL pass: still on side %.0f after its side stayed taken for %.1f s" % [ai._avoid_side, AIDriver.SIDE_SWITCH_DELAY])
+		failures += 1
 	if failures == 0:
-		print("pass: takes the free side, and follows when both sides are taken")
+		print("pass: takes the free side, follows when both sides are taken, and keeps its side through a brief block")
 	return failures
 
 

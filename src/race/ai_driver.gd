@@ -28,10 +28,17 @@ var _avoid_mix := 0.0
 ## Side of the blocker the car passes on (-1 left, 1 right, 0 none).
 var _avoid_side := 0.0
 var _avoid_hold := 0.0
+## The car being passed last tick, and how long the pass side has been
+## blocked.
+var _block: CarBody
+var _side_blocked := 0.0
 ## A passing position must be clear of cars from this far behind the car
 ## (alongside it) to this far beyond the blocker, metres.
 const SLOT_BEHIND := 6.0
 const SLOT_AHEAD := 15.0
+## Seconds the pass side must stay blocked before the car tries the other
+## side; switching at once made it weave behind two cars side by side.
+const SIDE_SWITCH_DELAY := 0.4
 ## Speed of a blocker that cannot be passed on either side, else INF.
 var _follow_speed := INF
 var _stuck := 0.0
@@ -129,32 +136,47 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 		var dlat := o.hit.lat - car.hit.lat
 		if absf(dlat) > (car.spec.width + o.spec.width) * 0.5 + 0.7:
 			continue
-		if closing < 0.5 and gap > 8.0:
+		# Hysteresis for the car already being passed, so a blocker that is
+		# barely closing does not drop in and out from tick to tick.
+		var keep := o == _block
+		if closing < (-0.5 if keep else 0.5) and gap > (12.0 if keep else 8.0):
 			continue
 		if gap < best_gap:
 			best_gap = gap
 			block = o
 	_follow_speed = INF
+	_block = block
 	if block == null:
+		_side_blocked = 0.0
 		if _avoid_hold <= 0.0:
 			_avoid_mix = move_toward(_avoid_mix, 0.0, dt * 0.5)
 			if _avoid_mix == 0.0:
 				_avoid_side = 0.0
 		return
-	# Pass beside the blocker on the side nearer the car (the smaller swerve),
-	# and keep that side for the rest of the pass so the car does not weave.
+	# Pass beside the blocker on the side nearer the car (the smaller swerve)
+	# unless only the other side is free, and keep that side for the rest of
+	# the pass so the car does not weave.
 	if _avoid_side == 0.0:
 		_avoid_side = 1.0 if car.hit.lat > block.hit.lat else -1.0
+		_side_blocked = 0.0
+		if is_nan(_pass_slot(car, block, _avoid_side, best_gap, near, gaps)) \
+				and not is_nan(_pass_slot(car, block, -_avoid_side, best_gap, near, gaps)):
+			_avoid_side = -_avoid_side
 	var lat := _pass_slot(car, block, _avoid_side, best_gap, near, gaps)
 	if is_nan(lat):
-		lat = _pass_slot(car, block, -_avoid_side, best_gap, near, gaps)
-		if is_nan(lat):
-			# Both sides taken (by the road edge or other cars): hold the
-			# lane and sit behind the blocker until a side opens.
-			lat = car.hit.lat
-			_follow_speed = maxf(block.forward_speed - 1.0, 0.0)
-		else:
-			_avoid_side = -_avoid_side
+		_side_blocked += dt
+		if _side_blocked >= SIDE_SWITCH_DELAY:
+			lat = _pass_slot(car, block, -_avoid_side, best_gap, near, gaps)
+			if not is_nan(lat):
+				_avoid_side = -_avoid_side
+				_side_blocked = 0.0
+	else:
+		_side_blocked = 0.0
+	if is_nan(lat):
+		# No side free (the road edge or other cars): hold the lane and sit
+		# behind the blocker until one opens.
+		lat = car.hit.lat
+		_follow_speed = maxf(block.forward_speed - 1.0, 0.0)
 	_avoid_lat = lat
 	_avoid_mix = move_toward(_avoid_mix, 1.0, dt * PASS_EASE)
 	_avoid_hold = PASS_HOLD
