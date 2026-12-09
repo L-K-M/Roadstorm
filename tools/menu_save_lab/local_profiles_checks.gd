@@ -57,7 +57,7 @@ func _run() -> void:
 	for slot in [1, 2, 3, 4]:
 		for suffix in ["", ".bak", ".tmp", ".lock"]:
 			DirAccess.remove_absolute(_path(slot) + suffix)
-	var legacy := {"schema_version": 1, "profile_id": "player_one", "display_name": "Legacy One", "generation": 4, "settings": {"music_volume": 0.1, "effects_volume": 0.2, "units": "imperial"}, "progress": {"races_completed": 2, "wins": 1, "best_lap_ms": 1234}}
+	var legacy := {"schema_version": 1, "profile_id": "player_one", "display_name": "Legacy One", "generation": 4, "settings": {"music_volume": 0.123, "effects_volume": 0.456, "units": "imperial"}, "progress": {"races_completed": 2, "wins": 1, "best_lap_ms": 1234}}
 	var legacy_text := JSON.stringify(legacy) + "\n"
 	_write(_path(1), legacy_text)
 	var menu := _spawn()
@@ -250,6 +250,23 @@ func _run() -> void:
 		return
 	menu._select_profile_slot(1)
 	_check(menu._name_edit.text == "Legacy One" and FileAccess.get_file_as_string(_path(1)) == legacy_text, "Guest exit preserves legacy slot exactly")
+	_check(not menu._has_unsaved_changes(), "off-step legacy volumes load cleanly")
+	var displayed_music: float = menu._music_slider.value
+	menu._music_slider.value += menu._music_slider.step
+	_check(menu._has_unsaved_changes(), "one volume step is an edit")
+	menu._music_slider.value = displayed_music
+	_check(not menu._has_unsaved_changes(), "returning to the displayed volume clears the edit")
+	menu._on_profile_slot_selected(2)
+	_check(menu._selected_slot == 2, "untouched legacy sliders allow switching on first selection")
+	menu._select_profile_slot(1)
+	menu._name_edit.text = "New name"
+	menu._on_save_pressed()
+	var settings: Dictionary = Store.parse_profile(FileAccess.get_file_as_string(_path(1))).profile["settings"]
+	_check(settings == legacy["settings"], "unrelated save preserves both exact legacy volumes")
+	menu._effects_slider.value = 0.5
+	menu._on_save_pressed()
+	settings = Store.parse_profile(FileAccess.get_file_as_string(_path(1))).profile["settings"]
+	_check(settings["effects_volume"] == 0.5 and settings["music_volume"] == 0.123, "volume save changes only the edited slider")
 	var passed := failures.is_empty()
 	print("LOCAL_PROFILES_SUMMARY ", JSON.stringify({"pass": passed, "checks": checks, "failed": failures.size(), "failures": failures}))
 	quit(0 if passed else 1)
