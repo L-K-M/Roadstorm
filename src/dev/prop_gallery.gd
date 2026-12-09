@@ -64,10 +64,11 @@ func _entries() -> Array:
 		["streetlight", func(mb, r): Props.streetlight(mb, r, false)], ["neon", Props.neon],
 		["windmill", Props.windmill], ["lighthouse", Props.lighthouse],
 	]
-	if ClassDB.class_exists("PropsExtra") or ResourceLoader.exists("res://src/track/props_extra.gd"):
+	if ResourceLoader.exists("res://src/track/props_extra.gd"):
 		var extra: GDScript = load("res://src/track/props_extra.gd")
-		if extra != null and extra.has_method("catalog"):
-			out.append_array(extra.call("catalog"))
+		var cat: Variant = extra.call("catalog") if extra != null else null
+		if cat is Array:
+			out.append_array(cat)
 	return out
 
 
