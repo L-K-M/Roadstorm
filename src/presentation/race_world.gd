@@ -3049,6 +3049,12 @@ func _refresh_prompts() -> void:
 
 func _update_status() -> void:
 	_update_start_signal()
+	# A live local race hides this label: _update_local_status owns its
+	# visibility and writes the per-seat readouts, so the global solo text
+	# (including the redundant ranking() read) is skipped while hidden. The
+	# pause and results notices below still apply whenever it is shown.
+	if _local_view != null and not paused and not _results.visible:
+		return
 	if flow.snapshot()["state"] == Flow.State.RESULTS:
 		_status.text = "RESULTS  |  Attempt %d" % attempt_id
 		if not _local_notice.is_empty():
