@@ -8,6 +8,10 @@ The palette, compact cars and sharp silhouettes give the circuits a useful arcad
 
 A second review of `0e13745` rendered fresh and loaded title screens and inspected the December 8 race, finish and split-screen captures. Three open changes cover the fresh cup itinerary, the finish clock on each local seat, and reselecting the current paint or equipment in Garage. Check their disposition before starting related work. [Career itinerary](https://github.com/L-K-M/Roadstorm/pull/15), [local finish countdown](https://github.com/L-K-M/Roadstorm/pull/16), [Garage reselection](https://github.com/L-K-M/Roadstorm/pull/19).
 
+A third review of `0e13745` read the player-facing flow, the race core and the CI wiring and re-checked every code claim against the source. Three of its shortlist items are in review: readable HUD text overlays with a dirty-checked status line (PR #20), automatic gear and reverse indication in races (PR #21), and two menu copy fixes (PR #22). The remaining findings are folded into the sections below; where an item is now in review, the section says so and keeps the verification that still matters.
+
+The third review also confirmed the baseline is genuinely playable and worth keeping: boot, menu, Practice, Quick Race, Time Attack, Arcade Rush, Career and the local lobby all reach and guard; profile save/quarantine/recovery is explicit and refuses loudly instead of failing silently; focus loss pauses a live race, abandonment is confirmed, and a pending unsaved result blocks profile writes with a visible banner; the geometric UI font covers every string used in code with `allow_system_fallback = false`; the HUD widgets are themed, scale-aware (100–150%) and carry dark panels; the drift cue uses text, colour and shape rather than colour alone; single-view rendering stays within the 250 draw-call budget with a bounded audio voice budget; and the labs, tests and CI genuinely guard the contracts.
+
 ## Improvements
 
 ### Finish the controller-only route from the title
@@ -35,7 +39,7 @@ Turn the landing screen into a short mode list with Quick Race initially focused
 
 ### Design a results board that can be read in a glance
 
-The Riviera results capture places a small unbacked list over the sky, retains a mostly idle speed widget and leaves the stopped field bunched across the finish. The current focus position and next-course action are useful. Keep them and make place, time and reward visually distinct.
+The Riviera results capture places a small unbacked list over the sky, retains a mostly idle speed widget and leaves the stopped field bunched across the finish. The current focus position and next-course action are useful. Keep them and make place, time and reward visually distinct. (PR #20 already gives the standings label a dark translucent backdrop; the richer board below is still open.)
 
 Make one legible results layer with player row, race time or DNF reason, rewards and save state. Put Rematch, Race Next Course and Return on one clear focus path. Use the route color and number plate motif. Use a static course angle or the current camera behind the overlay. Address the visible pile with presentation first. If finished cars later roll away, verify the treatment has no effect on contacts or ranking of active entrants. Prove long names, full eight-car results, pending save, four-seat standings and 150% text.
 
@@ -56,17 +60,17 @@ At 1280×800 the rendered four-seat HUD repeats a broad dark speed/drift panel i
 
 ### Publish accurate gear and reverse status
 
-The native Riviera results capture on `0e13745` showed 209 km/h in
-gear 1. `SpeedHud` faithfully displays `CarState.gear_index`, which
-starts at 1. DriveLab mirrors committed `AutomaticGearbox` state and
-production `RaceSimulation` has no corresponding gearbox owner.
-Reproduce acceleration, reverse and reset through the ordinary race
-entry. If the race still uses one effective ratio, display numeric gear
-only when the active simulation can publish it. For actual gear support,
-own and reset the gearbox per participant, publish the committed field
-for both motion backends, and keep vehicle forces and replay behavior
-unchanged. Check the HUD against committed forward and reverse motion, and
-compare drift/reset traces, replay signatures and the training bridge.
+**In review (PR #21).** The native Riviera results capture on `0e13745` showed
+209 km/h in gear 1: `SpeedHud` faithfully displays `CarState.gear_index`,
+which starts at 1, DriveLab mirrors committed `AutomaticGearbox` state, and
+production `RaceSimulation` had no gearbox owner. PR #21 gives every
+`CarRuntime` one gearbox, advances it once per committed running tick on both
+the kinematic and Jolt backends, resets it on recovery, and mirrors the field
+into `CarState.gear_index`. The gearbox is indication-only, so committed
+motion, ranking, timing and replay records are unchanged. Still worth proving
+after it lands: the HUD against committed forward and reverse motion on a real
+race entry, and drift/reset traces, replay signatures and the training bridge
+for parity.
 
 ### Check physics interpolation on visual car roots
 
@@ -83,9 +87,11 @@ The current Windows release template measured opt-in Jolt at 7.841–8.221 ms p9
 The 1280×720 scripted Riviera smoke on Apple M4 Max recorded 178–185
 visible draw calls in single view across grid, running, results and
 rematch. It steps the simulation in batches. Use real-time traces for
-pacing. The status update formats both static mode strings and quickly
-changing values. Profile that label work before introducing a cache. If
-it matters, key updates on committed display values and keep pause,
+pacing. The solo status line and the per-seat status labels rebuilt and
+reassigned their text every rendered frame; PR #20 now only assigns when the
+text changed. The per-seat label still rebuilds its string each frame in
+`_update_local_status()`. Profile that remaining work before introducing a
+cache. If it matters, key updates on committed display values and keep pause,
 disconnect and finish feedback immediate.
 
 ### Shrink live diagnostic cost with evidence
@@ -145,6 +151,81 @@ prototype earns persistence, store only a local personal best.
 ### Turn landmarks into unlockable garage postcards
 
 Give each course a postcard showing a recognizably Roadstorm landmark, a route outline and the player's best result. Award the first postcard on a clean finish, including low placements. Make the postcard available in Garage and return focus to the next race action. Prototype one Riviera card with existing scene geometry and local profile fields. Verify Guest behavior, safe dismissal with a controller and that repeating a finish cannot duplicate an award. Only commission the other five once the reward helps players remember and choose circuits.
+
+### Harden menu copy and the primary action
+
+**In review (PR #22).** Two copy defects from the third review: the Career
+"Not started" line printed the AI engine preset twice because the physics
+message already embeds `Engine preset (%d/0/0)`, and a valid course with no car
+made Quick Race blame the course instead of the car. Verify the fixed strings
+at 960×540 and 1280×800 for a locked, not-started, active and completed cup,
+Guest, and a valid course with no car.
+
+### Give the shell a high-value macOS identity
+
+The title screen is one flat `ColorRect` (`Color(0.043, 0.063, 0.114, 1)`) with
+eleven equally styled buttons and no version string; the Licenses screen already
+computes a build description (`licenses_screen.gd::describe_build`). Give the
+primary action (Quick Race) a distinct accent and larger title, add a subtle
+gradient or radial glow (optionally a faint diagonal speed-stripe echoing the
+road edge lines), and show the build version in a corner. Keep text contrast.
+Reuse the existing skin and font; verify at 960×540 and 1280×800, keyboard and
+pad focus, and 150% text. Two optional, gated flourishes: a slow, blurred,
+parallaxed lap of the selected course with AI cars behind the panel at low
+opacity (deterministic, cheap, behind a lab), and a small wiggle on the title's
+`!` on hover.
+
+### Add bounded race feedback
+
+Small, pooled, presentation-only reactions that make a race legible and
+delightful, each optional and cheap:
+
+- a brief FOV punch plus start-signal flash when the light turns green (the
+  "GO kick");
+- a rank-change flash ("P2 -> P1") in the status line on overtake, built from
+  the committed ranking already read each frame;
+- world-space rival name tags over AI cars, to make the learned personalities
+  readable;
+- a near-miss ping from the existing proximity-pairs telemetry when drafting
+  within a small gap;
+- floating world-space drift-style "+120" popups in addition to the HUD readout;
+- finish confetti at the line from a bounded particle pool like the spark pool.
+
+Keep each independent of committed state and verify it cannot change ranking,
+timing or replay signatures. Prototype one at a time and measure draw calls.
+
+### Hide nonessential flow buttons during live racing
+
+`_rebuild_buttons(ButtonSet.RACING)` always adds "Pause / Resume" and "Return
+to Menu" and `_buttons.visible` is never toggled while racing, so they sit over
+the play view. Show them only while paused or on the results screen (Escape and
+Start still pause; the results screen keeps its buttons). This changes pause
+discoverability, so first prove the keyboard and pad paths surface Pause and
+Resume without the on-screen buttons, then verify a four-seat race and a
+controller-only session.
+
+### Refresh or retire the legacy flow_scene copy
+
+`flow_scene.gd` still says "Driving Lab Practice. Development build: handling,
+art and sound are not final." and is unreachable from the menu. Refresh the copy
+to the current player-facing wording or mark the screens lab-only so a shipped
+build never shows development text.
+
+### Bring the sky to the art bar
+
+The horizon is a single clear color with no sun, clouds or gradient, so lively
+scenery sits under a graybox sky. Prototype a cheap gradient or horizon band
+that matches each course palette and does not fight the road-edge contrast at
+speed. Art milestone work; verify draw calls and split-screen readability.
+
+### Small UX papercuts
+
+The units toggle only affects HUD speed; say so in its tooltip. Quitting with
+unsaved settings edits does not confirm (profile switches and pending results
+do). The course and car pickers are plain OptionButtons; previews are covered
+under the menu and Garage preview items above. Drift-zone shading and an
+upcoming-corner highlight on the minimap would help at speed, and the player
+marker could pulse while a drift is qualifying.
 
 ### Restore hosted PR review feedback
 
