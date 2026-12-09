@@ -14,6 +14,17 @@ A second review of `0e13745` rendered fresh and loaded title screens and inspect
 
 `MainMenuPlaceholder._input` explicitly handles A only on Controls. The Controls panel, lobby and race screens each implement their own confirm rules. Verify the shipped InputMap and Godot popup behavior with synthetic input, then prove the journey on a real controller. A fresh boot should reach a race, surface the enabled actions, let the player select a car and course, and return to a predictable focus after a popup, Garage or Controls. Add explicit rules for editable name/slider controls and accept/back in popups. Test that UI confirmation never joins a guest slot or becomes a handbrake. Separately, `RaceWorld.CONTROLLER_DEVICE` hard-codes device 0 even though connected IDs can differ. Choose a connected device once at launch, preserve it until a deliberate replacement and test two connected pads and hot-unplug of the active one.
 
+In the Local Lobby, `_discover_devices` remembers a pad by index and
+`_raw_frame` returns neutral for a missing pad or changed GUID. A ready
+seat can remain on the board, and a new pad at that index cannot join.
+Show the disconnected seat as soon as the device disappears. Gate Start
+until the original pad reconnects, the seat leaves explicitly, or the host
+uses a supported replacement. Keep this independent of the solo device fix.
+Reuse `InputRouter` identity and lifecycle decisions. Cover ready guest
+unplug, same-pad reconnect with neutral input, changed GUID at the same
+index and a pending Local Cup with a fixed lineup. Confirm the behavior
+on two physical pads after the synthetic coverage.
+
 ### Put play first and move profile maintenance out of the starting grid
 
 At 960×540 the rendered first screen devotes its top half to settings and persistence. Quick Race is the second of eight equally styled buttons below the Career/profile fields. Initial focus lands on the profile slot. The Career text exposes `R1`, `preset (0/0/0)` and physics details beside the race choices.
@@ -28,11 +39,34 @@ The Riviera results capture places a small unbacked list over the sky, retains a
 
 Make one legible results layer with player row, race time or DNF reason, rewards and save state. Put Rematch, Race Next Course and Return on one clear focus path. Use the route color and number plate motif. Use a static course angle or the current camera behind the overlay. Address the visible pile with presentation first. If finished cars later roll away, verify the treatment has no effect on contacts or ranking of active entrants. Prove long names, full eight-car results, pending save, four-seat standings and 150% text.
 
-In the recorded Riviera finish the player's speed stays at 138 km/h. Compare a stationary trackside view of the gantry against the final chase frame. Verify the timing board against the brightest sky and measure finish-to-rematch delay before selecting a camera.
+The recorded Riviera finish retained the last speed on the HUD. A separate
+native capture on `0e13745` reproduced the standings over bright grass
+and focus on Race Alpine Switchback. Remove the attempt identifier from
+player-facing status while preserving it in diagnostics and save/retry
+ownership. Compare a stationary trackside view of the gantry with the
+final chase frame. Test legibility against the brightest sky and measure
+finish-to-rematch delay. If the static view works, try a brief sweep with
+an immediate still under reduced motion. Keep rank, save state and Rematch
+focus available from the first frame. Reuse the still as a circuit
+thumbnail if the landmark reads at that size.
 
 ### Reclaim the road in split-screen
 
 At 1280×800 the rendered four-seat HUD repeats a broad dark speed/drift panel in each quadrant, including when stationary in Grip. The position/lap readout remains at the opposite corner and the P1 action stack sits below speed. While driving, give each seat a narrow row for place, lap and speed. Show a drift cue on entry, sustain and recovery, and keep a machine-readable and high-contrast status when the cue is visible. Move nonessential mouse actions into the paused surface or behind a compact Pause button while preserving their existing shortcuts. Test concurrent drift, pause and reconnect with all four seats, including an independently scaled HUD and readable car identity.
+
+### Publish accurate gear and reverse status
+
+The native Riviera results capture on `0e13745` showed 209 km/h in
+gear 1. `SpeedHud` faithfully displays `CarState.gear_index`, which
+starts at 1. DriveLab mirrors committed `AutomaticGearbox` state and
+production `RaceSimulation` has no corresponding gearbox owner.
+Reproduce acceleration, reverse and reset through the ordinary race
+entry. If the race still uses one effective ratio, display numeric gear
+only when the active simulation can publish it. For actual gear support,
+own and reset the gearbox per participant, publish the committed field
+for both motion backends, and keep vehicle forces and replay behavior
+unchanged. Check the HUD against committed forward and reverse motion, and
+compare drift/reset traces, replay signatures and the training bridge.
 
 ### Check physics interpolation on visual car roots
 
@@ -45,6 +79,14 @@ At 1280×800 the rendered four-seat HUD repeats a broad dark speed/drift panel i
 ### Keep rendering performance and physics promotion as separate gates
 
 The current Windows release template measured opt-in Jolt at 7.841–8.221 ms p99 against the 4 ms logical-tick gate. The production backend uses kinematic motion. Profile presented frames independently on that backend. [Windows timing evidence](docs/evidence/jolt-windows-budget-20261208.md). Extend the existing divergent-view budget coverage to three real mixed-visibility laps after warm-up at 1280×800 and 1920×1080. Inspect CPU, GPU, draw/triangle counts and presented intervals separately. Add a player-facing 3D resolution option only after it reduces frame misses on an actual target. Verify HUD sharpness stays independent and report a single shared world and exactly one active viewport per seat.
+
+The 1280×720 scripted Riviera smoke on Apple M4 Max recorded 178–185
+visible draw calls in single view across grid, running, results and
+rematch. It steps the simulation in batches. Use real-time traces for
+pacing. The status update formats both static mode strings and quickly
+changing values. Profile that label work before introducing a cache. If
+it matters, key updates on committed display values and keep pause,
+disconnect and finish feedback immediate.
 
 ### Shrink live diagnostic cost with evidence
 
@@ -64,17 +106,40 @@ The Riviera capture reads the road edge well but repeats tree forms and cyan/yel
 
 **Keep car silhouettes legible in direct sun.** In the Riviera drift capture and the two-seat Alpine start, the pale roof and rear deck lose facet detail. Capture one existing starter livery at a fixed driving distance in sun, shade and a tunnel approach. Try a darker rear-deck facet using an existing material slot and compare it at quarter-screen size. Require a distinct roof, glass and deck in all three lighting conditions and unchanged draw calls before applying the treatment to more cars.
 
+In Garage, prototype one fixed three-quarter livery preview from
+`car_showcase.tscn` with a lightweight silhouette fallback. Translate
+the existing tuning data into short comparisons such as turn-in,
+straight-line speed and drift recovery. Show the actual unlock route for
+locked cars. Leave profile inventory and purchase behavior intact.
+Check car, livery, profile and Guest changes, 150% text and first frame
+cost. Tie the preview to the chosen car in the play-first menu.
+
 ### Finish accessibility and desktop behavior with an actionable matrix
 
 The plan calls for per-player FOV and scale, non-color cues, more audio controls and reduced motion. Main menu exposes music, effects and units. Inventory which options reach the production scene versus labs. Start with one focused change. Candidate changes include reliable fullscreen/window shortcuts with remembered valid window bounds, a persisted HUD scale applied in solo and split, or separate music/engine/environment/UI and mono controls backed by the existing audio routing. Verify keyboard-only navigation in all available states, a readable 150% scale, a padding-safe localized string stress fixture and the actual macOS window lifecycle. Preserve drag-resize and Cmd+Q semantics. Document real devices/platforms tested.
 
-For the macOS window pass, resize at the title, start with the keyboard, hold throttle, move focus to a second display and return. Check focus restoration, fresh throttle input on resume, access to close/minimize/resize, and a single Command-Q request. Include the pending-save case.
+Resize at the title, enter fullscreen, start with the keyboard and switch
+focus to a second display while holding throttle. On return, check that
+the race stays paused and fresh input is required on resume. Verify
+close, minimize, resize and a single Cmd+Q request with Guest, a saved
+profile with draft edits and a pending result. Prototype an optional
+eased impact response or speed-based FOV change separately. Prove that
+both can be disabled and that hood, rear and shared split-screen views
+remain legible. Use fixed replays for onset and recovery, and use a full
+hand-driven lap to choose their strength.
 
 ### Offer friendly competition without widening the release
 
-Two bounded experiments suit the existing game. Add a Time Attack sector comparison against the local personal-best ghost using the committed timing gates. Give the delta a clear plus or minus sign and let players hide it. Give Practice one repeatable corner challenge using the existing drift-zone definitions and safe reset rules. Report whether the drift qualified and how many points it earned. Keep these optional, offline and separate from race progression. Measure whether someone can retry the corner or compare a sector before opening a manual. Leave new cups, learned opponents and cosmetic damage rollout to their existing milestone gates.
+Two bounded experiments suit the existing game. Add a Time Attack sector comparison against the local personal-best ghost using the committed timing gates. Give the delta a clear plus or minus sign and let players hide it. Keep these optional, offline and separate from race progression. Measure whether someone can retry the corner or compare a sector before opening a manual. Leave new cups, learned opponents and cosmetic damage rollout to their existing milestone gates.
 
 For the sector comparison, try a Riviera marshal's pit board at an existing timing gate. Use the owning driver's signed split, with a brief readable text equivalent. Verify the first lap, a missing ghost, and an invalidated or reset lap before producing artwork for other circuits.
+
+A concrete Practice challenge is a Riviera shakedown from a named
+landmark to the next useful bend. Preview it with a short pace note.
+Use the existing drift-zone definitions and report entry speed, exit
+speed, drift qualification and style points from committed observations. Retry from the same safe anchor. Test resets near the
+boundaries, a reverse crossing, skipping and repeat attempts. If the
+prototype earns persistence, store only a local personal best.
 
 ### Turn landmarks into unlockable garage postcards
 
@@ -83,3 +148,9 @@ Give each course a postcard showing a recognizably Roadstorm landmark, a route o
 ### Restore hosted PR review feedback
 
 The hosted GLM review completed with `startup_failure` and created zero jobs for the pending-quit, solo results and local HUD patches. GitHub rejected a rerun of the first failed run. The local workflow linter passed. Identify the startup rejection from the GitHub Actions run details and repository configuration. Verify a scoped same-repository PR starts the reviewer and shows a clear completed, skipped or failed result for its current revision. [Example failed run](https://github.com/L-K-M/Roadstorm/actions/runs/48267020381).
+
+The same failure reproduced on the three independent lobby and Garage
+patches. Each run completed with `startup_failure` and an empty jobs
+array. GitHub rejected each rerun. A direct GLM 5.4 attempt returned a
+Z.ai request rate limit. Use the newly scoped run as a reproduction
+when investigating Actions startup. [Garage review run](https://github.com/L-K-M/Roadstorm/actions/runs/48270447317).
