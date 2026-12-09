@@ -10,7 +10,6 @@ const MIN_SPEED_M_S := 25.0
 const INPUT_SAMPLE_TICKS := 60
 const MAX_RACE_TICKS := 39000
 const MAX_IDLE_FRAMES := 120
-const RESULT_BUTTONS := ["Rematch (R)", "Return to Menu (Esc)"]
 const TEST_CARS := ["car.sparrow", "car.longshot"]
 
 var failures: Array[String] = []
@@ -75,9 +74,11 @@ func _play_race(course_id: String, car_id: String) -> bool:
 	menu._publish_profile_snapshot(false)
 	# This race-cadence lab does not award progression for a synthetic driver.
 	menu._guest = true
-	if not _select(_course_options(menu), course_id):
+	var courses := _course_options(menu)
+	if not _select(courses, course_id):
 		_check(false, label + " course menu selection")
 		return false
+	var next_course := courses.get_item_text((courses.selected + 1) % courses.item_count)
 	var cars := menu.get_node_or_null("Center/Panel/Content/RaceCourses/Car") as OptionButton
 	if not _select(cars, car_id):
 		_check(false, label + " car menu selection")
@@ -152,7 +153,8 @@ func _play_race(course_id: String, car_id: String) -> bool:
 	for button in world._buttons.get_children():
 		if button is Button and not button.is_queued_for_deletion():
 			row["results_buttons"].append(button.text)
-	_check(row["results_buttons"] == RESULT_BUTTONS, label + " results expose rematch and menu")
+	var expected_buttons := ["Rematch (R)", "Race " + next_course, "Return to Menu (Esc)"]
+	_check(row["results_buttons"] == expected_buttons, label + " results offer rematch, next course and menu")
 	_check(not world._status.text.begins_with("GRID"), label + " status does not return to GRID after results")
 	_check(not world._minimap.visible, label + " race minimap clears the results view")
 	if capture_frames:
