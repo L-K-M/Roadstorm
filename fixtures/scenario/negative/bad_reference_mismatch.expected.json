@@ -1,9 +1,0 @@
-{
-  "expected_failures": [
-    {
-      "code": "semantic",
-      "path": "scenario.participants.1.loadout",
-      "check": "reference_linkage"
-    }
-  ]
-}

@@ -1,5 +1,0 @@
-{
-  "schema": "roadstorm.course_content_lab.cohort.v1",
-  "surface_ids": ["asphalt", "concrete", "gravel"],
-  "courses": ["riviera_run", "alpine_switchback", "emerald_rally", "canyon_voltage", "metro_sunset", "stormpeak_finale"]
-}

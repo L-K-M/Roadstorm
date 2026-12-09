@@ -1,9 +1,0 @@
-{
-  "expected_failures": [
-    {
-      "code": "semantic",
-      "path": "records.0",
-      "check": "neighbor_window"
-    }
-  ]
-}

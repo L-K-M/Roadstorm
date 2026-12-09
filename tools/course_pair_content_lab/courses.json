@@ -1,7 +1,0 @@
-{
-  "schema": "roadstorm.course_pair_content_lab.cohort.v1",
-  "surface_ids": ["asphalt", "concrete", "gravel"],
-  "courses": ["emerald_rally", "metro_sunset"],
-  "length_bands_m": {"emerald_rally": [3400.0, 3600.0], "metro_sunset": [3700.0, 3900.0]},
-  "required_knot_counts": {"emerald_rally": 15, "metro_sunset": 19}
-}

@@ -1,9 +1,0 @@
-{
-  "expected_failures": [
-    {
-      "code": "semantic",
-      "path": "records.1.commitment",
-      "check": "commitment_hold"
-    }
-  ]
-}
