@@ -911,6 +911,42 @@ func _emit_prop(mb: MeshBuilder, kind: String, prng: RandomNumberGenerator) -> v
 			Props.fence(mb, prng)
 		"lighthouse":
 			Props.lighthouse(mb, prng)
+		"beach_hut":
+			PropsExtra.beach_hut(mb, prng)
+		"lifeguard_tower":
+			PropsExtra.lifeguard_tower(mb, prng)
+		"hotel":
+			PropsExtra.hotel(mb, prng)
+		"rock_arch":
+			PropsExtra.rock_arch(mb, prng)
+		"water_tower":
+			PropsExtra.water_tower(mb, prng)
+		"gas_station":
+			PropsExtra.gas_station(mb, prng)
+		"windpump":
+			PropsExtra.windpump(mb, prng)
+		"snow_pine":
+			PropsExtra.snow_pine(mb, prng)
+		"church":
+			PropsExtra.church(mb, prng)
+		"cable_pylon":
+			PropsExtra.cable_pylon(mb, prng)
+		"radio_tower":
+			PropsExtra.radio_tower(mb, prng)
+		"overhead_sign":
+			PropsExtra.overhead_sign(mb, prng)
+		"apartment_block":
+			PropsExtra.apartment_block(mb, prng)
+		"hay_bales":
+			PropsExtra.hay_bales(mb, prng)
+		"cow":
+			PropsExtra.cow(mb, prng)
+		"hot_air_balloon":
+			PropsExtra.hot_air_balloon(mb, prng)
+		"ferris_wheel":
+			PropsExtra.ferris_wheel(mb, prng)
+		"palm_cluster":
+			PropsExtra.palm_cluster(mb, prng)
 		_:
 			push_warning("TrackBuilder: unknown prop %s" % kind)
 
@@ -959,6 +995,15 @@ func _place_landmarks() -> void:
 				# Face oncoming cars (local +z = backward along the road).
 				mb.xform = frame
 				Props.gantry(mb, wl + wr, String(lm.get("label", "ROADSTORM")))
+			"overhead_sign":
+				if (path.flags[i] & RoadPath.Flag.TUNNEL) != 0:
+					continue
+				var wl3 := path.wall_l[i]
+				var wr3 := path.wall_r[i]
+				frame.origin = path.point_at(s, (wr3 - wl3) * 0.5)
+				# The sign spans 22 m; stretch it to the barriers.
+				mb.xform = frame * Transform3D(Basis.from_scale(Vector3((wl3 + wr3) / 22.0, 1.0, 1.0)), Vector3.ZERO)
+				PropsExtra.overhead_sign(mb, lrng)
 			"fork_sign":
 				var wl2 := path.wall_l[i]
 				var wr2 := path.wall_r[i]

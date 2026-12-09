@@ -147,6 +147,8 @@ static func make(level: int, index: int, side: int, start: Transform3D) -> Dicti
 		landmarks.push_back({"at": length - 40.0, "kind": "gantry", "label": "CHECKPOINT"})
 	if level == 0:
 		landmarks.push_back({"at": 70.0, "kind": "gantry", "label": "START"})
+	if row[3] in ["coast", "city"]:
+		landmarks.push_back({"at": length * 0.45, "kind": "overhead_sign"})
 	return {
 		"level": level, "index": index, "side": side,
 		"name": row[0], "theme_id": row[1], "time": row[2], "style": row[3],

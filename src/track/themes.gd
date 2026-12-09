@@ -121,6 +121,12 @@ static func _coast() -> Dictionary:
 		{"kind": "umbrella", "side": -1, "spacing": 22.0, "lat": [10.0, 22.0], "scale": [1.0, 1.0], "chance": 0.35},
 		{"kind": "billboard", "side": 1, "spacing": 260.0, "lat": [3.0, 6.0], "scale": [1.0, 1.0], "chance": 0.6},
 		{"kind": "sailboat", "side": -1, "spacing": 120.0, "lat": [140.0, 400.0], "scale": [1.0, 1.6], "chance": 0.6},
+		{"kind": "palm_cluster", "side": -1, "spacing": 110.0, "lat": [6.0, 16.0], "scale": [0.9, 1.2], "chance": 0.5},
+		{"kind": "beach_hut", "side": -1, "spacing": 170.0, "lat": [9.0, 20.0], "scale": [0.9, 1.1], "chance": 0.5},
+		{"kind": "lifeguard_tower", "side": -1, "spacing": 380.0, "lat": [12.0, 22.0], "scale": [1.0, 1.0], "chance": 0.6},
+		{"kind": "hotel", "side": 1, "spacing": 300.0, "lat": [45.0, 100.0], "scale": [0.9, 1.3], "chance": 0.5},
+		{"kind": "gas_station", "side": 1, "spacing": 1100.0, "lat": [16.0, 24.0], "scale": [1.0, 1.0], "chance": 0.5},
+		{"kind": "ferris_wheel", "side": 1, "spacing": 1600.0, "lat": [70.0, 130.0], "scale": [1.0, 1.0], "chance": 0.5},
 	]
 	return t
 
@@ -198,6 +204,10 @@ static func _canyon() -> Dictionary:
 		{"kind": "rock", "side": 0, "spacing": 30.0, "lat": [6.0, 60.0], "scale": [0.8, 2.6], "chance": 0.6},
 		{"kind": "mesa", "side": 1, "spacing": 180.0, "lat": [120.0, 300.0], "scale": [0.8, 1.6], "chance": 0.7},
 		{"kind": "billboard", "side": 0, "spacing": 300.0, "lat": [3.0, 6.0], "scale": [1.0, 1.0], "chance": 0.5},
+		{"kind": "rock_arch", "side": 0, "spacing": 800.0, "lat": [70.0, 170.0], "scale": [0.9, 1.3], "chance": 0.5},
+		{"kind": "water_tower", "side": 0, "spacing": 700.0, "lat": [30.0, 70.0], "scale": [1.0, 1.0], "chance": 0.4},
+		{"kind": "gas_station", "side": 0, "spacing": 1200.0, "lat": [16.0, 24.0], "scale": [1.0, 1.0], "chance": 0.5},
+		{"kind": "radio_tower", "side": 0, "spacing": 1400.0, "lat": [110.0, 260.0], "scale": [1.0, 1.0], "chance": 0.5},
 	]
 	return t
 
@@ -240,6 +250,9 @@ static func _alpine() -> Dictionary:
 		{"kind": "pine", "side": 0, "spacing": 9.0, "lat": [4.0, 70.0], "scale": [0.8, 1.7], "chance": 0.75},
 		{"kind": "rock", "side": 0, "spacing": 40.0, "lat": [5.0, 40.0], "scale": [0.6, 1.6], "chance": 0.4},
 		{"kind": "chalet", "side": -1, "spacing": 220.0, "lat": [20.0, 60.0], "scale": [1.0, 1.2], "chance": 0.5},
+		{"kind": "snow_pine", "side": 0, "spacing": 16.0, "lat": [25.0, 90.0], "scale": [0.9, 1.6], "chance": 0.55},
+		{"kind": "church", "side": 0, "spacing": 900.0, "lat": [35.0, 80.0], "scale": [1.0, 1.0], "chance": 0.5},
+		{"kind": "cable_pylon", "side": 1, "spacing": 260.0, "lat": [70.0, 150.0], "scale": [1.0, 1.2], "chance": 0.5},
 	]
 	return t
 
@@ -281,6 +294,8 @@ static func _metro() -> Dictionary:
 		{"kind": "streetlight", "side": 0, "spacing": 40.0, "lat": [1.0, 1.5], "scale": [1.0, 1.0], "chance": 1.0},
 		{"kind": "billboard", "side": 0, "spacing": 200.0, "lat": [3.0, 6.0], "scale": [1.0, 1.0], "chance": 0.7},
 		{"kind": "tower", "side": 0, "spacing": 60.0, "lat": [120.0, 380.0], "scale": [1.4, 3.2], "chance": 0.8},
+		{"kind": "apartment_block", "side": 0, "spacing": 80.0, "lat": [22.0, 80.0], "scale": [0.9, 1.3], "chance": 0.55},
+		{"kind": "radio_tower", "side": 0, "spacing": 1500.0, "lat": [150.0, 300.0], "scale": [1.0, 1.0], "chance": 0.5},
 	]
 	return t
 
@@ -330,6 +345,12 @@ static func _farmland() -> Dictionary:
 		{"kind": "windmill", "side": 0, "spacing": 260.0, "lat": [50.0, 160.0], "scale": [1.0, 1.4], "chance": 0.7},
 		{"kind": "barn", "side": 0, "spacing": 300.0, "lat": [30.0, 90.0], "scale": [1.0, 1.2], "chance": 0.6},
 		{"kind": "fence", "side": 0, "spacing": 8.0, "lat": [2.5, 2.5], "scale": [1.0, 1.0], "chance": 1.0},
+		{"kind": "hay_bales", "side": 0, "spacing": 70.0, "lat": [15.0, 60.0], "scale": [1.0, 1.2], "chance": 0.5},
+		{"kind": "cow", "side": 0, "spacing": 55.0, "lat": [18.0, 70.0], "scale": [1.0, 1.0], "chance": 0.45},
+		{"kind": "windpump", "side": 0, "spacing": 450.0, "lat": [40.0, 120.0], "scale": [1.0, 1.0], "chance": 0.6},
+		{"kind": "church", "side": 0, "spacing": 900.0, "lat": [60.0, 140.0], "scale": [1.0, 1.0], "chance": 0.5},
+		{"kind": "water_tower", "side": 0, "spacing": 1000.0, "lat": [40.0, 90.0], "scale": [1.0, 1.0], "chance": 0.5},
+		{"kind": "hot_air_balloon", "side": 0, "spacing": 900.0, "lat": [80.0, 260.0], "scale": [1.0, 1.0], "chance": 0.5},
 	]
 	return t
 
