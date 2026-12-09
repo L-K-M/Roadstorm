@@ -830,7 +830,9 @@ func _refresh_career() -> void:
 	var rounds: Array[String] = []
 	for index in cup["course_ids"].size():
 		var course := _course_display_name_for(str(cup["course_ids"][index]))
-		if index < track.get("event_results", []).size():
+		if not active and not completed:
+			rounds.append(course)
+		elif index < track.get("event_results", []).size():
 			var places: Dictionary = track["event_results"][index]["classification"]
 			var place := (places["finish_order"] as Array).find(str(track.get("human_id", "human"))) + 1
 			rounds.append("R%d %s: done %d/8" % [index + 1, course, place])
@@ -867,7 +869,9 @@ func _refresh_career() -> void:
 		_career_button.text = "Locked"
 		_career_button.disabled = true
 	else:
-		lines.append("Not started: %s, %d laps each, AI preset %d/%d/%d (%s)." % ["; ".join(rounds), int(cup["laps"]), int(cup["career_ai_upgrades"]["engine"]), int(cup["career_ai_upgrades"]["tires"]), int(cup["career_ai_upgrades"]["chassis"]), physics["message"]])
+		lines.append("%s. %d laps per round." % [" then ".join(rounds), int(cup["laps"])])
+		if not bool(physics["ok"]):
+			lines.append(physics["message"])
 		_career_button.text = "Start %s" % str(cup["display_name"]) if bool(physics["ok"]) else "Pending: AI preset physics unavailable"
 		_career_button.disabled = not bool(physics["ok"])
 	if _guest:
