@@ -72,7 +72,8 @@ The suites live in `tests/` and run through the game's entry point
 - `race_rules` checks that backing over the line never counts a lap, that
   overlapping cars always separate, and that an AI car passes only where
   there is room.
-- `menu_flow` clicks through the title, car, course and Coast Run pages.
+- `menu_flow` clicks through the title, car, course and Coast Run pages and
+  back again.
 - `coast_edges` runs the clock out on the tick of a fork or the goal and
   before a fork, and drives at the divider in the middle of a fork.
 - `fork_ground` drives through forks and checks that nothing from the

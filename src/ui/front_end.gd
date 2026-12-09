@@ -26,6 +26,7 @@ var _option_rows: Array = []
 var _coast_start: Button
 var _laps_button: Button
 var _rivals_button: Button
+var _course_back: Button
 var _clock_button: Button
 ## Where the car page drew its colour swatches and gearbox line, for clicks.
 var _swatch_rects: Array[Rect2] = []
@@ -84,17 +85,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
-		_sfx.play("back")
-		match page:
-			Page.MAIN:
-				_show(Page.TITLE)
-			Page.CAR:
-				_show(Page.MAIN)
-			Page.COURSE, Page.COAST:
-				_show(Page.CAR)
-			Page.OPTIONS:
-				Game.save_settings()
-				_show(Page.MAIN)
+		_go_back()
 		get_viewport().set_input_as_handled()
 		return
 	if page == Page.CAR:
@@ -119,6 +110,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## One page back: ui_cancel, and the BACK buttons for the mouse.
+func _go_back() -> void:
+	_sfx.play("back")
+	match page:
+		Page.MAIN:
+			_show(Page.TITLE)
+		Page.CAR:
+			_show(Page.MAIN)
+		Page.COURSE, Page.COAST:
+			_show(Page.CAR)
+		Page.OPTIONS:
+			Game.save_settings()
+			_show(Page.MAIN)
+
+
 func _show(p: int) -> void:
 	page = p
 	for k in _pages.keys():
@@ -139,6 +145,7 @@ func _show(p: int) -> void:
 			var rows: Array = _course_buttons.duplicate()
 			if not trial:
 				rows.append_array([_laps_button, _rivals_button])
+			rows.push_back(_course_back)
 			UiKit.chain_focus(rows)
 			_refresh_labels()
 			(_course_buttons[_course_index] as Button).grab_focus()
@@ -199,9 +206,11 @@ func _build_car() -> void:
 	_car_page_button(pg, "<", Vector2(0.44, 0.6), 64.0, func() -> void: _cycle_car(-1))
 	_car_page_button(pg, ">", Vector2(0.965, 0.6), 64.0, func() -> void: _cycle_car(1))
 	_car_page_button(pg, "CHOOSE CAR", Vector2(1.0, 1.0), 300.0, _choose_car)
+	_car_page_button(pg, "BACK", Vector2(1.0, 1.0), 180.0, _go_back, 60.0 + 300.0 + 20.0)
 
 
-func _car_page_button(pg: Control, text: String, anchor: Vector2, width: float, action: Callable) -> void:
+## `inset`: for the bottom-right row, the gap from the right edge, pixels.
+func _car_page_button(pg: Control, text: String, anchor: Vector2, width: float, action: Callable, inset := 60.0) -> void:
 	var b := UiKit.button(text, width)
 	b.focus_mode = Control.FOCUS_NONE
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -212,8 +221,8 @@ func _car_page_button(pg: Control, text: String, anchor: Vector2, width: float, 
 	var h := b.custom_minimum_size.y
 	if anchor.x >= 1.0:
 		# Bottom-right corner, clear of the controls hint.
-		b.offset_left = -width - 60.0
-		b.offset_right = -60.0
+		b.offset_left = -width - inset
+		b.offset_right = -inset
 		b.offset_top = -h - 84.0
 		b.offset_bottom = -84.0
 	else:
@@ -251,7 +260,7 @@ func _build_course() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	box.position = Vector2(80, -120)
+	box.position = Vector2(80, -160)
 	pg.add_child(box)
 	_course_buttons.clear()
 	var ids := TrackLibrary.ids()
@@ -272,8 +281,12 @@ func _build_course() -> void:
 		_sfx.play("move")
 		_refresh_labels())
 	_rivals_button.pressed.connect(_cycle_difficulty)
+	_course_back = UiKit.button("BACK", 420.0)
+	_course_back.pressed.connect(_go_back)
+	_course_back.focus_entered.connect(func() -> void: _sfx.play("move"))
 	box.add_child(_laps_button)
 	box.add_child(_rivals_button)
+	box.add_child(_course_back)
 
 
 ## The course page's RIVALS and the Coast Run page's CLOCK set the same
@@ -315,16 +328,18 @@ func _build_coast() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	box.position = Vector2(80, -40)
+	box.position = Vector2(80, -116)
 	pg.add_child(box)
 	_coast_start = UiKit.button("START RUN", 420.0)
 	_coast_start.pressed.connect(_start_coast)
 	_clock_button = UiKit.button("", 420.0)
 	_clock_button.pressed.connect(_cycle_difficulty)
-	for b: Button in [_coast_start, _clock_button]:
+	var back := UiKit.button("BACK", 420.0)
+	back.pressed.connect(_go_back)
+	for b: Button in [_coast_start, _clock_button, back]:
 		b.focus_entered.connect(func() -> void: _sfx.play("move"))
 		box.add_child(b)
-	UiKit.chain_focus([_coast_start, _clock_button])
+	UiKit.chain_focus([_coast_start, _clock_button, back])
 
 
 func _start_coast() -> void:
@@ -373,10 +388,7 @@ func _build_options() -> void:
 		_option_rows.push_back(b)
 		_refresh_option(b)
 	var back := UiKit.button("BACK", 560.0)
-	back.pressed.connect(func() -> void:
-		Game.save_settings()
-		_sfx.play("back")
-		_show(Page.MAIN))
+	back.pressed.connect(_go_back)
 	box.add_child(back)
 	var rows: Array = _option_rows.duplicate()
 	rows.push_back(back)

@@ -1,8 +1,8 @@
 extends Node
-## Clicks through the front end with the mouse: the title screen, the car
-## page (swatches, gearbox, arrows, choose), and the course and Coast Run
-## pages, which share one difficulty setting and hide what a time trial
-## does not use.
+## Clicks through the front end with the mouse: the title screen, the mode
+## buttons, the car page (swatches, gearbox, arrows, choose), the course and
+## Coast Run pages, which share one difficulty setting and hide what a time
+## trial does not use, and a BACK button on every page.
 
 
 func run(_args: PackedStringArray) -> int:
@@ -15,8 +15,12 @@ func run(_args: PackedStringArray) -> int:
 	await _frames(1)
 	failures += _expect(fe.page == FrontEnd.Page.MAIN, "a click on the title opens the main menu")
 
-	fe._choose_mode("circuit")
-	await _frames(2)
+	failures += await _press(fe, FrontEnd.Page.MAIN, "CIRCUIT RACE")
+	failures += _expect(fe.page == FrontEnd.Page.CAR and fe._mode == "circuit", "CIRCUIT RACE opens the car page")
+	failures += await _press(fe, FrontEnd.Page.CAR, "BACK")
+	failures += _expect(fe.page == FrontEnd.Page.MAIN, "BACK on the car page returns to the main menu")
+	failures += await _press(fe, FrontEnd.Page.MAIN, "CIRCUIT RACE")
+	await _frames(1)
 	var car0 := fe._car_index
 	failures += _expect(fe._swatch_rects.size() >= 2, "the car page lays out colour swatches")
 	if fe._swatch_rects.size() >= 2:
@@ -27,23 +31,31 @@ func run(_args: PackedStringArray) -> int:
 	_click(fe._gearbox_rect.get_center())
 	await _frames(1)
 	failures += _expect(fe._manual != manual, "a click on the gearbox line switches the gearbox")
-	_click(_button(fe, ">").get_global_rect().get_center())
-	await _frames(1)
+	failures += await _press(fe, FrontEnd.Page.CAR, ">")
 	failures += _expect(fe._car_index == (car0 + 1) % fe._car_ids.size(), "the > button shows the next car")
-	_click(_button(fe, "CHOOSE CAR").get_global_rect().get_center())
-	await _frames(1)
+	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
 	failures += _expect(fe.page == FrontEnd.Page.COURSE, "CHOOSE CAR opens the course page")
 	failures += _expect(fe._laps_button.visible and fe._rivals_button.visible, "a circuit race shows laps and rivals")
+	failures += _expect(fe._course_buttons[0].pressed.is_connected(fe._start_race), "a course button starts the race")
 
 	fe._difficulty = 0
-	fe._rivals_button.pressed.emit()
-	fe._show(FrontEnd.Page.COAST)
+	_click(fe._rivals_button.get_global_rect().get_center())
 	await _frames(1)
+	failures += await _press(fe, FrontEnd.Page.COURSE, "BACK")
+	failures += _expect(fe.page == FrontEnd.Page.CAR, "BACK on the course page returns to the car page")
+	failures += await _press(fe, FrontEnd.Page.CAR, "BACK")
+	failures += await _press(fe, FrontEnd.Page.MAIN, "COAST RUN")
+	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
+	failures += _expect(fe.page == FrontEnd.Page.COAST, "COAST RUN and CHOOSE CAR open the Coast Run page")
 	failures += _expect(fe._clock_button.text.ends_with("NORMAL"), "the Coast Run clock label follows RIVALS (%s)" % fe._clock_button.text)
+	failures += _expect(fe._coast_start.pressed.is_connected(fe._start_coast), "START RUN starts the run")
+	failures += await _press(fe, FrontEnd.Page.COAST, "BACK")
+	failures += _expect(fe.page == FrontEnd.Page.CAR, "BACK on the Coast Run page returns to the car page")
 
-	fe._mode = "time_trial"
-	fe._show(FrontEnd.Page.COURSE)
-	await _frames(1)
+	failures += await _press(fe, FrontEnd.Page.CAR, "BACK")
+	failures += await _press(fe, FrontEnd.Page.MAIN, "TIME TRIAL")
+	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
+	failures += _expect(fe.page == FrontEnd.Page.COURSE and fe._mode == "time_trial", "TIME TRIAL and CHOOSE CAR open the course page")
 	failures += _expect(not fe._laps_button.visible and not fe._rivals_button.visible, "a time trial hides laps and rivals")
 
 	fe.queue_free()
@@ -61,9 +73,21 @@ func _click(at: Vector2) -> void:
 		get_viewport().push_input(ev, true)
 
 
-func _button(fe: FrontEnd, text: String) -> Button:
-	for b in fe._pages[FrontEnd.Page.CAR].get_children():
-		if b is Button and (b as Button).text == text:
+## Clicks the button labelled `text` on `page`, which must be showing.
+## Returns 1 when it is not there to click.
+func _press(fe: FrontEnd, page: int, text: String) -> int:
+	var b := _button(fe, page, text)
+	if b == null or not b.is_visible_in_tree():
+		print("FAIL: no %s button showing on page %d" % [text, page])
+		return 1
+	_click(b.get_global_rect().get_center())
+	await _frames(1)
+	return 0
+
+
+func _button(fe: FrontEnd, page: int, text: String) -> Button:
+	for b in (fe._pages[page] as Control).find_children("*", "Button", true, false):
+		if (b as Button).text == text:
 			return b
 	return null
 
