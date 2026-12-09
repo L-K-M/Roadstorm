@@ -4,6 +4,7 @@ extends Node
 ##   --preview=<track_id> [--debug-view=s,size]   fly-through stills (use with --write-movie)
 ##   --test=<name> [args...]                        run res://tests/<name>.gd and exit with its result
 ##   --race=<track>[,<car>] [--autopilot]           start a race directly (screenshots, playtests)
+##   --coast[=<car>] [--autopilot] [--route=LRLR]   start a Coast Run directly
 ##   --gallery                                      every scenery prop on a grid
 
 
@@ -33,6 +34,17 @@ func _ready() -> void:
 			var w := RaceWorld.new()
 			w.autopilot = args.has("--autopilot")
 			add_child(w)
+			return
+		if a == "--coast" or a.begins_with("--coast="):
+			if a.contains("="):
+				Game.session.car = a.get_slice("=", 1)
+			Game.session.mode = "coast"
+			var cw := CoastRun.new()
+			cw.autopilot = args.has("--autopilot")
+			for b in args:
+				if b.begins_with("--route="):
+					cw.autopilot_route = b.get_slice("=", 1)
+			add_child(cw)
 			return
 	Game.show_first("title")
 

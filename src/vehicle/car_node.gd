@@ -31,6 +31,8 @@ var _prev_spin := 0.0
 var _curr_spin := 0.0
 var _steer := 0.0
 var _braking := false
+var _wheel_scale := 1.0
+var _shadow_scale := Vector3.ONE
 
 
 func setup(p_body: CarBody, livery: Array, number: int) -> void:
@@ -59,6 +61,8 @@ func setup(p_body: CarBody, livery: Array, number: int) -> void:
 	if _wheel_mesh == null:
 		_wheel_mesh = CarModel.build_wheel().commit()
 	wheel_offsets = CarModel.wheel_positions(model)
+	_wheel_scale = CarModel.wheel_radius(model) / CarModel.WHEEL_RADIUS
+	_shadow_scale = Vector3(body.spec.width / 1.9, 1.0, body.spec.length / 4.4)
 	for off in wheel_offsets:
 		var w := MeshInstance3D.new()
 		w.mesh = _wheel_mesh
@@ -154,7 +158,7 @@ func interpolated_transform(alpha: float) -> Transform3D:
 func render(alpha: float) -> void:
 	global_transform = interpolated_transform(alpha)
 	var sq := _prev_shadow.basis.get_rotation_quaternion().slerp(_curr_shadow.basis.get_rotation_quaternion(), alpha)
-	shadow.global_transform = Transform3D(Basis(sq), _prev_shadow.origin.lerp(_curr_shadow.origin, alpha))
+	shadow.global_transform = Transform3D(Basis(sq) * Basis.from_scale(_shadow_scale), _prev_shadow.origin.lerp(_curr_shadow.origin, alpha))
 	var air := clampf((body.pos.y - body.hit.height) / 6.0, 0.0, 1.0)
 	(shadow.material_override as ShaderMaterial).set_shader_parameter("strength", 0.42 * (1.0 - air * 0.7))
 	var spin := lerpf(_prev_spin, _curr_spin, alpha)
@@ -164,7 +168,7 @@ func render(alpha: float) -> void:
 		var steer_yaw := 0.0
 		if i < 2:
 			steer_yaw = -_steer * deg_to_rad(24.0)
-		wheels[i].basis = Basis(Vector3.UP, steer_yaw) * Basis(Vector3.RIGHT, -spin)
+		wheels[i].basis = Basis(Vector3.UP, steer_yaw) * Basis(Vector3.RIGHT, -spin) * Basis.from_scale(Vector3.ONE * _wheel_scale)
 	var lamp := LAMP_ON if _braking else (LAMP_TAIL if lights_on else LAMP_OFF)
 	if body.gear < 0:
 		lamp = Color("f4f4f4")

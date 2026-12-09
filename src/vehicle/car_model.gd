@@ -58,6 +58,48 @@ const MODELS := {
 		"wheels": [[-1.45, 0.86], [1.45, 0.88]],
 		"scoop": [-1.3, 0.95],
 	},
+	"sedan": {
+		"rings": [
+			[-2.3, 0.82, 0.32, 0.86, 0.48, 0.86, 0.72, 0.80, 0.76, 0.77],
+			[-2.1, 0.86, 0.30, 0.90, 0.50, 0.88, 0.78, 0.82, 0.82, 0.83],
+			[-1.0, 0.88, 0.30, 0.92, 0.52, 0.88, 0.84, 0.82, 0.88, 0.90],
+			[-0.6, 0.88, 0.30, 0.92, 0.52, 0.86, 0.88, 0.80, 0.90, 0.92],
+			[0.1, 0.88, 0.30, 0.92, 0.52, 0.84, 0.92, 0.70, 1.38, 1.40],
+			[1.0, 0.88, 0.30, 0.92, 0.52, 0.84, 0.92, 0.70, 1.38, 1.40],
+			[1.5, 0.88, 0.30, 0.92, 0.54, 0.86, 0.90, 0.80, 0.94, 0.95],
+			[2.3, 0.86, 0.32, 0.90, 0.56, 0.86, 0.90, 0.80, 0.93, 0.94],
+		],
+		"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "deck"],
+		"wheels": [[-1.4, 0.82], [1.4, 0.82]],
+		"plain": true,
+	},
+	"van": {
+		"rings": [
+			[-2.45, 0.90, 0.35, 0.94, 0.55, 0.94, 0.85, 0.90, 0.90, 0.92],
+			[-2.2, 0.94, 0.33, 0.98, 0.58, 0.98, 0.95, 0.94, 1.0, 1.02],
+			[-1.6, 0.96, 0.33, 1.0, 0.60, 0.98, 1.05, 0.92, 1.10, 1.12],
+			[-1.0, 0.96, 0.33, 1.0, 0.60, 0.98, 1.10, 0.94, 1.95, 1.98],
+			[-0.2, 0.96, 0.33, 1.0, 0.60, 0.98, 1.10, 0.94, 1.97, 2.0],
+			[2.3, 0.96, 0.33, 1.0, 0.60, 0.98, 1.10, 0.94, 1.97, 2.0],
+			[2.45, 0.94, 0.35, 0.98, 0.62, 0.96, 1.10, 0.92, 1.92, 1.94],
+		],
+		"sections": ["nose", "hood", "windshield", "roof", "deck", "deck"],
+		"wheels": [[-1.65, 0.86], [1.6, 0.86]],
+		"plain": true,
+	},
+	"truck": {
+		"rings": [
+			[-4.25, 1.05, 0.45, 1.10, 0.80, 1.10, 1.50, 1.05, 1.60, 1.62],
+			[-4.05, 1.10, 0.45, 1.15, 0.85, 1.15, 1.55, 1.10, 1.65, 1.67],
+			[-3.6, 1.12, 0.45, 1.16, 0.90, 1.14, 1.60, 1.08, 2.50, 2.55],
+			[-2.45, 1.12, 0.45, 1.16, 0.90, 1.14, 1.60, 1.08, 2.55, 2.60],
+		],
+		"sections": ["nose", "windshield", "roof"],
+		"wheels": [[-3.4, 1.1], [2.2, 1.1], [3.4, 1.1]],
+		"wheel_r": 0.5,
+		"cargo": [-2.3, 4.25, 1.22, 1.1, 3.7],
+		"plain": true,
+	},
 	"spider": {
 		"rings": [
 			[-2.05, 0.70, 0.28, 0.78, 0.40, 0.76, 0.52, 0.68, 0.56, 0.57],
@@ -95,7 +137,7 @@ static func build_body(model: String, livery: Array, number: int) -> MeshBuilder
 		var kind: String = sections[i]
 		var a: Array = pts[i]
 		var b: Array = pts[i + 1]
-		var cols := _section_colors(kind, body, stripe, glass, dark, interior)
+		var cols := _section_colors(kind, body, body if m.get("plain", false) else stripe, glass, dark, interior)
 		for k in a.size():
 			var j := (k + 1) % a.size()
 			mb.quad(a[k], b[k], b[j], a[j], cols[k])
@@ -105,6 +147,19 @@ static func build_body(model: String, livery: Array, number: int) -> MeshBuilder
 	var rear: Array = rings[rings.size() - 1]
 	_front_details(mb, front, body)
 	_rear_details(mb, rear, body)
+	if m.has("cargo"):
+		var cg: Array = m.cargo
+		var z0 := float(cg[0])
+		var z1 := float(cg[1])
+		var hw := float(cg[2])
+		var y0 := float(cg[3])
+		var y1 := float(cg[4])
+		mb.box(Vector3(0.0, (y0 + y1) * 0.5, (z0 + z1) * 0.5), Vector3(hw * 2.0, y1 - y0, z1 - z0), stripe, stripe.lightened(0.15), true)
+		mb.box(Vector3(0.0, y0 - 0.12, (z0 + z1) * 0.5), Vector3(hw * 1.2, 0.25, z1 - z0), dark)
+		mb.box(Vector3(0.0, (y0 + y1) * 0.5, (z0 + z1) * 0.5), Vector3(hw * 2.0 + 0.04, 0.3, z1 - z0 + 0.04), body)
+	if m.get("plain", false):
+		_underside(mb, m)
+		return mb
 	# Roof or bonnet number for the chase view, and door numbers.
 	var crown_ring: Array = rings[4] if not m.get("open", false) else rings[2]
 	var crown_z := (float(rings[4][0]) + float(rings[5][0])) * 0.5 if not m.get("open", false) else (float(rings[1][0]) + float(rings[2][0])) * 0.5
@@ -132,6 +187,14 @@ static func build_body(model: String, livery: Array, number: int) -> MeshBuilder
 	var hi: Array = rings[rings.size() - 2]
 	mb.quad(Vector3(-float(lo[1]), 0.22, float(lo[0])), Vector3(float(lo[1]), 0.22, float(lo[0])), Vector3(float(hi[1]), 0.22, float(hi[0])), Vector3(-float(hi[1]), 0.22, float(hi[0])), dark)
 	return mb
+
+
+## Underside for civilian bodies.
+static func _underside(mb: MeshBuilder, m: Dictionary) -> void:
+	var rings: Array = m.rings
+	var lo: Array = rings[1]
+	var hi: Array = rings[rings.size() - 2]
+	mb.quad(Vector3(-float(lo[1]), 0.24, float(lo[0])), Vector3(float(lo[1]), 0.24, float(lo[0])), Vector3(float(hi[1]), 0.24, float(hi[0])), Vector3(-float(hi[1]), 0.24, float(hi[0])), Color("1c1c22"))
 
 
 ## Ring points running around the section: left side bottom to top, over the
@@ -214,6 +277,11 @@ static func build_lamps(model: String) -> MeshBuilder:
 	var z := float(r[0]) + 0.03
 	var w := float(r[5])
 	var y1 := float(r[6]) - 0.06
+	if m.has("cargo"):
+		var cg: Array = m.cargo
+		z = float(cg[1]) + 0.03
+		w = float(cg[2])
+		y1 = float(cg[3]) + 0.3
 	var y0 := y1 - 0.13
 	var mb := MeshBuilder.new()
 	var c := Color.WHITE
@@ -331,10 +399,16 @@ static func build_wheel() -> MeshBuilder:
 
 static func wheel_positions(model: String) -> Array:
 	var m: Dictionary = MODELS.get(model, MODELS["wedge"])
+	var r := wheel_radius(model)
 	var out: Array = []
 	for w: Array in m.wheels:
 		var z := float(w[0])
 		var x := float(w[1])
-		out.push_back(Vector3(-x, WHEEL_RADIUS, z))
-		out.push_back(Vector3(x, WHEEL_RADIUS, z))
+		out.push_back(Vector3(-x, r, z))
+		out.push_back(Vector3(x, r, z))
 	return out
+
+
+static func wheel_radius(model: String) -> float:
+	var m: Dictionary = MODELS.get(model, MODELS["wedge"])
+	return float(m.get("wheel_r", WHEEL_RADIUS))

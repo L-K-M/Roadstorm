@@ -44,6 +44,20 @@ static func apply(theme: Dictionary) -> void:
 static func make_environment(theme: Dictionary) -> Environment:
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = SKY_SHADER
+	apply_sky(sky_mat, theme)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	return env
+
+
+static func apply_sky(sky_mat: ShaderMaterial, theme: Dictionary) -> void:
 	var s: Dictionary = theme.sky
 	var l: Dictionary = theme.light
 	sky_mat.set_shader_parameter("zenith_color", s.zenith)
@@ -64,13 +78,30 @@ static func make_environment(theme: Dictionary) -> Environment:
 	sky_mat.set_shader_parameter("cloud_amount", s.cloud_amount)
 	sky_mat.set_shader_parameter("star_amount", s.stars)
 	sky_mat.set_shader_parameter("seed", s.seed)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	return env
+
+
+## The sky and light of `a` blended toward `b` (0..1), for drives that cross
+## from one stage's look into the next. Values that cannot blend (the
+## mountain seed, band count) switch halfway.
+static func mix_themes(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
+	return {"sky": _mix_dict(a.sky, b.sky, t), "light": _mix_dict(a.light, b.light, t)}
+
+
+static func _mix_dict(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
+	var out := {}
+	for k: Variant in b.keys():
+		var vb: Variant = b[k]
+		var va: Variant = a.get(k, vb)
+		if typeof(va) != typeof(vb):
+			out[k] = vb if t >= 0.5 else va
+			continue
+		match typeof(vb):
+			TYPE_COLOR:
+				out[k] = (va as Color).lerp(vb, t)
+			TYPE_FLOAT:
+				out[k] = lerpf(va, vb, t)
+			TYPE_VECTOR3:
+				out[k] = (va as Vector3).lerp(vb, t)
+			_:
+				out[k] = vb if t >= 0.5 else va
+	return out

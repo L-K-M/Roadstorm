@@ -351,3 +351,77 @@ static func _autumn() -> Dictionary:
 	t.colors.far = Color("7a6a3a")
 	t.props[0] = {"kind": "autumn_tree", "side": 0, "spacing": 12.0, "lat": [5.0, 60.0], "scale": [0.8, 1.5], "chance": 0.75}
 	return t
+
+
+## Copy of `theme` lit for another time of day: "day", "golden", "dusk" or
+## "night". Sky, light and every palette entry are adjusted together.
+static func with_time(theme: Dictionary, time: String) -> Dictionary:
+	var t: Dictionary = theme.duplicate(true)
+	match time:
+		"golden":
+			t.sky.zenith = Color("2a5fb8")
+			t.sky.upper = Color("6a9ad8")
+			t.sky.horizon = Color("f4d8a8")
+			t.sky.sun_disc = Color("fff0b0")
+			t.sky.sun_glow = 0.65
+			t.sky.clouds = Color("fff0d8")
+			t.sky.far = (t.sky.far as Color).lerp(Color("c89a80"), 0.35)
+			t.sky.near = (t.sky.near as Color).lerp(Color("8a6a40"), 0.3)
+			t.light.sun_dir = Vector3((t.light.sun_dir as Vector3).x, 0.38, (t.light.sun_dir as Vector3).z)
+			t.light.sun = Color("ffd8a0")
+			t.light.sky_ambient = Color("d8c8c8")
+			t.light.ground_ambient = Color("9a7a5a")
+			_tint_palette(t, Color("ffb060"), 0.1, 0.0)
+		"dusk":
+			t.sky.zenith = Color("2a1f6b")
+			t.sky.upper = Color("b8417c")
+			t.sky.horizon = Color("ffb36b")
+			t.sky.below = Color("6a4a5a")
+			t.sky.sun_disc = Color("ffe27a")
+			t.sky.sun_glow = 0.8
+			t.sky.clouds = Color("ff8a7a")
+			t.sky.far = Color("7a4a8a")
+			t.sky.near = Color("4a2f5f")
+			t.light.sun_dir = Vector3((t.light.sun_dir as Vector3).x, 0.2, (t.light.sun_dir as Vector3).z)
+			t.light.sun = Color("ffb070")
+			t.light.sun_strength = 0.6
+			t.light.sky_ambient = Color("b48ab8")
+			t.light.ground_ambient = Color("6a4a50")
+			t.light.ambient_strength = 0.6
+			_tint_palette(t, Color("c06080"), 0.16, 0.08)
+			t["night"] = true
+		"night":
+			t.sky.zenith = Color("05041a")
+			t.sky.upper = Color("140f3a")
+			t.sky.horizon = Color("2c2050")
+			t.sky.below = Color("10101a")
+			t.sky.sun_disc = Color("e8ecff")
+			t.sky.sun_glow = 0.1
+			t.sky.far = Color("1a1838")
+			t.sky.near = Color("0f0f24")
+			t.sky.snow = Color("4a4a6a")
+			t.sky.cloud_amount = 0.0
+			t.sky.stars = 1.0
+			t.light.sun_dir = Vector3(0.2, 0.9, 0.3)
+			t.light.sun = Color("7a88c8")
+			t.light.sun_strength = 0.35
+			t.light.sky_ambient = Color("5a4a9a")
+			t.light.ground_ambient = Color("1a1428")
+			t.light.ambient_strength = 0.62
+			t.light.fog_near = 180.0
+			t.light.fog_far = 1100.0
+			_tint_palette(t, Color("3a3a8a"), 0.25, 0.35)
+			if t.sea != null:
+				t.sea.color = Color("1a2a5a")
+				t.sea.alt = Color("1f305f")
+			t["night"] = true
+	return t
+
+
+static func _tint_palette(t: Dictionary, tint: Color, amount: float, darken: float) -> void:
+	for group in ["colors", "road", "wall", "bridge", "tunnel"]:
+		var d: Dictionary = t[group]
+		for k in d.keys():
+			if d[k] is Color:
+				var c: Color = d[k]
+				d[k] = c.lerp(tint, amount).darkened(darken)

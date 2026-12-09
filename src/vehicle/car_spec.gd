@@ -25,6 +25,8 @@ var yaw_response := 11.0
 var wheelbase := 2.65
 var gears := 5
 var mass := 1250.0
+var length := 4.4
+var width := 1.9
 ## Stats shown in menus, 1..5.
 var stat_speed := 3
 var stat_accel := 3

@@ -93,12 +93,13 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 		if o == car:
 			continue
 		var gap := path.delta_s(car.hit.s, o.hit.s)
-		if gap <= 0.0 or gap > 26.0:
+		var closing := car.forward_speed - o.forward_speed
+		# Look further ahead when closing fast (slow traffic in Coast Run).
+		if gap <= 0.0 or gap > maxf(26.0, closing * 1.6):
 			continue
 		var dlat := o.hit.lat - (car.hit.lat)
-		if absf(dlat) > 2.6:
+		if absf(dlat) > (car.spec.width + o.spec.width) * 0.5 + 0.7:
 			continue
-		var closing := car.forward_speed - o.forward_speed
 		if closing < 0.5 and gap > 8.0:
 			continue
 		if gap < best_gap:
@@ -108,7 +109,7 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 		var hw := car.hit.half_width
 		var room_left := block_lat + hw
 		var room_right := hw - block_lat
-		var want := 2.8 if room_right > room_left else -2.8
+		var want := 3.2 if room_right > room_left else -3.2
 		if _avoid_hold <= 0.0 or signf(want) != signf(_avoid):
 			_avoid = want
 		_avoid_hold = 0.9

@@ -42,7 +42,7 @@ func _build_pause() -> void:
 	title.add_theme_font_size_override("font_size", 64)
 	box.add_child(title)
 	var resume := UiKit.button("RESUME")
-	var restart := UiKit.button("RESTART RACE")
+	var restart := UiKit.button("RESTART RUN" if world is CoastRun else "RESTART RACE")
 	var view := UiKit.button("CHANGE VIEW")
 	var quit := UiKit.button("QUIT TO MENU")
 	for b in [resume, restart, view, quit]:
@@ -79,7 +79,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_player_finished(_place: int) -> void:
 	var p := world.player
-	if not world.autopilot:
+	if world is CoastRun:
+		_new_record = (world as CoastRun).new_record
+	elif not world.autopilot:
 		_new_record = Game.submit_time("race|%s|%s|%d" % [world.track_def.id, p.body.spec.id, world.laps], p.finish_time)
 	await get_tree().create_timer(3.2, false).timeout
 	_show_results()
@@ -104,7 +106,7 @@ func _show_results() -> void:
 	box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	box.position = Vector2(-380, -110)
 	_results.add_child(box)
-	var retry := UiKit.button("RACE AGAIN", 330.0)
+	var retry := UiKit.button("DRIVE AGAIN" if world is CoastRun else "RACE AGAIN", 330.0)
 	var menu := UiKit.button("MAIN MENU", 330.0)
 	box.add_child(retry)
 	box.add_child(menu)
@@ -124,6 +126,9 @@ func _draw_board() -> void:
 	var c := _board
 	var size := c.get_viewport_rect().size
 	var u := size.y / 720.0
+	if world is CoastRun:
+		_draw_coast_board(c, size, u, world as CoastRun)
+		return
 	var p := world.player
 	var cx := size.x * 0.5
 	var top := 70.0 * u
@@ -158,4 +163,43 @@ func _draw_board() -> void:
 		else:
 			t = "RUNNING"
 		UiKit.draw_text(c, Vector2(x0 + w - 20.0 * u, base), t, int(22 * u), col, 2, null, 0 if e.is_player else -1)
+		y += row_h
+
+
+## Coast Run results: goal or time up, the total, and each stage driven
+## with its time.
+func _draw_coast_board(c: Control, size: Vector2, u: float, run: CoastRun) -> void:
+	var cx := size.x * 0.5
+	var top := 70.0 * u
+	var head := "GOAL!" if run.reached_goal else "TIME UP"
+	UiKit.draw_text(c, Vector2(cx, top + 40.0 * u), head, int(64 * u), UiKit.SIGNAL if run.reached_goal else UiKit.KERB, 1)
+	var km := run.distance() / 1000.0
+	var sub := "TOTAL %s    %.1f KM" % [UiKit.format_time(run.player.finish_time), km]
+	if Game.settings.get("units", "kmh") == "mph":
+		sub = "TOTAL %s    %.1f MI" % [UiKit.format_time(run.player.finish_time), km / 1.60934]
+	UiKit.draw_text(c, Vector2(cx, top + 76.0 * u), sub, int(24 * u), UiKit.INK, 1)
+	if _new_record:
+		UiKit.draw_text(c, Vector2(cx, top + 104.0 * u), "NEW RECORD FOR THIS GOAL", int(22 * u), UiKit.SIGNAL, 1)
+	var row_h := 40.0 * u
+	var w := 640.0 * u
+	var x0 := cx - w * 0.5
+	var y := top + 130.0 * u
+	for k in run.route.size():
+		var lv: int = run.route[k][0]
+		var idx: int = run.route[k][1]
+		var last := k == run.route.size() - 1
+		var r := Rect2(Vector2(x0, y), Vector2(w, row_h - 4.0 * u))
+		UiKit.draw_slant(c, r, UiKit.PANEL, 0.18)
+		var base := y + row_h * 0.7
+		UiKit.draw_text(c, Vector2(x0 + 22.0 * u, base), str(lv + 1), int(24 * u), UiKit.DIM)
+		UiKit.draw_text(c, Vector2(x0 + 70.0 * u, base), StageGenerator.stage_name(lv, idx).to_upper(), int(24 * u), UiKit.INK)
+		var t := ""
+		var col := UiKit.INK
+		if k < run.splits.size():
+			var start := run.splits[k - 1] if k > 0 else 0.0
+			t = UiKit.format_time(run.splits[k] - start)
+		elif last:
+			t = "TIME UP"
+			col = UiKit.KERB
+		UiKit.draw_text(c, Vector2(x0 + w - 20.0 * u, base), t, int(22 * u), col, 2)
 		y += row_h

@@ -43,6 +43,10 @@ const BLOCK_FONT := {
 	"-": ["00000", "00000", "01110", "00000", "00000"],
 	"'": ["00100", "00100", "00000", "00000", "00000"],
 	" ": ["00000", "00000", "00000", "00000", "00000"],
+	"<": ["00010", "00100", "01000", "00100", "00010"],
+	">": ["01000", "00100", "00010", "00100", "01000"],
+	"J": ["00111", "00010", "00010", "10010", "01100"],
+	"Q": ["01110", "10001", "10101", "10010", "01101"],
 }
 
 const BILLBOARD_WORDS := [
@@ -530,3 +534,29 @@ static func lighthouse(mb: MeshBuilder, _rng: RandomNumberGenerator) -> void:
 	mb.cone(Vector3(0.0, h + 2.6, 0.0), 2.0, 1.8, 8, Color("e0262b"))
 	mb.box(Vector3(5.0, 2.0, 0.0), Vector3(7.0, 4.0, 6.0), Color("f4f0e8"))
 	gable_roof(mb, 7.6, 6.6, 4.0, 2.0, Color("e0262b"))
+
+
+## Overhead fork sign across a road `width` metres wide (centred on x=0,
+## facing +z), naming the stage down each branch.
+static func fork_sign(mb: MeshBuilder, width: float, left: String, right: String) -> void:
+	var hw := width * 0.5
+	var post := Color("8a8f96")
+	var h := 7.2
+	mb.box(Vector3(-hw - 0.8, h * 0.5, 0.0), Vector3(0.5, h, 0.5), post)
+	mb.box(Vector3(hw + 0.8, h * 0.5, 0.0), Vector3(0.5, h, 0.5), post)
+	mb.box(Vector3(0.0, h - 0.2, 0.0), Vector3(width + 2.2, 0.35, 0.35), post)
+	var green := Color("1f7a3c")
+	var white := Color("f4f4f0")
+	var pw := hw - 0.6
+	for side in [-1.0, 1.0]:
+		var cx: float = side * (pw * 0.5 + 0.3)
+		mb.box(Vector3(cx, h + 1.6, 0.0), Vector3(pw, 3.6, 0.2), green)
+		var label: String = ("< " + left) if side < 0.0 else (right + " >")
+		label = label.to_upper()
+		var cell := minf(0.42, (pw - 1.0) / (6.0 * float(label.length())))
+		var base := mb.xform
+		mb.xform = base * Transform3D(Basis.IDENTITY, Vector3(cx, 0.0, 0.0))
+		block_text(mb, label, h + 1.6 - cell * 2.5, 0.12, cell, white)
+		mb.xform = base
+		mb.box(Vector3(cx, h + 3.25, 0.11), Vector3(pw - 0.3, 0.08, 0.02), white)
+		mb.box(Vector3(cx, h - 0.05, 0.11), Vector3(pw - 0.3, 0.08, 0.02), white)

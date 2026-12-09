@@ -37,8 +37,10 @@ func _to_map(p: Vector3) -> Vector2:
 func _draw() -> void:
 	if world == null or world.path == null:
 		return
-	if _built_size != size:
+	if _built_size != size or _pts.is_empty():
 		_rebuild()
+	if _pts.size() < 2 or size.y < 10.0:
+		return
 	var u := size.y / 200.0
 	draw_polyline(_pts, Color(0, 0, 0, 0.55), 9.0 * u, true)
 	draw_polyline(_pts, Color(UiKit.INK, 0.85), 3.5 * u, true)

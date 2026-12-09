@@ -1,6 +1,8 @@
 extends Node3D
 ## Renders a track from a series of viewpoints, one per frame. Use with
 ## --write-movie to capture stills. Frame 0 is a top-down overview.
+## `track_id` is a circuit id or "stage:<level>,<index>" for a Coast Run
+## stage (built at the run's starting position).
 
 var track_id := "palm_bay"
 ## (s, ortho size, 0) for a close top-down debug view on frame 1.
@@ -9,17 +11,32 @@ var _path: RoadPath
 var _cam: Camera3D
 var _frame := 0
 var _views: Array = []
+var _theme: Dictionary
 
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
-	var def := TrackLibrary.get_track(track_id)
-	_path = TrackLibrary.make_path(def)
+	var def: Dictionary
+	var options := {"seed": 7}
+	if track_id.begins_with("stage:"):
+		var li := track_id.get_slice(":", 1).split(",")
+		var lv := int(li[0])
+		var idx := int(li[1])
+		var start := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.0, 10.0, 0.0))
+		def = StageGenerator.make(lv, idx, 0 if lv == 0 else -1, start)
+		_path = StageGenerator.make_path(def, start)
+		_theme = StageGenerator.stage_theme(lv, idx)
+		options = {"seed": 7, "start_line": false, "base_level": CoastRun.RUN_BASE}
+	else:
+		def = TrackLibrary.get_track(track_id)
+		_path = TrackLibrary.make_path(def)
+		_theme = Themes.get_theme(def.theme)
+	options["landmarks"] = def.get("landmarks", [])
 	var t1 := Time.get_ticks_msec()
-	var theme := Themes.get_theme(def.theme)
+	var theme := _theme
 	WorldLook.apply(theme)
 	var builder := TrackBuilder.new()
-	var root := builder.build(_path, theme, {"seed": 7, "landmarks": def.get("landmarks", [])})
+	var root := builder.build(_path, theme, options)
 	var t2 := Time.get_ticks_msec()
 	add_child(root)
 	var tris := 0
@@ -39,6 +56,10 @@ func _ready() -> void:
 	var n := 10
 	for k in n:
 		_views.push_back(_path.length * float(k) / float(n))
+	if not _path.closed:
+		# The approach to the fork (or the goal) and the split itself.
+		_views[n - 2] = _path.length - 330.0
+		_views[n - 1] = _path.length - 90.0
 
 
 func _process(_delta: float) -> void:
@@ -62,7 +83,7 @@ func _apply_view() -> void:
 		_cam.global_transform = Transform3D(Basis.looking_at(Vector3.DOWN, Vector3.FORWARD), Vector3(c.x, 1500.0, c.z))
 		return
 	if _frame == 1:
-		WorldLook.apply(Themes.get_theme(TrackLibrary.get_track(track_id).theme))
+		WorldLook.apply(_theme)
 	if _frame == 1 and debug_view != Vector3.ZERO:
 		var p := _path.point_at(debug_view.x, 0.0)
 		_cam.projection = Camera3D.PROJECTION_ORTHOGONAL

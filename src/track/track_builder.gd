@@ -16,6 +16,7 @@ const EDGE_LINE := 0.35
 const CENTER_LINE := 0.13
 const TUNNEL_HEIGHT := 7.2
 const GRID_CELL := 40.0
+const END_TAPER := 180.0
 
 var path: RoadPath
 var theme: Dictionary
@@ -35,14 +36,33 @@ var ext_r := PackedFloat32Array()
 var tunnel_amt := PackedFloat32Array()
 var grid := {}
 var landmarks: Array = []
+var obstacles: Array = []
 var night := false
+var _want_start_line := true
+var _want_ground := true
+var _ground_mb: MeshBuilder
+## Positions of obstacle road samples by grid cell.
+var _obstacle_grid := {}
 
 
+## Builds and instantiates in one go (main thread).
 func build(p_path: RoadPath, p_theme: Dictionary, options: Dictionary = {}) -> Node3D:
+	generate(p_path, p_theme, options)
+	return instantiate()
+
+
+## Generates all geometry into MeshBuilders. Touches no scene nodes or
+## materials, so it can run on a worker thread.
+## Options: seed, landmarks, obstacles (other RoadPaths whose ground must be
+## left alone), start_line (bool), base_level (float), ground (bool).
+func generate(p_path: RoadPath, p_theme: Dictionary, options: Dictionary = {}) -> void:
 	path = p_path
 	theme = p_theme
 	seed = options.get("seed", 1)
 	landmarks = options.get("landmarks", [])
+	obstacles = options.get("obstacles", [])
+	_want_start_line = options.get("start_line", path.closed)
+	_want_ground = options.get("ground", true)
 	night = theme.get("night", false)
 	rng.seed = seed
 	var min_y := INF
@@ -53,6 +73,8 @@ func build(p_path: RoadPath, p_theme: Dictionary, options: Dictionary = {}) -> N
 		base_level = sea_level
 	else:
 		base_level = min_y - 6.0
+	if options.has("base_level"):
+		base_level = options.base_level
 
 	_make_rings()
 	_build_grid()
@@ -76,16 +98,44 @@ func build(p_path: RoadPath, p_theme: Dictionary, options: Dictionary = {}) -> N
 		if _is_bridge(r):
 			_emit_bridge(mb, r)
 	_emit_tunnel_portals()
-	_emit_start_line()
+	if _want_start_line:
+		_emit_start_line()
 	_place_scenery()
 	_place_chevrons()
 	_place_landmarks()
+	if _want_ground:
+		_ground_mb = _make_ground()
 
+
+## Creates the scene nodes for generated geometry (main thread).
+func instantiate() -> Node3D:
+	var root := begin_instantiate()
+	while not instantiate_next(root, 64):
+		pass
+	return root
+
+
+var _next_chunk := 0
+
+
+## Starts creating scene nodes; follow with `instantiate_next` until it
+## returns true. Uploading a stage in slices keeps a drive free of hitches.
+func begin_instantiate() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Track"
+	_next_chunk = 0
+	return root
+
+
+## Adds up to `count` geometry chunks to `root`; returns true when done.
+## The ground plane comes last, as a child named "Ground".
+func instantiate_next(root: Node3D, count: int) -> bool:
 	var mat := WorldLook.world_material()
 	var fog_far: float = theme.light.fog_far
-	for c in n_chunks:
+	var made := 0
+	while _next_chunk < chunks.size() and made < count:
+		var c := _next_chunk
+		_next_chunk += 1
 		if chunks[c].is_empty():
 			continue
 		var mi := MeshInstance3D.new()
@@ -95,8 +145,19 @@ func build(p_path: RoadPath, p_theme: Dictionary, options: Dictionary = {}) -> N
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = fog_far + 600.0
 		root.add_child(mi)
-	root.add_child(_build_ground(mat))
-	return root
+		made += 1
+	if _next_chunk < chunks.size():
+		return false
+	if _ground_mb != null:
+		var g := MeshInstance3D.new()
+		g.name = "Ground"
+		g.mesh = _ground_mb.commit()
+		g.material_override = mat
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(g)
+		_ground_mb = null
+	chunks.clear()
+	return true
 
 
 # --- Rings -----------------------------------------------------------------
@@ -139,6 +200,18 @@ func _cell(x: float, z: float) -> Vector2i:
 
 
 func _build_grid() -> void:
+	_obstacle_grid.clear()
+	for op: RoadPath in obstacles:
+		var j := 0
+		while j < op.count:
+			var q := op.pos[j]
+			var oc := _cell(q.x, q.z)
+			if not _obstacle_grid.has(oc):
+				_obstacle_grid[oc] = PackedVector3Array()
+			var arr2: PackedVector3Array = _obstacle_grid[oc]
+			arr2.push_back(q)
+			_obstacle_grid[oc] = arr2
+			j += 4
 	grid.clear()
 	var i := 0
 	while i < path.count:
@@ -150,6 +223,19 @@ func _build_grid() -> void:
 		arr.push_back(i)
 		grid[c] = arr
 		i += 4
+
+
+func _distance_to_obstacle(p: Vector3) -> float:
+	var best := INF
+	var c := _cell(p.x, p.z)
+	for cx in range(c.x - 1, c.x + 2):
+		for cz in range(c.y - 1, c.y + 2):
+			var key := Vector2i(cx, cz)
+			if not _obstacle_grid.has(key):
+				continue
+			for q: Vector3 in _obstacle_grid[key]:
+				best = minf(best, Vector2(q.x - p.x, q.z - p.z).length())
+	return best
 
 
 ## Distance (horizontal) from `p` to the nearest road sample that is more
@@ -234,6 +320,15 @@ func _build_owner_raster() -> void:
 			_owner[c] = i
 			queue[tail] = c
 			tail += 1
+	# Other roads claim their ground too (marked with negative owners).
+	for k in obstacles.size():
+		var op: RoadPath = obstacles[k]
+		for i in range(0, op.count, 2):
+			var c := _own_index(op.pos[i].x, op.pos[i].z)
+			if c >= 0 and _owner[c] == -1:
+				_owner[c] = -2 - k
+				queue[tail] = c
+				tail += 1
 	var head := 0
 	while head < tail:
 		var c := queue[head]
@@ -288,7 +383,7 @@ func _owner_limit(i: int, side: int, max_d: float) -> float:
 	while d < max_d:
 		var q := p + dir * d
 		var o := owner_at(q.x, q.z)
-		if o >= 0 and _index_gap(o, i) > 45:
+		if o <= -2 or (o >= 0 and _index_gap(o, i) > 45):
 			return maxf(d - OWNER_CELL, wall + 1.0)
 		d += OWNER_CELL * 0.8
 	return max_d
@@ -388,6 +483,11 @@ func _profile_for(r: int, side: int) -> Array:
 		f = clampf(avail / far, 0.02, 1.0)
 	var edge_y := path.point_at(s, float(side) * wall).y
 	var ta := tunnel_amt[r]
+	# Open roads (Coast Run stages) flatten out toward both ends, so a stage
+	# and the branches after its fork meet level instead of at a cut face.
+	var taper := 1.0
+	if not path.closed:
+		taper = smoothstep(0.0, END_TAPER, s) * smoothstep(0.0, END_TAPER, path.length - s)
 	var out: Array = []
 	for k in profile.size():
 		var pt: Array = profile[k]
@@ -395,9 +495,14 @@ func _profile_for(r: int, side: int) -> Array:
 		if k >= 2:
 			d *= f
 		var rel: float = pt[1]
+		if k >= 2:
+			# A squeezed profile (inside of a bend, next to other road) keeps
+			# its slope instead of turning into a thin, tall fin.
+			rel *= f
 		var absh: float = pt[2]
-		var blend: float = pt[3] * f
-		var amp: float = pt[5]
+		rel *= taper
+		var blend: float = pt[3] * f * taper
+		var amp: float = pt[5] * taper
 		var y := lerpf(edge_y + rel, base_level + absh, blend)
 		if amp > 0.0:
 			y += _noise(float(k * 13 + (7 if side > 0 else 0)), s, 46.0 + float(k) * 22.0) * amp
@@ -719,7 +824,15 @@ func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerat
 	if not floating and lat > ext - 3.0:
 		return
 	var p := path.point_at(s, float(side) * lat)
+	var sc := prng.randf_range(float(rule.scale[0]), float(rule.scale[1]))
 	var y := terrain_height(r, float(side) * lat) if lat <= ext else base_level
+	if not floating and lat <= ext:
+		# Seat the prop at the lowest ground under its footprint, so the
+		# downhill side of a slope never shows a gap under it.
+		var reach := 2.5 * sc
+		var y_in := terrain_height(r, float(side) * maxf(lat - reach, wall))
+		var y_out := terrain_height(r, float(side) * minf(lat + reach, ext))
+		y = minf(y, minf(y_in, y_out))
 	if floating:
 		if theme.sea == null or y > sea_level - 1.0:
 			return
@@ -728,11 +841,12 @@ func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerat
 		return
 	p.y = y - 0.15
 	var o := owner_at(p.x, p.z)
-	if o >= 0 and _index_gap(o, i) > 45:
+	if o <= -2 or (o >= 0 and _index_gap(o, i) > 45):
+		return
+	if _distance_to_obstacle(p) < 12.0:
 		return
 	if _distance_to_other_road(p, i, 40, 60.0) < 7.0:
 		return
-	var sc := prng.randf_range(float(rule.scale[0]), float(rule.scale[1]))
 	var rh := path.right_h[i]
 	var fw := Vector3(rh.z, 0.0, -rh.x)
 	var to_road := -rh * float(side)
@@ -845,6 +959,12 @@ func _place_landmarks() -> void:
 				# Face oncoming cars (local +z = backward along the road).
 				mb.xform = frame
 				Props.gantry(mb, wl + wr, String(lm.get("label", "ROADSTORM")))
+			"fork_sign":
+				var wl2 := path.wall_l[i]
+				var wr2 := path.wall_r[i]
+				frame.origin = path.point_at(s, (wr2 - wl2) * 0.5)
+				mb.xform = frame
+				Props.fork_sign(mb, wl2 + wr2 - 2.0, String(lm.get("left", "")), String(lm.get("right", "")))
 			"grandstand":
 				var side := float(lm.get("side", 1))
 				var wall := path.wall_l[i] if side < 0.0 else path.wall_r[i]
@@ -869,7 +989,7 @@ func _place_landmarks() -> void:
 
 # --- Ground and sea ---------------------------------------------------------
 
-func _build_ground(mat: Material) -> Node3D:
+func _make_ground() -> MeshBuilder:
 	var mb := MeshBuilder.new()
 	var mn := Vector2(INF, INF)
 	var mx := Vector2(-INF, -INF)
@@ -896,9 +1016,4 @@ func _build_ground(mat: Material) -> Node3D:
 			if theme.sea != null and (gx + gz) % 2 == 1:
 				cc = sea_col
 			mb.quad_raw(Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1), cc)
-	var mi := MeshInstance3D.new()
-	mi.name = "Ground"
-	mi.mesh = mb.commit()
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+	return mb

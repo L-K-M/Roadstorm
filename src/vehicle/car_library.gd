@@ -9,11 +9,36 @@ static func ids() -> PackedStringArray:
 	return PackedStringArray(["tempest", "vortex", "bullhorn", "spectre"])
 
 
+## Civilian vehicles for Coast Run traffic.
+static func traffic_ids() -> PackedStringArray:
+	return PackedStringArray(["sedan", "sedan", "van", "truck"])
+
+
 static func get_spec(id: String) -> CarSpec:
 	if _cache.has(id):
 		return _cache[id]
 	var d: Dictionary
+	var civilian := [
+		[Color("d8c8a0"), Color("5a4a3a"), Color("ffffff"), Color("000000")],
+		[Color("7aa0c8"), Color("e8e8e8"), Color("ffffff"), Color("000000")],
+		[Color("e8e4dc"), Color("3a6aa8"), Color("ffffff"), Color("000000")],
+		[Color("8a2a2a"), Color("d8d0c0"), Color("ffffff"), Color("000000")],
+		[Color("6a7a6a"), Color("e8e0c8"), Color("ffffff"), Color("000000")],
+		[Color("f2d04a"), Color("2a2a2a"), Color("ffffff"), Color("000000")],
+	]
 	match id:
+		"sedan":
+			d = {"id": "sedan", "name": "Sedan", "model": "sedan", "top_speed": 42.0, "accel": 4.5,
+				"grip": 16.0, "mass": 1350.0, "length": 4.6, "width": 1.84, "liveries": civilian,
+				"engine_kind": "i4"}
+		"van":
+			d = {"id": "van", "name": "Van", "model": "van", "top_speed": 38.0, "accel": 3.8,
+				"grip": 15.0, "mass": 2100.0, "length": 4.9, "width": 2.0, "liveries": civilian,
+				"engine_kind": "v6"}
+		"truck":
+			d = {"id": "truck", "name": "Truck", "model": "truck", "top_speed": 32.0, "accel": 2.6,
+				"grip": 14.0, "mass": 7000.0, "length": 8.5, "width": 2.4, "liveries": civilian,
+				"engine_kind": "v8", "wheelbase": 5.6}
 		"tempest":
 			d = {
 				"id": "tempest", "name": "Tempest GT", "model": "wedge",

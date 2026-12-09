@@ -5,11 +5,12 @@ extends CanvasLayer
 
 var world: RaceWorld
 var _draw: Control
-var _map: MiniMap
+var _map: Control
 var _message := ""
 var _message_time := 0.0
 var _message_life := 0.0
 var _message_col := UiKit.SIGNAL
+var _message_sub := ""
 var _last_count := -1
 var _lap_flash := 0.0
 var _lap_flash_text := ""
@@ -23,16 +24,23 @@ func _ready() -> void:
 	_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_draw.draw.connect(_on_draw)
 	add_child(_draw)
-	_map = MiniMap.new()
-	_map.world = world
+	if world is CoastRun:
+		var rm := RouteMap.new()
+		rm.run = world as CoastRun
+		_map = rm
+	else:
+		var mm := MiniMap.new()
+		mm.world = world
+		_map = mm
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_map)
 	world.lap_completed.connect(_on_lap)
 	world.phase_changed.connect(_on_phase)
 
 
-func flash_message(text: String, life: float, col: Color = UiKit.SIGNAL) -> void:
+func flash_message(text: String, life: float, col: Color = UiKit.SIGNAL, sub: String = "") -> void:
 	_message = text
+	_message_sub = sub
 	_message_time = 0.0
 	_message_life = life
 	_message_col = col
@@ -49,8 +57,7 @@ func _on_lap(e: RaceWorld.Entrant, t: float, best: bool) -> void:
 
 
 func _on_phase(p: int) -> void:
-	if p == RaceWorld.Phase.FINISHED:
-		var place := world.player.place
+	if p == RaceWorld.Phase.FINISHED and not world is CoastRun:
 		flash_message("FINISH", 3.0, UiKit.SIGNAL)
 
 
@@ -59,8 +66,9 @@ func _process(delta: float) -> void:
 	_lap_flash = maxf(_lap_flash - delta, 0.0)
 	var size := _draw.get_viewport_rect().size
 	var map_size := clampf(size.y * 0.3, 140.0, 260.0)
+	var map_w := map_size * (1.25 if world is CoastRun else 1.0)
 	_map.position = Vector2(24.0, size.y - map_size - 24.0)
-	_map.size = Vector2(map_size, map_size)
+	_map.size = Vector2(map_w, map_size)
 	_map.visible = world.phase != RaceWorld.Phase.INTRO
 	_draw.queue_redraw()
 	_map.queue_redraw()
@@ -74,8 +82,11 @@ func _on_draw() -> void:
 		_draw_intro(c, size, u)
 		return
 	var p := world.player
-	_draw_position(c, size, u, p)
-	_draw_laps(c, size, u, p)
+	if world is CoastRun:
+		_draw_coast(c, size, u, world as CoastRun)
+	else:
+		_draw_position(c, size, u, p)
+		_draw_laps(c, size, u, p)
 	_draw_speed(c, size, u, p)
 	_draw_countdown(c, size, u)
 	_draw_messages(c, size, u, p)
@@ -87,6 +98,8 @@ func _draw_intro(c: Control, size: Vector2, u: float) -> void:
 	UiKit.draw_slant(c, Rect2(Vector2(-20.0, y - 64.0 * u), Vector2(size.x * 0.55, 92.0 * u)), UiKit.PANEL)
 	UiKit.draw_text(c, Vector2(40.0 * u, y - 10.0 * u), String(def.name).to_upper(), int(52 * u), UiKit.INK)
 	var sub := "%d LAPS   %s" % [world.laps, String(world.theme.name).to_upper()]
+	if world is CoastRun:
+		sub = "%d STAGES   %s" % [StageGenerator.LEVELS, String(world.theme.name).to_upper()]
 	UiKit.draw_text(c, Vector2(44.0 * u, y + 20.0 * u), sub, int(20 * u), UiKit.SIGNAL)
 
 
@@ -185,3 +198,46 @@ func _draw_messages(c: Control, size: Vector2, u: float, p: RaceWorld.Entrant) -
 		var col := _message_col
 		col.a = a
 		UiKit.draw_text(c, Vector2(size.x * 0.5, size.y * 0.33), _message, int(68 * u * pop), col, 1)
+		if _message_sub != "":
+			UiKit.draw_text(c, Vector2(size.x * 0.5, size.y * 0.33 + 46.0 * u), _message_sub, int(34 * u), Color(UiKit.INK, a), 1)
+
+
+## Coast Run: the clock, the stage counter, distance to the next checkpoint
+## and, approaching a fork, where each branch leads.
+func _draw_coast(c: Control, size: Vector2, u: float, run: CoastRun) -> void:
+	var cx := size.x * 0.5
+	var racing := run.phase == RaceWorld.Phase.RACING
+	var low := racing and run.time_left < 10.0
+	var secs := ceili(run.time_left)
+	UiKit.draw_text(c, Vector2(cx, 34.0 * u), "TIME", int(20 * u), UiKit.DIM, 1)
+	UiKit.draw_text(c, Vector2(cx, 108.0 * u), str(secs), int(84 * u), UiKit.KERB if low else UiKit.SIGNAL, 1)
+
+	var x := 32.0 * u
+	var y := 54.0 * u
+	UiKit.draw_text(c, Vector2(x, y), "STAGE", int(22 * u), UiKit.DIM)
+	var lw := UiKit.text_width("STAGE", int(22 * u))
+	UiKit.draw_text(c, Vector2(x + lw + 12.0 * u, y + 4.0 * u), "%d/%d" % [run.stage.level + 1, StageGenerator.LEVELS], int(40 * u), UiKit.INK)
+	UiKit.draw_text(c, Vector2(x, y + 36.0 * u), String(run.stage.def.name).to_upper(), int(24 * u), UiKit.INK)
+	UiKit.draw_text(c, Vector2(x, y + 64.0 * u), "TOTAL " + UiKit.format_time(maxf(run.race_time, 0.0)), int(20 * u), UiKit.DIM)
+
+	var final := StageGenerator.is_final(run.stage.level)
+	var right := size.x - 36.0 * u
+	if not run.reached_goal:
+		var label := "GOAL" if final else "CHECKPOINT"
+		UiKit.draw_text(c, Vector2(right, y), label, int(22 * u), UiKit.DIM, 2)
+		UiKit.draw_text(c, Vector2(right, y + 38.0 * u), _distance_text(maxf(run.to_stage_end(), 0.0)), int(36 * u), UiKit.INK, 2)
+
+	if racing and not final and run.to_stage_end() < 750.0:
+		var lv := run.stage.level + 1
+		var left_name := StageGenerator.stage_name(lv, run.stage.index)
+		var right_name := StageGenerator.stage_name(lv, run.stage.index + 1)
+		var fy := size.y * 0.24
+		var fs := int(30 * u)
+		UiKit.draw_text(c, Vector2(cx - 40.0 * u, fy), "< " + left_name.to_upper(), fs, UiKit.INK, 2)
+		UiKit.draw_text(c, Vector2(cx + 40.0 * u, fy), right_name.to_upper() + " >", fs, UiKit.INK, 0)
+
+
+static func _distance_text(m: float) -> String:
+	if Game.settings.get("units", "kmh") == "mph":
+		return "%.1f MI" % (m / 1609.34)
+	return "%.1f KM" % (m / 1000.0)

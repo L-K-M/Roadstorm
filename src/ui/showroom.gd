@@ -37,7 +37,6 @@ func _ready() -> void:
 	_vp.add_child(mi)
 	_cam.fov = 34.0
 	_vp.add_child(_cam)
-	_cam.global_transform = Transform3D(Basis.looking_at(Vector3(0, -0.28, 1.0).normalized() * -1.0 + Vector3(0, 0, 0), Vector3.UP), Vector3(0, 3.2, 11.5))
 	_cam.look_at_from_position(Vector3(0.0, 3.0, 11.5), Vector3(0.0, 0.55, 0.0), Vector3.UP)
 	_cam.current = true
 

@@ -9,6 +9,7 @@ const SCREENS := {
 	"title": "res://src/ui/title_screen.gd",
 	"menu": "res://src/ui/main_menu.gd",
 	"race": "res://src/race/race_world.gd",
+	"coast": "res://src/race/coast_run.gd",
 }
 
 var settings := {
@@ -159,4 +160,4 @@ func _swap(screen: String) -> void:
 
 
 func start_race() -> void:
-	goto("race")
+	goto("coast" if session.get("mode", "circuit") == "coast" else "race")

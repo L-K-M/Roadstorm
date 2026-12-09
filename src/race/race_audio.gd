@@ -34,6 +34,7 @@ var _rivals: Array = []
 var _last_count := -1
 var _hit_cooldown := 0.0
 var _scrape := AudioStreamPlayer.new()
+var _last_warn := -1
 
 
 func _ready() -> void:
@@ -109,18 +110,23 @@ func _setup_rivals() -> void:
 	for e in world.entrants:
 		if e.is_player and not world.attract:
 			continue
-		var p := AudioStreamPlayer3D.new()
-		var fam: String = FAMILY.get(e.body.spec.engine_kind, "exotic_smooth")
-		p.stream = load(ENGINE_DIR + "engine_%s_load.wav" % fam)
-		p.bus = "SFX"
-		p.unit_size = 9.0
-		p.max_distance = 160.0
-		p.volume_db = -10.0
-		p.attenuation_filter_cutoff_hz = 4000.0
-		p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
-		e.node.add_child(p)
-		p.play(randf() * 1.5)
-		_rivals.push_back([e, p, _fundamental(fam, "load"), CYLINDERS.get(e.body.spec.engine_kind, 6.0)])
+		add_vehicle_voice(e.body, e.node)
+
+
+## Positional engine sound for another vehicle (rivals, traffic).
+func add_vehicle_voice(body: CarBody, node: Node3D, gain_db: float = -10.0) -> void:
+	var p := AudioStreamPlayer3D.new()
+	var fam: String = FAMILY.get(body.spec.engine_kind, "exotic_smooth")
+	p.stream = load(ENGINE_DIR + "engine_%s_load.wav" % fam)
+	p.bus = "SFX"
+	p.unit_size = 9.0
+	p.max_distance = 160.0
+	p.volume_db = gain_db
+	p.attenuation_filter_cutoff_hz = 4000.0
+	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
+	node.add_child(p)
+	p.play(randf() * 1.5)
+	_rivals.push_back([body, p, _fundamental(fam, "load"), CYLINDERS.get(body.spec.engine_kind, 6.0)])
 
 
 func _process(delta: float) -> void:
@@ -161,13 +167,14 @@ func _process(delta: float) -> void:
 	if b.landing > 0.3:
 		_play_hit("bump", b.landing)
 	_countdown_beeps()
+	_time_warning()
 
 
 func _update_rivals() -> void:
 	for row in _rivals:
-		var e: RaceWorld.Entrant = row[0]
+		var b: CarBody = row[0]
 		var p: AudioStreamPlayer3D = row[1]
-		var f := e.body.rpm / 60.0 * float(row[3]) * 0.5
+		var f := b.rpm / 60.0 * float(row[3]) * 0.5
 		p.pitch_scale = clampf(f / float(row[2]), 0.35, 2.5)
 
 
@@ -207,6 +214,18 @@ func _countdown_beeps() -> void:
 			_beeper.stream = _shared["go"]
 			_beeper.play()
 		_last_count = n
+
+
+## Coast Run: a beep each second for the last ten seconds on the clock.
+func _time_warning() -> void:
+	var run := world as CoastRun
+	if run == null or run.phase != RaceWorld.Phase.RACING:
+		return
+	var n := ceili(run.time_left)
+	if n <= 10 and n != _last_warn and n > 0:
+		_beeper.stream = _shared["beep"]
+		_beeper.play()
+	_last_warn = n
 
 
 func _on_lap(e: RaceWorld.Entrant, _t: float, _best: bool) -> void:

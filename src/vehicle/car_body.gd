@@ -13,7 +13,6 @@ extends RefCounted
 enum Surface { ROAD, KERB, SHOULDER, OFFROAD }
 
 const GRAVITY := 22.0
-const HALF_WIDTH := 0.95
 const KERB_WIDTH := 1.3
 const AIR_THRESHOLD := 0.14
 const REVERSE_DELAY := 0.3
@@ -386,8 +385,9 @@ func _start_drift(dir: float) -> void:
 
 
 func _resolve_barriers() -> void:
-	var lim_r := hit.wall_r - HALF_WIDTH
-	var lim_l := -(hit.wall_l - HALF_WIDTH)
+	var half := spec.width * 0.5
+	var lim_r := hit.wall_r - half
+	var lim_l := -(hit.wall_l - half)
 	var n := Vector3.ZERO
 	var pen := 0.0
 	if hit.lat > lim_r:
@@ -409,7 +409,7 @@ func _resolve_barriers() -> void:
 	var scrub := clampf(angle * 1.1, 0.02, 0.85)
 	vel *= 1.0 - scrub
 	impact = vn
-	impact_point = pos + n * HALF_WIDTH
+	impact_point = pos + n * half
 	scraping = 1.0
 	# Turn the nose to run along the barrier.
 	var along := hit.fwd
@@ -440,32 +440,28 @@ func rpm_ratio() -> float:
 
 
 ## Pushes this car and `other` apart and exchanges momentum.
+## Resolves contact with another vehicle. Each body is a capsule along its
+## heading (radius half the width, ends at the bumpers), so long trucks and
+## short hatchbacks both collide where they look solid. Returns the closing
+## speed of the impact (0 without contact).
 func collide(other: CarBody) -> float:
 	var d := other.pos - pos
-	d.y = 0.0
-	var dist := d.length()
-	# Cars are treated as two overlapping circles; pick the closest pair.
-	var best := INF
-	var best_a := Vector3.ZERO
-	var best_b := Vector3.ZERO
-	var fa := forward() * 1.05
-	var fb := other.forward() * 1.05
-	for sa in [-1.0, 1.0]:
-		for sb in [-1.0, 1.0]:
-			var pa: Vector3 = pos + fa * sa
-			var pb: Vector3 = other.pos + fb * sb
-			var dd := Vector2(pb.x - pa.x, pb.z - pa.z).length_squared()
-			if dd < best:
-				best = dd
-				best_a = pa
-				best_b = pb
-	if dist > 6.0:
+	var reach := (spec.length + other.spec.length) * 0.5 + 0.5
+	if d.x * d.x + d.z * d.z > reach * reach:
 		return 0.0
-	var r := 1.95
-	var sep := sqrt(best)
+	var ra := spec.width * 0.5
+	var rb := other.spec.width * 0.5
+	var fa := forward() * maxf(spec.length * 0.5 - ra, 0.0)
+	var fb := other.forward() * maxf(other.spec.length * 0.5 - rb, 0.0)
+	var pair := _closest_on_segments(
+		Vector2(pos.x - fa.x, pos.z - fa.z), Vector2(pos.x + fa.x, pos.z + fa.z),
+		Vector2(other.pos.x - fb.x, other.pos.z - fb.z), Vector2(other.pos.x + fb.x, other.pos.z + fb.z))
+	var delta: Vector2 = pair[1] - pair[0]
+	var sep := delta.length()
+	var r := ra + rb
 	if sep >= r or sep < 1e-4:
 		return 0.0
-	var nrm := Vector3(best_b.x - best_a.x, 0.0, best_b.z - best_a.z) / sep
+	var nrm := Vector3(delta.x, 0.0, delta.y) / sep
 	var overlap := r - sep
 	var wa := other.spec.mass / (spec.mass + other.spec.mass)
 	var wb := 1.0 - wa
@@ -480,6 +476,40 @@ func collide(other: CarBody) -> float:
 	# A small spin, so bumps feel physical.
 	var side_a := right().dot(nrm)
 	var side_b := other.right().dot(-nrm)
-	yaw_rate -= side_a * j * 0.025
-	other.yaw_rate -= side_b * j * 0.025
+	yaw_rate -= side_a * j * wa * 0.05
+	other.yaw_rate -= side_b * j * wb * 0.05
 	return -rel
+
+
+## Closest points between segments p1-q1 and p2-q2 (Ericson, Real-Time
+## Collision Detection 5.1.9). Returns [point on first, point on second].
+static func _closest_on_segments(p1: Vector2, q1: Vector2, p2: Vector2, q2: Vector2) -> Array:
+	var d1 := q1 - p1
+	var d2 := q2 - p2
+	var r := p1 - p2
+	var a := d1.dot(d1)
+	var e := d2.dot(d2)
+	var f := d2.dot(r)
+	var s := 0.0
+	var t := 0.0
+	if a <= 1e-6 and e <= 1e-6:
+		return [p1, p2]
+	if a <= 1e-6:
+		t = clampf(f / e, 0.0, 1.0)
+	else:
+		var c := d1.dot(r)
+		if e <= 1e-6:
+			s = clampf(-c / a, 0.0, 1.0)
+		else:
+			var b := d1.dot(d2)
+			var denom := a * e - b * b
+			if denom > 1e-6:
+				s = clampf((b * f - c * e) / denom, 0.0, 1.0)
+			t = (b * s + f) / e
+			if t < 0.0:
+				t = 0.0
+				s = clampf(-c / a, 0.0, 1.0)
+			elif t > 1.0:
+				t = 1.0
+				s = clampf((b - c) / a, 0.0, 1.0)
+	return [p1 + d1 * s, p2 + d2 * t]

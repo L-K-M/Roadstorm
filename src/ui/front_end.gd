@@ -1,10 +1,10 @@
 class_name FrontEnd
 extends Node
 ## Title screen and menus over a live AI race. Pages: title, main, car
-## select, course select and options. Every page works with keyboard and
+## select, course select, the Coast Run route and options. Every page works with keyboard and
 ## gamepad; ui_cancel goes back one page.
 
-enum Page { TITLE, MAIN, CAR, COURSE, OPTIONS }
+enum Page { TITLE, MAIN, CAR, COURSE, COAST, OPTIONS }
 
 var page := Page.TITLE
 var backdrop: RaceWorld
@@ -23,6 +23,7 @@ var _manual := false
 var _mode := "circuit"
 var _course_buttons: Array = []
 var _option_rows: Array = []
+var _coast_start: Button
 var _sfx: MenuSfx
 var _paths := {}
 
@@ -57,6 +58,7 @@ func _ready() -> void:
 	_build_main()
 	_build_car()
 	_build_course()
+	_build_coast()
 	_build_options()
 	_show(Page.TITLE)
 
@@ -80,7 +82,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_show(Page.TITLE)
 			Page.CAR:
 				_show(Page.MAIN)
-			Page.COURSE:
+			Page.COURSE, Page.COAST:
 				_show(Page.CAR)
 			Page.OPTIONS:
 				Game.save_settings()
@@ -101,7 +103,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_sfx.play("move")
 		elif event.is_action_pressed("ui_accept"):
 			_sfx.play("confirm")
-			_show(Page.COURSE)
+			_show(Page.COAST if _mode == "coast" else Page.COURSE)
 		else:
 			return
 		get_viewport().set_input_as_handled()
@@ -121,6 +123,8 @@ func _show(p: int) -> void:
 			_showroom.show_car(_car_ids[_car_index], _livery)
 		Page.COURSE:
 			(_course_buttons[_course_index] as Button).grab_focus()
+		Page.COAST:
+			_coast_start.grab_focus()
 		Page.OPTIONS:
 			(_option_rows[0] as Button).grab_focus()
 
@@ -144,6 +148,7 @@ func _build_main() -> void:
 	box.position = Vector2(80, -60)
 	pg.add_child(box)
 	var items := [
+		["COAST RUN", func() -> void: _choose_mode("coast")],
 		["CIRCUIT RACE", func() -> void: _choose_mode("circuit")],
 		["TIME TRIAL", func() -> void: _choose_mode("time_trial")],
 		["OPTIONS", func() -> void: _show(Page.OPTIONS)],
@@ -231,6 +236,43 @@ func _start_race() -> void:
 		"opponents": 0 if trial else 7,
 	}
 	Game.goto("race")
+
+
+func _build_coast() -> void:
+	var pg := _page()
+	_pages[Page.COAST] = pg
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	box.position = Vector2(80, -40)
+	pg.add_child(box)
+	_coast_start = UiKit.button("START RUN", 420.0)
+	_coast_start.pressed.connect(_start_coast)
+	var clock_b := UiKit.button("", 420.0)
+	var refresh := func() -> void: clock_b.text = "CLOCK  " + ["EASY", "NORMAL", "HARD"][_difficulty]
+	clock_b.pressed.connect(func() -> void:
+		_difficulty = (_difficulty + 1) % 3
+		_sfx.play("move")
+		refresh.call())
+	for b: Button in [_coast_start, clock_b]:
+		b.focus_entered.connect(func() -> void: _sfx.play("move"))
+		box.add_child(b)
+	UiKit.chain_focus([_coast_start, clock_b])
+	refresh.call()
+
+
+func _start_coast() -> void:
+	_sfx.play("start")
+	Game.settings.car = _car_ids[_car_index]
+	Game.settings.livery = _livery
+	Game.settings.manual = _manual
+	Game.settings.difficulty = _difficulty
+	Game.save_settings()
+	Game.session = {
+		"mode": "coast", "track": "coast", "car": _car_ids[_car_index], "livery": _livery,
+		"manual": _manual, "laps": 1, "difficulty": _difficulty, "opponents": 0,
+	}
+	Game.goto("coast")
 
 
 func _build_options() -> void:
@@ -347,6 +389,9 @@ func _on_draw() -> void:
 		Page.COURSE:
 			_draw_header(c, u, "SELECT COURSE")
 			_draw_course_preview(c, size, u)
+		Page.COAST:
+			_draw_header(c, u, "COAST RUN")
+			_draw_coast_map(c, size, u)
 		Page.OPTIONS:
 			_draw_header(c, u, "OPTIONS")
 
@@ -436,3 +481,39 @@ func _draw_course_preview(c: Control, size: Vector2, u: float) -> void:
 	var best := Game.best_time("lap|%s|%s" % [id, _car_ids[_car_index]])
 	if best > 0.0:
 		UiKit.draw_text(c, Vector2(box.position.x, info_y + 58.0 * u), "BEST LAP " + UiKit.format_time(best), int(20 * u), UiKit.INK)
+
+
+## The Coast Run pyramid with every stage named: five levels read left to
+## right, two roads out of every stage but the last.
+func _draw_coast_map(c: Control, size: Vector2, u: float) -> void:
+	var x0 := 80.0 * u
+	UiKit.draw_text(c, Vector2(x0, size.y * 0.5 - 90.0 * u), "DRIVE FIVE STAGES AGAINST THE CLOCK.", int(20 * u), UiKit.INK, 0, UiKit.text_font())
+	UiKit.draw_text(c, Vector2(x0, size.y * 0.5 - 62.0 * u), "AT EVERY FORK, CHOOSE THE ROAD AHEAD. CHECKPOINTS ADD TIME.", int(20 * u), UiKit.INK, 0, UiKit.text_font())
+	var box := Rect2(Vector2(size.x * 0.43, size.y * 0.17), Vector2(size.x * 0.54, size.y * 0.66))
+	UiKit.draw_slant(c, box, UiKit.PANEL, 0.05)
+	var levels := StageGenerator.LEVELS
+	var pad := Vector2(60.0 * u, 50.0 * u)
+	var dx := (box.size.x - pad.x * 2.0) / float(levels - 1)
+	var dy := (box.size.y - pad.y * 2.0) / float(levels - 1)
+	var at := func(lv: int, i: int) -> Vector2:
+		return Vector2(box.position.x + pad.x + float(lv) * dx, box.get_center().y + (float(i) - float(lv) * 0.5) * dy)
+	for lv in levels - 1:
+		for i in lv + 1:
+			for k in 2:
+				c.draw_line(at.call(lv, i), at.call(lv + 1, i + k), Color(UiKit.DIM, 0.6), 2.0 * u, true)
+	var fs := int(14 * u)
+	for lv in levels:
+		for i in lv + 1:
+			var p: Vector2 = at.call(lv, i)
+			var r := 8.0 * u
+			var col := UiKit.SIGNAL if lv == 0 else (UiKit.KERB if lv == levels - 1 else UiKit.INK)
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r - 2.0 * u), p + Vector2(r + 2.0 * u, 0), p + Vector2(0, r + 2.0 * u), p + Vector2(-r - 2.0 * u, 0)]), UiKit.OUTLINE)
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
+			UiKit.draw_text(c, p + Vector2(0.0, 26.0 * u), StageGenerator.stage_name(lv, i).to_upper(), fs, UiKit.INK, 1, UiKit.text_font())
+	var best := INF
+	for i in levels:
+		var t := Game.best_time("coast|%d|%s" % [i, _car_ids[_car_index]])
+		if t > 0.0:
+			best = minf(best, t)
+	if best < INF:
+		UiKit.draw_text(c, Vector2(x0, size.y * 0.5 + 130.0 * u), "BEST RUN  " + UiKit.format_time(best), int(22 * u), UiKit.INK)
