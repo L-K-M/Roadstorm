@@ -230,6 +230,19 @@ func _test_screen() -> void:
 	screen.submit_test_frame(pad.id(), frame(1 << JOY_BUTTON_A))
 	await process_frame
 	check(screen.model.router.roster().is_ready(0), "controller A manually readies focused slot")
+	# Cycling a shared picker rebuilds the per-seat controls. The picker
+	# must keep focus across subsequent directional inputs.
+	var cup_picker := screen._cup_option
+	cup_picker.grab_focus()
+	var first_cup := cup_picker.selected
+	screen.submit_test_frame(pad.id(), frame(1 << JOY_BUTTON_DPAD_RIGHT))
+	var second_cup := cup_picker.selected
+	check(second_cup != first_cup, "host changes the cup")
+	check(root.gui_get_focus_owner() == cup_picker, "refresh keeps focus on the cup picker")
+	screen.submit_test_frame(pad.id(), frame())
+	screen.submit_test_frame(pad.id(), frame(1 << JOY_BUTTON_DPAD_RIGHT))
+	check(cup_picker.selected != second_cup, "host can cycle the cup again without restoring focus")
+	screen._exhibition_button.pressed.emit()
 	# Keyboard navigation reaches a real slot control and Enter readies it.
 	var keyboard := PlayerRoster.Device.keyboard()
 	screen.attach_test_device(keyboard)
