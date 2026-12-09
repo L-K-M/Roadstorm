@@ -6,7 +6,7 @@ The pinned source booted on an Apple M4 Max with GL Compatibility. The walkthrou
 
 The palette, compact cars and sharp silhouettes give the circuits a useful arcade identity. Keep the bold paint and authored landscapes. For the shell, take cues from a race timing board. Put the next event and its main action up front. Give results a legible running order and a high-contrast background. Bring character in with actual track outlines, course colors and the selected livery. For macOS, make the window, keyboard shortcuts, resizing and close behavior dependable. Keep the race itself expressive.
 
-A second review of `0e13745` rendered fresh and loaded title screens and inspected the December 8 race, finish and split-screen captures. Two implementation PRs cover the fresh cup itinerary and the finish clock on each local seat. Check their disposition before starting related work. [Career itinerary](https://github.com/L-K-M/Roadstorm/pull/15), [local finish countdown](https://github.com/L-K-M/Roadstorm/pull/16).
+A second review of `0e13745` rendered fresh and loaded title screens and inspected the December 8 race, finish and split-screen captures. Three open changes cover the fresh cup itinerary, the finish clock on each local seat, and reselecting the current paint or equipment in Garage. Check their disposition before starting related work. [Career itinerary](https://github.com/L-K-M/Roadstorm/pull/15), [local finish countdown](https://github.com/L-K-M/Roadstorm/pull/16), [Garage reselection](https://github.com/L-K-M/Roadstorm/pull/19).
 
 ## Improvements
 
