@@ -18,7 +18,9 @@ behind the car, generous drifting and a clock that is always running out.
   pass to earn one extra second. Fork signs on the HUD show both routes’
   distances and bend counts.
 - **Circuit Race**: 1, 3 or 5 laps against seven rivals on Palm Bay,
-  Red Rock, Alpine Ring or Neon City.
+  Red Rock, Alpine Ring or Neon City. At speed, line up behind a rival
+  to build speed in their slipstream, then pull out to pass. Rivals
+  benefit from the same effect.
 - **Time Trial**: three laps alone, with best laps saved per course and car.
 
 Four cars (wedge, hatchback, muscle car and roadster) with automatic or

@@ -133,7 +133,7 @@ func gear_top(g: int) -> float:
 	return spec.top_speed * 1.04 * pow(float(g) / n, 0.78)
 
 
-func step(dt: float, c: Controls, path: RoadPath) -> void:
+func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 	impact = 0.0
 	vehicle_contact = false
 	landing = 0.0
@@ -178,6 +178,11 @@ func step(dt: float, c: Controls, path: RoadPath) -> void:
 	if gear > 0:
 		var drive_speed := speed if drifting else v_f
 		a += throttle * (_drive_accel(drive_speed) + _resistance(v_f))
+		# Reduced drag in a rival's wake lets a car close even on a flat-out
+		# straight. The overspeed bleeds off progressively after pulling out.
+		if draft > 0.0 and c.brake == 0.0 and (not manual or speed < gear_top(gear)):
+			a += throttle * 5.5 * draft
+		a -= maxf(speed - spec.top_speed, 0.0) * 0.8
 		if exit_drive > 0.0:
 			if surface > Surface.KERB or brake > 0.1 or c.handbrake or not grounded:
 				exit_drive = 0.0

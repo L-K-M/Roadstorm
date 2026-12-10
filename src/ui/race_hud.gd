@@ -169,6 +169,9 @@ func _draw_speed(c: Control, size: Vector2, u: float, p: RaceWorld.Entrant) -> v
 		elif body.exit_drive > 0.0:
 			cue = "EXIT BOOST"
 			fraction = body.exit_drive / CarBody.EXIT_DRIVE_TIME
+		elif p.draft > 0.12:
+			cue = "SLIPSTREAM"
+			fraction = p.draft
 	if cue != "":
 		var cue_y := bar_y - 54.0 * u
 		UiKit.draw_text(c, Vector2(bar_x, cue_y), cue, int(22 * u), UiKit.INK)
