@@ -47,7 +47,7 @@ func add_shake(amount: float) -> void:
 	shake = minf(shake + amount, 1.2)
 
 
-func update_camera(xf: Transform3D, speed: float, dt: float) -> void:
+func update_camera(xf: Transform3D, speed: float, dt: float, slip: float = 0.0) -> void:
 	_t += dt
 	var cfg: Dictionary = SETTINGS[view]
 	var fwd := -xf.basis.z
@@ -56,6 +56,10 @@ func update_camera(xf: Transform3D, speed: float, dt: float) -> void:
 		flat = Vector3.FORWARD
 	flat = flat.normalized()
 	var car_yaw := atan2(flat.x, -flat.z)
+	# Frame the exit through the windscreen while showing the rear stepping
+	# out. The bumper view follows the physical mounting on the car.
+	if view != View.BUMPER:
+		car_yaw -= clampf(slip, -0.7, 0.7) * 0.8
 	if _fresh:
 		_yaw = car_yaw
 	# Lagging yaw shows the car's drift angle; a bumper camera is rigid.

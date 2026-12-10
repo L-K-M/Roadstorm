@@ -26,7 +26,9 @@ const REDLINE_RPM := 7600.0
 const SHIFT_TIME := 0.16
 ## Yaw correction per radian of slip while gripping, 1/s.
 const GRIP_STABILITY := 3.0
-const DRIFT_CARRY_SCALE := 0.7
+## Minimum sustained change of travel direction to earn exit acceleration.
+const DRIFT_CHARGE_ARC := deg_to_rad(30.0)
+const EXIT_DRIVE_TIME := 0.75
 
 class Controls:
 	extends RefCounted
@@ -63,6 +65,8 @@ var throttle := 0.0
 var brake := 0.0
 var drifting := false
 var drift_dir := 0.0
+var drift_charge := 0.0
+var exit_drive := 0.0
 var slip := 0.0
 var surface := Surface.ROAD
 var up := Vector3.UP
@@ -169,7 +173,15 @@ func step(dt: float, c: Controls, path: RoadPath) -> void:
 	# Longitudinal forces.
 	var a := 0.0
 	if gear > 0:
-		a += throttle * (_drive_accel(v_f) + _resistance(v_f))
+		var drive_speed := speed if drifting else v_f
+		a += throttle * (_drive_accel(drive_speed) + _resistance(v_f))
+		if exit_drive > 0.0:
+			if surface > Surface.KERB or brake > 0.1 or c.handbrake or not grounded:
+				exit_drive = 0.0
+			else:
+				var limit := minf(spec.top_speed, gear_top(gear)) if manual else spec.top_speed
+				a += throttle * minf(9.0, maxf(limit - speed, 0.0) / dt)
+				exit_drive = maxf(exit_drive - dt, 0.0)
 		if brake > 0.0 and v_f > 0.2:
 			a -= brake * spec.brake
 	else:
@@ -207,19 +219,20 @@ func step(dt: float, c: Controls, path: RoadPath) -> void:
 	var response := spec.yaw_response
 	var nose := atan2(-v_l, maxf(absf(v_f), 1.0))
 	_update_drift(dt, c, v_f, nose)
-	var drift_lat := a_lat
+	var drift_turn := 0.0
 	if drifting:
 		var into := steer * drift_dir
-		# The angle follows the stick: steer into the turn to hold or widen
-		# the drift, centre the stick to let it straighten out.
-		var angle := spec.drift_angle * clampf(0.15 + 1.05 * into, 0.0, 1.25)
-		if c.handbrake:
-			angle *= 1.3
-		var desired := drift_dir * deg_to_rad(angle)
-		drift_lat = a_lat * spec.drift_grip * clampf(0.78 + 0.32 * into, 0.45, 1.1)
-		var omega_path := drift_dir * drift_lat / speed_ref
-		yaw_target = omega_path + 4.5 * (desired - nose)
-		response *= 0.8
+		# Rotate the travel vector around the bend independently of the nose.
+		# Easing the stick opens the radius while the body unwinds.
+		var commitment := clampf(into, 0.0, 1.0)
+		drift_turn = drift_dir * a_lat * spec.drift_grip * 1.85 * commitment / maxf(speed, 8.0)
+		var desired := drift_dir * deg_to_rad(spec.drift_angle) * commitment
+		yaw_target = drift_turn + 6.0 * (desired - nose)
+		if grounded and surface <= Surface.KERB and throttle > 0.4:
+			drift_charge = minf(1.0, drift_charge + absf(drift_turn) * dt / DRIFT_CHARGE_ARC)
+		else:
+			drift_charge = 0.0
+		response *= 0.9
 	else:
 		yaw_target = clampf(yaw_target, -yaw_limit, yaw_limit)
 		# Gripping: the nose leads the velocity by a few degrees at the
@@ -235,19 +248,17 @@ func step(dt: float, c: Controls, path: RoadPath) -> void:
 
 	fwd = forward()
 	rgt = right()
-	v_f = hv.x * fwd.x + hv.z * fwd.z
-	v_l = hv.x * rgt.x + hv.z * rgt.z
-	if grounded:
-		var lat_grip := drift_lat
+	if grounded and drifting:
+		var travel := vel.normalized().rotated(Vector3.UP, -drift_turn * dt)
+		var scrub := absf(drift_turn) * speed * (1.0 - spec.drift_carry) * 0.13
+		hv = travel * maxf(speed + (a - scrub) * dt, 0.0)
+	v_f = hv.dot(fwd)
+	v_l = hv.dot(rgt)
+	if grounded and not drifting:
+		var lat_grip := a_lat
 		if c.handbrake:
 			lat_grip *= 0.6
-		var before := absf(v_l)
 		v_l = move_toward(v_l, 0.0, lat_grip * dt)
-		var removed := before - absf(v_l)
-		if drifting and v_f > 0.0:
-			# Part of the scrubbed sideways speed carries on forward, so a
-			# drift costs little speed; never more than driving straight.
-			v_f += removed * spec.drift_carry * DRIFT_CARRY_SCALE
 		# Tyre scrub while sliding.
 		v_f -= signf(v_f) * absf(v_l) * 0.25 * dt
 	vel = Vector3(fwd.x * v_f + rgt.x * v_l, 0.0, fwd.z * v_f + rgt.z * v_l)
@@ -364,28 +375,32 @@ func _update_gearbox(dt: float, c: Controls, v_f: float) -> void:
 
 
 func _update_drift(dt: float, c: Controls, v_f: float, nose: float) -> void:
-	var spd := absf(v_f)
+	var spd := v_f
 	if not drifting:
 		# Brake tap: a short stab of the brake while steering hard at speed.
 		if c.brake > 0.5 and brake_drift:
 			_brake_hold += dt
 			_brake_tap_ready = _brake_hold < 0.45 and spd > 26.0 and absf(steer) > 0.45
 		else:
-			if _brake_tap_ready and absf(steer) > 0.4 and spd > 22.0:
+			if _brake_tap_ready and absf(steer) > 0.4 and spd > 22.0 and grounded:
 				_start_drift(signf(steer))
 			_brake_hold = 0.0
 			_brake_tap_ready = false
-		if c.handbrake and spd > 12.0 and absf(steer) > 0.2 and grounded:
-			_start_drift(signf(steer))
+		if c.handbrake and spd > 12.0 and absf(c.steer) > 0.2 and grounded:
+			_start_drift(signf(c.steer))
 		return
 	_drift_age += dt
 	var angle_deg := rad_to_deg(nose * drift_dir)
 	var counter := steer * drift_dir < -0.5
-	if (angle_deg < 6.0 and _drift_age > 0.4) or counter:
+	if absf(c.steer) < 0.12 and angle_deg < 6.0 and _drift_age > 0.4:
 		_drift_calm += dt
 	else:
 		_drift_calm = 0.0
-	if spd < 11.0 or _drift_calm > 0.3 or angle_deg < -10.0:
+	if _drift_calm > 0.16 and absf(nose) < deg_to_rad(8.0) and not c.handbrake:
+		if drift_charge >= 1.0 and spd > 16.0 and grounded and surface <= Surface.KERB and c.brake < 0.1 and c.throttle > 0.4:
+			exit_drive = EXIT_DRIVE_TIME
+		drifting = false
+	elif spd < 11.0 or counter or angle_deg < -10.0:
 		drifting = false
 	elif c.brake > 0.7 and c.throttle < 0.1 and _drift_age > 0.5:
 		drifting = false
@@ -395,6 +410,8 @@ func _start_drift(dir: float) -> void:
 	if dir == 0.0:
 		return
 	drifting = true
+	drift_charge = 0.0
+	exit_drive = 0.0
 	drift_dir = dir
 	_drift_age = 0.0
 	_drift_calm = 0.0
@@ -433,6 +450,8 @@ func _resolve_barriers() -> void:
 ## `along` is a head-on hit on the end of a barrier: the car stops against
 ## it, without a bounce, and keeps its heading.
 func barrier_contact(n: Vector3, pen: float, along: Vector3) -> void:
+	drift_charge = 0.0
+	exit_drive = 0.0
 	pos -= n * pen
 	var vn := vel.dot(n)
 	if vn <= 0.0:
@@ -508,6 +527,10 @@ func collide(other: CarBody) -> float:
 		# push apart along the line between the centres.
 		nrm = Vector3(d.x, 0.0, d.z)
 		nrm = nrm.normalized() if nrm.length_squared() > 1e-6 else right()
+	drift_charge = 0.0
+	exit_drive = 0.0
+	other.drift_charge = 0.0
+	other.exit_drive = 0.0
 	var overlap := r - sep
 	var wa := other.spec.mass / (spec.mass + other.spec.mass)
 	var wb := 1.0 - wa

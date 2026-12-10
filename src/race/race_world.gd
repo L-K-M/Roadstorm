@@ -377,7 +377,7 @@ func _process(delta: float) -> void:
 	elif phase == Phase.INTRO:
 		_intro_camera(delta)
 	else:
-		camera.update_camera(player.node.global_transform, player.body.speed, delta)
+		camera.update_camera(player.node.global_transform, player.body.speed, delta, player.body.slip)
 
 
 func _intro_camera(delta: float) -> void:

@@ -142,7 +142,7 @@ func _draw_laps(c: Control, size: Vector2, u: float, p: RaceWorld.Entrant) -> vo
 func _draw_speed(c: Control, size: Vector2, u: float, p: RaceWorld.Entrant) -> void:
 	var body := p.body
 	var mph: bool = Game.settings.get("units", "kmh") == "mph"
-	var spd := absf(body.forward_speed) * (2.237 if mph else 3.6)
+	var spd := body.speed * (2.237 if mph else 3.6)
 	var right := size.x - 40.0 * u
 	var base := size.y - 40.0 * u
 	# Segmented rev counter: slanted blocks, red near the limiter.
@@ -159,6 +159,23 @@ func _draw_speed(c: Control, size: Vector2, u: float, p: RaceWorld.Entrant) -> v
 		if i < lit:
 			col = UiKit.INK if i < segs - 5 else (UiKit.SIGNAL if i < segs - 2 else UiKit.KERB)
 		UiKit.draw_slant(c, r, col, 0.3)
+	# Keep the exit cue by the rev counter so the road stays visible.
+	var cue := ""
+	var fraction := 0.0
+	if world.phase == RaceWorld.Phase.RACING:
+		if body.drifting:
+			cue = "UNWIND" if body.drift_charge >= 1.0 else "DRIFT"
+			fraction = body.drift_charge
+		elif body.exit_drive > 0.0:
+			cue = "EXIT BOOST"
+			fraction = body.exit_drive / CarBody.EXIT_DRIVE_TIME
+	if cue != "":
+		var cue_y := bar_y - 54.0 * u
+		UiKit.draw_text(c, Vector2(bar_x, cue_y), cue, int(22 * u), UiKit.INK)
+		var strip := Rect2(bar_x, cue_y + 5.0 * u, 132.0 * u, 5.0 * u)
+		c.draw_rect(strip, UiKit.PANEL)
+		strip.size.x *= fraction
+		c.draw_rect(strip, UiKit.SIGNAL)
 	# Speed digits.
 	var num := "%d" % roundi(spd)
 	var unit := "MPH" if mph else "KM/H"
@@ -236,6 +253,15 @@ func _draw_coast(c: Control, size: Vector2, u: float, run: CoastRun) -> void:
 		var fs := int(30 * u)
 		UiKit.draw_text(c, Vector2(cx - 40.0 * u, fy), "< " + left_name.to_upper(), fs, UiKit.INK, 2)
 		UiKit.draw_text(c, Vector2(cx + 40.0 * u, fy), right_name.to_upper() + " >", fs, UiKit.INK, 0)
+
+		for branch in run.branches:
+			# Only read worker-generated layout after the main thread has
+			# received and uploaded it. Names are available immediately.
+			if branch.built:
+				var detail := "%s   %d BENDS" % [_distance_text(branch.drive_length()), branch.def.bends]
+				var side := branch.side
+				UiKit.draw_text(c, Vector2(cx + side * 40.0 * u, fy + 27.0 * u),
+					detail, int(20 * u), UiKit.SIGNAL, 2 if side < 0 else 0)
 
 
 static func _distance_text(m: float) -> String:

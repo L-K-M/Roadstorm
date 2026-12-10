@@ -36,7 +36,10 @@ manual gearboxes and four colour schemes each.
 
 To drift, turn in and tap the handbrake, or stab the brake briefly while
 steering hard at speed. Keep the stick pointed into the turn to hold the
-drift; centre it to straighten out.
+drift. Steer deeper to tighten your line, or ease the steering to open it.
+When the rev counter shows **UNWIND**, centre the steering, release the
+handbrake and stay on the throttle for a short exit boost. A quick tap
+works even if you press steer and handbrake together.
 
 ## Running from source
 

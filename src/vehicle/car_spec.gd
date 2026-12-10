@@ -18,7 +18,7 @@ var grip := 22.0
 var drift_grip := 0.82
 ## Nose angle (degrees) the car holds in a neutral drift.
 var drift_angle := 24.0
-## Fraction of scrubbed lateral speed fed back into forward speed in a drift.
+## Momentum retention in a drift. Higher values reduce cornering scrub.
 var drift_carry := 0.55
 var steer_low := 30.0
 var yaw_response := 11.0

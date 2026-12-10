@@ -47,6 +47,12 @@ func _build_pause() -> void:
 	var quit := UiKit.button("QUIT TO MENU")
 	for b in [resume, restart, view, quit]:
 		box.add_child(b)
+	var notes := Label.new()
+	notes.text = "CORNER EXIT\n\nTurn and tap Space / B to drift.\nSteer into the bend to tighten your line.\nAt UNWIND, centre the steering\nand accelerate out."
+	notes.position = Vector2(630.0, 245.0)
+	notes.add_theme_font_size_override("font_size", 26)
+	notes.add_theme_constant_override("outline_size", 5)
+	_pause.add_child(notes)
 	UiKit.chain_focus([resume, restart, view, quit])
 	resume.pressed.connect(close_pause)
 	restart.pressed.connect(func() -> void: world.restart())

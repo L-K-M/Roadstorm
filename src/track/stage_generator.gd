@@ -211,8 +211,12 @@ static func make(level: int, index: int, side: int, start: Transform3D) -> Dicti
 		landmarks.push_back({"at": 70.0, "kind": "gantry", "label": "START"})
 	if row[3] in ["coast", "city"]:
 		landmarks.push_back({"at": length * 0.45, "kind": "overhead_sign"})
+	var bends := 0
+	for segment: Array in segs:
+		if segment[0] == "L" or segment[0] == "R":
+			bends += 1
 	return {
-		"level": level, "index": index, "side": side,
+		"bends": bends, "level": level, "index": index, "side": side,
 		"name": row[0], "theme_id": row[1], "time": row[2], "style": row[3],
 		"segments": segs, "landmarks": landmarks,
 		"goal_s": length - 660.0 if is_final(level) else -1.0,

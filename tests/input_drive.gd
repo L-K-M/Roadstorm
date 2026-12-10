@@ -39,4 +39,48 @@ func run(_args: PackedStringArray) -> int:
 			world.step_simulation()
 	Input.action_release("accelerate")
 	world.queue_free()
-	return failures
+	return failures + _city_drift()
+
+
+func _city_drift() -> int:
+	# Neon City's first 90-degree right: enter at 162 km/h and tap the
+	# handbrake on the same tick as the direction key.
+	Game.session.track = "neon_city"
+	var world := RaceWorld.new()
+	world.set_physics_process(false)
+	world.set_process(false)
+	add_child(world)
+	world.phase = RaceWorld.Phase.RACING
+	var b := world.player.body
+	var entry := 405.0
+	b.setup(b.spec, world.path.frame_at(entry), world.path)
+	b.vel = b.forward() * 45.0
+	Input.action_press("accelerate")
+	Input.action_press("steer_right")
+	Input.action_press("handbrake")
+	world.step_simulation()
+	Input.action_release("handbrake")
+	var slid := b.drifting
+	var charged := false
+	var launched := false
+	var max_lat := 0.0
+	for tick in 180:
+		# Aim at a point down the road, as a driver would through the exit.
+		var aim := world.path.point_at(b.hit.s + 22.0, 0.0) - b.pos
+		var travel := b.vel.normalized()
+		var error := travel.cross(aim.normalized()).y
+		if error < -0.015 and b.hit.s < entry + 110.0:
+			Input.action_press("steer_right")
+		else:
+			Input.action_release("steer_right")
+		world.step_simulation()
+		charged = charged or (b.drifting and b.drift_charge >= 1.0)
+		launched = launched or b.exit_drive > 0.0
+		max_lat = maxf(max_lat, absf(b.hit.lat))
+	Input.action_release("steer_right")
+	print("Neon City turn: slide=%s charged=%s exit=%s offset=%.1fm exit speed=%.0f km/h" %
+		[slid, charged, launched, max_lat, 3.6 * b.speed])
+	var passed := slid and charged and launched and max_lat <= b.hit.half_width and b.speed > 45.0
+	Input.action_release("accelerate")
+	world.queue_free()
+	return 0 if passed else 1
