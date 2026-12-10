@@ -31,6 +31,8 @@ var _next_hit := 0
 var _beeper := AudioStreamPlayer.new()
 var _music := AudioStreamPlayer.new()
 var _rivals: Array = []
+var _drift_cue := AudioStreamPlayer.new()
+var _was_charged := false
 var _last_count := -1
 var _hit_cooldown := 0.0
 var _scrape := AudioStreamPlayer.new()
@@ -45,12 +47,13 @@ func _ready() -> void:
 		_shared["scrape"] = Synth.noise_loop(1.0, 5200.0, 900.0, 13)
 		_shared["crash"] = Synth.crash()
 		_shared["bump"] = Synth.crash(0.25)
+		_shared["drift_ready"] = Synth.tone(1240.0, 1640.0, 0.14, "tri", 0.32)
 		_shared["beep"] = Synth.tone(880.0, 880.0, 0.16, "square", 0.3)
 		_shared["go"] = Synth.tone(1760.0, 1760.0, 0.55, "square", 0.3, 0.004, 0.2)
 		_shared["lap"] = Synth.sequence([Synth.tone(988.0, 988.0, 0.08, "square", 0.25), Synth.tone(1319.0, 1319.0, 0.18, "square", 0.25)])
 	# Every player joins the tree, even the ones attract mode never uses,
 	# so none outlives the race.
-	for p in [_music, _idle, _load, _coast, _tyres, _wind, _rumble, _scrape, _beeper]:
+	for p in [_music, _idle, _load, _coast, _tyres, _wind, _rumble, _scrape, _beeper, _drift_cue]:
 		add_child(p)
 	_music.bus = "Music"
 	var music_id: String = MUSIC.get(world.track_def.theme, "race_theme_candidate")
@@ -86,6 +89,8 @@ func _ready() -> void:
 		h.bus = "SFX"
 		add_child(h)
 		_hits.push_back(h)
+	_drift_cue.stream = _shared["drift_ready"]
+	_drift_cue.bus = "SFX"
 	_beeper.bus = "SFX"
 	world.lap_completed.connect(_on_lap)
 
@@ -147,6 +152,10 @@ func _process(delta: float) -> void:
 	_mix(_load, upper * clampf(thr * 1.2, 0.0, 1.0), firing / _f_load, -3.0)
 	_mix(_coast, upper * (1.0 - clampf(thr * 1.2, 0.0, 1.0)), firing / _f_coast, -6.0)
 	var spd := b.speed
+	var charged := b.drifting and b.drift_charge >= 1.0 and world.phase == RaceWorld.Phase.RACING
+	if charged and not _was_charged:
+		_drift_cue.play()
+	_was_charged = charged
 	var slide := clampf((absf(rad_to_deg(b.slip)) - 7.0) / 18.0, 0.0, 1.0)
 	if b.drifting:
 		slide = maxf(slide, 0.6)

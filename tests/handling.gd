@@ -25,6 +25,8 @@ func run(_args: PackedStringArray) -> int:
 		_steering(id)
 		_turning_circle(id)
 		_drift(id)
+		_corner_advantage(id)
+		_exit_drive(id)
 		_straight(id)
 	return _failures
 
@@ -147,3 +149,39 @@ func _straight(id: String) -> void:
 		t.step(DT, _controls(0.6, 0.0), _pad)
 		settle += DT
 	_check("yaw settles after release, s", settle, 0.0, 0.8)
+
+
+## Compare the direction of travel, not the angle of the bodywork.
+func _corner_advantage(id: String) -> void:
+	var grip := _car(id, 48.0)
+	var slide := _car(id, 48.0)
+	for i in 90:
+		grip.step(DT, _controls(1.0, 1.0), _pad)
+		slide.step(DT, _controls(1.0, 1.0, 0.0, i < 12), _pad)
+	var grip_arc := Vector3.FORWARD.angle_to(grip.vel)
+	var slide_arc := Vector3.FORWARD.angle_to(slide.vel)
+	_check("drift/grip travel angle at turn exit", slide_arc / grip_arc, 1.15, 1.85)
+	_check("drift/grip speed at turn exit", slide.speed / grip.speed, 0.90, 1.02)
+
+
+func _exit_drive(id: String) -> void:
+	for clean_exit in [true, false]:
+		var b := _car(id, 40.0)
+		# Use the brake-stab entry and a left turn to complement the
+		# keyboard right-turn handbrake test in input_drive.
+		for i in 12:
+			b.step(DT, _controls(1.0, -1.0, 0.8), _pad)
+		for i in 62:
+			b.step(DT, _controls(1.0, -1.0), _pad)
+		_check("brake-stab drift charged", b.drift_charge, 1.0, 1.0)
+		if not clean_exit:
+			b.barrier_contact(b.forward(), 0.1, Vector3.ZERO)
+		var boost_time := 0.0
+		for i in 100:
+			b.step(DT, _controls(1.0, 0.0), _pad)
+			if b.exit_drive > 0.0:
+				boost_time += DT
+		if clean_exit:
+			_check("clean exit acceleration, s", boost_time, 0.7, 0.8)
+		else:
+			_check("wall contact exit acceleration, s", boost_time, 0.0, 0.0)

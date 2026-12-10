@@ -21,6 +21,9 @@ const PACE := [53.0, 56.0, 58.0, 59.0, 60.0]
 const DIFFICULTY_PACE := [0.88, 1.0, 1.06]
 ## Extra seconds on the first stage for the standing start.
 const LAUNCH_ALLOWANCE := 4.0
+enum PassState { IDLE, APPROACH, ALONGSIDE, DONE }
+
+const PASS_BONUS := 1.0
 const TRAFFIC_COUNT := 11
 const TRAFFIC_LANES := [-5.6, -1.9, 1.9, 5.6]
 const TRAFFIC_BEHIND := 140.0
@@ -66,6 +69,7 @@ class Vehicle:
 	var driver: TrafficDriver
 	## Stage the vehicle drives on; null while parked off-screen.
 	var stage: Stage
+	var pass_state := PassState.IDLE
 
 signal checkpoint_reached(extension: float)
 
@@ -80,6 +84,7 @@ var branches: Array[Stage] = []
 var route: Array = []
 ## Run time at each checkpoint and at the goal.
 var splits: Array[float] = []
+var pass_cue_time := 0.0
 var time_left := 0.0
 var reached_goal := false
 var time_up := false
@@ -539,6 +544,7 @@ func _park(v: Vehicle) -> void:
 
 
 func _place(v: Vehicle, st: Stage, s: float) -> void:
+	v.pass_state = PassState.IDLE
 	var lane: float = TRAFFIC_LANES[_rng.randi() % TRAFFIC_LANES.size()]
 	var spec := v.body.spec
 	var cruise := spec.top_speed * _rng.randf_range(0.52, 0.7)
@@ -576,7 +582,36 @@ func _traffic_tick(dt: float) -> void:
 		for j in range(i + 1, traffic.size()):
 			if traffic[j].stage != null:
 				a.body.collide(traffic[j].body)
+	if phase == Phase.RACING:
+		pass_cue_time = maxf(pass_cue_time - dt, 0.0)
+		for v in traffic:
+			_check_close_pass(v)
 	_recycle_traffic()
+
+
+func _check_close_pass(v: Vehicle) -> void:
+	if v.pass_state == PassState.DONE:
+		return
+	var b := player.body
+	var other := v.body
+	if v.stage != stage or b.vehicle_contact or b.scraping > 0.0 or not b.grounded \
+			or absf(b.hit.lat) > b.hit.half_width or b.vel.dot(b.hit.fwd) < 25.0 \
+			or other.vel.dot(other.hit.fwd) < 5.0:
+		v.pass_state = PassState.IDLE
+		return
+	var gap := other.hit.s - b.hit.s
+	var length := (b.spec.length + other.spec.length) * 0.5
+	if gap > length:
+		v.pass_state = PassState.APPROACH
+	elif absf(gap) < length and v.pass_state == PassState.APPROACH:
+		var clearance := absf(b.hit.lat - other.hit.lat) - (b.spec.width + other.spec.width) * 0.5
+		if clearance >= 0.0 and clearance <= 1.4:
+			v.pass_state = PassState.ALONGSIDE
+	elif gap < -length:
+		if v.pass_state == PassState.ALONGSIDE:
+			time_left += PASS_BONUS
+			pass_cue_time = 1.2
+		v.pass_state = PassState.DONE
 
 
 ## A vehicle reached the end of its stage: it continues onto the branch on
@@ -597,6 +632,7 @@ func _carry_on(v: Vehicle) -> void:
 		return
 	b.road_index = hint
 	v.stage = next
+	v.pass_state = PassState.IDLE
 	v.driver.path = next.path
 	v.driver.lane = _nearest_lane(b.hit.lat)
 

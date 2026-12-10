@@ -14,6 +14,10 @@ func run(_args: PackedStringArray) -> int:
 	world.set_process(false)
 	add_child(world)
 	var failures := _lap_once(world) + _deep_overlap(world) + _pass_slots(world)
+	var pack := RaceWorld.new()
+	pack.path = world.path
+	failures += _slipstream(pack)
+	pack.free()
 	world.queue_free()
 	print("race_rules: %s" % ("PASS" if failures == 0 else "%d failures" % failures))
 	return failures
@@ -189,3 +193,37 @@ func _body_at(world: RaceWorld, s: float, lat: float, speed: float) -> CarBody:
 	b.vel = b.forward() * speed
 	b.forward_speed = speed
 	return b
+
+func _slipstream(world: RaceWorld) -> int:
+	var follower := RaceWorld.Entrant.new()
+	world.entrants.append(follower)
+	var lead := RaceWorld.Entrant.new()
+	# A flat-out run crossing the timing line, starting 15 m apart.
+	follower.body = _body_at(world, world.path.length - 10.0, 0.0, 79.0)
+	lead.body = _body_at(world, 5.0, 0.0, 79.0)
+	world.entrants.append(lead)
+	var solo := _body_at(world, world.path.length - 10.0, 0.0, 79.0)
+	var throttle := CarBody.Controls.new()
+	throttle.throttle = 1.0
+	for i in 75:
+		world._update_drafts(RaceWorld.TICK)
+		follower.body.step(RaceWorld.TICK, throttle, world.path, follower.draft)
+		lead.body.step(RaceWorld.TICK, throttle, world.path, lead.draft)
+		solo.step(RaceWorld.TICK, throttle, world.path)
+	var gain := follower.body.speed - solo.speed
+	if gain < 1.5 or lead.draft > 0.0:
+		print("FAIL slipstream: gain %.2f m/s, leader wake %.2f" % [gain, lead.draft])
+		return 1
+	lead.body.hit.lat += 4.0
+	world._update_drafts(RaceWorld.TICK)
+	if follower.draft != 0.0:
+		print("FAIL slipstream: still drafting outside the wake")
+		return 1
+	lead.body.hit.lat -= 4.0
+	lead.body.vel *= -1.0
+	world._update_drafts(RaceWorld.TICK)
+	if follower.draft != 0.0:
+		print("FAIL slipstream: received a tow from an oncoming car")
+		return 1
+	print("slipstream: %.1f km/h gained across the timing line" % (gain * 3.6))
+	return 0

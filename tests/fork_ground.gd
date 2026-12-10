@@ -12,11 +12,64 @@ const TOLERANCE := 0.15
 
 
 func run(_args: PackedStringArray) -> int:
-	var failures := 0
+	var failures := _metro_buildings()
 	for route: String in ROUTES:
 		failures += await _drive(route)
 	print("fork_ground: %s" % ("PASS" if failures == 0 else "%d failures" % failures))
 	return failures
+
+
+## Capture only vertices the normal placement path actually appended.
+class BuildingProbe extends TrackBuilder:
+	var footprints: Array[PackedVector2Array] = []
+
+	func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerator) -> void:
+		var i := path.sample_index_at(path.wrap_s(s))
+		var chunk := chunks[clampi(i / RING_STRIDE, 0, ring_count - 1) / CHUNK_RINGS]
+		var first := chunk.verts.size()
+		super._try_place(rule, s, side, prng)
+		if rule.kind != "tower" or first == chunk.verts.size():
+			return
+		var corners := PackedVector2Array()
+		for n in range(first, chunk.verts.size()):
+			var v := chunk.verts[n]
+			corners.append(Vector2(v.x, v.z))
+		footprints.append(Geometry2D.convex_hull(corners))
+
+
+## Reproduce the first right fork, where several rotated towers reached
+## across lanes despite their origins being well outside the barrier.
+func _metro_buildings() -> int:
+	var start := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.0, 10.0, 0.0))
+	var parent := StageGenerator.make_path(StageGenerator.make(0, 0, 0, start), start)
+	var roads: Array[RoadPath] = []
+	for side in [-1, 1]:
+		var xf := StageGenerator.branch_start(parent.end_transform(), side)
+		var def := StageGenerator.make(1, 0 if side < 0 else 1, side, xf)
+		roads.append(StageGenerator.make_path(def, xf))
+	var probe := BuildingProbe.new()
+	probe.generate(roads[1], StageGenerator.stage_theme(1, 1),
+		{"seed": 7038, "obstacles": [parent, roads[0]], "base_level": 0.0})
+	if probe.footprints.is_empty():
+		print("FAIL Metro Dusk: no skyline left")
+		return 1
+	for footprint in probe.footprints:
+		var bounds := Rect2(footprint[0], Vector2.ZERO)
+		for p in footprint:
+			bounds = bounds.expand(p)
+		for road: RoadPath in [parent, roads[0], roads[1]]:
+			for i in range(0, road.count, 2):
+				var center := Vector2(road.pos[i].x, road.pos[i].z)
+				var reach := road.half_width[i]
+				if not bounds.grow(reach).has_point(center):
+					continue
+				var side := Vector2(road.right_h[i].x, road.right_h[i].z) * reach
+				for point: Vector2 in [center, center - side, center + side]:
+					if Geometry2D.is_point_in_polygon(point, footprint):
+						print("FAIL Metro Dusk: tower overlaps pavement at %.0f m" % (i * RoadPath.STEP))
+						return 1
+	print("Metro Dusk: %d towers clear of all three roads" % probe.footprints.size())
+	return 0
 
 
 func _drive(route: String) -> int:

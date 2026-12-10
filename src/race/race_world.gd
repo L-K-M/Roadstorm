@@ -6,6 +6,8 @@ extends Node3D
 enum Phase { INTRO, COUNTDOWN, RACING, FINISHED }
 
 const TICK := 1.0 / 60.0
+const DRAFT_RANGE := 36.0
+const DRAFT_WIDTH := 2.6
 const INTRO_TIME := 2.6
 const COUNTDOWN_TIME := 3.0
 const RIVAL_NAMES := ["BLAZE", "KATO", "ROOK", "VEGA", "NITRO", "SABLE", "DASH", "JINX", "ACE", "MOJO", "ZEKE"]
@@ -31,6 +33,7 @@ class Entrant:
 	var place := 0
 	var wrong_way := 0.0
 	var number := 1
+	var draft := 0.0
 
 signal phase_changed(phase: int)
 signal lap_completed(entrant: Entrant, lap_time: float, best: bool)
@@ -259,6 +262,7 @@ func _drive_tick(dt: float) -> void:
 	var bodies: Array = []
 	for e in entrants:
 		bodies.push_back(e.body)
+	_update_drafts(dt)
 	_update_catch_up()
 	for e in entrants:
 		var c: CarBody.Controls
@@ -272,7 +276,7 @@ func _drive_tick(dt: float) -> void:
 			if _bog > 0.0:
 				_bog -= dt
 				c.throttle *= 0.45
-		e.body.step(dt, c, path)
+		e.body.step(dt, c, path, e.draft)
 		if e.is_player and e.body.impact > 4.0 and not attract:
 			camera.add_shake(clampf(e.body.impact / 20.0, 0.1, 0.8))
 	# Car-to-car contacts.
@@ -293,6 +297,37 @@ func _coast_controls() -> CarBody.Controls:
 	_controls.clear()
 	_controls.brake = 0.3
 	return _controls
+
+
+## Evaluate every wake before any car moves. Track distance rules out a
+## parallel stretch of circuit and wraps continuously across the start line.
+func _update_drafts(dt: float) -> void:
+	for e in entrants:
+		var b := e.body
+		if entrants.size() < 2 or e.finished or not _can_draft(b):
+			e.draft = 0.0
+			continue
+		var strength := 0.0
+		for rival in entrants:
+			if rival == e or rival.finished:
+				continue
+			var lead := rival.body
+			var gap := fposmod(lead.hit.s - b.hit.s, path.length)
+			if gap < (lead.spec.length + b.spec.length) * 0.5 or gap > DRAFT_RANGE:
+				continue
+			var offset := absf(lead.hit.lat - b.hit.lat)
+			if offset >= DRAFT_WIDTH or not _can_draft(lead) or b.forward().dot(lead.forward()) < 0.8:
+				continue
+			var wake := (1.0 - offset / DRAFT_WIDTH) * (1.0 - gap / DRAFT_RANGE)
+			strength = maxf(strength, wake)
+		# It takes a moment to settle into the wake. Pulling out keeps
+		# the speed already gained but cuts off the extra acceleration.
+		e.draft = minf(e.draft + dt, strength)
+
+
+static func _can_draft(b: CarBody) -> bool:
+	return b.grounded and not b.drifting and absf(b.hit.lat) <= b.hit.half_width \
+		and b.vel.dot(b.hit.fwd) > 20.0 and b.forward().dot(b.hit.fwd) > 0.8
 
 
 func _update_catch_up() -> void:
@@ -377,7 +412,7 @@ func _process(delta: float) -> void:
 	elif phase == Phase.INTRO:
 		_intro_camera(delta)
 	else:
-		camera.update_camera(player.node.global_transform, player.body.speed, delta)
+		camera.update_camera(player.node.global_transform, player.body.speed, delta, player.body.slip)
 
 
 func _intro_camera(delta: float) -> void:

@@ -14,9 +14,13 @@ behind the car, generous drifting and a clock that is always running out.
 - **Coast Run**: one long drive against the clock through traffic. Five
   levels of stages form a pyramid; every stage ends at a fork and the road
   you take decides the next stage, so there are five different goals.
-  Checkpoints add time.
+  Checkpoints add time. Get fully past a moving car with a clean, close
+  pass to earn one extra second. Fork signs on the HUD show both routes’
+  distances and bend counts.
 - **Circuit Race**: 1, 3 or 5 laps against seven rivals on Palm Bay,
-  Red Rock, Alpine Ring or Neon City.
+  Red Rock, Alpine Ring or Neon City. At speed, line up behind a rival
+  to build speed in their slipstream, then pull out to pass. Rivals
+  benefit from the same effect.
 - **Time Trial**: three laps alone, with best laps saved per course and car.
 
 Four cars (wedge, hatchback, muscle car and roadster) with automatic or
@@ -36,7 +40,10 @@ manual gearboxes and four colour schemes each.
 
 To drift, turn in and tap the handbrake, or stab the brake briefly while
 steering hard at speed. Keep the stick pointed into the turn to hold the
-drift; centre it to straighten out.
+drift. Steer deeper to tighten your line, or ease the steering to open it.
+When the rev counter shows **UNWIND**, centre the steering, release the
+handbrake and stay on the throttle for a short exit boost. A quick tap
+works even if you press steer and handbrake together.
 
 ## Running from source
 
