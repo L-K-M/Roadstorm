@@ -59,8 +59,9 @@ func _deep_overlap(world: RaceWorld) -> int:
 
 
 ## A slower car ahead with another car beside it: the AI passes on the free
-## side, sits behind the slower car when both sides are taken, and keeps
-## its side while that side is only briefly taken instead of weaving.
+## side, sits behind the slower car when both sides are taken, keeps its
+## side while that side is only briefly taken instead of weaving, but
+## switches at once when it could not brake in time.
 func _pass_slots(world: RaceWorld) -> int:
 	var failures := 0
 	var car := _body_at(world, 200.0, 0.6, 50.0)
@@ -77,7 +78,8 @@ func _pass_slots(world: RaceWorld) -> int:
 	if is_inf(ai._follow_speed) or absf(ai._avoid_lat - car.hit.lat) > 0.01:
 		print("FAIL pass: with both sides taken it aimed at %.2f (follow speed %.1f) instead of sitting behind" % [ai._avoid_lat, ai._follow_speed])
 		failures += 1
-	var from_left := _body_at(world, 200.0, -0.6, 50.0)
+	# Closing slowly: it could sit behind the slower car, so it holds its side.
+	var from_left := _body_at(world, 200.0, -0.6, 35.0)
 	ai = AIDriver.new(world.line, 1.0, 0.0, 0.0)
 	ai.think(from_left, [from_left, block], RaceWorld.TICK)
 	var side := ai._avoid_side
@@ -91,8 +93,20 @@ func _pass_slots(world: RaceWorld) -> int:
 	if ai._avoid_side != -side:
 		print("FAIL pass: still on side %.0f after its side stayed taken for %.1f s" % [ai._avoid_side, AIDriver.SIDE_SWITCH_DELAY])
 		failures += 1
+	# Closing fast on slow traffic: the side it chose is taken late, and it
+	# could not stop behind in time, so it takes the other side at once.
+	var fast := _body_at(world, 160.0, -0.6, 70.0)
+	var slow := _body_at(world, 200.0, 0.0, 25.0)
+	ai = AIDriver.new(world.line, 1.0, 0.0, 0.0)
+	ai.think(fast, [fast, slow], RaceWorld.TICK)
+	var fast_side := ai._avoid_side
+	var late := _body_at(world, 201.0, -3.0, 25.0)
+	ai.think(fast, [fast, slow, late], RaceWorld.TICK)
+	if fast_side >= 0.0 or ai._avoid_side != -fast_side:
+		print("FAIL pass: at 45 m/s closing, 40 m back, it stayed on side %.0f when that side was taken" % ai._avoid_side)
+		failures += 1
 	if failures == 0:
-		print("pass: takes the free side, follows when both sides are taken, and keeps its side through a brief block")
+		print("pass: takes the free side, follows when both sides are taken, keeps its side through a brief block, and switches at once when it must")
 	return failures
 
 

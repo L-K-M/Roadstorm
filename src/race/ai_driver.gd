@@ -37,8 +37,12 @@ var _side_blocked := 0.0
 const SLOT_BEHIND := 6.0
 const SLOT_AHEAD := 15.0
 ## Seconds the pass side must stay blocked before the car tries the other
-## side; switching at once made it weave behind two cars side by side.
+## side; switching at once made it weave behind two cars side by side. A car
+## that could not brake in time does not wait.
 const SIDE_SWITCH_DELAY := 0.4
+## Share of its full braking the AI counts on when judging whether it can
+## still sit behind a slower car.
+const BRAKE_MARGIN := 0.7
 ## Speed of a blocker that cannot be passed on either side, else INF.
 var _follow_speed := INF
 var _stuck := 0.0
@@ -165,7 +169,7 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 	var lat := _pass_slot(car, block, _avoid_side, best_gap, near, gaps)
 	if is_nan(lat):
 		_side_blocked += dt
-		if _side_blocked >= SIDE_SWITCH_DELAY:
+		if _side_blocked >= SIDE_SWITCH_DELAY or not _can_stop_behind(car, block, best_gap):
 			lat = _pass_slot(car, block, -_avoid_side, best_gap, near, gaps)
 			if not is_nan(lat):
 				_avoid_side = -_avoid_side
@@ -180,6 +184,16 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 	_avoid_lat = lat
 	_avoid_mix = move_toward(_avoid_mix, 1.0, dt * PASS_EASE)
 	_avoid_hold = PASS_HOLD
+
+
+## True when the car can slow to `block`'s speed in the `gap` (metres, centre
+## to centre) before running into it.
+func _can_stop_behind(car: CarBody, block: CarBody, gap: float) -> bool:
+	var closing := car.forward_speed - block.forward_speed
+	if closing <= 0.0:
+		return true
+	var room := gap - (car.spec.length + block.spec.length) * 0.5
+	return closing * closing / (2.0 * car.spec.brake * BRAKE_MARGIN) < room
 
 
 ## Lateral position beside `block` on `side`, or NAN when it is off the road
