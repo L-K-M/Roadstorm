@@ -60,8 +60,9 @@ func _deep_overlap(world: RaceWorld) -> int:
 
 ## A slower car ahead with another car beside it: the AI passes on the free
 ## side, sits behind the slower car when both sides are taken, keeps its
-## side while that side is only briefly taken instead of weaving, but
-## switches at once when it could not brake in time.
+## side while that side is only briefly taken instead of weaving (also when
+## already level with the slower car), but switches at once when it could
+## not brake in time.
 func _pass_slots(world: RaceWorld) -> int:
 	var failures := 0
 	var car := _body_at(world, 200.0, 0.6, 50.0)
@@ -92,6 +93,16 @@ func _pass_slots(world: RaceWorld) -> int:
 		ai.think(from_left, [from_left, block, in_slot], RaceWorld.TICK)
 	if ai._avoid_side != -side:
 		print("FAIL pass: still on side %.0f after its side stayed taken for %.1f s" % [ai._avoid_side, AIDriver.SIDE_SWITCH_DELAY])
+		failures += 1
+	# Already level with the slower car: braking cannot put it behind, and
+	# the other side lies across that car, so it holds its side and waits.
+	var level := _body_at(world, 212.0, -0.6, 31.0)
+	ai = AIDriver.new(world.line, 1.0, 0.0, 0.0)
+	ai.think(level, [level, block], RaceWorld.TICK)
+	var level_side := ai._avoid_side
+	ai.think(level, [level, block, in_slot], RaceWorld.TICK)
+	if level_side >= 0.0 or ai._avoid_side != level_side or is_inf(ai._follow_speed):
+		print("FAIL pass: level with the car it passes, side %.0f became %.0f (follow speed %.1f) the tick its side was taken" % [level_side, ai._avoid_side, ai._follow_speed])
 		failures += 1
 	# Closing fast on slow traffic: the side it chose is taken late, and it
 	# could not stop behind in time, so it takes the other side at once.
