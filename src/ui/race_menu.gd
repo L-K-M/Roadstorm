@@ -127,7 +127,7 @@ func _process(_delta: float) -> void:
 func _draw_board() -> void:
 	var c := _board
 	var size := c.size
-	var u := size.y / 720.0
+	var u := UiKit.draw_scale(size)
 	if world is CoastRun:
 		_draw_coast_board(c, size, u, world as CoastRun)
 		return

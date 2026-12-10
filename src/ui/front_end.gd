@@ -457,7 +457,7 @@ func _cycle_livery(d: int) -> void:
 func _on_draw() -> void:
 	var c := _draw
 	var size := c.size
-	var u := size.y / 720.0
+	var u := UiKit.draw_scale(size)
 	match page:
 		Page.TITLE:
 			_draw_logo(c, Vector2(size.x * 0.5, size.y * 0.36), u * 1.25, true)

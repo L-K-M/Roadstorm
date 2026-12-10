@@ -22,6 +22,8 @@ func _ready() -> void:
 	_vp.transparent_bg = true
 	_vp.msaa_3d = Viewport.MSAA_4X
 	add_child(_vp)
+	get_viewport().size_changed.connect(_fit_resolution)
+	_fit_resolution()
 	_vp.add_child(_pivot)
 	var disc := MeshBuilder.new()
 	var n := 24
@@ -61,3 +63,11 @@ func _process(delta: float) -> void:
 		return
 	_angle += delta * 0.6
 	_pivot.rotation.y = _angle
+
+
+## One texel per screen pixel: in arcade pixels mode the menu layer is
+## scaled down, so the car renders at the reduced size too instead of being
+## drawn at full size and shrunk.
+func _fit_resolution() -> void:
+	var k := get_global_transform_with_canvas().get_scale().y
+	stretch_shrink = maxi(1, roundi(1.0 / maxf(k, 0.01)))

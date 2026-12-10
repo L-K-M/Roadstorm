@@ -44,6 +44,13 @@ static func fit_layer(layer: CanvasLayer, root: Control) -> void:
 	refit.call()
 
 
+## Scale for menu artwork drawn on a canvas of `size` design pixels: 1 at
+## 1280x720 and on wider or taller screens, so it matches the controls
+## laid out by fit_layer, and smaller only if the canvas is.
+static func draw_scale(size: Vector2) -> float:
+	return minf(size.x / float(Game.BASE_SIZE.x), size.y / float(Game.BASE_SIZE.y))
+
+
 ## Heavy oblique face for numbers, headings and buttons.
 static func display_font() -> Font:
 	if _display == null:

@@ -7,12 +7,14 @@ extends Node
 
 
 func run(_args: PackedStringArray) -> int:
+	# Start from the normal screen whatever the saved settings say.
+	Game._apply_pixels(false)
 	var fe := FrontEnd.new()
 	add_child(fe)
 	await _frames(3)
 	var failures := 0
 
-	_click(fe._draw.get_global_rect().get_center())
+	_click(_on_screen(fe._draw, fe._draw.size * 0.5))
 	await _frames(1)
 	failures += _expect(fe.page == FrontEnd.Page.MAIN, "a click on the title opens the main menu")
 
@@ -25,11 +27,15 @@ func run(_args: PackedStringArray) -> int:
 	var car0 := fe._car_index
 	failures += _expect(fe._swatch_rects.size() >= 2, "the car page lays out colour swatches")
 	if fe._swatch_rects.size() >= 2:
-		_click(fe._swatch_rects[1].get_center())
+		_click(_on_screen(fe._draw, fe._swatch_rects[1].get_center()))
+		# The headless screen is square, taller than 16:9: the artwork must
+		# keep the design scale of the controls (swatches 36 px tall).
+		failures += _expect(absf(fe._swatch_rects[1].size.y - 36.0) < 0.5,
+			"menu artwork keeps the design scale on a screen taller than 16:9 (swatch %.0f px)" % fe._swatch_rects[1].size.y)
 		await _frames(1)
 		failures += _expect(fe._livery == 1, "a click on the second swatch picks that colour")
 	var manual := fe._manual
-	_click(fe._gearbox_rect.get_center())
+	_click(_on_screen(fe._draw, fe._gearbox_rect.get_center()))
 	await _frames(1)
 	failures += _expect(fe._manual != manual, "a click on the gearbox line switches the gearbox")
 	failures += await _press(fe, FrontEnd.Page.CAR, ">")
@@ -40,7 +46,7 @@ func run(_args: PackedStringArray) -> int:
 	failures += _expect(fe._course_buttons[0].pressed.is_connected(fe._start_race), "a course button starts the race")
 
 	fe._difficulty = 0
-	_click(fe._rivals_button.get_global_rect().get_center())
+	_click(_on_screen(fe._rivals_button, fe._rivals_button.size * 0.5))
 	await _frames(1)
 	failures += await _press(fe, FrontEnd.Page.COURSE, "BACK")
 	failures += _expect(fe.page == FrontEnd.Page.CAR, "BACK on the course page returns to the car page")
@@ -72,7 +78,7 @@ func run(_args: PackedStringArray) -> int:
 		await _frames(1)
 		var off := _off_screen(fe, p, screen)
 		failures += _expect(off.is_empty(), "page %d fits the arcade pixels screen%s" % [p, "" if off.is_empty() else " (off: %s)" % ", ".join(off)])
-	Game._apply_pixels(false)
+	Game._apply_pixels(bool(Game.settings.get("retro_pixels", false)))
 	root.content_scale_aspect = aspect
 
 	fe.queue_free()
@@ -109,9 +115,15 @@ func _press(fe: FrontEnd, page: int, text: String) -> int:
 	if b == null or not b.is_visible_in_tree():
 		print("FAIL: no %s button showing on page %d" % [text, page])
 		return 1
-	_click(b.get_global_rect().get_center())
+	_click(_on_screen(b, b.size * 0.5))
 	await _frames(1)
 	return 0
+
+
+## Where `local` (a point in `c`'s own coordinates) appears on the screen,
+## through any scaled menu layer.
+static func _on_screen(c: Control, local: Vector2) -> Vector2:
+	return c.get_global_transform_with_canvas() * local
 
 
 func _button(fe: FrontEnd, page: int, text: String) -> Button:
