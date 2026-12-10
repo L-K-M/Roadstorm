@@ -17,6 +17,8 @@ const CENTER_LINE := 0.13
 const TUNNEL_HEIGHT := 7.2
 const GRID_CELL := 40.0
 const END_TAPER := 180.0
+const BUILDINGS := ["villa", "chalet", "barn", "beach_hut", "lifeguard_tower", "hotel",
+	"church", "apartment_block", "tower", "lighthouse", "gas_station", "water_tower"]
 
 var path: RoadPath
 var theme: Dictionary
@@ -43,6 +45,8 @@ var _want_ground := true
 var _ground_mb: MeshBuilder
 ## Positions of obstacle road samples by grid cell.
 var _obstacle_grid := {}
+## Conservative XZ bounds of short pieces of pavement, indexed by cell.
+var _pavement := {}
 
 
 ## Builds and instantiates in one go (main thread).
@@ -200,6 +204,10 @@ func _cell(x: float, z: float) -> Vector2i:
 
 
 func _build_grid() -> void:
+	_pavement.clear()
+	_index_pavement(path)
+	for road: RoadPath in obstacles:
+		_index_pavement(road)
 	_obstacle_grid.clear()
 	for op: RoadPath in obstacles:
 		var j := 0
@@ -223,6 +231,40 @@ func _build_grid() -> void:
 		arr.push_back(i)
 		grid[c] = arr
 		i += 4
+
+
+func _index_pavement(road: RoadPath) -> void:
+	var sections := road.count if road.closed else road.count - 1
+	var prev := _pavement_edge(road, 0)
+	for i in range(0, sections, RING_STRIDE):
+		var next := _pavement_edge(road, road.wrap_index(mini(i + RING_STRIDE, sections)))
+		var rect := prev.merge(next)
+		var first := _cell(rect.position.x, rect.position.y)
+		var last := _cell(rect.end.x, rect.end.y)
+		for x in range(first.x, last.x + 1):
+			for z in range(first.y, last.y + 1):
+				var cell := Vector2i(x, z)
+				if not _pavement.has(cell):
+					_pavement[cell] = []
+				_pavement[cell].append(rect)
+		prev = next
+
+
+static func _pavement_edge(road: RoadPath, i: int) -> Rect2:
+	var center := Vector2(road.pos[i].x, road.pos[i].z)
+	var offset := Vector2(road.right_h[i].x, road.right_h[i].z) * (road.half_width[i] + KERB_WIDTH)
+	return Rect2(center - offset, offset * 2.0).abs()
+
+
+func _covers_pavement(bounds: Rect2) -> bool:
+	var first := _cell(bounds.position.x, bounds.position.y)
+	var last := _cell(bounds.end.x, bounds.end.y)
+	for x in range(first.x, last.x + 1):
+		for z in range(first.y, last.y + 1):
+			for piece: Rect2 in _pavement.get(Vector2i(x, z), []):
+				if bounds.intersects(piece, true):
+					return true
+	return false
 
 
 func _distance_to_obstacle(p: Vector3) -> float:
@@ -868,9 +910,26 @@ func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerat
 		# Rails run along the road.
 		basis = Basis(Vector3.UP.cross(fw).normalized(), Vector3.UP, fw)
 	var mb := chunks[r / CHUNK_RINGS]
-	mb.xform = Transform3D(basis, p)
-	_emit_prop(mb, kind, prng)
-	mb.xform = Transform3D.IDENTITY
+	_place_prop(mb, kind, prng, Transform3D(basis, p))
+
+
+func _place_prop(chunk: MeshBuilder, kind: String, prng: RandomNumberGenerator, xf: Transform3D) -> void:
+	if kind not in BUILDINGS:
+		chunk.xform = xf
+		_emit_prop(chunk, kind, prng)
+		chunk.xform = Transform3D.IDENTITY
+		return
+	# Build once so clearance includes the actual seeded dimensions, roof
+	# overhangs, rotation and scale. Rejected draws still consume their RNG.
+	var building := MeshBuilder.new()
+	building.xform = xf
+	_emit_prop(building, kind, prng)
+	var p := building.verts[0]
+	var bounds := Rect2(Vector2(p.x, p.z), Vector2.ZERO)
+	for v in building.verts:
+		bounds = bounds.expand(Vector2(v.x, v.z))
+	if not _covers_pavement(bounds):
+		chunk.append(building)
 
 
 func _emit_prop(mb: MeshBuilder, kind: String, prng: RandomNumberGenerator) -> void:
@@ -1033,8 +1092,7 @@ func _place_landmarks() -> void:
 				var to_road := -path.right_h[i] * side
 				var sc := float(lm.get("scale", 1.0))
 				var basis := Basis(Vector3.UP.cross(to_road).normalized(), Vector3.UP, to_road).scaled(Vector3(sc, sc, sc))
-				mb.xform = Transform3D(basis, p)
-				_emit_prop(mb, kind, lrng)
+				_place_prop(mb, kind, lrng, Transform3D(basis, p))
 		mb.xform = Transform3D.IDENTITY
 
 
