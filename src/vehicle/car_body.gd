@@ -1,0 +1,561 @@
+class_name CarBody
+extends RefCounted
+## Arcade car simulation, stepped at a fixed rate.
+##
+## The model is deliberately not a rigid body. Heading and velocity are
+## separate: steering turns the heading at a speed-limited yaw rate, and tyre
+## grip pulls the velocity back in line with the heading at a limited lateral
+## acceleration. Plenty of grip means the car carves; reduced grip (drifting,
+## sand) lets the velocity lag and the car slides. The road surface supplies
+## height and tilt; barriers at the edge of the drivable area push the car
+## back and scrub speed according to the impact angle.
+
+enum Surface { ROAD, KERB, SHOULDER, OFFROAD }
+
+const GRAVITY := 22.0
+const KERB_WIDTH := 1.3
+const AIR_THRESHOLD := 0.14
+## How much faster than the surface slope implies the car may rise or sink
+## while following the ground. A seam or step in the surface is absorbed by
+## the snap instead of becoming a launch.
+const GROUND_VY_MARGIN := 3.0
+const REVERSE_DELAY := 0.3
+const REVERSE_MAX := 9.0
+const IDLE_RPM := 900.0
+const REDLINE_RPM := 7600.0
+const SHIFT_TIME := 0.16
+## Yaw correction per radian of slip while gripping, 1/s.
+const GRIP_STABILITY := 3.0
+const DRIFT_CARRY_SCALE := 0.7
+
+class Controls:
+	extends RefCounted
+	var steer := 0.0
+	var throttle := 0.0
+	var brake := 0.0
+	var handbrake := false
+	var shift_up := false
+	var shift_down := false
+	## Steering already smoothed by the input source (analog sticks, AI).
+	var analog := false
+
+	func clear() -> void:
+		steer = 0.0
+		throttle = 0.0
+		brake = 0.0
+		handbrake = false
+		shift_up = false
+		shift_down = false
+
+
+var spec: CarSpec
+var manual := false
+
+var pos := Vector3.ZERO
+var heading := 0.0
+var vel := Vector3.ZERO
+var yaw_rate := 0.0
+var grounded := true
+var gear := 1
+var rpm := IDLE_RPM
+var steer := 0.0
+var throttle := 0.0
+var brake := 0.0
+var drifting := false
+var drift_dir := 0.0
+var slip := 0.0
+var surface := Surface.ROAD
+var up := Vector3.UP
+var road_index := -1
+var hit := RoadPath.Hit.new()
+## Strength of the latest barrier impact (m/s into the wall), cleared each tick.
+var impact := 0.0
+var impact_point := Vector3.ZERO
+## 0..1 while scraping along a barrier.
+var scraping := 0.0
+var landing := 0.0
+var wheel_spin := 0.0
+var body_roll := 0.0
+var body_pitch := 0.0
+var shift_timer := 0.0
+var air_time := 0.0
+var speed := 0.0
+var forward_speed := 0.0
+var lateral_speed := 0.0
+## Seconds the car has been nearly stopped against something.
+var stuck_time := 0.0
+## Whether a quick brake stab while steering starts a drift. Off for AI and
+## traffic, whose braking in corners is not meant as a drift request.
+var brake_drift := true
+
+var _stop_time := 0.0
+var _brake_hold := 0.0
+var _brake_tap_ready := false
+var _drift_calm := 0.0
+var _drift_age := 0.0
+var _vy := 0.0
+
+
+func setup(p_spec: CarSpec, transform: Transform3D, path: RoadPath) -> void:
+	spec = p_spec
+	pos = transform.origin
+	var f := -transform.basis.z
+	heading = atan2(f.x, -f.z)
+	vel = Vector3.ZERO
+	road_index = path.project(pos, -1, hit)
+	pos.y = hit.height
+	up = hit.up
+	gear = 1
+	rpm = IDLE_RPM
+
+
+func forward() -> Vector3:
+	return Vector3(sin(heading), 0.0, -cos(heading))
+
+
+func right() -> Vector3:
+	return Vector3(cos(heading), 0.0, sin(heading))
+
+
+func max_gear() -> int:
+	return spec.gears
+
+
+## Speed at which gear `g` hits the limiter.
+func gear_top(g: int) -> float:
+	var n := float(spec.gears)
+	return spec.top_speed * 1.04 * pow(float(g) / n, 0.78)
+
+
+func step(dt: float, c: Controls, path: RoadPath) -> void:
+	impact = 0.0
+	landing = 0.0
+	scraping = maxf(scraping - dt * 4.0, 0.0)
+	var fwd := forward()
+	var rgt := right()
+	var v_f := vel.x * fwd.x + vel.z * fwd.z
+	var v_l := vel.x * rgt.x + vel.z * rgt.z
+	speed = Vector2(vel.x, vel.z).length()
+
+	# Steering: digital input ramps in, and centres faster than it turns.
+	var target := clampf(c.steer, -1.0, 1.0)
+	if c.analog:
+		steer = move_toward(steer, target, dt * 8.0)
+	else:
+		var ramp := lerpf(3.4, 2.1, clampf(speed / 60.0, 0.0, 1.0))
+		if absf(target) < absf(steer) or signf(target) != signf(steer):
+			ramp = 6.0
+		steer = move_toward(steer, target, ramp * dt)
+	throttle = c.throttle
+	brake = c.brake
+
+	# Surface under the car.
+	road_index = path.project(pos, road_index, hit)
+	var alat := absf(hit.lat)
+	var grip_mul := 1.0
+	var drag_extra := 0.0
+	if alat <= hit.half_width + 0.3:
+		surface = Surface.ROAD
+	elif alat <= hit.half_width + KERB_WIDTH:
+		surface = Surface.KERB
+		grip_mul = 0.95
+	else:
+		surface = Surface.SHOULDER
+		grip_mul = 0.72
+		drag_extra = 0.035 * speed + 1.5
+
+	_update_gearbox(dt, c, v_f)
+
+	# Longitudinal forces.
+	var a := 0.0
+	if gear > 0:
+		a += throttle * (_drive_accel(v_f) + _resistance(v_f))
+		if brake > 0.0 and v_f > 0.2:
+			a -= brake * spec.brake
+	else:
+		# Reverse: the brake pedal drives backwards, throttle stops.
+		if brake > 0.0 and v_f > -REVERSE_MAX:
+			a -= brake * 5.0
+		if throttle > 0.0 and v_f < -0.2:
+			a += throttle * spec.brake
+	if c.handbrake and absf(v_f) > 0.5:
+		a -= signf(v_f) * 4.0
+	# Air drag and rolling resistance. Full throttle cancels them (see
+	# _drive_accel), so top speed is exactly spec.top_speed on the flat.
+	a -= _resistance(v_f)
+	a -= signf(v_f) * drag_extra
+	# Gravity along the slope (horizontal approximation).
+	if grounded and absf(hit.up.y) > 0.3:
+		var dh := -(hit.up.x * fwd.x + hit.up.z * fwd.z) / hit.up.y
+		a -= GRAVITY * 0.45 * dh
+	var new_vf := v_f + a * dt
+	# Braking and drag never reverse the direction of travel by themselves.
+	if gear > 0 and v_f >= 0.0 and new_vf < 0.0 and throttle <= 0.0:
+		new_vf = 0.0
+	if gear < 0 and v_f <= 0.0 and new_vf > 0.0:
+		new_vf = 0.0
+	v_f = new_vf
+
+	# Yaw. Full lock asks for slightly more than the tyres can give at speed,
+	# so steering stays proportional at every speed instead of saturating.
+	var a_lat := spec.grip * grip_mul
+	var speed_ref := maxf(absf(v_f), 6.0)
+	var kin_max := absf(v_f) * tan(deg_to_rad(spec.steer_low)) / spec.wheelbase
+	var authority := minf(kin_max, a_lat * 1.25 / speed_ref)
+	var yaw_target := steer * authority * signf(v_f)
+	var yaw_limit := a_lat * 1.12 / speed_ref
+	var response := spec.yaw_response
+	var nose := atan2(-v_l, maxf(absf(v_f), 1.0))
+	_update_drift(dt, c, v_f, nose)
+	var drift_lat := a_lat
+	if drifting:
+		var into := steer * drift_dir
+		# The angle follows the stick: steer into the turn to hold or widen
+		# the drift, centre the stick to let it straighten out.
+		var angle := spec.drift_angle * clampf(0.15 + 1.05 * into, 0.0, 1.25)
+		if c.handbrake:
+			angle *= 1.3
+		var desired := drift_dir * deg_to_rad(angle)
+		drift_lat = a_lat * spec.drift_grip * clampf(0.78 + 0.32 * into, 0.45, 1.1)
+		var omega_path := drift_dir * drift_lat / speed_ref
+		yaw_target = omega_path + 4.5 * (desired - nose)
+		response *= 0.8
+	else:
+		yaw_target = clampf(yaw_target, -yaw_limit, yaw_limit)
+		# Gripping: the nose leads the velocity by a few degrees at the
+		# limit; this keeps that slip angle bounded instead of building up.
+		yaw_target -= nose * GRIP_STABILITY
+	if not grounded:
+		yaw_target = yaw_rate
+	yaw_rate = lerpf(yaw_rate, yaw_target, 1.0 - exp(-response * dt))
+	# World velocity before the car rotates: the body turns, the velocity
+	# does not, and only the tyres pull it back in line below.
+	var hv := fwd * v_f + rgt * v_l
+	heading = wrapf(heading + yaw_rate * dt, -PI, PI)
+
+	fwd = forward()
+	rgt = right()
+	v_f = hv.x * fwd.x + hv.z * fwd.z
+	v_l = hv.x * rgt.x + hv.z * rgt.z
+	if grounded:
+		var lat_grip := drift_lat
+		if c.handbrake:
+			lat_grip *= 0.6
+		var before := absf(v_l)
+		v_l = move_toward(v_l, 0.0, lat_grip * dt)
+		var removed := before - absf(v_l)
+		if drifting and v_f > 0.0:
+			# Part of the scrubbed sideways speed carries on forward, so a
+			# drift costs little speed; never more than driving straight.
+			v_f += removed * spec.drift_carry * DRIFT_CARRY_SCALE
+		# Tyre scrub while sliding.
+		v_f -= signf(v_f) * absf(v_l) * 0.25 * dt
+	vel = Vector3(fwd.x * v_f + rgt.x * v_l, 0.0, fwd.z * v_f + rgt.z * v_l)
+	forward_speed = v_f
+	lateral_speed = v_l
+	slip = atan2(-v_l, maxf(absf(v_f), 1.0))
+
+	# Move horizontally, then settle onto the surface.
+	var old_y := pos.y
+	pos.x += vel.x * dt
+	pos.z += vel.z * dt
+	road_index = path.project(pos, road_index, hit)
+	var ground := hit.height
+	var y_pred := old_y + _vy * dt - GRAVITY * dt * dt
+	if grounded:
+		if y_pred > ground + AIR_THRESHOLD and _vy > 2.0:
+			grounded = false
+			air_time = 0.0
+		else:
+			pos.y = ground
+			var slope_vy := _surface_vy()
+			_vy = clampf((ground - old_y) / dt, slope_vy - GROUND_VY_MARGIN, slope_vy + GROUND_VY_MARGIN)
+	if not grounded:
+		_vy -= GRAVITY * dt
+		pos.y = old_y + _vy * dt
+		air_time += dt
+		if pos.y <= ground:
+			landing = clampf(-_vy / 12.0, 0.0, 1.0)
+			pos.y = ground
+			grounded = true
+			_vy = 0.0
+	up = up.lerp(hit.up, 1.0 - exp(-12.0 * dt)).normalized() if grounded else up
+
+	_resolve_barriers()
+
+	# Visual body motion.
+	var roll_target := clampf(-yaw_rate * speed * 0.0042 - v_l * 0.012, -0.12, 0.12)
+	var pitch_target := clampf(a * -0.006, -0.07, 0.07)
+	body_roll = lerpf(body_roll, roll_target, 1.0 - exp(-8.0 * dt))
+	body_pitch = lerpf(body_pitch, pitch_target, 1.0 - exp(-6.0 * dt))
+	wheel_spin = wrapf(wheel_spin + v_f / 0.34 * dt, -TAU * 100.0, TAU * 100.0)
+	speed = Vector2(vel.x, vel.z).length()
+	if speed < 1.0 and (throttle > 0.5 or brake > 0.5):
+		stuck_time += dt
+	else:
+		stuck_time = 0.0
+
+
+func _resistance(v_f: float) -> float:
+	return 0.0004 * v_f * absf(v_f) + signf(v_f) * 0.25
+
+
+func _drive_accel(v_f: float) -> float:
+	var x := clampf(v_f / spec.top_speed, 0.0, 1.2)
+	var base := spec.accel * maxf(1.0 - pow(x, spec.accel_curve), 0.0)
+	if shift_timer > 0.0:
+		base *= 0.25
+	if manual:
+		# Lugging in too high a gear, and the limiter in too low a gear.
+		var top := gear_top(gear)
+		var r := clampf(absf(v_f) / top, 0.0, 1.0)
+		if r > 0.995:
+			return 0.0
+		if gear > 1 and r < 0.42:
+			base *= lerpf(0.35, 1.0, r / 0.42)
+		elif r > 0.6:
+			# Revving out in a lower gear pulls a little harder.
+			base *= 1.0 + (r - 0.6) * 0.15 * float(spec.gears - gear)
+	return base
+
+
+func _update_gearbox(dt: float, c: Controls, v_f: float) -> void:
+	shift_timer = maxf(shift_timer - dt, 0.0)
+	# Reverse engagement: hold the brake while stopped.
+	if gear > 0:
+		if absf(v_f) < 0.6 and c.brake > 0.5 and c.throttle < 0.1:
+			_stop_time += dt
+			if _stop_time > REVERSE_DELAY:
+				gear = -1
+				_stop_time = 0.0
+		else:
+			_stop_time = 0.0
+	elif c.throttle > 0.1 and v_f > -1.0:
+		gear = 1
+	if gear > 0:
+		if manual:
+			if c.shift_up and gear < spec.gears:
+				gear += 1
+				shift_timer = SHIFT_TIME
+			elif c.shift_down and gear > 1:
+				gear -= 1
+				shift_timer = SHIFT_TIME * 0.5
+		else:
+			var r := absf(v_f) / gear_top(gear)
+			if r > 0.93 and gear < spec.gears and shift_timer <= 0.0:
+				gear += 1
+				shift_timer = SHIFT_TIME
+			elif gear > 1 and absf(v_f) / gear_top(gear - 1) < 0.72 and shift_timer <= 0.0:
+				gear -= 1
+				shift_timer = SHIFT_TIME * 0.5
+	var ratio := 0.0
+	if gear > 0:
+		ratio = clampf(absf(v_f) / gear_top(gear), 0.0, 1.0)
+	else:
+		ratio = clampf(absf(v_f) / REVERSE_MAX, 0.0, 1.0)
+	var target_rpm := lerpf(IDLE_RPM + 900.0, REDLINE_RPM, ratio)
+	if absf(v_f) < 2.0:
+		target_rpm = lerpf(IDLE_RPM, 4200.0, throttle)
+	if not grounded:
+		target_rpm = lerpf(target_rpm, REDLINE_RPM, throttle * 0.6)
+	if drifting and throttle > 0.5:
+		target_rpm = minf(target_rpm + 900.0, REDLINE_RPM)
+	rpm = lerpf(rpm, target_rpm, 1.0 - exp(-14.0 * dt))
+
+
+func _update_drift(dt: float, c: Controls, v_f: float, nose: float) -> void:
+	var spd := absf(v_f)
+	if not drifting:
+		# Brake tap: a short stab of the brake while steering hard at speed.
+		if c.brake > 0.5 and brake_drift:
+			_brake_hold += dt
+			_brake_tap_ready = _brake_hold < 0.45 and spd > 26.0 and absf(steer) > 0.45
+		else:
+			if _brake_tap_ready and absf(steer) > 0.4 and spd > 22.0:
+				_start_drift(signf(steer))
+			_brake_hold = 0.0
+			_brake_tap_ready = false
+		if c.handbrake and spd > 12.0 and absf(steer) > 0.2 and grounded:
+			_start_drift(signf(steer))
+		return
+	_drift_age += dt
+	var angle_deg := rad_to_deg(nose * drift_dir)
+	var counter := steer * drift_dir < -0.5
+	if (angle_deg < 6.0 and _drift_age > 0.4) or counter:
+		_drift_calm += dt
+	else:
+		_drift_calm = 0.0
+	if spd < 11.0 or _drift_calm > 0.3 or angle_deg < -10.0:
+		drifting = false
+	elif c.brake > 0.7 and c.throttle < 0.1 and _drift_age > 0.5:
+		drifting = false
+
+
+func _start_drift(dir: float) -> void:
+	if dir == 0.0:
+		return
+	drifting = true
+	drift_dir = dir
+	_drift_age = 0.0
+	_drift_calm = 0.0
+	yaw_rate += dir * 0.6
+
+
+## Vertical speed of a point moving with the car's horizontal velocity over
+## the (banked, sloped) surface plane under it.
+func _surface_vy() -> float:
+	var n := hit.up
+	if n.y < 0.2:
+		return 0.0
+	return -(n.x * vel.x + n.z * vel.z) / n.y
+
+
+func _resolve_barriers() -> void:
+	var half := spec.width * 0.5
+	var lim_r := hit.wall_r - half
+	var lim_l := -(hit.wall_l - half)
+	var n := Vector3.ZERO
+	var pen := 0.0
+	if hit.lat > lim_r:
+		n = hit.right_h
+		pen = hit.lat - lim_r
+	elif hit.lat < lim_l:
+		n = -hit.right_h
+		pen = lim_l - hit.lat
+	else:
+		return
+	barrier_contact(n, pen, hit.fwd)
+
+
+## Answers a barrier hit: moves the car `pen` metres back out along `n` (the
+## horizontal direction into the barrier), bounces and scrubs the speed into
+## it, and turns the nose toward `along` (the barrier's direction). A zero
+## `along` is a head-on hit on the end of a barrier: the car stops against
+## it, without a bounce, and keeps its heading.
+func barrier_contact(n: Vector3, pen: float, along: Vector3) -> void:
+	pos -= n * pen
+	var vn := vel.dot(n)
+	if vn <= 0.0:
+		return
+	var spd := maxf(Vector2(vel.x, vel.z).length(), 0.1)
+	var angle := vn / spd
+	# Remove the normal component with a small bounce, and scrub along the wall.
+	vel -= n * vn * (1.0 if along == Vector3.ZERO else 1.3)
+	var scrub := clampf(angle * 1.1, 0.02, 0.85)
+	vel *= 1.0 - scrub
+	impact = vn
+	# The point of the body's outline that meets the barrier.
+	var reach := absf(n.dot(forward())) * spec.length * 0.5 + absf(n.dot(right())) * spec.width * 0.5
+	impact_point = pos + n * reach
+	scraping = 1.0
+	if along == Vector3.ZERO:
+		yaw_rate *= 0.5
+		return
+	# Turn the nose to run along the barrier.
+	var along_h := atan2(along.x, -along.z)
+	var fwd_dot := forward().dot(Vector3(along.x, 0.0, along.z).normalized())
+	if fwd_dot < 0.0:
+		along_h = wrapf(along_h + PI, -PI, PI)
+	var diff := wrapf(along_h - heading, -PI, PI)
+	heading = wrapf(heading + diff * clampf(angle * 1.4, 0.05, 0.6), -PI, PI)
+	yaw_rate *= 0.5
+	if vn > 7.0:
+		drifting = false
+
+
+func transform() -> Transform3D:
+	var fwd := forward()
+	var u := up
+	var r := fwd.cross(u).normalized()
+	var f := u.cross(r).normalized()
+	var b := Basis(r, u, -f)
+	b = b * Basis(Vector3.FORWARD, body_roll) * Basis(Vector3.RIGHT, body_pitch)
+	return Transform3D(b, pos)
+
+
+## Fraction of the rev range, for gauges and sound.
+func rpm_ratio() -> float:
+	return clampf((rpm - IDLE_RPM) / (REDLINE_RPM - IDLE_RPM), 0.0, 1.0)
+
+
+## Pushes this car and `other` apart and exchanges momentum.
+## Resolves contact with another vehicle. Each body is a capsule along its
+## heading (radius half the width, ends at the bumpers), so long trucks and
+## short hatchbacks both collide where they look solid. Returns the closing
+## speed of the impact (0 without contact).
+func collide(other: CarBody) -> float:
+	var d := other.pos - pos
+	var reach := (spec.length + other.spec.length) * 0.5 + 0.5
+	if d.x * d.x + d.z * d.z > reach * reach:
+		return 0.0
+	var ra := spec.width * 0.5
+	var rb := other.spec.width * 0.5
+	var fa := forward() * maxf(spec.length * 0.5 - ra, 0.0)
+	var fb := other.forward() * maxf(other.spec.length * 0.5 - rb, 0.0)
+	var pair := _closest_on_segments(
+		Vector2(pos.x - fa.x, pos.z - fa.z), Vector2(pos.x + fa.x, pos.z + fa.z),
+		Vector2(other.pos.x - fb.x, other.pos.z - fb.z), Vector2(other.pos.x + fb.x, other.pos.z + fb.z))
+	var delta: Vector2 = pair[1] - pair[0]
+	var sep := delta.length()
+	var r := ra + rb
+	if sep >= r:
+		return 0.0
+	var nrm := Vector3(delta.x, 0.0, delta.y)
+	if sep > 1e-4:
+		nrm /= sep
+	else:
+		# The centre lines cross (a deep overlap, or a car placed on another):
+		# push apart along the line between the centres.
+		nrm = Vector3(d.x, 0.0, d.z)
+		nrm = nrm.normalized() if nrm.length_squared() > 1e-6 else right()
+	var overlap := r - sep
+	var wa := other.spec.mass / (spec.mass + other.spec.mass)
+	var wb := 1.0 - wa
+	pos -= nrm * overlap * wa
+	other.pos += nrm * overlap * wb
+	var rel := (other.vel - vel).dot(nrm)
+	if rel >= 0.0:
+		return 0.0
+	var j := -rel * 1.25
+	vel -= nrm * j * wa
+	other.vel += nrm * j * wb
+	# A small spin, so bumps feel physical.
+	var side_a := right().dot(nrm)
+	var side_b := other.right().dot(-nrm)
+	yaw_rate -= side_a * j * wa * 0.05
+	other.yaw_rate -= side_b * j * wb * 0.05
+	return -rel
+
+
+## Closest points between segments p1-q1 and p2-q2 (Ericson, Real-Time
+## Collision Detection 5.1.9). Returns [point on first, point on second].
+static func _closest_on_segments(p1: Vector2, q1: Vector2, p2: Vector2, q2: Vector2) -> Array:
+	var d1 := q1 - p1
+	var d2 := q2 - p2
+	var r := p1 - p2
+	var a := d1.dot(d1)
+	var e := d2.dot(d2)
+	var f := d2.dot(r)
+	var s := 0.0
+	var t := 0.0
+	if a <= 1e-6 and e <= 1e-6:
+		return [p1, p2]
+	if a <= 1e-6:
+		t = clampf(f / e, 0.0, 1.0)
+	else:
+		var c := d1.dot(r)
+		if e <= 1e-6:
+			s = clampf(-c / a, 0.0, 1.0)
+		else:
+			var b := d1.dot(d2)
+			var denom := a * e - b * b
+			if denom > 1e-6:
+				s = clampf((b * f - c * e) / denom, 0.0, 1.0)
+			t = (b * s + f) / e
+			if t < 0.0:
+				t = 0.0
+				s = clampf(-c / a, 0.0, 1.0)
+			elif t > 1.0:
+				t = 1.0
+				s = clampf((b - c) / a, 0.0, 1.0)
+	return [p1 + d1 * s, p2 + d2 * t]

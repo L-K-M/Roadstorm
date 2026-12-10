@@ -3,48 +3,106 @@
 > [!IMPORTANT]
 > LLM disclosure: This codebase was written with substantial help from large language models: AI coding agents working from the [`AGENTS.md`](AGENTS.md) brief in this repo.
 
-**Latest release:** none yet. Packaging and publication are planned for M9.
+An original arcade racer in the style of early-90s flat-shaded polygon
+games: untextured, brightly coloured roads and scenery, a chase camera low
+behind the car, generous drifting and a clock that is always running out.
 
-An original, colorful arcade racer inspired by the energy of early polygonal racing games: generous drifting, memorable roads, lively scenery, assertive opponents, and four-player local split-screen.
+**Latest release:** none yet.
 
-The development build has six circuits, twelve cars, a tutorial,
-Practice, Quick Race, Time Attack with local ghosts, and Arcade Rush.
-Save a profile to play Coastal and Highlands Career cups or equip
-Garage upgrades. The local lobby supports up to four players. All four
-Local Cup schedules are available with Stock loaners or the selected
-saved profile's Garage cars. Current opponents use Classic AI.
+## Modes
 
-The macOS development package has passed native headless and windowed
-launch. See [current status](docs/STATUS.md) for verification and
-remaining release gates.
+- **Coast Run**: one long drive against the clock through traffic. Five
+  levels of stages form a pyramid; every stage ends at a fork and the road
+  you take decides the next stage, so there are five different goals.
+  Checkpoints add time.
+- **Circuit Race**: 1, 3 or 5 laps against seven rivals on Palm Bay,
+  Red Rock, Alpine Ring or Neon City.
+- **Time Trial**: three laps alone, with best laps saved per course and car.
 
-## Implementation execution
+Four cars (wedge, hatchback, muscle car and roadster) with automatic or
+manual gearboxes and four colour schemes each.
 
-To start or resume the full build, follow [plan/IMPLEMENTATION.md](plan/IMPLEMENTATION.md). The coordinator delegates to permitted helper routes (LongCat 2.5 and Step 5 Preview through pi, plus available free/quota workers such as SWE 2.1 through the local Devin CLI) and obtains two independent checkpoint reviews by different permitted models at regular checkpoints.
+## Controls
 
-## Implementation documents
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Accelerate | Up, W | A, right trigger |
+| Brake, reverse when stopped | Down, S | X, left trigger |
+| Steer | Left/Right, A/D | Left stick, d-pad |
+| Handbrake (drift) | Space | B |
+| Shift up / down (manual) | E, Shift / Q, Ctrl | RB / LB |
+| Change view | C | Y |
+| Pause | Esc, P | Start |
 
-- [Implementation plan and milestones](PLAN.md) — launch scope, delivery order, acceptance gates, agent workflow, and release requirements.
-- [Game design](docs/GAME_DESIGN.md) — driving, races, opponents, courses, cars, progression, multiplayer, and accessibility.
-- [Technical design](docs/TECHNICAL_DESIGN.md) — engine, architecture, data contracts, content tools, performance, testing, and exports.
-- [Opponent AI](docs/OPPONENT_AI.md) — traditional racers, learned Roadstormers, offline training, fairness, and evaluation.
-- [Asset production and licensing](docs/ASSET_PRODUCTION.md) — original geometry, graphics, sound, music, provenance, and public-domain policy.
-- [Benchmarks and acceptance contracts](docs/BENCHMARKS.md) — reference drivers, fixtures, measurable AI/handling gates, performance evidence, and experience review.
-- [Review responses](docs/REVIEW_RESPONSE.md) — dispositions of the ten initial reviews and resulting plan changes.
+To drift, turn in and tap the handbrake, or stab the brake briefly while
+steering hard at speed. Keep the stick pointed into the turn to hold the
+drift; centre it to straighten out.
 
-Project-specific implementation and creative production use LLM agents.
-Existing engines and tools remain third-party infrastructure. The development
-engine is pinned to Godot 4.7.2 with typed GDScript; the toolchain decision and
-its current verification limits are recorded in [M0.1 evidence](docs/evidence/m01-pin-decision-20261127.md).
+## Running from source
 
-## Independent plan reviews
+The project uses Godot `4.7.2.stable` (GL Compatibility renderer, typed
+GDScript). Open the folder in the editor, or run:
 
-Historical plan reviewers followed [REVIEW_PROMPT.md](REVIEW_PROMPT.md).
-Implementation checkpoint reviewers follow [plan/IMPLEMENTATION.md](plan/IMPLEMENTATION.md):
-they review independently, and the coordinator integrates their reports.
+```sh
+godot --path .                       # title screen
+godot --path . -- --coast            # straight into a Coast Run
+godot --path . -- --race=red_rock    # straight into a circuit race
+godot --path . -- --pixels           # try the arcade pixels option
+```
+
+The Options menu has music and effects volume, speed units, fullscreen,
+anti-aliasing and arcade pixels (640x360 with hard pixel edges).
+
+## Checks
+
+```sh
+tools/ci/run_checks.sh           # import, compile, all headless suites
+tools/ci/run_checks.sh --quick   # one circuit and one Coast Run route
+```
+
+The suites live in `tests/` and run through the game's entry point
+(`godot --headless --path . -- --test=<name>`):
+
+- `compile_all` loads every script.
+- `handling` measures acceleration, steering, turning circle and drifts.
+- `input_drive` drives the player car through the input actions.
+- `stage_joins` lays out every Coast Run stage and checks that each road
+  continues its parent's surface at the fork without a step, and that the
+  two roads out of a fork never cross or come back over their parent.
+- `race_rules` checks that backing over the line never counts a lap, that
+  overlapping cars always separate, and that an AI car passes only where
+  there is room, without weaving.
+- `menu_flow` clicks through the title, car, course and Coast Run pages and
+  back again, and checks that every page fits the screen in arcade pixels.
+- `coast_edges` runs the clock out on the tick of a fork or the goal and
+  before a fork, and drives the player and traffic at the divider in the
+  middle of a fork.
+- `fork_ground` drives through forks and checks that nothing from the
+  stage behind or the road not taken lies over the chosen road.
+- `race_sim [track] [laps]` races eight AI cars and fails if one does not
+  finish.
+- `coast_sim [routes]` drives Coast Run routes (for example `LLLL,RRRR`) on
+  autopilot and fails if a route misses its goal or a car leaves the road.
+
+CI runs the same script on the pinned official Godot editor after
+verifying its digest, and builds the Linux and Windows packages.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `src/core` | Settings, records, screen changes, input bindings |
+| `src/vehicle` | Car physics (`car_body.gd`), car specs, mesh models |
+| `src/track` | Road paths, circuits, Coast Run stages, themes, scenery |
+| `src/render` | Flat-shading material, sky, mesh builder |
+| `src/race` | Race and Coast Run controllers, AI, traffic, cameras, audio |
+| `src/ui` | Menus, HUD, maps, results |
+| `src/dev` | Course preview, prop gallery and performance log tools |
+| `tests` | Headless suites |
+| `tools/ci` | Check script and verified engine download |
 
 ## License
 
-The existing [LICENSE](LICENSE) is the Unlicense. The production plan retains it for original code, scripts, game data, and documentation, and specifies CC0 for original art and audio. Engine and dependency licenses retain their own terms and notices. See the [asset and licensing plan](docs/ASSET_PRODUCTION.md#license-scope).
-
-AI labeling: the provider terms for the LLM routes used to author this project require AI-generated content to be labeled when distributed and prohibit removing or altering provider-embedded identifiers. The standing disclosure at the top of this file is that label; provider-embedded identifiers are kept intact. The exact clauses and the fulfillment record are in [`licenses/README.md`](licenses/README.md#ai-generated-content-labeling) and [`docs/evidence/oi-02-03-resolution-20261128.md`](docs/evidence/oi-02-03-resolution-20261128.md).
+Original code is released under the [Unlicense](LICENSE); original art,
+audio and the UI font are CC0. Godot and its components keep their own
+licenses; see [`licenses/README.md`](licenses/README.md).

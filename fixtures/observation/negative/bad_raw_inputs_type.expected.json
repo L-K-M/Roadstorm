@@ -1,8 +1,0 @@
-{
-  "expected_failures": [
-    {
-      "code": "type",
-      "path": "records.0.raw_inputs.0"
-    }
-  ]
-}

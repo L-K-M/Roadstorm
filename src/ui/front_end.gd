@@ -1,0 +1,610 @@
+class_name FrontEnd
+extends Node
+## Title screen and menus over a live AI race. Pages: title, main, car
+## select, course select, the Coast Run route and options. Every page works with keyboard and
+## gamepad; ui_cancel goes back one page.
+
+enum Page { TITLE, MAIN, CAR, COURSE, COAST, OPTIONS }
+
+var page := Page.TITLE
+var backdrop: RaceWorld
+var _ui: Control
+var _draw: Control
+var _pages := {}
+var _time := 0.0
+var _showroom: Showroom
+var _car_ids: PackedStringArray
+var _car_index := 0
+var _livery := 0
+var _course_index := 0
+var _laps := 3
+var _difficulty := 1
+var _manual := false
+var _mode := "circuit"
+var _course_buttons: Array = []
+var _option_rows: Array = []
+var _coast_start: Button
+var _laps_button: Button
+var _rivals_button: Button
+var _course_back: Button
+var _clock_button: Button
+## Where the car page drew its colour swatches and gearbox line, for clicks.
+var _swatch_rects: Array[Rect2] = []
+var _gearbox_rect := Rect2()
+var _sfx: MenuSfx
+var _paths := {}
+
+
+func _ready() -> void:
+	_car_ids = CarLibrary.ids()
+	_car_index = maxi(_car_ids.find(String(Game.settings.car)), 0)
+	_livery = int(Game.settings.livery)
+	_manual = bool(Game.settings.manual)
+	_difficulty = int(Game.settings.difficulty)
+	_course_index = maxi(TrackLibrary.ids().find(String(Game.settings.track)), 0)
+	var attract_track := TrackLibrary.ids()[_course_index]
+	Game.session = {"mode": "circuit", "track": attract_track, "car": _car_ids[_car_index], "livery": 0,
+		"manual": false, "laps": 99, "difficulty": 2, "opponents": 7}
+	backdrop = RaceWorld.new()
+	backdrop.attract = true
+	add_child(backdrop)
+	_sfx = MenuSfx.new()
+	add_child(_sfx)
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	_ui = Control.new()
+	_ui.theme = UiKit.theme()
+	# Clicks on empty space go on to _unhandled_input (the title screen).
+	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_ui)
+	UiKit.fit_layer(layer, _ui)
+	_draw = Control.new()
+	_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_draw.draw.connect(_on_draw)
+	_ui.add_child(_draw)
+	_build_main()
+	_build_car()
+	_build_course()
+	_build_coast()
+	_build_options()
+	_show(Page.TITLE)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	_draw.queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if page == Page.TITLE:
+		if event.is_action_pressed("ui_accept") or event.is_action_pressed("accelerate") or (event is InputEventMouseButton and event.pressed):
+			_sfx.play("confirm")
+			_show(Page.MAIN)
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_cancel"):
+		_go_back()
+		get_viewport().set_input_as_handled()
+		return
+	if page == Page.CAR:
+		if event.is_action_pressed("ui_left"):
+			_cycle_car(-1)
+		elif event.is_action_pressed("ui_right"):
+			_cycle_car(1)
+		elif event.is_action_pressed("ui_up"):
+			_cycle_livery(-1)
+		elif event.is_action_pressed("ui_down"):
+			_cycle_livery(1)
+		elif event.is_action_pressed("gear_up") or event.is_action_pressed("gear_down") or event.is_action_pressed("camera"):
+			_manual = not _manual
+			_sfx.play("move")
+		elif event.is_action_pressed("ui_accept"):
+			_choose_car()
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if not _click_car_page(event):
+				return
+		else:
+			return
+		get_viewport().set_input_as_handled()
+
+
+## One page back: ui_cancel, and the BACK buttons for the mouse.
+func _go_back() -> void:
+	_sfx.play("back")
+	match page:
+		Page.MAIN:
+			_show(Page.TITLE)
+		Page.CAR:
+			_show(Page.MAIN)
+		Page.COURSE, Page.COAST:
+			_show(Page.CAR)
+		Page.OPTIONS:
+			Game.save_settings()
+			_show(Page.MAIN)
+
+
+func _show(p: int) -> void:
+	page = p
+	for k in _pages.keys():
+		(_pages[k] as Control).visible = k == p
+	if _showroom != null:
+		_showroom.visible = p == Page.CAR
+	match p:
+		Page.MAIN:
+			(_pages[Page.MAIN].get_meta("first") as Button).grab_focus()
+		Page.CAR:
+			_ensure_showroom()
+			_showroom.show_car(_car_ids[_car_index], _livery)
+		Page.COURSE:
+			# A time trial is always three laps alone.
+			var trial := _mode == "time_trial"
+			_laps_button.visible = not trial
+			_rivals_button.visible = not trial
+			var rows: Array = _course_buttons.duplicate()
+			if not trial:
+				rows.append_array([_laps_button, _rivals_button])
+			rows.push_back(_course_back)
+			UiKit.chain_focus(rows)
+			_refresh_labels()
+			(_course_buttons[_course_index] as Button).grab_focus()
+		Page.COAST:
+			_refresh_labels()
+			_coast_start.grab_focus()
+		Page.OPTIONS:
+			(_option_rows[0] as Button).grab_focus()
+
+
+# --- Pages ---------------------------------------------------------------------
+
+func _page() -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(c)
+	return c
+
+
+func _build_main() -> void:
+	var pg := _page()
+	_pages[Page.MAIN] = pg
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	box.position = Vector2(80, -60)
+	pg.add_child(box)
+	var items := [
+		["COAST RUN", func() -> void: _choose_mode("coast")],
+		["CIRCUIT RACE", func() -> void: _choose_mode("circuit")],
+		["TIME TRIAL", func() -> void: _choose_mode("time_trial")],
+		["OPTIONS", func() -> void: _show(Page.OPTIONS)],
+		["QUIT", func() -> void: get_tree().quit()],
+	]
+	var buttons: Array = []
+	for it in items:
+		var b := UiKit.button(it[0], 420.0)
+		b.pressed.connect(it[1])
+		b.focus_entered.connect(func() -> void: _sfx.play("move"))
+		box.add_child(b)
+		buttons.push_back(b)
+	UiKit.chain_focus(buttons)
+	pg.set_meta("first", buttons[0])
+
+
+func _choose_mode(m: String) -> void:
+	_mode = m
+	_sfx.play("confirm")
+	_show(Page.CAR)
+
+
+func _build_car() -> void:
+	var pg := _page()
+	_pages[Page.CAR] = pg
+	# Mouse controls. Keyboard and gamepad drive this page through the actions
+	# in _unhandled_input, so these buttons never take focus.
+	_car_page_button(pg, "<", Vector2(0.45, 0.6), 64.0, func() -> void: _cycle_car(-1))
+	_car_page_button(pg, ">", Vector2(0.955, 0.6), 64.0, func() -> void: _cycle_car(1))
+	_car_page_button(pg, "CHOOSE CAR", Vector2(1.0, 1.0), 300.0, _choose_car)
+	_car_page_button(pg, "BACK", Vector2(1.0, 1.0), 180.0, _go_back, 60.0 + 300.0 + 20.0)
+
+
+## `inset`: for the bottom-right row, the gap from the right edge, pixels.
+func _car_page_button(pg: Control, text: String, anchor: Vector2, width: float, action: Callable, inset := 60.0) -> void:
+	var b := UiKit.button(text, width)
+	b.focus_mode = Control.FOCUS_NONE
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.anchor_left = anchor.x
+	b.anchor_right = anchor.x
+	b.anchor_top = anchor.y
+	b.anchor_bottom = anchor.y
+	var h := b.custom_minimum_size.y
+	if anchor.x >= 1.0:
+		# Bottom-right corner, clear of the controls hint.
+		b.offset_left = -width - inset
+		b.offset_right = -inset
+		b.offset_top = -h - 84.0
+		b.offset_bottom = -84.0
+	else:
+		b.offset_left = -width * 0.5
+		b.offset_right = width * 0.5
+		b.offset_top = -h * 0.5
+		b.offset_bottom = h * 0.5
+		# Stay centred on the anchor if the theme makes the button wider.
+		b.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		b.grow_vertical = Control.GROW_DIRECTION_BOTH
+	b.pressed.connect(action)
+	pg.add_child(b)
+
+
+func _choose_car() -> void:
+	_sfx.play("confirm")
+	_show(Page.COAST if _mode == "coast" else Page.COURSE)
+
+
+func _click_car_page(event: InputEventMouseButton) -> bool:
+	var at := (_draw.make_input_local(event) as InputEventMouseButton).position
+	for i in _swatch_rects.size():
+		if _swatch_rects[i].has_point(at):
+			_livery = i
+			_sfx.play("move")
+			_showroom.show_car(_car_ids[_car_index], _livery)
+			return true
+	if _gearbox_rect.has_point(at):
+		_manual = not _manual
+		_sfx.play("move")
+		return true
+	return false
+
+
+func _build_course() -> void:
+	var pg := _page()
+	_pages[Page.COURSE] = pg
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	box.position = Vector2(80, -160)
+	pg.add_child(box)
+	_course_buttons.clear()
+	var ids := TrackLibrary.ids()
+	for i in ids.size():
+		var def := TrackLibrary.get_track(ids[i])
+		var b := UiKit.button(String(def.name).to_upper(), 420.0)
+		var idx := i
+		b.focus_entered.connect(func() -> void:
+			_course_index = idx
+			_sfx.play("move"))
+		b.pressed.connect(_start_race)
+		box.add_child(b)
+		_course_buttons.push_back(b)
+	_laps_button = UiKit.button("", 420.0)
+	_rivals_button = UiKit.button("", 420.0)
+	_laps_button.pressed.connect(func() -> void:
+		_laps = [3, 5, 1][([3, 5, 1].find(_laps) + 1) % 3]
+		_sfx.play("move")
+		_refresh_labels())
+	_rivals_button.pressed.connect(_cycle_difficulty)
+	_course_back = UiKit.button("BACK", 420.0)
+	_course_back.pressed.connect(_go_back)
+	_course_back.focus_entered.connect(func() -> void: _sfx.play("move"))
+	box.add_child(_laps_button)
+	box.add_child(_rivals_button)
+	box.add_child(_course_back)
+
+
+## The course page's RIVALS and the Coast Run page's CLOCK set the same
+## difficulty, so both labels follow it.
+func _refresh_labels() -> void:
+	var level: String = ["EASY", "NORMAL", "HARD"][_difficulty]
+	_laps_button.text = "LAPS  %d" % _laps
+	_rivals_button.text = "RIVALS  " + level
+	_clock_button.text = "CLOCK  " + level
+
+
+func _cycle_difficulty() -> void:
+	_difficulty = (_difficulty + 1) % 3
+	_sfx.play("move")
+	_refresh_labels()
+
+
+func _start_race() -> void:
+	_sfx.play("start")
+	var track := TrackLibrary.ids()[_course_index]
+	Game.settings.car = _car_ids[_car_index]
+	Game.settings.livery = _livery
+	Game.settings.manual = _manual
+	Game.settings.track = track
+	Game.settings.difficulty = _difficulty
+	Game.save_settings()
+	var trial := _mode == "time_trial"
+	Game.session = {
+		"mode": _mode, "track": track, "car": _car_ids[_car_index], "livery": _livery,
+		"manual": _manual, "laps": 3 if trial else _laps, "difficulty": _difficulty,
+		"opponents": 0 if trial else 7,
+	}
+	Game.goto("race")
+
+
+func _build_coast() -> void:
+	var pg := _page()
+	_pages[Page.COAST] = pg
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	box.position = Vector2(80, -116)
+	pg.add_child(box)
+	_coast_start = UiKit.button("START RUN", 420.0)
+	_coast_start.pressed.connect(_start_coast)
+	_clock_button = UiKit.button("", 420.0)
+	_clock_button.pressed.connect(_cycle_difficulty)
+	var back := UiKit.button("BACK", 420.0)
+	back.pressed.connect(_go_back)
+	for b: Button in [_coast_start, _clock_button, back]:
+		b.focus_entered.connect(func() -> void: _sfx.play("move"))
+		box.add_child(b)
+	UiKit.chain_focus([_coast_start, _clock_button, back])
+
+
+func _start_coast() -> void:
+	_sfx.play("start")
+	Game.settings.car = _car_ids[_car_index]
+	Game.settings.livery = _livery
+	Game.settings.manual = _manual
+	Game.settings.difficulty = _difficulty
+	Game.save_settings()
+	Game.session = {
+		"mode": "coast", "track": "coast", "car": _car_ids[_car_index], "livery": _livery,
+		"manual": _manual, "laps": 1, "difficulty": _difficulty, "opponents": 0,
+	}
+	Game.goto("coast")
+
+
+func _build_options() -> void:
+	var pg := _page()
+	_pages[Page.OPTIONS] = pg
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	box.position = Vector2(80, -200)
+	pg.add_child(box)
+	_option_rows.clear()
+	var defs := [
+		["MUSIC", "music_volume"], ["EFFECTS", "sfx_volume"], ["SPEED UNITS", "units"],
+		["FULLSCREEN", "fullscreen"], ["ANTI-ALIASING", "msaa"], ["ARCADE PIXELS", "retro_pixels"],
+	]
+	for d in defs:
+		var b := UiKit.button("", 560.0)
+		var key: String = d[1]
+		var label: String = d[0]
+		b.set_meta("key", key)
+		b.set_meta("label", label)
+		b.pressed.connect(func() -> void: _change_option(b, 1))
+		b.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev.is_action_pressed("ui_left"):
+				_change_option(b, -1)
+				b.accept_event()
+			elif ev.is_action_pressed("ui_right"):
+				_change_option(b, 1)
+				b.accept_event())
+		b.focus_entered.connect(func() -> void: _sfx.play("move"))
+		box.add_child(b)
+		_option_rows.push_back(b)
+		_refresh_option(b)
+	var back := UiKit.button("BACK", 560.0)
+	back.pressed.connect(_go_back)
+	box.add_child(back)
+	var rows: Array = _option_rows.duplicate()
+	rows.push_back(back)
+	UiKit.chain_focus(rows)
+
+
+func _change_option(b: Button, dir: int) -> void:
+	var key: String = b.get_meta("key")
+	var v: Variant = Game.settings[key]
+	match typeof(v):
+		TYPE_BOOL:
+			Game.settings[key] = not v
+		TYPE_FLOAT:
+			Game.settings[key] = clampf(snappedf(float(v) + 0.1 * dir, 0.1), 0.0, 1.0)
+		TYPE_STRING:
+			Game.settings[key] = "mph" if v == "kmh" else "kmh"
+	Game.apply_settings()
+	_sfx.play("move")
+	_refresh_option(b)
+
+
+func _refresh_option(b: Button) -> void:
+	var key: String = b.get_meta("key")
+	var v: Variant = Game.settings[key]
+	var text := ""
+	match typeof(v):
+		TYPE_BOOL:
+			text = "ON" if v else "OFF"
+		TYPE_FLOAT:
+			var n := roundi(float(v) * 10.0)
+			text = "|".repeat(n) + ".".repeat(10 - n)
+		TYPE_STRING:
+			text = "KM/H" if v == "kmh" else "MPH"
+	b.text = "%-14s %s" % [String(b.get_meta("label")), text]
+
+
+# --- Car select ----------------------------------------------------------------
+
+func _ensure_showroom() -> void:
+	if _showroom != null:
+		return
+	_showroom = Showroom.new()
+	_ui.add_child(_showroom)
+	_ui.move_child(_showroom, 0)
+
+
+func _cycle_car(d: int) -> void:
+	_car_index = posmod(_car_index + d, _car_ids.size())
+	_livery = 0
+	_sfx.play("move")
+	_showroom.show_car(_car_ids[_car_index], _livery)
+
+
+func _cycle_livery(d: int) -> void:
+	var spec := CarLibrary.get_spec(_car_ids[_car_index])
+	_livery = posmod(_livery + d, spec.liveries.size())
+	_sfx.play("move")
+	_showroom.show_car(_car_ids[_car_index], _livery)
+
+
+# --- Drawing -----------------------------------------------------------------
+
+func _on_draw() -> void:
+	var c := _draw
+	var size := c.size
+	var u := UiKit.draw_scale(size)
+	match page:
+		Page.TITLE:
+			_draw_logo(c, Vector2(size.x * 0.5, size.y * 0.36), u * 1.25, true)
+			if fmod(_time, 1.1) < 0.75:
+				UiKit.draw_text(c, Vector2(size.x * 0.5, size.y * 0.78), "PRESS START", int(40 * u), UiKit.INK, 1)
+		Page.MAIN:
+			_draw_logo(c, Vector2(80.0 * u + 330.0 * u, 150.0 * u), u * 0.8, false)
+		Page.CAR:
+			_draw_car_page(c, size, u)
+		Page.COURSE:
+			_draw_header(c, u, "SELECT COURSE")
+			_draw_course_preview(c, size, u)
+		Page.COAST:
+			_draw_header(c, u, "COAST RUN")
+			_draw_coast_map(c, size, u)
+		Page.OPTIONS:
+			_draw_header(c, u, "OPTIONS")
+
+
+func _draw_header(c: Control, u: float, text: String) -> void:
+	UiKit.draw_slant(c, Rect2(Vector2(-30.0, 40.0 * u), Vector2(560.0 * u, 70.0 * u)), UiKit.KERB)
+	UiKit.draw_text(c, Vector2(60.0 * u, 92.0 * u), text, int(46 * u), UiKit.INK)
+
+
+func _draw_logo(c: Control, center: Vector2, u: float, big: bool) -> void:
+	# Speed bars behind the wordmark.
+	for i in 5:
+		var w := (220.0 + float(i) * 70.0) * u
+		var y := center.y - 70.0 * u + float(i) * 18.0 * u
+		var r := Rect2(Vector2(center.x - 420.0 * u - float(i) * 30.0 * u, y), Vector2(w, 9.0 * u))
+		UiKit.draw_slant(c, r, Color(UiKit.KERB if i % 2 == 0 else UiKit.SIGNAL, 0.9), 0.6)
+	UiKit.draw_text(c, center + Vector2(0.0, 10.0 * u), "ROADSTORM", int(120 * u), UiKit.INK, 1, null, int(10 * u))
+	var rw := UiKit.text_width("RACER!", int(64 * u))
+	var panel := Rect2(center + Vector2(80.0 * u, 24.0 * u), Vector2(rw + 60.0 * u, 70.0 * u))
+	UiKit.draw_slant(c, panel, UiKit.KERB)
+	UiKit.draw_text(c, panel.position + Vector2(30.0 * u, 56.0 * u), "RACER!", int(64 * u), UiKit.SIGNAL, 0, null, int(6 * u))
+
+
+func _draw_car_page(c: Control, size: Vector2, u: float) -> void:
+	_draw_header(c, u, "SELECT CAR")
+	var spec := CarLibrary.get_spec(_car_ids[_car_index])
+	var x := 70.0 * u
+	var y := size.y * 0.36
+	UiKit.draw_text(c, Vector2(x, y), spec.name.to_upper(), int(56 * u), UiKit.INK)
+	UiKit.draw_text(c, Vector2(x, y + 36.0 * u), spec.blurb, int(20 * u), UiKit.INK, 0, UiKit.text_font())
+	var stats := [["SPEED", spec.stat_speed], ["ACCEL", spec.stat_accel], ["GRIP", spec.stat_grip], ["DRIFT", spec.stat_drift]]
+	var sy := y + 86.0 * u
+	for st in stats:
+		UiKit.draw_text(c, Vector2(x, sy + 22.0 * u), st[0], int(24 * u), UiKit.DIM)
+		for k in 5:
+			var r := Rect2(Vector2(x + 130.0 * u + float(k) * 42.0 * u, sy), Vector2(34.0 * u, 26.0 * u))
+			UiKit.draw_slant(c, r, UiKit.SIGNAL if k < int(st[1]) else Color(1, 1, 1, 0.15), 0.3)
+		sy += 40.0 * u
+	var top := "TOP SPEED  %d KM/H" % spec.top_speed_kmh()
+	if Game.settings.get("units", "kmh") == "mph":
+		top = "TOP SPEED  %d MPH" % roundi(spec.top_speed * 2.237)
+	UiKit.draw_text(c, Vector2(x, sy + 30.0 * u), top, int(22 * u), UiKit.INK)
+	var trans := "GEARBOX  " + ("MANUAL" if _manual else "AUTOMATIC")
+	UiKit.draw_text(c, Vector2(x, sy + 62.0 * u), trans, int(22 * u), UiKit.SIGNAL if _manual else UiKit.INK)
+	_gearbox_rect = Rect2(Vector2(x, sy + 38.0 * u), Vector2(UiKit.text_width(trans, int(22 * u)), 30.0 * u))
+	var hint := "LEFT/RIGHT CAR    UP/DOWN COLOUR    Q/E GEARBOX    ENTER CHOOSE"
+	if not Input.get_connected_joypads().is_empty():
+		hint = "D-PAD CAR / COLOUR    LB/RB GEARBOX    A CHOOSE    B BACK"
+	UiKit.draw_text(c, Vector2(size.x * 0.5, size.y - 30.0 * u), hint, int(18 * u), UiKit.INK, 1, UiKit.text_font())
+	# Colour swatches.
+	var sw_x := x
+	var sw_y := sy + 90.0 * u
+	_swatch_rects.clear()
+	for i in spec.liveries.size():
+		var liv: Array = spec.liveries[i]
+		var r := Rect2(Vector2(sw_x + float(i) * 56.0 * u, sw_y), Vector2(44.0 * u, 28.0 * u))
+		_swatch_rects.push_back(r.grow(4.0 * u))
+		UiKit.draw_slant(c, r, liv[0], 0.3)
+		UiKit.draw_slant(c, Rect2(r.position + Vector2(0.0, r.size.y * 0.62), Vector2(r.size.x, r.size.y * 0.38)), liv[1], 0.3)
+		if i == _livery:
+			UiKit.draw_slant_outline(c, r.grow(4.0 * u), UiKit.SIGNAL, 3.0 * u, 0.3)
+
+
+func _draw_course_preview(c: Control, size: Vector2, u: float) -> void:
+	var id := TrackLibrary.ids()[_course_index]
+	var def := TrackLibrary.get_track(id)
+	if not _paths.has(id):
+		_paths[id] = TrackLibrary.make_path(def)
+	var path: RoadPath = _paths[id]
+	var box := Rect2(Vector2(size.x * 0.56, size.y * 0.2), Vector2(size.x * 0.38, size.y * 0.5))
+	UiKit.draw_slant(c, box, UiKit.PANEL, 0.08)
+	var mn := Vector2(INF, INF)
+	var mx := Vector2(-INF, -INF)
+	for v in path.pos:
+		mn = mn.min(Vector2(v.x, v.z))
+		mx = mx.max(Vector2(v.x, v.z))
+	var ext := maxf(mx.x - mn.x, mx.y - mn.y)
+	var sc := (minf(box.size.x, box.size.y) - 60.0 * u) / ext
+	var off := box.get_center() - (mn + mx) * 0.5 * sc
+	var pts := PackedVector2Array()
+	var i := 0
+	while i < path.count:
+		pts.push_back(Vector2(path.pos[i].x, path.pos[i].z) * sc + off)
+		i += 4
+	pts.push_back(pts[0])
+	c.draw_polyline(pts, Color(0, 0, 0, 0.6), 12.0 * u, true)
+	c.draw_polyline(pts, UiKit.INK, 5.0 * u, true)
+	c.draw_circle(pts[0], 8.0 * u, UiKit.KERB)
+	var info_y := box.end.y + 40.0 * u
+	UiKit.draw_text(c, Vector2(box.position.x, info_y), String(def.name).to_upper(), int(40 * u), UiKit.INK)
+	var meta := "%.1f KM   %s" % [path.length / 1000.0, String(Themes.get_theme(def.theme).name).to_upper()]
+	UiKit.draw_text(c, Vector2(box.position.x, info_y + 30.0 * u), meta, int(20 * u), UiKit.SIGNAL)
+	var best := Game.best_time("lap|%s|%s" % [id, _car_ids[_car_index]])
+	if best > 0.0:
+		UiKit.draw_text(c, Vector2(box.position.x, info_y + 58.0 * u), "BEST LAP " + UiKit.format_time(best), int(20 * u), UiKit.INK)
+
+
+## The Coast Run pyramid with every stage named: five levels read left to
+## right, two roads out of every stage but the last.
+func _draw_coast_map(c: Control, size: Vector2, u: float) -> void:
+	var x0 := 80.0 * u
+	var lines := ["FIVE STAGES AGAINST THE CLOCK.", "CHOOSE A ROAD AT EVERY FORK.", "CHECKPOINTS ADD TIME."]
+	var ty := size.y * 0.5 + 135.0 * u
+	UiKit.draw_slant(c, Rect2(Vector2(x0 - 24.0 * u, ty - 30.0 * u), Vector2(440.0 * u, 30.0 * u * lines.size() + 20.0 * u)), UiKit.PANEL, 0.08)
+	for line: String in lines:
+		UiKit.draw_text(c, Vector2(x0, ty), line, int(20 * u), UiKit.INK, 0, UiKit.text_font())
+		ty += 30.0 * u
+	var box := Rect2(Vector2(size.x * 0.43, size.y * 0.17), Vector2(size.x * 0.54, size.y * 0.66))
+	UiKit.draw_slant(c, box, UiKit.PANEL, 0.05)
+	var levels := StageGenerator.LEVELS
+	var pad := Vector2(60.0 * u, 50.0 * u)
+	var dx := (box.size.x - pad.x * 2.0) / float(levels - 1)
+	var dy := (box.size.y - pad.y * 2.0) / float(levels - 1)
+	var at := func(lv: int, i: int) -> Vector2:
+		return Vector2(box.position.x + pad.x + float(lv) * dx, box.get_center().y + (float(i) - float(lv) * 0.5) * dy)
+	for lv in levels - 1:
+		for i in lv + 1:
+			for k in 2:
+				c.draw_line(at.call(lv, i), at.call(lv + 1, i + k), Color(UiKit.DIM, 0.6), 2.0 * u, true)
+	var fs := int(14 * u)
+	for lv in levels:
+		for i in lv + 1:
+			var p: Vector2 = at.call(lv, i)
+			var r := 8.0 * u
+			var col := UiKit.SIGNAL if lv == 0 else (UiKit.KERB if lv == levels - 1 else UiKit.INK)
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r - 2.0 * u), p + Vector2(r + 2.0 * u, 0), p + Vector2(0, r + 2.0 * u), p + Vector2(-r - 2.0 * u, 0)]), UiKit.OUTLINE)
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
+			UiKit.draw_text(c, p + Vector2(0.0, 26.0 * u), StageGenerator.stage_name(lv, i).to_upper(), fs, UiKit.INK, 1, UiKit.text_font())
+	var best := INF
+	for i in levels:
+		var t := Game.best_time("coast|%d|%s" % [i, _car_ids[_car_index]])
+		if t > 0.0:
+			best = minf(best, t)
+	if best < INF:
+		UiKit.draw_text(c, Vector2(x0, ty + 24.0 * u), "BEST RUN  " + UiKit.format_time(best), int(22 * u), UiKit.SIGNAL)

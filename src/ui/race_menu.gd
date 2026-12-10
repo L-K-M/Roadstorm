@@ -1,0 +1,207 @@
+class_name RaceMenu
+extends CanvasLayer
+## Pause menu and the results board shown after the player finishes.
+
+var world: RaceWorld
+var _root: Control
+var _pause: Control
+var _results: Control
+var _board: Control
+var _results_shown := false
+var _new_record := false
+
+
+func _ready() -> void:
+	layer = 20
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_root = Control.new()
+	_root.theme = UiKit.theme()
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	UiKit.fit_layer(self, _root)
+	_build_pause()
+	world.player_finished.connect(_on_player_finished)
+
+
+func _build_pause() -> void:
+	_pause = Control.new()
+	_pause.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause.visible = false
+	_root.add_child(_pause)
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.02, 0.06, 0.55)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause.add_child(shade)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	box.position = Vector2(90, -150)
+	_pause.add_child(box)
+	var title := Label.new()
+	title.text = "PAUSED"
+	title.add_theme_font_size_override("font_size", 64)
+	box.add_child(title)
+	var resume := UiKit.button("RESUME")
+	var restart := UiKit.button("RESTART RUN" if world is CoastRun else "RESTART RACE")
+	var view := UiKit.button("CHANGE VIEW")
+	var quit := UiKit.button("QUIT TO MENU")
+	for b in [resume, restart, view, quit]:
+		box.add_child(b)
+	UiKit.chain_focus([resume, restart, view, quit])
+	resume.pressed.connect(close_pause)
+	restart.pressed.connect(func() -> void: world.restart())
+	view.pressed.connect(world.cycle_view)
+	quit.pressed.connect(func() -> void: world.quit_to_menu())
+	_pause.set_meta("first", resume)
+
+
+func open_pause() -> void:
+	if _results_shown:
+		return
+	if _pause.visible:
+		close_pause()
+		return
+	get_tree().paused = true
+	_pause.visible = true
+	(_pause.get_meta("first") as Button).grab_focus()
+
+
+func close_pause() -> void:
+	_pause.visible = false
+	get_tree().paused = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _pause.visible and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+		close_pause()
+		get_viewport().set_input_as_handled()
+
+
+func _on_player_finished(_place: int) -> void:
+	var p := world.player
+	if world is CoastRun:
+		_new_record = (world as CoastRun).new_record
+	elif not world.autopilot:
+		_new_record = Game.submit_time("race|%s|%s|%d" % [world.track_def.id, p.body.spec.id, world.laps], p.finish_time)
+	await get_tree().create_timer(3.2, false).timeout
+	_show_results()
+
+
+func _show_results() -> void:
+	if _results_shown:
+		return
+	_results_shown = true
+	_results = Control.new()
+	_results.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_results)
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.02, 0.06, 0.45)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_results.add_child(shade)
+	_board = Control.new()
+	_board.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.draw.connect(_draw_board)
+	_results.add_child(_board)
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 24)
+	box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	box.position = Vector2(-380, -110)
+	_results.add_child(box)
+	var retry := UiKit.button("DRIVE AGAIN" if world is CoastRun else "RACE AGAIN", 330.0)
+	var menu := UiKit.button("MAIN MENU", 330.0)
+	box.add_child(retry)
+	box.add_child(menu)
+	retry.focus_neighbor_right = retry.get_path_to(menu)
+	menu.focus_neighbor_left = menu.get_path_to(retry)
+	retry.pressed.connect(func() -> void: world.restart())
+	menu.pressed.connect(func() -> void: world.quit_to_menu())
+	retry.grab_focus()
+
+
+func _process(_delta: float) -> void:
+	if _board != null:
+		_board.queue_redraw()
+
+
+func _draw_board() -> void:
+	var c := _board
+	var size := c.size
+	var u := UiKit.draw_scale(size)
+	if world is CoastRun:
+		_draw_coast_board(c, size, u, world as CoastRun)
+		return
+	var p := world.player
+	var cx := size.x * 0.5
+	var top := 70.0 * u
+	var head := "%d%s PLACE" % [p.place, UiKit.ordinal(p.place)]
+	UiKit.draw_text(c, Vector2(cx, top + 40.0 * u), head, int(64 * u), UiKit.SIGNAL if p.place <= 3 else UiKit.INK, 1)
+	var sub := "TIME " + UiKit.format_time(p.finish_time) + "    BEST LAP " + UiKit.format_time(p.best_lap)
+	UiKit.draw_text(c, Vector2(cx, top + 76.0 * u), sub, int(24 * u), UiKit.INK, 1)
+	if _new_record:
+		UiKit.draw_text(c, Vector2(cx, top + 104.0 * u), "NEW COURSE RECORD", int(22 * u), UiKit.SIGNAL, 1)
+	var order := world.entrants.duplicate()
+	order.sort_custom(func(a: RaceWorld.Entrant, b: RaceWorld.Entrant) -> bool: return a.place < b.place)
+	var row_h := 36.0 * u
+	var w := 640.0 * u
+	var x0 := cx - w * 0.5
+	var y := top + 130.0 * u
+	var leader_time := 0.0
+	for e: RaceWorld.Entrant in order:
+		var r := Rect2(Vector2(x0, y), Vector2(w, row_h - 4.0 * u))
+		UiKit.draw_slant(c, r, Color(UiKit.SIGNAL, 0.92) if e.is_player else UiKit.PANEL, 0.18)
+		var col := UiKit.ASPHALT if e.is_player else UiKit.INK
+		var base := y + row_h * 0.72
+		UiKit.draw_text(c, Vector2(x0 + 22.0 * u, base), str(e.place), int(24 * u), col, 0, null, 0 if e.is_player else -1)
+		UiKit.draw_text(c, Vector2(x0 + 70.0 * u, base), e.name, int(24 * u), col, 0, null, 0 if e.is_player else -1)
+		UiKit.draw_text(c, Vector2(x0 + 230.0 * u, base), e.body.spec.name.to_upper(), int(18 * u), col, 0, UiKit.text_font(), 0 if e.is_player else -1)
+		var t := ""
+		if e.finished:
+			if leader_time <= 0.0:
+				leader_time = e.finish_time
+				t = UiKit.format_time(e.finish_time)
+			else:
+				t = "+%.2f" % (e.finish_time - leader_time)
+		else:
+			t = "RUNNING"
+		UiKit.draw_text(c, Vector2(x0 + w - 20.0 * u, base), t, int(22 * u), col, 2, null, 0 if e.is_player else -1)
+		y += row_h
+
+
+## Coast Run results: goal or time up, the total, and each stage driven
+## with its time.
+func _draw_coast_board(c: Control, size: Vector2, u: float, run: CoastRun) -> void:
+	var cx := size.x * 0.5
+	var top := 70.0 * u
+	var head := "GOAL!" if run.reached_goal else "TIME UP"
+	UiKit.draw_text(c, Vector2(cx, top + 40.0 * u), head, int(64 * u), UiKit.SIGNAL if run.reached_goal else UiKit.KERB, 1)
+	var km := run.distance() / 1000.0
+	var sub := "TOTAL %s    %.1f KM" % [UiKit.format_time(run.player.finish_time), km]
+	if Game.settings.get("units", "kmh") == "mph":
+		sub = "TOTAL %s    %.1f MI" % [UiKit.format_time(run.player.finish_time), km / 1.60934]
+	UiKit.draw_text(c, Vector2(cx, top + 76.0 * u), sub, int(24 * u), UiKit.INK, 1)
+	if _new_record:
+		UiKit.draw_text(c, Vector2(cx, top + 104.0 * u), "NEW RECORD FOR THIS GOAL", int(22 * u), UiKit.SIGNAL, 1)
+	var row_h := 40.0 * u
+	var w := 640.0 * u
+	var x0 := cx - w * 0.5
+	var y := top + 130.0 * u
+	for k in run.route.size():
+		var lv: int = run.route[k][0]
+		var idx: int = run.route[k][1]
+		var last := k == run.route.size() - 1
+		var r := Rect2(Vector2(x0, y), Vector2(w, row_h - 4.0 * u))
+		UiKit.draw_slant(c, r, UiKit.PANEL, 0.18)
+		var base := y + row_h * 0.7
+		UiKit.draw_text(c, Vector2(x0 + 22.0 * u, base), str(lv + 1), int(24 * u), UiKit.DIM)
+		UiKit.draw_text(c, Vector2(x0 + 70.0 * u, base), StageGenerator.stage_name(lv, idx).to_upper(), int(24 * u), UiKit.INK)
+		var t := ""
+		var col := UiKit.INK
+		if k < run.splits.size():
+			var start := run.splits[k - 1] if k > 0 else 0.0
+			t = UiKit.format_time(run.splits[k] - start)
+		elif last:
+			t = "TIME UP"
+			col = UiKit.KERB
+		UiKit.draw_text(c, Vector2(x0 + w - 20.0 * u, base), t, int(22 * u), col, 2)
+		y += row_h

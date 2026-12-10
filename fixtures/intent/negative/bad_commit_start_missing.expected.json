@@ -1,9 +1,0 @@
-{
-  "expected_failures": [
-    {
-      "code": "semantic",
-      "path": "records.0.commitment.commit_started_tick",
-      "check": "commitment_hold"
-    }
-  ]
-}

@@ -1,0 +1,234 @@
+class_name RaceAudio
+extends Node
+## Race sound: the player's engine (idle, load and coast loops crossfaded and
+## pitched by rpm), positional engines for rivals, tyres, wind, impacts,
+## countdown beeps and the course music.
+
+const ENGINE_DIR := "res://assets/audio/engines/"
+const FAMILY := {"v6": "exotic_smooth", "i4": "rally_raspy", "v8": "muscle_low", "flat6": "light_high_rev"}
+const CYLINDERS := {"v6": 6.0, "i4": 4.0, "v8": 8.0, "flat6": 6.0}
+const MUSIC := {
+	"coast": "race_theme_candidate", "sunset": "race_theme_candidate", "canyon": "canyon_voltage_candidate",
+	"alpine": "alpine_theme_candidate", "metro": "metro_sunset_candidate", "night": "metro_sunset_candidate",
+	"farmland": "emerald_rally_candidate", "autumn": "stormpeak_finale_candidate",
+}
+
+static var _shared := {}
+
+var world: RaceWorld
+var _idle := AudioStreamPlayer.new()
+var _load := AudioStreamPlayer.new()
+var _coast := AudioStreamPlayer.new()
+var _f_idle := 1.0
+var _f_load := 1.0
+var _f_coast := 1.0
+var _cyl := 6.0
+var _tyres := AudioStreamPlayer.new()
+var _wind := AudioStreamPlayer.new()
+var _rumble := AudioStreamPlayer.new()
+var _hits: Array[AudioStreamPlayer] = []
+var _next_hit := 0
+var _beeper := AudioStreamPlayer.new()
+var _music := AudioStreamPlayer.new()
+var _rivals: Array = []
+var _last_count := -1
+var _hit_cooldown := 0.0
+var _scrape := AudioStreamPlayer.new()
+var _last_warn := -1
+
+
+func _ready() -> void:
+	if not _shared.has("squeal"):
+		_shared["squeal"] = Synth.squeal_loop()
+		_shared["wind"] = Synth.noise_loop(2.0, 1800.0, 120.0, 11)
+		_shared["rumble"] = Synth.noise_loop(1.5, 260.0, 30.0, 12)
+		_shared["scrape"] = Synth.noise_loop(1.0, 5200.0, 900.0, 13)
+		_shared["crash"] = Synth.crash()
+		_shared["bump"] = Synth.crash(0.25)
+		_shared["beep"] = Synth.tone(880.0, 880.0, 0.16, "square", 0.3)
+		_shared["go"] = Synth.tone(1760.0, 1760.0, 0.55, "square", 0.3, 0.004, 0.2)
+		_shared["lap"] = Synth.sequence([Synth.tone(988.0, 988.0, 0.08, "square", 0.25), Synth.tone(1319.0, 1319.0, 0.18, "square", 0.25)])
+	# Every player joins the tree, even the ones attract mode never uses,
+	# so none outlives the race.
+	for p in [_music, _idle, _load, _coast, _tyres, _wind, _rumble, _scrape, _beeper]:
+		add_child(p)
+	_music.bus = "Music"
+	var music_id: String = MUSIC.get(world.track_def.theme, "race_theme_candidate")
+	var ms: AudioStream = load("res://assets/audio/%s.wav" % music_id)
+	if ms != null:
+		_music.stream = ms
+		_music.volume_db = -9.0 if world.attract else -6.0
+		_music.play()
+	_setup_rivals()
+	if world.attract:
+		return
+	var player := world.player
+	var kind := player.body.spec.engine_kind
+	_cyl = CYLINDERS.get(kind, 6.0)
+	var fam: String = FAMILY.get(kind, "exotic_smooth")
+	_setup_engine(_idle, fam + "_idle")
+	_setup_engine(_load, fam + "_load")
+	_setup_engine(_coast, fam + "_coast")
+	_f_idle = _fundamental(fam, "idle")
+	_f_load = _fundamental(fam, "load")
+	_f_coast = _fundamental(fam, "coast")
+	for p in [_tyres, _wind, _rumble, _scrape]:
+		p.bus = "SFX"
+		p.volume_db = -80.0
+	_tyres.stream = _shared["squeal"]
+	_wind.stream = _shared["wind"]
+	_rumble.stream = _shared["rumble"]
+	_scrape.stream = _shared["scrape"]
+	for p in [_tyres, _wind, _rumble, _scrape]:
+		p.play()
+	for i in 3:
+		var h := AudioStreamPlayer.new()
+		h.bus = "SFX"
+		add_child(h)
+		_hits.push_back(h)
+	_beeper.bus = "SFX"
+	world.lap_completed.connect(_on_lap)
+
+
+func _setup_engine(p: AudioStreamPlayer, id: String) -> void:
+	p.stream = load(ENGINE_DIR + "engine_%s.wav" % id)
+	p.bus = "SFX"
+	p.volume_db = -80.0
+	p.play()
+
+
+static func _fundamental(fam: String, state: String) -> float:
+	var table := {
+		"light_high_rev": [92.0, 402.0, 193.0], "rally_raspy": [58.0, 224.0, 108.5],
+		"muscle_low": [36.0, 85.5, 52.5], "exotic_smooth": [72.0, 233.5, 138.0],
+	}
+	var row: Array = table.get(fam, table["exotic_smooth"])
+	return float(row[["idle", "load", "coast"].find(state)])
+
+
+func _setup_rivals() -> void:
+	for e in world.entrants:
+		if e.is_player and not world.attract:
+			continue
+		add_vehicle_voice(e.body, e.node)
+
+
+## Positional engine sound for another vehicle (rivals, traffic).
+func add_vehicle_voice(body: CarBody, node: Node3D, gain_db: float = -10.0) -> void:
+	var p := AudioStreamPlayer3D.new()
+	var fam: String = FAMILY.get(body.spec.engine_kind, "exotic_smooth")
+	p.stream = load(ENGINE_DIR + "engine_%s_load.wav" % fam)
+	p.bus = "SFX"
+	p.unit_size = 9.0
+	p.max_distance = 160.0
+	p.volume_db = gain_db
+	p.attenuation_filter_cutoff_hz = 4000.0
+	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
+	node.add_child(p)
+	p.play(randf() * 1.5)
+	_rivals.push_back([body, p, _fundamental(fam, "load"), CYLINDERS.get(body.spec.engine_kind, 6.0)])
+
+
+func _process(delta: float) -> void:
+	_update_rivals()
+	if world.attract:
+		return
+	_hit_cooldown = maxf(_hit_cooldown - delta, 0.0)
+	var b := world.player.body
+	var firing := b.rpm / 60.0 * _cyl * 0.5
+	var r := b.rpm_ratio()
+	var thr := b.throttle
+	if world.phase == RaceWorld.Phase.INTRO:
+		thr = 0.0
+	# Idle fades out as revs rise; load and coast share the rest by throttle.
+	var idle_w := clampf(1.0 - r * 3.0, 0.0, 1.0)
+	var upper := 1.0 - idle_w
+	_mix(_idle, idle_w, firing / _f_idle, -4.0)
+	_mix(_load, upper * clampf(thr * 1.2, 0.0, 1.0), firing / _f_load, -3.0)
+	_mix(_coast, upper * (1.0 - clampf(thr * 1.2, 0.0, 1.0)), firing / _f_coast, -6.0)
+	var spd := b.speed
+	var slide := clampf((absf(rad_to_deg(b.slip)) - 7.0) / 18.0, 0.0, 1.0)
+	if b.drifting:
+		slide = maxf(slide, 0.6)
+	if b.brake > 0.5 and spd > 15.0 and b.forward_speed > 0.0:
+		slide = maxf(slide, 0.35)
+	if not b.grounded or spd < 4.0:
+		slide = 0.0
+	_set_level(_tyres, slide * 0.9, -6.0)
+	_tyres.pitch_scale = 0.9 + clampf(spd / 80.0, 0.0, 1.0) * 0.25
+	_set_level(_wind, clampf((spd - 15.0) / 60.0, 0.0, 1.0) * 0.8, -12.0)
+	_wind.pitch_scale = 0.7 + clampf(spd / 80.0, 0.0, 1.0) * 0.6
+	var off := b.surface == CarBody.Surface.SHOULDER and spd > 3.0 and b.grounded
+	_set_level(_rumble, (clampf(spd / 30.0, 0.0, 1.0) if off else 0.0), -2.0)
+	_set_level(_scrape, b.scraping * clampf(spd / 25.0, 0.0, 1.0), -8.0)
+	if b.impact > 3.0 and _hit_cooldown <= 0.0:
+		_play_hit("crash" if b.impact > 9.0 else "bump", clampf(b.impact / 20.0, 0.2, 1.0))
+		_hit_cooldown = 0.18
+	if b.landing > 0.3:
+		_play_hit("bump", b.landing)
+	_countdown_beeps()
+	_time_warning()
+
+
+func _update_rivals() -> void:
+	for row in _rivals:
+		var b: CarBody = row[0]
+		var p: AudioStreamPlayer3D = row[1]
+		var f := b.rpm / 60.0 * float(row[3]) * 0.5
+		p.pitch_scale = clampf(f / float(row[2]), 0.35, 2.5)
+
+
+func _mix(p: AudioStreamPlayer, w: float, pitch: float, base_db: float) -> void:
+	p.pitch_scale = clampf(pitch, 0.25, 3.0)
+	_set_level(p, w, base_db)
+
+
+func _set_level(p: AudioStreamPlayer, w: float, base_db: float) -> void:
+	var target := base_db + linear_to_db(maxf(w, 0.0001))
+	p.volume_db = lerpf(p.volume_db, maxf(target, -80.0), 0.35)
+
+
+func _play_hit(id: String, strength: float) -> void:
+	var p := _hits[_next_hit]
+	_next_hit = (_next_hit + 1) % _hits.size()
+	p.stream = _shared[id]
+	p.volume_db = linear_to_db(clampf(strength, 0.05, 1.0)) - 2.0
+	p.pitch_scale = randf_range(0.85, 1.1)
+	p.play()
+
+
+func bump(strength: float) -> void:
+	if _hit_cooldown > 0.0 or _hits.is_empty():
+		return
+	_play_hit("bump", clampf(strength / 12.0, 0.2, 1.0))
+	_hit_cooldown = 0.15
+
+
+func _countdown_beeps() -> void:
+	var n := world.countdown_value()
+	if n != _last_count:
+		if n > 0:
+			_beeper.stream = _shared["beep"]
+			_beeper.play()
+		elif _last_count == 1 and world.phase == RaceWorld.Phase.RACING:
+			_beeper.stream = _shared["go"]
+			_beeper.play()
+		_last_count = n
+
+
+## Coast Run: a beep each second for the last ten seconds on the clock.
+func _time_warning() -> void:
+	var run := world as CoastRun
+	if run == null or run.phase != RaceWorld.Phase.RACING:
+		return
+	var n := ceili(run.time_left)
+	if n <= 10 and n != _last_warn and n > 0:
+		_beeper.stream = _shared["beep"]
+		_beeper.play()
+	_last_warn = n
+
+
+func _on_lap(e: RaceWorld.Entrant, _t: float, _best: bool) -> void:
+	if e.is_player:
+		_beeper.stream = _shared["lap"]
+		_beeper.play()

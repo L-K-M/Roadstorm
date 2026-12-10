@@ -2,58 +2,53 @@
 
 Guidance for AI coding agents working in the **Roadstorm Racer!** repository.
 
-For the active end-to-end implementation run, [`plan/IMPLEMENTATION.md`](plan/IMPLEMENTATION.md)
-and [`PLAN.md`](PLAN.md) govern: use the shared `main` checkout, keep Git
-integration with the coordinator, and obtain the two independent checkpoint
-reviews specified there. The branch, worktree and pull-request
-workflow below applies to other tasks, outside that run.
-
 ## What Roadstorm is
 
-Roadstorm Racer! is an original colorful arcade racer inspired by early
-polygonal racing games: generous drifting, memorable roads, lively scenery,
-assertive opponents, and four-player local split-screen. Read [`PLAN.md`](PLAN.md),
-[`docs/STATUS.md`](docs/STATUS.md), and the relevant design document before
-implementation work. Milestone ownership boundaries are coordination rules,
-not suggestions.
+Roadstorm Racer! is an original arcade racer in the style of early-90s
+flat-shaded polygon games: Coast Run (a branching point-to-point drive
+against the clock through traffic), circuit races against seven rivals and
+time trials. Read [`README.md`](README.md) for the modes, controls and
+layout before implementation work.
 
 ## Stack and non-negotiables
 
-- Godot `4.7.2.stable.official.ed1daf0bf`, typed GDScript, Jolt physics,
-  fixed 60 Hz physics, GL Compatibility renderer until measured comparisons
-  say otherwise. Engine/template archives must be verified against the pinned
-  publisher digests before extraction or execution.
-- `tools/ci/ci.sh` is the canonical doctor/import/validate/test/export-prep
-  driver. It uses scratch copies and never touches a shared `.godot/` cache.
-- `tools/export_smoke/run_export_smoke.sh` builds frozen-source native smoke
-  packages. A successful export is not platform verification; only the macOS
-  package is launched, ad-hoc and unnotarized. Never strengthen those claims.
-- `fixtures/`, `schemas/` and `tools/python_pin/` contain standard-library
-  contract suites. They must run from the exact checkout and fail loudly when
-  a required suite is absent.
-- Original project work is public-domain/CC0 by plan. Engine, templates,
-  fonts, plug-ins and dependencies keep their own licenses and notices. M9
-  requires complete notices and provenance in distribution archives.
-- Never use generation-service accounts in CI, never download creative asset
-  packs into the baseline, and never claim gameplay or release readiness that
-  the milestone evidence does not show.
+- Godot `4.7.2.stable.official.ed1daf0bf`, typed GDScript, GL Compatibility
+  renderer. Car physics is the project's own arcade model on a fixed 60 Hz
+  tick (`src/vehicle/car_body.gd`); visuals interpolate between ticks.
+- Everything in the world uses the shared flat-shading material
+  (`src/render/world_look.gd`). The Compatibility renderer does not
+  sRGB-encode unshaded output, so lighting works in gamma space: no
+  `source_color` hints on its uniforms.
+- Geometry is generated in code with `MeshBuilder`. Faces render
+  double-sided, so never stack coplanar faces of different colours.
+- `tools/ci/run_checks.sh` is the canonical check driver, locally and in CI.
+  `tools/ci/fetch_godot.sh` verifies the pinned engine and templates
+  against the publisher's digests (`tools/ci/pin/engine.txt`) before
+  extracting or running them.
+- A package that exports is not a verified platform build. Only the macOS
+  package has been launched here (ad-hoc signed, not notarized).
+- Original work only: no names, characters, art, music, tracks or look
+  taken from existing games. Original code is Unlicense, original art and
+  audio CC0; Godot and its components keep their own licenses and notices
+  (`licenses/`).
+- Never use generation-service accounts in CI, never download creative
+  asset packs, and never claim gameplay or release readiness that the
+  checks and captures do not show.
 
 ## Commands
 
 ```sh
-scripts/build.sh                 # ci.sh import + validate + test
-scripts/build.sh --check         # print the resolved command path
-scripts/build.sh --export        # additionally build smoke packages
-scripts/build.sh -- --strict-warnings
-scripts/release.sh --check       # inspect tag-only release configuration
+tools/ci/run_checks.sh                       # import, compile, every suite
+tools/ci/run_checks.sh --quick               # one circuit, one Coast Run route
+godot --headless --path . -- --test=<name>   # one suite from tests/
+godot --path . -- --preview=<track>          # course stills (with --write-movie)
+godot --path . -- --preview=stage:<l>,<i>    # Coast Run stage stills
+godot --path . -- --gallery                  # every scenery prop
+godot --path . -- --coast --autopilot        # watch a Coast Run
 ```
 
-Direct tool entry points remain available for focused work:
-`tools/ci/ci.sh help` and `tools/export_smoke/run_export_smoke.sh --help`.
-During the implementation run, use isolated source snapshots and scratch
-copies for checks; the main checkout may contain other agents' active work.
-
-<!-- shared-rules:start -->
+After adding a `class_name`, run `godot --headless --path . --import` so the
+class cache knows it.
 
 ## Working practices
 

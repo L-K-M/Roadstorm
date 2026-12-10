@@ -1,0 +1,143 @@
+extends Node
+## Clicks through the front end with the mouse: the title screen, the mode
+## buttons, the car page (swatches, gearbox, arrows, choose), the course and
+## Coast Run pages, which share one difficulty setting and hide what a time
+## trial does not use, and a BACK button on every page. In arcade pixels
+## mode (a 640x360 screen) every page must still fit on the screen.
+
+
+func run(_args: PackedStringArray) -> int:
+	# Start from the normal screen whatever the saved settings say.
+	Game._apply_pixels(false)
+	var fe := FrontEnd.new()
+	add_child(fe)
+	await _frames(3)
+	var failures := 0
+
+	_click(_on_screen(fe._draw, fe._draw.size * 0.5))
+	await _frames(1)
+	failures += _expect(fe.page == FrontEnd.Page.MAIN, "a click on the title opens the main menu")
+
+	failures += await _press(fe, FrontEnd.Page.MAIN, "CIRCUIT RACE")
+	failures += _expect(fe.page == FrontEnd.Page.CAR and fe._mode == "circuit", "CIRCUIT RACE opens the car page")
+	failures += await _press(fe, FrontEnd.Page.CAR, "BACK")
+	failures += _expect(fe.page == FrontEnd.Page.MAIN, "BACK on the car page returns to the main menu")
+	failures += await _press(fe, FrontEnd.Page.MAIN, "CIRCUIT RACE")
+	await _frames(1)
+	var car0 := fe._car_index
+	failures += _expect(fe._swatch_rects.size() >= 2, "the car page lays out colour swatches")
+	if fe._swatch_rects.size() >= 2:
+		_click(_on_screen(fe._draw, fe._swatch_rects[1].get_center()))
+		# The headless screen is square, taller than 16:9: the artwork must
+		# keep the design scale of the controls (swatches 36 px tall).
+		failures += _expect(absf(fe._swatch_rects[1].size.y - 36.0) < 0.5,
+			"menu artwork keeps the design scale on a screen taller than 16:9 (swatch %.0f px)" % fe._swatch_rects[1].size.y)
+		await _frames(1)
+		failures += _expect(fe._livery == 1, "a click on the second swatch picks that colour")
+	var manual := fe._manual
+	_click(_on_screen(fe._draw, fe._gearbox_rect.get_center()))
+	await _frames(1)
+	failures += _expect(fe._manual != manual, "a click on the gearbox line switches the gearbox")
+	failures += await _press(fe, FrontEnd.Page.CAR, ">")
+	failures += _expect(fe._car_index == (car0 + 1) % fe._car_ids.size(), "the > button shows the next car")
+	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
+	failures += _expect(fe.page == FrontEnd.Page.COURSE, "CHOOSE CAR opens the course page")
+	failures += _expect(fe._laps_button.visible and fe._rivals_button.visible, "a circuit race shows laps and rivals")
+	failures += _expect(fe._course_buttons[0].pressed.is_connected(fe._start_race), "a course button starts the race")
+
+	fe._difficulty = 0
+	_click(_on_screen(fe._rivals_button, fe._rivals_button.size * 0.5))
+	await _frames(1)
+	failures += await _press(fe, FrontEnd.Page.COURSE, "BACK")
+	failures += _expect(fe.page == FrontEnd.Page.CAR, "BACK on the course page returns to the car page")
+	failures += await _press(fe, FrontEnd.Page.CAR, "BACK")
+	failures += await _press(fe, FrontEnd.Page.MAIN, "COAST RUN")
+	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
+	failures += _expect(fe.page == FrontEnd.Page.COAST, "COAST RUN and CHOOSE CAR open the Coast Run page")
+	failures += _expect(fe._clock_button.text.ends_with("NORMAL"), "the Coast Run clock label follows RIVALS (%s)" % fe._clock_button.text)
+	failures += _expect(fe._coast_start.pressed.is_connected(fe._start_coast), "START RUN starts the run")
+	failures += await _press(fe, FrontEnd.Page.COAST, "BACK")
+	failures += _expect(fe.page == FrontEnd.Page.CAR, "BACK on the Coast Run page returns to the car page")
+
+	failures += await _press(fe, FrontEnd.Page.CAR, "BACK")
+	failures += await _press(fe, FrontEnd.Page.MAIN, "TIME TRIAL")
+	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
+	failures += _expect(fe.page == FrontEnd.Page.COURSE and fe._mode == "time_trial", "TIME TRIAL and CHOOSE CAR open the course page")
+	failures += _expect(not fe._laps_button.visible and not fe._rivals_button.visible, "a time trial hides laps and rivals")
+
+	# A 16:9 screen whatever the shape of the (headless) window.
+	var root := get_tree().root
+	var aspect := root.content_scale_aspect
+	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	Game._apply_pixels(true)
+	await _frames(2)
+	var screen := get_viewport().get_visible_rect()
+	failures += _expect(screen.size.is_equal_approx(Vector2(640, 360)), "arcade pixels shrink the screen to 640x360 (%s)" % screen.size)
+	for p: int in [FrontEnd.Page.MAIN, FrontEnd.Page.CAR, FrontEnd.Page.COURSE, FrontEnd.Page.COAST, FrontEnd.Page.OPTIONS]:
+		fe._show(p)
+		await _frames(1)
+		var off := _off_screen(fe, p, screen)
+		failures += _expect(off.is_empty(), "page %d fits the arcade pixels screen%s" % [p, "" if off.is_empty() else " (off: %s)" % ", ".join(off)])
+	Game._apply_pixels(bool(Game.settings.get("retro_pixels", false)))
+	root.content_scale_aspect = aspect
+
+	fe.queue_free()
+	await _frames(1)
+	return failures
+
+
+## Labels of the buttons showing on `page` that reach outside `screen`.
+func _off_screen(fe: FrontEnd, page: int, screen: Rect2) -> Array[String]:
+	var off: Array[String] = []
+	for b: Button in (fe._pages[page] as Control).find_children("*", "Button", true, false):
+		if not b.is_visible_in_tree():
+			continue
+		var r := b.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, b.size)
+		if not screen.grow(0.5).encloses(r):
+			off.push_back(b.text)
+	return off
+
+
+func _click(at: Vector2) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = at
+		ev.global_position = at
+		get_viewport().push_input(ev, true)
+
+
+## Clicks the button labelled `text` on `page`, which must be showing.
+## Returns 1 when it is not there to click.
+func _press(fe: FrontEnd, page: int, text: String) -> int:
+	var b := _button(fe, page, text)
+	if b == null or not b.is_visible_in_tree():
+		print("FAIL: no %s button showing on page %d" % [text, page])
+		return 1
+	_click(_on_screen(b, b.size * 0.5))
+	await _frames(1)
+	return 0
+
+
+## Where `local` (a point in `c`'s own coordinates) appears on the screen,
+## through any scaled menu layer.
+static func _on_screen(c: Control, local: Vector2) -> Vector2:
+	return c.get_global_transform_with_canvas() * local
+
+
+func _button(fe: FrontEnd, page: int, text: String) -> Button:
+	for b in (fe._pages[page] as Control).find_children("*", "Button", true, false):
+		if (b as Button).text == text:
+			return b
+	return null
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _expect(ok: bool, what: String) -> int:
+	print(("ok: " if ok else "FAIL: ") + what)
+	return 0 if ok else 1

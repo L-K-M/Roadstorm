@@ -1,9 +1,0 @@
-{
-  "expected_failures": [
-    {
-      "code": "semantic",
-      "path": "fixture_family",
-      "check": "family_agreement"
-    }
-  ]
-}

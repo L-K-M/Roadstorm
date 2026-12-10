@@ -1,8 +1,0 @@
-{
-  "expected_failures": [
-    {
-      "code": "required",
-      "path": "scenario.seeds.scenario_seed"
-    }
-  ]
-}
