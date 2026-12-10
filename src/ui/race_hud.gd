@@ -227,6 +227,8 @@ func _draw_coast(c: Control, size: Vector2, u: float, run: CoastRun) -> void:
 	var racing := run.phase == RaceWorld.Phase.RACING
 	var low := racing and run.time_left < 10.0
 	var secs := ceili(run.time_left)
+	if racing and run.pass_cue_time > 0.0:
+		UiKit.draw_text(c, Vector2(cx, 135.0 * u), "CLOSE PASS  +1 S", int(22 * u), UiKit.GOOD, 1)
 	UiKit.draw_text(c, Vector2(cx, 34.0 * u), "TIME", int(20 * u), UiKit.DIM, 1)
 	UiKit.draw_text(c, Vector2(cx, 108.0 * u), str(secs), int(84 * u), UiKit.KERB if low else UiKit.SIGNAL, 1)
 

@@ -74,6 +74,8 @@ var road_index := -1
 var hit := RoadPath.Hit.new()
 ## Strength of the latest barrier impact (m/s into the wall), cleared each tick.
 var impact := 0.0
+## Includes glancing overlaps that separate without a closing-speed impulse.
+var vehicle_contact := false
 var impact_point := Vector3.ZERO
 ## 0..1 while scraping along a barrier.
 var scraping := 0.0
@@ -133,6 +135,7 @@ func gear_top(g: int) -> float:
 
 func step(dt: float, c: Controls, path: RoadPath) -> void:
 	impact = 0.0
+	vehicle_contact = false
 	landing = 0.0
 	scraping = maxf(scraping - dt * 4.0, 0.0)
 	var fwd := forward()
@@ -529,6 +532,8 @@ func collide(other: CarBody) -> float:
 		nrm = nrm.normalized() if nrm.length_squared() > 1e-6 else right()
 	drift_charge = 0.0
 	exit_drive = 0.0
+	vehicle_contact = true
+	other.vehicle_contact = true
 	other.drift_charge = 0.0
 	other.exit_drive = 0.0
 	var overlap := r - sep

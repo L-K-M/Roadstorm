@@ -18,6 +18,7 @@ var _jump := 0.0
 
 func run(_args: PackedStringArray) -> int:
 	var failures := _blend()
+	failures += _traffic_passes()
 	failures += _time_up_on_fork_tick()
 	failures += _time_up_before_fork()
 	failures += _time_up_centred()
@@ -309,3 +310,30 @@ func _fail(run: CoastRun, msg: String) -> int:
 	print("FAIL " + msg)
 	run.queue_free()
 	return 1
+
+## Drive the same straight approach alongside, into, and well clear of a
+## moving car. Only a complete, close, contact-free pass earns time.
+func _traffic_passes() -> int:
+	var run := _new_run("LLLL")
+	run.phase = RaceWorld.Phase.RACING
+	for v in run.traffic:
+		run._park(v)
+	var target := run.traffic[0]
+	var failures := 0
+	for clearance: float in [0.8, -0.3, 4.0]:
+		var side := (target.body.spec.width + run.player.body.spec.width) * 0.5 + clearance
+		_place(run, run.path.length - 85.0, side, 42.0)
+		run._place(target, run.stage, 97.0)
+		target.body.setup(target.body.spec, run.path.frame_at(97.0), run.path)
+		target.body.vel = target.body.forward() * 18.0
+		target.driver.lane = 0.0
+		target.driver.cruise = 18.0
+		var start := run.time_left
+		for i in 105:
+			run.step_simulation()
+		var bonus := run.time_left - start + 105 * TICK
+		print("pass clearance %.1f m: time earned %.1f s" % [clearance, bonus])
+		if not is_equal_approx(bonus, 1.0 if clearance == 0.8 else 0.0):
+			failures += 1
+	run.queue_free()
+	return failures

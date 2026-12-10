@@ -14,7 +14,9 @@ behind the car, generous drifting and a clock that is always running out.
 - **Coast Run**: one long drive against the clock through traffic. Five
   levels of stages form a pyramid; every stage ends at a fork and the road
   you take decides the next stage, so there are five different goals.
-  Checkpoints add time.
+  Checkpoints add time. Get fully past a moving car with a clean, close
+  pass to earn one extra second. Fork signs on the HUD show both routes’
+  distances and bend counts.
 - **Circuit Race**: 1, 3 or 5 laps against seven rivals on Palm Bay,
   Red Rock, Alpine Ring or Neon City.
 - **Time Trial**: three laps alone, with best laps saved per course and car.
