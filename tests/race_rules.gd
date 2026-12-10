@@ -62,8 +62,9 @@ func _deep_overlap(world: RaceWorld) -> int:
 ## side, sits behind the slower car when both sides are taken, keeps its
 ## side while that side is only briefly taken instead of weaving, never
 ## crosses to the far side while level with the slower car or too close
-## behind it but drops back, waits behind a stopped car without creeping,
-## and switches at once when it could not brake in time.
+## behind it but drops back, waits behind a stopped car without creeping or
+## backing out, and switches at once when it could not stop in its lane
+## (close behind, only from beside the slower car's line).
 func _pass_slots(world: RaceWorld) -> int:
 	var failures := 0
 	var car := _body_at(world, 200.0, 0.6, 50.0)
@@ -130,9 +131,40 @@ func _pass_slots(world: RaceWorld) -> int:
 	var waiting := _body_at(world, 215.0 - stopped.spec.length - 1.0, 0.3, 0.0)
 	var walls := [_body_at(world, 217.0, 3.0, 0.0), _body_at(world, 217.0, -3.0, 0.0)]
 	ai = AIDriver.new(world.line, 1.0, 0.0, 0.0)
-	var wait := ai.think(waiting, [waiting, stopped] + walls, RaceWorld.TICK)
-	if wait.throttle > 0.0:
-		print("FAIL pass: stopped behind a stopped car it cannot pass, throttle %.2f" % wait.throttle)
+	# It is queueing, not stuck, so it does not reverse out either.
+	var pushed := 0.0
+	for i in roundi(2.5 / RaceWorld.TICK):
+		var wait := ai.think(waiting, [waiting, stopped] + walls, RaceWorld.TICK)
+		pushed = maxf(pushed, maxf(wait.throttle, wait.brake))
+	if pushed > 0.0:
+		print("FAIL pass: stopped behind a stopped car it cannot pass for 2.5 s, throttle or brake %.2f" % pushed)
+		failures += 1
+	# A car stopped with nothing ahead is stuck, so it still backs out.
+	var pinned := _body_at(world, 215.0, 0.0, 0.0)
+	ai = AIDriver.new(world.line, 1.0, 0.0, 0.0)
+	var reversed := false
+	for i in roundi(2.0 / RaceWorld.TICK):
+		reversed = reversed or ai.think(pinned, [pinned], RaceWorld.TICK).brake > 0.0
+	if not reversed:
+		print("FAIL pass: stuck for 2 s with nothing ahead, it never reversed")
+		failures += 1
+	# 1.6 m behind, closing at 20 m/s, already beside the slower car's line,
+	# with a car ahead in its own lane that it cannot stop for: it glances
+	# the slower car's tail onto the free far side instead of hitting that car.
+	var tail_s := 215.0 - block.spec.length - 1.6
+	var beside := _body_at(world, tail_s, -2.45, 50.0)
+	ai = AIDriver.new(world.line, 1.0, 0.0, 0.0)
+	ai.think(beside, [beside, block, _body_at(world, 223.0, -2.9, 30.0)], RaceWorld.TICK)
+	if ai._avoid_side <= 0.0:
+		print("FAIL pass: 1.6 m back beside the slower car's line at 20 m/s closing, it kept side %.0f into the car ahead in its lane" % ai._avoid_side)
+		failures += 1
+	# Straight behind the slower car, crossing would not miss it, so it brakes
+	# in its lane.
+	var behind := _body_at(world, tail_s, -0.6, 50.0)
+	ai = AIDriver.new(world.line, 1.0, 0.0, 0.0)
+	held = ai.think(behind, [behind, block, in_slot], RaceWorld.TICK)
+	if ai._avoid_side >= 0.0 or held.brake <= 0.0:
+		print("FAIL pass: 1.6 m straight behind the slower car at 20 m/s closing, side %.0f and brake %.2f" % [ai._avoid_side, held.brake])
 		failures += 1
 	# Closing fast on slow traffic: the side it chose is taken late, and it
 	# could not stop behind in time, so it takes the other side at once.

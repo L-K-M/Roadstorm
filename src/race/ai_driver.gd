@@ -38,7 +38,8 @@ const SLOT_BEHIND := 6.0
 const SLOT_AHEAD := 15.0
 ## Seconds the pass side must stay blocked before the car tries the other
 ## side; switching at once made it weave behind two cars side by side. A car
-## still behind its blocker that could not brake in time does not wait.
+## free to cross that could not stop for a car ahead in its lane does not
+## wait.
 const SIDE_SWITCH_DELAY := 0.4
 ## How far (m/s) below a blocker's speed a car level with it slows when its
 ## pass side is taken. The other side lies across that car, so it must fall
@@ -46,9 +47,10 @@ const SIDE_SWITCH_DELAY := 0.4
 ## so a smaller drop can leave it level.
 const LEVEL_DROP_BACK := 3.5
 ## Bumper room (m) a car needs behind a blocker before it may cross that
-## car's tail to the far side; with less it counts as level and drops back.
-## At equal speeds a crossing from 0.6 m clipped the blocker and one from
-## 1.6 m cleared it by 0.24 m.
+## car's tail to the far side; with less it counts as level and drops back,
+## except beside the blocker's line when it could not stop for a car ahead
+## in its own lane. At equal speeds a crossing from 0.6 m clipped the
+## blocker and one from 1.6 m cleared it by 0.24 m.
 const CROSS_ROOM := 2.5
 ## Share of its full braking the AI counts on when judging whether it can
 ## still sit behind a slower car.
@@ -76,14 +78,18 @@ func think(car: CarBody, others: Array, dt: float) -> CarBody.Controls:
 	var v := car.forward_speed
 	var s := car.hit.s
 
-	# Recover when pinned against a barrier.
+	# Recover when pinned against a barrier: after 1.6 s below 2 m/s, back out
+	# for 1.1 s.
 	if _reverse_time > 0.0:
 		_reverse_time -= dt
 		c.brake = 1.0
 		var lat := car.hit.lat
 		c.steer = clampf(lat * 0.3, -1.0, 1.0)
 		return c
-	if absf(v) < 2.0:
+	_update_avoidance(car, others, dt)
+	# A car held behind a blocker it cannot pass (a finite follow speed) is
+	# queueing, not stuck: backing out would only drift it into cars behind.
+	if absf(v) < 2.0 and is_inf(_follow_speed):
 		_stuck += dt
 		if _stuck > 1.6:
 			_stuck = 0.0
@@ -91,7 +97,6 @@ func think(car: CarBody, others: Array, dt: float) -> CarBody.Controls:
 	else:
 		_stuck = 0.0
 
-	_update_avoidance(car, others, dt)
 	_wobble += dt
 	var look := clampf(absf(v) * 0.42 + 7.0, 9.0, 34.0)
 	var target_s := s + look
@@ -170,9 +175,15 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 				_avoid_side = 0.0
 		return
 	# Bumper room behind the blocker. Without CROSS_ROOM the car is level with
-	# it or too close to cross its tail, so only the near side is open.
+	# it or too close to cross its tail, so only the near side is open. One
+	# exception: still behind the blocker but already beside its line, with a
+	# car ahead in its own lane it could not stop for, it crosses, as holding
+	# hits that car harder than glancing the blocker's tail. Straight behind
+	# the blocker it brakes instead: crossing would not miss that car.
 	var room := best_gap - (car.spec.length + block.spec.length) * 0.5
-	var can_cross := room > CROSS_ROOM
+	var clear_behind := room > CROSS_ROOM
+	var hold_ok := _can_hold_lane(car, near, gaps)
+	var can_cross := clear_behind or (room > 0.0 and not hold_ok and not _in_lane(car, block))
 	# Pass beside the blocker on the side nearer the car (the smaller swerve)
 	# unless only the other side is free, and keep that side for the rest of
 	# the pass so the car does not weave.
@@ -185,7 +196,7 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 	var lat := _pass_slot(car, block, _avoid_side, best_gap, near, gaps)
 	if is_nan(lat):
 		_side_blocked += dt
-		if can_cross and (_side_blocked >= SIDE_SWITCH_DELAY or not _can_wait_behind(car, block, room)):
+		if can_cross and (_side_blocked >= SIDE_SWITCH_DELAY or not hold_ok):
 			lat = _pass_slot(car, block, -_avoid_side, best_gap, near, gaps)
 			if not is_nan(lat):
 				_avoid_side = -_avoid_side
@@ -196,20 +207,31 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 		# No side free (the road edge or other cars): hold the lane and sit
 		# behind the blocker until one opens, dropping back first when level.
 		lat = car.hit.lat
-		_follow_speed = maxf(block.forward_speed - (1.0 if can_cross else LEVEL_DROP_BACK), 0.0)
+		_follow_speed = maxf(block.forward_speed - (1.0 if clear_behind else LEVEL_DROP_BACK), 0.0)
 	_avoid_lat = lat
 	_avoid_mix = move_toward(_avoid_mix, 1.0, dt * PASS_EASE)
 	_avoid_hold = PASS_HOLD
 
 
-## True when the car can hold its pass side through SIDE_SWITCH_DELAY: it can
-## still slow to `block`'s speed in the `room` (metres, bumper to bumper) it
-## has behind that car.
-func _can_wait_behind(car: CarBody, block: CarBody, room: float) -> bool:
-	var closing := car.forward_speed - block.forward_speed
-	if closing <= 0.0:
-		return true
-	return closing * closing / (2.0 * car.spec.brake * BRAKE_MARGIN) < room
+## True when the car can hold its lane through SIDE_SWITCH_DELAY: with
+## BRAKE_MARGIN of its braking it can still slow to the speed of each car
+## ahead in that lane (of `near`, at `gaps` metres) in the room behind it.
+func _can_hold_lane(car: CarBody, near: Array[CarBody], gaps: Array[float]) -> bool:
+	for i in near.size():
+		var o := near[i]
+		if gaps[i] <= 0.0 or not _in_lane(car, o):
+			continue
+		var closing := car.forward_speed - o.forward_speed
+		var room := gaps[i] - (car.spec.length + o.spec.length) * 0.5
+		if closing > 0.0 and closing * closing / (2.0 * car.spec.brake * BRAKE_MARGIN) >= room:
+			return false
+	return true
+
+
+## True when `o` overlaps the lane `car` holds, with the clearance a pass
+## slot keeps.
+func _in_lane(car: CarBody, o: CarBody) -> bool:
+	return absf(o.hit.lat - car.hit.lat) < (car.spec.width + o.spec.width) * 0.5 + 0.5
 
 
 ## Lateral position beside `block` on `side`, or NAN when it is off the road
