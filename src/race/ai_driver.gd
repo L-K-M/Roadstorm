@@ -40,6 +40,11 @@ const SLOT_AHEAD := 15.0
 ## side; switching at once made it weave behind two cars side by side. A car
 ## still behind its blocker that could not brake in time does not wait.
 const SIDE_SWITCH_DELAY := 0.4
+## How far (m/s) below a blocker's speed a car level with it slows when its
+## pass side is taken. The other side lies across that car, so it must fall
+## behind first. think() brakes only above its target speed plus 1.5 m/s,
+## so a smaller drop can leave it level.
+const LEVEL_DROP_BACK := 3.5
 ## Share of its full braking the AI counts on when judging whether it can
 ## still sit behind a slower car.
 const BRAKE_MARGIN := 0.7
@@ -157,19 +162,22 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 			if _avoid_mix == 0.0:
 				_avoid_side = 0.0
 		return
+	# Bumper room behind the blocker; none when the car is level with it, where
+	# the far side lies across the blocker and only the near side is open.
+	var room := best_gap - (car.spec.length + block.spec.length) * 0.5
 	# Pass beside the blocker on the side nearer the car (the smaller swerve)
 	# unless only the other side is free, and keep that side for the rest of
 	# the pass so the car does not weave.
 	if _avoid_side == 0.0:
 		_avoid_side = 1.0 if car.hit.lat > block.hit.lat else -1.0
 		_side_blocked = 0.0
-		if is_nan(_pass_slot(car, block, _avoid_side, best_gap, near, gaps)) \
+		if room > 0.0 and is_nan(_pass_slot(car, block, _avoid_side, best_gap, near, gaps)) \
 				and not is_nan(_pass_slot(car, block, -_avoid_side, best_gap, near, gaps)):
 			_avoid_side = -_avoid_side
 	var lat := _pass_slot(car, block, _avoid_side, best_gap, near, gaps)
 	if is_nan(lat):
 		_side_blocked += dt
-		if _side_blocked >= SIDE_SWITCH_DELAY or not _can_wait_behind(car, block, best_gap):
+		if room > 0.0 and (_side_blocked >= SIDE_SWITCH_DELAY or not _can_wait_behind(car, block, room)):
 			lat = _pass_slot(car, block, -_avoid_side, best_gap, near, gaps)
 			if not is_nan(lat):
 				_avoid_side = -_avoid_side
@@ -178,22 +186,20 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 		_side_blocked = 0.0
 	if is_nan(lat):
 		# No side free (the road edge or other cars): hold the lane and sit
-		# behind the blocker until one opens.
+		# behind the blocker until one opens, dropping back first when level.
 		lat = car.hit.lat
-		_follow_speed = maxf(block.forward_speed - 1.0, 0.0)
+		_follow_speed = maxf(block.forward_speed - (1.0 if room > 0.0 else LEVEL_DROP_BACK), 0.0)
 	_avoid_lat = lat
 	_avoid_mix = move_toward(_avoid_mix, 1.0, dt * PASS_EASE)
 	_avoid_hold = PASS_HOLD
 
 
 ## True when the car can hold its pass side through SIDE_SWITCH_DELAY: it can
-## still slow to `block`'s speed in the `gap` (metres, centre to centre), or
-## it is already level with `block`, where the other side lies across that
-## car and easing off is the only safe move.
-func _can_wait_behind(car: CarBody, block: CarBody, gap: float) -> bool:
+## still slow to `block`'s speed in the `room` (metres, bumper to bumper) it
+## has behind that car.
+func _can_wait_behind(car: CarBody, block: CarBody, room: float) -> bool:
 	var closing := car.forward_speed - block.forward_speed
-	var room := gap - (car.spec.length + block.spec.length) * 0.5
-	if closing <= 0.0 or room <= 0.0:
+	if closing <= 0.0:
 		return true
 	return closing * closing / (2.0 * car.spec.brake * BRAKE_MARGIN) < room
 
