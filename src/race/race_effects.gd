@@ -94,6 +94,34 @@ func burst(at: Vector3, velocity: Vector3) -> void:
 			Color("ff6526") if i % 2 else Color("fff8d8"), 0.82, 26.0)
 
 
+## Rotor wash first flattens against the road, then curls up and out.
+## Lift the local surface rather than spraying brown dust over a ford.
+func rotor_wash(s: float, lat: float) -> void:
+	var path := world.path
+	var flags := path.flags[path.sample_index_at(s)]
+	var spray := (flags & RoadPath.Flag.FORD) != 0 or (_snow and not (flags & RoadPath.Flag.DIRT))
+	var frame := path.frame_at(s, lat)
+	for side: float in [-1.0, 1.0]:
+		var angle := _rng.randf_range(-1.2, 1.2)
+		var out := (frame.basis.z * cos(angle) + frame.basis.x * sin(angle)) * side
+		var at := frame.origin + out * _rng.randf_range(0.6, 2.0) + frame.basis.y * 0.25
+		var v := out * _rng.randf_range(7, 15) + Vector3.UP * _rng.randf_range(1.4, 4.8)
+		var size := _rng.randf_range(0.18, 0.56)
+		var col := Color("eca863") if _dust else Color("d5b684")
+		if spray:
+			col = Color("ddfaff")
+			size *= 0.65
+		_emit(at, v, Vector3(size, size, size * 1.6), col.lightened(_rng.randf_range(0, 0.24)), 0.72, 6.0)
+
+
+func rail_sparks(frame: Transform3D) -> void:
+	var shoe := frame * Vector3(1.24, 0.35, -5.2)
+	for i in 8:
+		var v := frame.basis * Vector3(_rng.randf_range(3, 8), _rng.randf_range(2, 6), _rng.randf_range(5, 16))
+		var light := MeshBuilder.emissive(Color("ff9739") if i % 2 else Color("ffef9b"))
+		_emit(shoe, v, Vector3(0.09, 0.09, 0.58), light, 0.4, 19.0)
+
+
 func _trails(b: CarBody) -> void:
 	if b.speed < 6.0:
 		return

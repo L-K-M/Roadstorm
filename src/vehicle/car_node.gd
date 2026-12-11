@@ -6,14 +6,12 @@ extends Node3D
 ## at any display refresh rate.
 
 const LAMP_SHADER := preload("res://src/render/lamp.gdshader")
-const SHADOW_SHADER := preload("res://src/render/shadow.gdshader")
 const LAMP_OFF := Color("6a1010")
 const LAMP_ON := Color("ff3030")
 const LAMP_TAIL := Color("b01818")
 
 static var _body_cache := {}
 static var _wheel_mesh: ArrayMesh
-static var _shadow_mesh: ArrayMesh
 
 var body: CarBody
 var visual_root := Node3D.new()
@@ -71,50 +69,10 @@ func setup(p_body: CarBody, livery: Array, number: int) -> void:
 		visual_root.add_child(w)
 		wheels.push_back(w)
 
-	if _shadow_mesh == null:
-		_shadow_mesh = _make_shadow_mesh()
-	shadow.mesh = _shadow_mesh
-	var sm := ShaderMaterial.new()
-	sm.shader = SHADOW_SHADER
-	shadow.material_override = sm
-	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	WorldLook.setup_shadow(shadow)
 	add_child(shadow)
 	shadow.top_level = true
 	snap()
-
-
-static func _make_shadow_mesh() -> ArrayMesh:
-	# Octagon with an opaque core fading to a transparent rim.
-	var verts := PackedVector3Array()
-	var cols := PackedColorArray()
-	var n := 10
-	var inner := Vector2(0.85, 2.05)
-	var outer := Vector2(1.25, 2.6)
-	for i in n:
-		var a0 := TAU * float(i) / float(n)
-		var a1 := TAU * float(i + 1) / float(n)
-		var i0 := Vector3(cos(a0) * inner.x, 0.0, sin(a0) * inner.y)
-		var i1 := Vector3(cos(a1) * inner.x, 0.0, sin(a1) * inner.y)
-		var o0 := Vector3(cos(a0) * outer.x, 0.0, sin(a0) * outer.y)
-		var o1 := Vector3(cos(a1) * outer.x, 0.0, sin(a1) * outer.y)
-		for v in [Vector3.ZERO, i0, i1]:
-			verts.push_back(v)
-			cols.push_back(Color(0, 0, 0, 1))
-		for v in [i0, o0, o1, i0, o1, i1]:
-			verts.push_back(v)
-		cols.push_back(Color(0, 0, 0, 1))
-		cols.push_back(Color(0, 0, 0, 0))
-		cols.push_back(Color(0, 0, 0, 0))
-		cols.push_back(Color(0, 0, 0, 1))
-		cols.push_back(Color(0, 0, 0, 0))
-		cols.push_back(Color(0, 0, 0, 1))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_COLOR] = cols
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return m
 
 
 func _shadow_transform() -> Transform3D:

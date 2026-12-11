@@ -4,6 +4,7 @@ extends RefCounted
 ## points are at y=0.
 
 const ROTOR_HEIGHT := 3.2
+const SEARCHLIGHT := Vector3(0.0, 0.61, -3.25)
 
 
 static func jet(mb: MeshBuilder) -> void:
@@ -112,6 +113,8 @@ static func helicopter(mb: MeshBuilder) -> void:
 		mb.quad(Vector3(x + side * 0.01, 1.1, -1.9), Vector3(x + side * 0.01, 1.35, -1.9), Vector3(x + side * 0.01, 1.3, 0.65), Vector3(x + side * 0.01, 1.05, 0.65), blue)
 		mb.quad(Vector3(x + side * 0.02, 1.55, -1.75), Vector3(x + side * 0.02, 2.0, -1.75), Vector3(x + side * 0.02, 1.95, -0.35), Vector3(x + side * 0.02, 1.5, -0.35), glass)
 		mb.quad(Vector3(side * 0.95, 1.8, -3.35), Vector3(side * 1.08, 2.15, -2.5), Vector3(side * 0.45, 2.25, -2.25), Vector3(side * 0.35, 1.9, -3.45), glass.lightened(0.14))
+		var nav := Color("ff5045") if side < 0 else Color("28ffd3")
+		mb.box(Vector3(x, 1.43, 0.6), Vector3(0.16, 0.16, 0.24), MeshBuilder.emissive(nav))
 	# Mast, skids and cross tubes; the skid shoes touch y=0.
 	mb.box(Vector3(0.0, 2.78, 0.0), Vector3(0.35, 0.85, 0.45), dark)
 	for side in [-1.0, 1.0]:
@@ -121,11 +124,13 @@ static func helicopter(mb: MeshBuilder) -> void:
 			mb.box(Vector3(side * 0.48, 0.98, z), Vector3(0.8, 0.12, 0.12), metal)
 	# Camera pod, tail fin, stabilizer and tail rotor.
 	mb.box(Vector3(0.0, 0.88, -3.25), Vector3(0.6, 0.48, 0.7), dark)
+	mb.box(SEARCHLIGHT, Vector3(0.46, 0.13, 0.52), MeshBuilder.emissive(Color("ffffe6")))
 	mb.box(Vector3(0.0, 0.88, -3.65), Vector3(0.34, 0.28, 0.08), glass)
 	mb.quad(Vector3(0.0, 2.0, 5.7), Vector3(0.0, 3.0, 5.98), Vector3(0.0, 3.05, 6.5), Vector3(0.0, 2.1, 6.75), red)
 	mb.tri(Vector3(0.0, 3.0, 5.98), Vector3(0.0, 4.0, 6.25), Vector3(0.0, 3.05, 6.5), blue)
 	for side in [-1.0, 1.0]:
 		mb.tri(Vector3(0.0, 2.0, 5.1), Vector3(side * 1.65, 1.95, 5.9), Vector3(0.0, 2.0, 6.05), white)
+	mb.box(Vector3(0.0, 3.96, 6.25), Vector3(0.24, 0.18, 0.26), MeshBuilder.emissive(Color("ff3828")))
 	mb.box(Vector3(0.24, 2.35, 6.15), Vector3(0.08, 1.25, 0.16), dark)
 	mb.box(Vector3(0.24, 2.35, 6.15), Vector3(0.08, 0.16, 1.25), dark)
 

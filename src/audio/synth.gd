@@ -74,7 +74,7 @@ static func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 
 
 ## Seamless filtered-noise loop; the tail is crossfaded into the head.
-static func noise_loop(length: float, lowpass: float, highpass: float, seed: int) -> AudioStreamWAV:
+static func noise_loop(length: float, lowpass: float, highpass: float, seed: int, pulses: int = 0) -> AudioStreamWAV:
 	var n := int(length * RATE)
 	var fade := int(0.1 * RATE)
 	var raw := PackedFloat32Array()
@@ -101,6 +101,10 @@ static func noise_loop(length: float, lowpass: float, highpass: float, seed: int
 		if i < fade:
 			var t := float(i) / float(fade)
 			v = raw[i] * t + raw[n + i] * (1.0 - t)
+		# A whole number of beats keeps the blade or rail rhythm seamless.
+		if pulses > 0:
+			var phase := TAU * float(i) * pulses / n
+			v *= 0.22 + 0.78 * pow(0.5 + 0.5 * cos(phase), 4.0)
 		out[i] = v / peak * 0.8
 	return _wav(out, true)
 

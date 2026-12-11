@@ -185,11 +185,11 @@ func _draw_speed(c: Control, size: Vector2, u: float, p: RaceWorld.Entrant) -> v
 	# The smaller, level row below the tach is stored boost. Keep the
 	# control hint beside it until the driver actually fires it.
 	var pad := not Input.get_connected_joypads().is_empty()
-	var label := "BOOST  L3" if pad else "BOOST  F"
+	var label := "BOOST  A" if pad else "BOOST  F"
 	if body.boosting:
 		label = "BURN!"
 	elif body.boost >= 1.0:
-		label = "FULL  L3" if pad else "FULL  F"
+		label = "FULL  A" if pad else "FULL  F"
 	var color := UiKit.INK if body.boosting else UiKit.SIGNAL
 	UiKit.draw_text(c, Vector2(bar_x, bar_y + 28.0 * u), label, int(20 * u), color)
 	for i in 12:

@@ -37,6 +37,8 @@ var _last_count := -1
 var _hit_cooldown := 0.0
 var _scrape := AudioStreamPlayer.new()
 var _last_warn := -1
+var _pass_sound := AudioStreamPlayer3D.new()
+var _passing: Node3D
 
 
 func _ready() -> void:
@@ -45,6 +47,9 @@ func _ready() -> void:
 		_shared["wind"] = Synth.noise_loop(2.0, 1800.0, 120.0, 11)
 		_shared["rumble"] = Synth.noise_loop(1.5, 260.0, 30.0, 12)
 		_shared["scrape"] = Synth.noise_loop(1.0, 5200.0, 900.0, 13)
+		_shared[CourseShow.Event.HELICOPTER] = Synth.noise_loop(1.0, 510.0, 43.0, 14, 19)
+		_shared[CourseShow.Event.AIRLINER] = Synth.noise_loop(2.0, 1120.0, 50.0, 15)
+		_shared[CourseShow.Event.TRAIN] = Synth.noise_loop(1.0, 680.0, 65.0, 16, 7)
 		_shared["crash"] = Synth.crash()
 		_shared["bump"] = Synth.crash(0.25)
 		_shared["drift_ready"] = Synth.tone(1240.0, 1640.0, 0.14, "tri", 0.32)
@@ -55,6 +60,13 @@ func _ready() -> void:
 	# so none outlives the race.
 	for p in [_music, _idle, _load, _coast, _tyres, _wind, _rumble, _scrape, _beeper, _drift_cue]:
 		add_child(p)
+	_pass_sound.bus = "SFX"
+	_pass_sound.unit_size = 35.0
+	_pass_sound.max_distance = 200.0
+	_pass_sound.volume_db = -4.0
+	_pass_sound.max_db = -3.0
+	_pass_sound.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_IDLE_STEP
+	add_child(_pass_sound)
 	_music.bus = "Music"
 	var music_id: String = MUSIC.get(world.track_def.theme, "race_theme_candidate")
 	var ms: AudioStream = load("res://assets/audio/%s.wav" % music_id)
@@ -134,10 +146,24 @@ func add_vehicle_voice(body: CarBody, node: Node3D, gain_db: float = -10.0) -> v
 	_rivals.push_back([body, p, _fundamental(fam, "load"), CYLINDERS.get(body.spec.engine_kind, 6.0)])
 
 
+func follow_pass(source: Node3D, kind: CourseShow.Event) -> void:
+	if world.attract:
+		return
+	_passing = source
+	_pass_sound.stream = _shared[kind]
+	_pass_sound.global_position = source.global_position
+	_pass_sound.play()
+
+
 func _process(delta: float) -> void:
 	_update_rivals()
 	if world.attract:
 		return
+	if _pass_sound.playing:
+		if is_instance_valid(_passing) and _passing.is_visible_in_tree() and world.phase == RaceWorld.Phase.RACING:
+			_pass_sound.global_position = _passing.global_position
+		else:
+			_pass_sound.stop()
 	_hit_cooldown = maxf(_hit_cooldown - delta, 0.0)
 	var b := world.player.body
 	var firing := b.rpm / 60.0 * _cyl * 0.5

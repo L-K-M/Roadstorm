@@ -22,7 +22,96 @@ func run(_args: PackedStringArray) -> int:
 			_course(StageGenerator.make_path(def, start))
 	_panels()
 	_boost()
+	_controls()
+	_redwood()
+	_lap_events()
 	return _failures
+
+
+func _controls() -> void:
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	a.pressed = true
+	var rt := InputEventJoypadMotion.new()
+	rt.axis = JOY_AXIS_TRIGGER_RIGHT
+	rt.axis_value = 1.0
+	_check(a.is_action_pressed("boost") and not a.is_action_pressed("accelerate"), "A must only boost while driving")
+	_check(a.is_action_pressed("ui_accept") and rt.is_action_pressed("accelerate"), "menu A and RT throttle")
+
+
+func _redwood() -> void:
+	var mesh := MeshBuilder.new()
+	ShowLandmarks.redwood(mesh)
+	# A horizontal slice through the bare trunk must meet all seven sides.
+	for step in range(1, 230):
+		var y := step * 0.1
+		var faces := 0
+		for i in range(0, mesh.verts.size(), 3):
+			var a := mesh.verts[i].y
+			var b := mesh.verts[i + 1].y
+			var c := mesh.verts[i + 2].y
+			# Exclude the sloping fins at the roots. Trunk faces have a horizontal edge.
+			if a != b and b != c and c != a:
+				continue
+			if minf(a, minf(b, c)) <= y and y < maxf(a, maxf(b, c)):
+				faces += 1
+		if faces < 7:
+			_check(false, "gap in redwood trunk at %.1f m" % y)
+			return
+
+
+func _lap_events() -> void:
+	Game.session = {"mode": "time_trial", "track": "alpine_ring", "car": "tempest", "livery": 0,
+		"manual": false, "laps": 3, "difficulty": 1, "opponents": 0, "skip_intro": true}
+	var world := RaceWorld.new()
+	world.autopilot = true
+	add_child(world)
+	world.phase = RaceWorld.Phase.RACING
+	var show := world._show
+	var first := 0.0
+	for lap in 3:
+		world.player.last_s = world.path.length - 1.0
+		world.player.body.hit.s = 1.0
+		world._update_progress(world.player)
+		var flight := false
+		var train := false
+		var low := INF
+		var lead := 0.0
+		var s := 0.0
+		while s < world.path.length:
+			world.player.body.hit.s = s
+			world.player.body.speed = minf(25.0 + s * 0.12, 70.0)
+			show.update_race(0.05, world)
+			if show._aircraft.visible:
+				flight = true
+				var h := show._aircraft.position.y - world.path.point_at(show._crossing, 0).y
+				if h < low:
+					low = h
+					lead = show._crossing - s
+			train = train or show._train[0].visible
+			s += world.player.body.speed * 0.05
+		_check(flight == (lap != 1) and train == (lap == 1), "Alpine Ring lap %d schedule" % (lap + 1))
+		if lap == 0:
+			first = show._crossing
+			_check(low >= 3.5 and low <= 5.0, "helicopter should skim the road")
+			_check(lead > 10.0 and lead < 50.0, "flyby should be visible under acceleration (%.1f m ahead)" % lead)
+			_check(world.effects._next > 0, "rotor wash must reach the road")
+			# Back over the line and return to the same approach.
+			for at: float in [world.path.length - 1.0, 1.0, first - 50.0]:
+				world.player.body.hit.s = at
+				world._update_progress(world.player)
+				show.update_race(0.05, world)
+			_check(not show._aircraft.visible, "backtracking must not rearm a flyby")
+		if lap == 2:
+			_check(absf(show._crossing - first) > 500, "move the last flyby to a different sector")
+	show.start_lap(0, 1)
+	world.player.body.hit.s = first - 50.0
+	show.update_race(0.05, world)
+	_check(show._aircraft.visible, "one-lap flight")
+	world.player.body.hit.s = world.path.jump_s - 50.0
+	show.update_race(0.05, world)
+	_check(show._train[0].visible, "one-lap express")
+	world.free()
 
 
 func _course(path: RoadPath) -> void:
@@ -72,6 +161,8 @@ func _panels() -> void:
 	rng.seed = 123
 	builder._place_prop(test_chunk, "mesa", rng, path.flat_frame_at(path.cut_s, path.cut_side * 34.0))
 	_check(test_chunk.is_empty(), "mesa must not cover the racing line")
+	builder._place_prop(test_chunk, "tower", rng, path.flat_frame_at(166.0, 55.0))
+	_check(test_chunk.is_empty(), "tall buildings must leave room for the first Palm Bay flyby")
 	var show: CourseShow = root.get_node("Show")
 	var s := path.cut_s - 42.0
 	var body := CarBody.new()

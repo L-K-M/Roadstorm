@@ -1047,11 +1047,11 @@ func _place_prop(chunk: MeshBuilder, kind: String, prng: RandomNumberGenerator, 
 	var building := MeshBuilder.new()
 	building.xform = xf
 	_emit_prop(building, kind, prng)
-	var p := building.verts[0]
-	var bounds := Rect2(Vector2(p.x, p.z), Vector2.ZERO)
+	var box := AABB(building.verts[0], Vector3.ZERO)
 	for v in building.verts:
-		bounds = bounds.expand(Vector2(v.x, v.z))
-	if not _covers_pavement(bounds):
+		box = box.expand(v)
+	var footprint := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+	if not _covers_pavement(footprint) and not CourseShow.blocks_flight(path, box):
 		chunk.append(building)
 
 

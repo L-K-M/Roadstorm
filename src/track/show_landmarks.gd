@@ -225,7 +225,7 @@ static func redwood(mb: MeshBuilder) -> void:
 	var ys := [-6.0, 3.9, 12.7, 21.5, 30.3, 39.1]
 	for i in 5:
 		var col := bark if i % 2 == 0 else bark.darkened(0.08)
-		mb.cylinder(Vector3(0.0, ys[i], 0.0), radii[i], 9.2, 7, col, bark.lightened(0.05), radii[i + 1])
+		mb.cylinder(Vector3(0.0, ys[i], 0.0), radii[i], ys[i + 1] - ys[i], 7, col, bark.lightened(0.05), radii[i + 1])
 	for i in 8:
 		var a := TAU * float(i) / 8.0 + 0.16
 		var dir := Vector3(cos(a), 0.0, sin(a))

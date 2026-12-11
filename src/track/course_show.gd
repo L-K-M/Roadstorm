@@ -3,27 +3,87 @@ extends Node3D
 ## Moving scenery belongs to the track root, so unloading a Coast branch
 ## also takes its aircraft, trains and breakable furniture out of the scene.
 
+enum Event { HELICOPTER, AIRLINER, TRAIN }
+
+# Distance along the road in metres and direction across it. The first
+# three entries tell the standard race story. Five-lap races get two more.
+const CIRCUITS := {
+	"Palm Bay": [
+		[Event.AIRLINER, 166.0, 1], [Event.HELICOPTER, 1080.0, -1], [Event.AIRLINER, 3020.0, -1],
+		[Event.HELICOPTER, 1350.0, 1], [Event.HELICOPTER, 3560.0, -1]],
+	"Red Rock": [
+		[Event.HELICOPTER, 262.0, -1], [Event.AIRLINER, 1360.0, 1], [Event.HELICOPTER, 3460.0, 1],
+		[Event.AIRLINER, 3130.0, -1], [Event.HELICOPTER, 4130.0, -1]],
+	"Alpine Ring": [
+		[Event.HELICOPTER, 310.0, 1], [Event.TRAIN], [Event.HELICOPTER, 1270.0, -1],
+		[Event.HELICOPTER, 548.0, -1], [Event.HELICOPTER, 4030.0, 1]],
+	"Neon City": [
+		[Event.HELICOPTER, 322.0, -1], [Event.TRAIN], [Event.HELICOPTER, 1280.0, 1],
+		[Event.HELICOPTER, 2370.0, 1], [Event.HELICOPTER, 1910.0, -1]],
+}
 const JETS := ["Palm Bay", "Sunrise Shore", "Sunset Bay", "Harbor Lights", "Midnight Freeway"]
 const TRAINS := ["Neon City", "Alpine Ring", "Green Valley", "Harvest Road", "Metro Dusk",
 	"Alpine Pass", "Lakeside Glow", "Midnight Freeway", "Mesa Run"]
 const VOLCANOES := ["Red Rock", "Red Canyon", "Desert Moon", "Sunset Bay"]
 const TOWER_S := 156.0
 const TRAIN_LAT := -18.0
+const HELI_SPEED := 19.0
+const HELI_HEIGHT := 4.1
+const JET_HEIGHT := 14.0
+const CANYON_JET_HEIGHT := 21.0
+const SEARCHLIGHT_TINT := Vector3(1.0, 0.94, 0.68)
 
 var _path: RoadPath
 var _boards: Array[MeshInstance3D] = []
 var _aircraft: MeshInstance3D
 var _rotor: MeshInstance3D
+var _shadow := MeshInstance3D.new()
+var _beam: MeshInstance3D
+var _flight := Event.HELICOPTER
+var _direction := 1.0
 var _crossing := 0.0
-var _flight_time := -INF
+# -INF waits for approach, a finite value runs the pass, INF retires
+# the aircraft for this lap. Train time starts at -1 until the trigger.
+var _flight_time := INF
+var _next_wash := 0.0
 var _water: Array[MeshInstance3D] = []
 var _water_frame: Transform3D
 var _train: Array[MeshInstance3D] = []
-var _train_time := -1.0
+var _train_time := INF
 var _blades: Array[MeshInstance3D] = []
 var _lava: Array[MeshInstance3D] = []
 var _crater := Vector3.ZERO
 var _clock := 0.0
+
+
+static func _schedule(path: RoadPath) -> Array:
+	if path.closed:
+		return CIRCUITS.get(path.course, [])
+	# Coast Run visits each stage once. Keep clear of the waterfall cliff
+	# and tunnel roof, skipping the flight if there is no open stretch.
+	var crossing := 310.0 if path.course == "Sunrise Shore" else 510.0
+	while crossing < path.length:
+		var tunnel := path.flags[path.sample_index_at(crossing)] & RoadPath.Flag.TUNNEL
+		if not tunnel and absf(crossing - path.ford_s) >= 55.0:
+			return [[Event.AIRLINER if path.course in JETS else Event.HELICOPTER, crossing, 1]]
+		crossing += 60.0
+	return []
+
+
+## Reserve space for rotor tips and wings across both sides of the road.
+## Run on the geometry worker before the scene nodes exist.
+static func blocks_flight(path: RoadPath, building: AABB) -> bool:
+	for cue: Array in _schedule(path):
+		if cue[0] == Event.TRAIN:
+			continue
+		var jet: bool = cue[0] == Event.AIRLINER
+		var xf := path.flat_frame_at(cue[1])
+		var centre := xf.origin + Vector3.UP * (13.0 if jet else 6.0)
+		var offset := xf.basis.x * (180.0 if jet else 65.0)
+		var bounds := building.grow(18.0 if jet else 7.0)
+		if bounds.intersects_segment(centre - offset, centre + offset) != null:
+			return true
+	return false
 
 
 func _instance(mesh: ArrayMesh, frame: Transform3D) -> MeshInstance3D:
@@ -55,28 +115,73 @@ func setup(builder: TrackBuilder) -> void:
 			var lat := (hw + 1.45 + 2.28 * i) * _path.cut_side
 			_boards.append(_instance(panel, _path.frame_at(s, lat)))
 
-	mb = MeshBuilder.new()
-	_crossing = 310.0 if _path.closed or _path.course == "Sunrise Shore" else 510.0
-	while _path.flags[_path.sample_index_at(_crossing)] & RoadPath.Flag.TUNNEL:
-		_crossing += 60.0
-	var xf := _path.flat_frame_at(_crossing)
-	xf.origin.y += 14.0
-	if _path.course in JETS:
-		ShowVehicles.jet(mb)
-		_aircraft = _instance(mb.commit(), xf)
-	else:
-		ShowVehicles.helicopter(mb)
-		_aircraft = _instance(mb.commit(), xf)
+	WorldLook.setup_shadow(_shadow)
+	add_child(_shadow)
+	_shadow.hide()
+	if builder.theme.get("night", false) and _path.course not in JETS:
 		mb = MeshBuilder.new()
-		ShowVehicles.rotor(mb)
-		_rotor = _instance(mb.commit(), xf.translated_local(Vector3.UP * ShowVehicles.ROTOR_HEIGHT))
-	_aircraft.rotate_y(-PI / 2.0)
-	_aircraft.hide()
-	if _rotor != null:
-		_rotor.hide()
+		mb.cone(Vector3.ZERO, 1.0, 1.0, 12, Color.WHITE)
+		_beam = _instance(mb.commit(), Transform3D.IDENTITY)
+		var mat := ShaderMaterial.new()
+		mat.shader = WorldLook.SHADOW_SHADER
+		mat.set_shader_parameter("tint", SEARCHLIGHT_TINT)
+		_beam.material_override = mat
+		_beam.hide()
+		(_shadow.material_override as ShaderMaterial).set_shader_parameter("tint", SEARCHLIGHT_TINT)
 	if _path.course in TRAINS:
 		_railway()
 	_set_pieces(builder)
+	# An open Coast Run stage is visited once and has no lap line.
+	if not _path.closed:
+		start_lap(0, 1)
+
+
+func start_lap(lap: int, laps: int) -> void:
+	# Lap zero starts at the first forward crossing, after the grid.
+	_finish_flight()
+	for unit in _train:
+		unit.hide()
+	var plan := _schedule(_path)
+	var cue: Array = [] if plan.is_empty() else plan[lap % plan.size()]
+	var express: bool = not cue.is_empty() and cue[0] == Event.TRAIN
+	_train_time = -1.0 if not _train.is_empty() and (laps == 1 or express) else INF
+	if not cue.is_empty() and not express:
+		_prepare_flight(cue[0], cue[1], cue[2])
+
+
+func _prepare_flight(kind: Event, s: float, direction: float) -> void:
+	if _aircraft == null or kind != _flight:
+		var mb := MeshBuilder.new()
+		if kind == Event.AIRLINER:
+			ShowVehicles.jet(mb)
+		else:
+			ShowVehicles.helicopter(mb)
+		if _aircraft == null:
+			_aircraft = _instance(mb.commit(), Transform3D.IDENTITY)
+			_aircraft.hide()
+		else:
+			_aircraft.mesh = mb.commit()
+		if kind == Event.HELICOPTER and _rotor == null:
+			mb = MeshBuilder.new()
+			ShowVehicles.rotor(mb)
+			_rotor = _instance(mb.commit(), Transform3D.IDENTITY)
+			_rotor.hide()
+	_flight = kind
+	_direction = direction
+	_crossing = s
+	_flight_time = -INF
+	_next_wash = -0.55
+
+
+func _finish_flight() -> void:
+	_flight_time = INF
+	_shadow.hide()
+	if _beam != null:
+		_beam.hide()
+	if _aircraft != null:
+		_aircraft.hide()
+	if _rotor != null:
+		_rotor.hide()
 
 
 func smash(body: CarBody, effects: RaceEffects) -> int:
@@ -126,36 +231,13 @@ func _railway() -> void:
 		_train.append(unit)
 
 
-func update_race(delta: float, s: float, speed: float) -> void:
+func update_race(delta: float, world: RaceWorld) -> void:
 	_clock += delta
-	var gap := _path.delta_s(s, _crossing)
-	var jet := _rotor == null
-	# Lead the player by about 55 m at the crossing, then let the pilot
-	# fly away independently even if the driver brakes or turns around.
-	if _flight_time == -INF and gap >= 0.0 and gap < 220.0:
-		_flight_time = -maxf(0.0, gap - 55.0) / maxf(38, speed)
-		_aircraft.show()
-		if _rotor != null:
-			_rotor.show()
-	if _flight_time != -INF:
-		_flight_time += delta
-		var t := _flight_time
-		var xf := _path.flat_frame_at(_crossing)
-		var height := 10.0 + 4.2 * t * t if jet else 9.0 + sin(t * 1.8) * 2 + t * t
-		xf.origin += xf.basis.x * t * (78.0 if jet else 19.0) + Vector3.UP * height
-		xf.basis = xf.basis * Basis(Vector3.UP, -PI * 0.5) * Basis(Vector3.RIGHT, clampf(t * 0.12, -0.32, 0.42))
-		_aircraft.transform = xf
-		if _rotor != null:
-			_rotor.transform = xf.translated_local(Vector3.UP * ShowVehicles.ROTOR_HEIGHT)
-			_rotor.rotate_object_local(Vector3.UP, _clock * 32.0)
-		if t > 12.0:
-			_aircraft.hide()
-			if _rotor != null:
-				_rotor.hide()
-			if gap < 0.0 or gap > 300.0:
-				_flight_time = -INF
-	if not _train.is_empty():
-		_move_train(delta, _path.delta_s(s, _path.jump_s))
+	var s := world.player.body.hit.s
+	if _flight_time != INF:
+		_fly(delta, _path.delta_s(s, _crossing), world)
+	if not _train.is_empty() and _train_time != INF:
+		_move_train(delta, _path.delta_s(s, _path.jump_s), world)
 	for i in _water.size():
 		var t := fmod(_clock * 0.84 + i * 0.137, 1.0)
 		_water[i].position = _water_frame * Vector3(2.4 - 3.8 * t, 30.0 * (1.0 - t), (i * 7 % 19) - 9)
@@ -168,11 +250,84 @@ func update_race(delta: float, s: float, speed: float) -> void:
 		_lava[i].rotate_x(delta * 2.0)
 
 
-func _move_train(delta: float, gap: float) -> void:
-	if _train_time < 0.0 and gap < 108.0 and gap > 0.0:
-		_train_time = 0.0
-	if _train_time < 0.0:
+func _fly(delta: float, gap: float, world: RaceWorld) -> void:
+	var jet := _flight == Event.AIRLINER
+	var starting := _flight_time == -INF
+	if starting and (gap < 0.0 or gap > 190.0):
 		return
+	# Track the approach while the player accelerates, then commit to
+	# crossing just ahead. Even a sudden stop cannot rewind the aircraft.
+	if _flight_time < -0.7:
+		var lead := 62.0 if jet else 28.0
+		var aim := -maxf(0.0, gap - lead) / maxf(32.0, world.player.body.speed)
+		_flight_time = aim if starting else move_toward(_flight_time + delta, aim, delta * 0.65)
+	else:
+		_flight_time += delta
+	var t := _flight_time
+	if t > 5.0:
+		_finish_flight()
+		return
+	var lat := t * _direction * (78.0 if jet else HELI_SPEED)
+	# Pull up on either side to clear the hills. The canyon rim is
+	# higher than the beach, even at the lowest point of the pass.
+	var jet_height := CANYON_JET_HEIGHT if _path.course == "Red Rock" else JET_HEIGHT
+	var height := jet_height + 9.0 * t * t if jet else HELI_HEIGHT + 14.0 * t * t
+	var xf := _path.flat_frame_at(_crossing, lat)
+	xf.origin.y += height
+	xf.basis = xf.basis * Basis(Vector3.UP, -_direction * PI * 0.5)
+	xf.basis = xf.basis * Basis(Vector3.RIGHT, clampf(t * (0.12 if jet else 0.3), -0.32, 0.42))
+	_aircraft.transform = xf
+	if starting:
+		_aircraft.show()
+		if not jet:
+			_rotor.show()
+		world.audio.follow_pass(_aircraft, _flight)
+	if not jet:
+		_rotor.transform = xf.translated_local(Vector3.UP * ShowVehicles.ROTOR_HEIGHT)
+		_rotor.rotate_object_local(Vector3.UP, _clock * 32.0)
+		# Spread a fixed number of puffs along the flight path at any frame rate.
+		while _next_wash <= minf(t, 0.55):
+			if world.effects != null:
+				world.effects.rotor_wash(_crossing, _direction * _next_wash * HELI_SPEED)
+			_next_wash += 1.0 / 60.0
+
+		if t >= 0.25 and t - delta < 0.25 and absf(gap) < 22.0 and not world.attract:
+			world.camera.add_shake(0.24)
+	_project_pass(xf, lat)
+
+
+func _project_pass(xf: Transform3D, lat: float) -> void:
+	# At night a lit pool sweeps ahead of the skids in place of a shadow.
+	var jet := _flight == Event.AIRLINER
+	if _beam != null:
+		lat += _direction * 4.5
+	var edge := absf(lat) / _path.half_width[_path.sample_index_at(_crossing)]
+	_shadow.visible = edge < 1.0
+	if _beam != null:
+		_beam.visible = _shadow.visible
+	if not _shadow.visible:
+		return
+	var ground := _path.frame_at(_crossing, lat)
+	ground.origin.y += 0.08
+	var size := Vector3(9, 2, 2.4) if jet else Vector3(3.8, 1, 1.6)
+	var fade := 1.0 - smoothstep(0.6, 1.0, edge)
+	if _beam != null:
+		var lens := xf * ShowVehicles.SEARCHLIGHT
+		var axes := Basis(ground.basis.x * 3.0, lens - ground.origin, ground.basis.z * 2.8)
+		_beam.transform = Transform3D(axes, ground.origin)
+		(_beam.material_override as ShaderMaterial).set_shader_parameter("strength", 0.12 * fade)
+		size = Vector3(2.9, 1, 1.3)
+	_shadow.transform = ground.scaled_local(size)
+	var strength := (0.36 if jet else 0.5) * fade
+	(_shadow.material_override as ShaderMaterial).set_shader_parameter("strength", strength)
+
+
+func _move_train(delta: float, gap: float, world: RaceWorld) -> void:
+	var starting := _train_time < 0.0
+	if starting:
+		if gap > 108.0 or gap < 0.0:
+			return
+		_train_time = 0.0
 	_train_time += delta
 	for i in _train.size():
 		var x := _train_time * 69.0 - 108.0 - i * 20.0
@@ -181,8 +336,13 @@ func _move_train(delta: float, gap: float) -> void:
 			var xf := _path.flat_frame_at(_path.jump_s + x, TRAIN_LAT)
 			xf.origin.y += 4.5
 			_train[i].transform = xf
-	if _train_time > 7.0 and gap < 0:
-		_train_time = -1.0
+			# A flash as each front bogie runs across a rail joint.
+			if world.effects != null and floori(x / 48.0) != floori((x - delta * 69.0) / 48.0):
+				world.effects.rail_sparks(xf)
+	if starting:
+		world.audio.follow_pass(_train[0], Event.TRAIN)
+	if _train_time > 6.0:
+		_train_time = INF
 
 
 func _set_pieces(builder: TrackBuilder) -> void:
