@@ -14,6 +14,7 @@ static func register() -> void:
 	_action("brake", [KEY_DOWN, KEY_S], [JOY_BUTTON_X], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], TRIGGER_DEADZONE)
 	_action("steer_left", [KEY_LEFT, KEY_A], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]], STICK_DEADZONE)
 	_action("steer_right", [KEY_RIGHT, KEY_D], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]], STICK_DEADZONE)
+	_action("boost", [KEY_F, KEY_Z], [JOY_BUTTON_LEFT_STICK, JOY_BUTTON_DPAD_UP], [], 0.5)
 	_action("handbrake", [KEY_SPACE], [JOY_BUTTON_B], [], 0.5)
 	_action("gear_up", [KEY_E, KEY_SHIFT], [JOY_BUTTON_RIGHT_SHOULDER], [], 0.5)
 	_action("gear_down", [KEY_Q, KEY_CTRL], [JOY_BUTTON_LEFT_SHOULDER], [], 0.5)
@@ -95,6 +96,7 @@ static func read_controls(c: CarBody.Controls) -> void:
 	c.analog = analog_steer
 	c.throttle = Input.get_action_strength("accelerate")
 	c.brake = Input.get_action_strength("brake")
+	c.boost = Input.is_action_pressed("boost")
 	c.handbrake = Input.is_action_pressed("handbrake")
 	c.shift_up = Input.is_action_just_pressed("gear_up")
 	c.shift_down = Input.is_action_just_pressed("gear_down")

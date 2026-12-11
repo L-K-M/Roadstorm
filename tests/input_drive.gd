@@ -80,7 +80,7 @@ func _city_drift() -> int:
 	Input.action_release("steer_right")
 	print("Neon City turn: slide=%s charged=%s exit=%s offset=%.1fm exit speed=%.0f km/h" %
 		[slid, charged, launched, max_lat, 3.6 * b.speed])
-	var passed := slid and charged and launched and max_lat <= b.hit.half_width and b.speed > 45.0
+	var passed := slid and charged and launched and b.boost > 0.05 and max_lat <= b.hit.half_width and b.speed > 45.0
 	Input.action_release("accelerate")
 	world.queue_free()
 	return 0 if passed else 1

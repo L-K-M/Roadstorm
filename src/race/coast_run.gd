@@ -14,9 +14,9 @@ const START_SPOT := 40.0
 ## neighbouring stages meet the same horizon.
 const RUN_BASE := 0.0
 ## Reference pace for the time each stage grants, m/s by level. The
-## autopilot averages about 66 m/s with traffic, so it finishes with roughly
-## 15% of the clock to spare; the first stage is the most forgiving.
-const PACE := [53.0, 56.0, 58.0, 59.0, 60.0]
+## switchbacks and loose surfaces bring the normal autopilot down to
+## about 54 m/s. Allow room for traffic and the standing start.
+const PACE := [46.0, 49.0, 50.0, 51.0, 52.0]
 ## Pace multiplier by difficulty (easy, normal, hard).
 const DIFFICULTY_PACE := [0.88, 1.0, 1.06]
 ## Extra seconds on the first stage for the standing start.
@@ -120,6 +120,7 @@ func _ready() -> void:
 		stage.ground.visible = true
 	route.push_back([0, 0])
 	path = stage.path
+	_show = stage.root.get_node("Show")
 	theme = stage.theme
 	track_def = {"id": "coast", "name": "Coast Run", "theme": "coast"}
 	WorldLook.apply(theme)
@@ -136,6 +137,9 @@ func _ready() -> void:
 	audio = RaceAudio.new()
 	audio.world = self
 	add_child(audio)
+	effects = RaceEffects.new()
+	effects.world = self
+	add_child(effects)
 	hud = RaceHud.new()
 	hud.world = self
 	add_child(hud)
@@ -298,6 +302,7 @@ func _switch_to_branch(side: int) -> void:
 	previous = stage
 	stage = next
 	path = stage.path
+	_show = stage.root.get_node("Show")
 	theme = stage.theme
 	if stage.ground != null:
 		stage.ground.visible = true
@@ -347,6 +352,7 @@ func step_simulation() -> void:
 	# The line comes first: reaching a fork or the goal on the tick the clock
 	# runs out counts.
 	if phase == Phase.RACING:
+		player.body.earn_boost(TICK, 0.0)
 		_check_stage_end()
 	if phase == Phase.RACING:
 		_clock_tick(TICK)
@@ -378,6 +384,7 @@ func _drive_tick(dt: float) -> void:
 			_bog -= dt
 			c.throttle *= 0.45
 	b.step(dt, c, path)
+	_break_panels(b)
 	# The road starts here: no reversing back into the previous stage.
 	if b.hit.s < 1.0 and b.vel.dot(b.hit.fwd) < 0.0:
 		b.vel -= b.hit.fwd * b.vel.dot(b.hit.fwd)
@@ -490,7 +497,7 @@ func _reach_goal() -> void:
 	player.finished = true
 	player.finish_time = race_time
 	if not autopilot:
-		new_record = Game.submit_time("coast|%d|%s" % [stage.index, player.body.spec.id], race_time)
+		new_record = Game.submit_time("coast2|%d|%s" % [stage.index, player.body.spec.id], race_time)
 	_set_phase(Phase.FINISHED)
 	if hud != null:
 		hud.flash_message("GOAL!", 3.0, UiKit.SIGNAL, UiKit.format_time(race_time))
@@ -610,6 +617,7 @@ func _check_close_pass(v: Vehicle) -> void:
 	elif gap < -length:
 		if v.pass_state == PassState.ALONGSIDE:
 			time_left += PASS_BONUS
+			b.boost = minf(b.boost + 0.28, 1.0)
 			pass_cue_time = 1.2
 		v.pass_state = PassState.DONE
 

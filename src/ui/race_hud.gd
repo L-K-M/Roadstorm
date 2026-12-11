@@ -163,7 +163,10 @@ func _draw_speed(c: Control, size: Vector2, u: float, p: RaceWorld.Entrant) -> v
 	var cue := ""
 	var fraction := 0.0
 	if world.phase == RaceWorld.Phase.RACING:
-		if body.drifting:
+		if body.jumping:
+			cue = "AIR TIME"
+			fraction = minf(body.air_time, 1.0)
+		elif body.drifting:
 			cue = "UNWIND" if body.drift_charge >= 1.0 else "DRIFT"
 			fraction = body.drift_charge
 		elif body.exit_drive > 0.0:
@@ -179,6 +182,23 @@ func _draw_speed(c: Control, size: Vector2, u: float, p: RaceWorld.Entrant) -> v
 		c.draw_rect(strip, UiKit.PANEL)
 		strip.size.x *= fraction
 		c.draw_rect(strip, UiKit.SIGNAL)
+	# The smaller, level row below the tach is stored boost. Keep the
+	# control hint beside it until the driver actually fires it.
+	var pad := not Input.get_connected_joypads().is_empty()
+	var label := "BOOST  L3" if pad else "BOOST  F"
+	if body.boosting:
+		label = "BURN!"
+	elif body.boost >= 1.0:
+		label = "FULL  L3" if pad else "FULL  F"
+	var color := UiKit.INK if body.boosting else UiKit.SIGNAL
+	UiKit.draw_text(c, Vector2(bar_x, bar_y + 28.0 * u), label, int(20 * u), color)
+	for i in 12:
+		var cell := Rect2(bar_x + (158.0 + i * 19.0) * u, bar_y + 12.0 * u, 16.0 * u, 16.0 * u)
+		UiKit.draw_slant(c, cell, UiKit.ASPHALT)
+		var charge := clampf(body.boost * 12.0 - i, 0.0, 1.0)
+		if charge > 0.0:
+			cell.size.x *= charge
+			UiKit.draw_slant(c, cell, color)
 	# Speed digits.
 	var num := "%d" % roundi(spd)
 	var unit := "MPH" if mph else "KM/H"

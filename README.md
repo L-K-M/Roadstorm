@@ -34,6 +34,7 @@ manual gearboxes and four colour schemes each.
 | Brake, reverse when stopped | Down, S | X, left trigger |
 | Steer | Left/Right, A/D | Left stick, d-pad |
 | Handbrake (drift) | Space | B |
+| Boost while accelerating | F or Z | Left stick click or d-pad up |
 | Shift up / down (manual) | E, Shift / Q, Ctrl | RB / LB |
 | Change view | C | Y |
 | Pause | Esc, P | Start |
@@ -44,6 +45,23 @@ drift. Steer deeper to tighten your line, or ease the steering to open it.
 When the rev counter shows **UNWIND**, centre the steering, release the
 handbrake and stay on the throttle for a short exit boost. A quick tap
 works even if you press steer and handbrake together.
+
+## Stunts and boost
+
+Take the yellow arrows at speed to launch, or stay on the other side to
+keep steering through the landing zone. Look for orange boards on the
+inside of a bend. Smash through them to cut the corner on dirt. The
+panels stay down for the rest of the race. Dirt loosens the tyres and
+shallow water slows the car. Rain, snow and blowing sand affect visibility.
+
+Drift under power, get airborne, ride a rival’s slipstream, break boards
+or make a clean close pass in Coast Run to fill the yellow gauge below
+the rev counter. Hold boost on the throttle to spend as much as you like.
+A full tank lasts four seconds. Release the button after emptying it to
+arm the next burn. The short drift exit boost still works on its own.
+
+The four rebuilt circuits and the new Coast Run routes have separate
+record keys. Earlier times stay in the save file.
 
 ## Running from source
 
@@ -72,6 +90,7 @@ The suites live in `tests/` and run through the game's entry point
 
 - `compile_all` loads every script.
 - `handling` measures acceleration, steering, turning circle and drifts.
+- `afterburn` checks the 19 layouts, jump and bypass lines, breakable boards, dirt cuts and boost.
 - `input_drive` drives the player car through the input actions.
 - `stage_joins` lays out every Coast Run stage and checks that each road
   continues its parent's surface at the fork without a step, and that the
@@ -89,7 +108,7 @@ The suites live in `tests/` and run through the game's entry point
 - `race_sim [track] [laps]` races eight AI cars and fails if one does not
   finish.
 - `coast_sim [routes]` drives Coast Run routes (for example `LLLL,RRRR`) on
-  autopilot and fails if a route misses its goal or a car leaves the road.
+  autopilot and fails if a route misses its goal or a car leaves the road outside a planned jump.
 
 CI runs the same script on the pinned official Godot editor after
 verifying its digest, and builds the Linux and Windows packages.

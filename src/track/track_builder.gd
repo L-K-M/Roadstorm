@@ -17,7 +17,7 @@ const CENTER_LINE := 0.13
 const TUNNEL_HEIGHT := 7.2
 const GRID_CELL := 40.0
 const END_TAPER := 180.0
-const BUILDINGS := ["villa", "chalet", "barn", "beach_hut", "lifeguard_tower", "hotel",
+const LARGE_PROPS := ["mesa", "villa", "chalet", "barn", "beach_hut", "lifeguard_tower", "hotel",
 	"church", "apartment_block", "tower", "lighthouse", "gas_station", "water_tower"]
 
 var path: RoadPath
@@ -160,6 +160,11 @@ func instantiate_next(root: Node3D, count: int) -> bool:
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(g)
 		_ground_mb = null
+	if not path.course.is_empty():
+		var show := CourseShow.new()
+		show.name = "Show"
+		show.setup(self)
+		root.add_child(show)
 	chunks.clear()
 	return true
 
@@ -252,8 +257,8 @@ func _index_pavement(road: RoadPath) -> void:
 
 static func _pavement_edge(road: RoadPath, i: int) -> Rect2:
 	var center := Vector2(road.pos[i].x, road.pos[i].z)
-	var offset := Vector2(road.right_h[i].x, road.right_h[i].z) * (road.half_width[i] + KERB_WIDTH)
-	return Rect2(center - offset, offset * 2.0).abs()
+	var right := Vector2(road.right_h[i].x, road.right_h[i].z)
+	return Rect2(center - right * road.wall_l[i], right * (road.wall_l[i] + road.wall_r[i])).abs()
 
 
 func _covers_pavement(bounds: Rect2) -> bool:
@@ -265,6 +270,19 @@ func _covers_pavement(bounds: Rect2) -> bool:
 				if bounds.intersects(piece, true):
 					return true
 	return false
+
+
+## A landmark can span several grid cells, including on the sibling stage.
+func clear_site(p: Vector3, s: float, radius: float) -> bool:
+	var reach := radius + 14.0
+	var first := _cell(p.x - reach, p.z - reach)
+	var last := _cell(p.x + reach, p.z + reach)
+	for x in range(first.x, last.x + 1):
+		for z in range(first.y, last.y + 1):
+			for q: Vector3 in _obstacle_grid.get(Vector2i(x, z), []):
+				if Vector2(q.x - p.x, q.z - p.z).length() < reach:
+					return false
+	return _distance_to_other_road(p, path.sample_index_at(s), 45, reach) > radius + 4.0
 
 
 func _distance_to_obstacle(p: Vector3) -> float:
@@ -614,6 +632,26 @@ func _emit_road(mb: MeshBuilder, r: int) -> void:
 		kerb_col if kerb_r else shoulder,
 		shoulder,
 	]
+	var flags := path.flags[i0]
+	if flags & RoadPath.Flag.DIRT:
+		for b in range(3, 10):
+			cols[b] = Color("d39151") if band else Color("c58549")
+			if b in [4, 8]:
+				cols[b] = Color("98623f")
+	elif flags & RoadPath.Flag.FORD:
+		for b in cols.size():
+			cols[b] = Color("37b3cd") if band else Color("32a7c3")
+			if b in [2, 10] or (r + b * 7) % 11 == 0:
+				cols[b] = Color("a0eff1")
+	elif flags & RoadPath.Flag.CUT:
+		var edge := 0 if path.cut_side < 0 else 12
+		cols[edge] = Color("f2b759") if band else Color("df9c44")
+		cols[1 if edge == 0 else 11] = Color("84422e")
+	elif flags & RoadPath.Flag.TUNNEL:
+		for b in cols.size():
+			cols[b] = Color(cols[b]).darkened(0.48).lerp(_tube_color(r), 0.09)
+	if s0 == path.jump_s:
+		_emit_jump_pad(mb, s0)
 	for b in cols.size():
 		var la: float = b0[b]
 		var lb: float = b0[b + 1]
@@ -625,6 +663,28 @@ func _emit_road(mb: MeshBuilder, r: int) -> void:
 		var p11 := path.point_at(s1, lb1)
 		# Seen from above, travelling toward -z: left-near, left-far, right-far, right-near.
 		mb.quad_raw(p00, p10, p11, p01, cols[b])
+
+
+# A spring pad flush with the deck. Its arrows point to the takeoff line.
+func _emit_jump_pad(mb: MeshBuilder, s: float) -> void:
+	var x := path.jump_lat
+	var w := RoadPath.PAD_HALF_WIDTH
+	var light := MeshBuilder.emissive(Color("ffda29"))
+	for j in 4:
+		var a := s - (4 - j) * 4.0
+		mb.quad_raw(path.point_at(a, x-w, 0.055), path.point_at(a+4, x-w, 0.055),
+			path.point_at(a+4, x+w, 0.055), path.point_at(a, x+w, 0.055), Color("212340"))
+		for side: int in [-1, 1]:
+			var edge := x + w * side
+			mb.quad_raw(path.point_at(a, edge, 0.09), path.point_at(a+1.8, x, 0.09),
+				path.point_at(a+3.4, x, 0.09), path.point_at(a+1.6, edge, 0.09), light)
+			mb.quad_raw(path.point_at(a, edge, 0.1), path.point_at(a+4, edge, 0.1),
+				path.point_at(a+4, edge + side * 0.27, 0.1), path.point_at(a, edge + side * 0.27, 0.1),
+				MeshBuilder.emissive(Color("ff4432")))
+
+
+static func _tube_color(r: int) -> Color:
+	return [Color("15eaff"), Color("ff378d"), Color("ffab26")][(r / 14) % 3]
 
 
 # --- Terrain and barriers ------------------------------------------------------
@@ -737,6 +797,19 @@ func _emit_tunnel(mb: MeshBuilder, r: int) -> void:
 	var cols := [tc.wall if stripe else tc.wall_alt, tc.ceiling, tc.ceiling, tc.ceiling, tc.wall if stripe else tc.wall_alt]
 	for k in 5:
 		mb.quad_raw(pts0[k], pts1[k], pts1[k + 1], pts0[k + 1], cols[k])
+	# Continuous side strips and luminous ribs chase around the bore.
+	var glow := MeshBuilder.emissive(_tube_color(r))
+	for side: int in [-1, 1]:
+		var x0 := (-wl0 if side < 0 else wr0) - side * 0.12
+		var x1 := (-wl1 if side < 0 else wr1) - side * 0.12
+		mb.quad_raw(path.point_at(s0, x0, 1.2), path.point_at(s1, x1, 1.2),
+			path.point_at(s1, x1, 1.52), path.point_at(s0, x0, 1.52), glow)
+	if r % 4 == 0:
+		for k in 5:
+			var a: Vector3 = pts0[k].lerp(path.pos[i0], 0.02)
+			var b: Vector3 = pts0[k + 1].lerp(path.pos[i0], 0.02)
+			var offset := path.fwd[i0] * 0.65
+			mb.quad_raw(a, b, b + offset, a + offset, glow)
 	# Lamps along both upper chamfers.
 	if r % 3 == 0:
 		var lamp := MeshBuilder.emissive(tc.lamp)
@@ -803,6 +876,50 @@ func _emit_bridge(mb: MeshBuilder, r: int) -> void:
 			var span := path.wall_l[i0] + path.wall_r[i0]
 			mb.box(Vector3((path.wall_r[i0] - path.wall_l[i0]) * 0.5, -depth - h * 0.5, 0.0), Vector3(span * 0.7, h, 2.6), bc.pillar)
 			mb.xform = Transform3D.IDENTITY
+	# Distinct silhouettes at a distance. The spillway occupies the cliff
+	# side of the deck, cable stays fan out over the open water crossings.
+	var dam := path.course in ["Red Rock", "Red Canyon", "Alpine Ring", "Alpine Pass", "Summit Snow", "Desert Moon"]
+	if dam:
+		var foot := Vector3.DOWN * 64.0
+		var apron := path.right_h[i0] * 18.0
+		var apron_end := path.right_h[i1] * 18.0
+		mb.quad_raw(r0 + down, r0 + foot + apron, r1 + foot + apron_end, r1 + down, Color("99959b"))
+		if r % 5 in [1, 2]:
+			var lip := path.right_h[i0] * 1.6
+			var lip_end := path.right_h[i1] * 1.6
+			mb.quad_raw(r0 + down + lip, r0 + foot + apron + lip * 4,
+				r1 + foot + apron_end + lip_end * 4, r1 + down + lip_end, Color("60cce1"))
+		if r % 5 == 0:
+			mb.xform = path.flat_frame_at(s0, path.wall_r[i0] + 1.3)
+			mb.box(Vector3(0,-6,0), Vector3(2.4, 21, 3.8), Color("b3adb2"))
+			mb.box(Vector3(0,4.7,0), Vector3(2.65,0.42,4), Color("e25632"))
+			mb.box(Vector3(-1.24,3.1,0), Vector3(0.1,1.4,2.5), MeshBuilder.emissive(Color("ffda71")))
+			mb.xform = Transform3D.IDENTITY
+	if r % 24 == 12:
+		_bridge_tower(mb, s0, dam)
+
+
+func _bridge_tower(mb: MeshBuilder, s: float, dam: bool) -> void:
+	var span := path.wall_r[path.sample_index_at(s)] + 1.6
+	var h := 14.0 if dam else 34.0
+	var paint := Color("9897a5") if dam else Color("e4462b")
+	var light := MeshBuilder.emissive(Color("ffce36") if dam else Color("fff5d9"))
+	mb.xform = path.flat_frame_at(s)
+	mb.box(Vector3(0, h - 3, 0), Vector3(span * 2, 2.4, 2), paint)
+	mb.box(Vector3(0, h - 3, 1.1), Vector3(span * 2, 0.4, 0.3), light)
+	for side: int in [-1, 1]:
+		var x := side * span
+		mb.box(Vector3(x, h * 0.5 - 2, 0), Vector3(2.3, h + 4, 3.6), paint)
+		mb.box(Vector3(x, h + 0.3, 0), Vector3(2, 0.6, 2), light)
+		if dam:
+			continue
+		for d: int in [-1, 1]:
+			for j in range(1, 6):
+				var top := mb.xform * Vector3(x, h - 2 * j, d * 1.72)
+				var to := path.point_at(s + d * 8.0 * j, x, 0.25)
+				var w := path.right_h[path.sample_index_at(s)] * 0.14
+				mb.quad_raw(top - w, top + w, to + w, to - w, light)
+	mb.xform = Transform3D.IDENTITY
 
 
 # --- Start line ------------------------------------------------------------
@@ -857,6 +974,12 @@ func _place_scenery() -> void:
 func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerator) -> void:
 	s = path.wrap_s(s)
 	var i := path.sample_index_at(s)
+	if path.course == "Neon City" and absf(s - CourseShow.TOWER_S) < 44.0:
+		return
+	if side > 0 and absf(s - path.ford_s) < 36.0:
+		return
+	if side < 0 and path.course in CourseShow.TRAINS and s > path.jump_s - 126.0 and s < path.jump_s + 240.0:
+		return
 	if (path.flags[i] & (RoadPath.Flag.NO_SCENERY | RoadPath.Flag.TUNNEL | RoadPath.Flag.BRIDGE)) != 0:
 		return
 	if s < 40.0 or (path.closed and s > path.length - 40.0):
@@ -914,7 +1037,7 @@ func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerat
 
 
 func _place_prop(chunk: MeshBuilder, kind: String, prng: RandomNumberGenerator, xf: Transform3D) -> void:
-	if kind not in BUILDINGS:
+	if kind not in LARGE_PROPS:
 		chunk.xform = xf
 		_emit_prop(chunk, kind, prng)
 		chunk.xform = Transform3D.IDENTITY

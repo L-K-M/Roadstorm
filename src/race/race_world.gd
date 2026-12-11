@@ -48,6 +48,8 @@ var entrants: Array[Entrant] = []
 var player: Entrant
 var camera: ChaseCamera
 var hud: RaceHud
+var effects: RaceEffects
+var _show: CourseShow
 var audio: RaceAudio
 var phase := Phase.INTRO
 var phase_time := 0.0
@@ -83,7 +85,9 @@ func _ready() -> void:
 	path = TrackLibrary.make_path(track_def)
 	WorldLook.apply(theme)
 	var builder := TrackBuilder.new()
-	add_child(builder.build(path, theme, {"seed": hash(track_def.id) % 1000, "landmarks": track_def.get("landmarks", [])}))
+	var course := builder.build(path, theme, {"seed": hash(track_def.id) % 1000, "landmarks": track_def.get("landmarks", [])})
+	add_child(course)
+	_show = course.get_node("Show")
 	var we := WorldEnvironment.new()
 	we.environment = WorldLook.make_environment(theme)
 	add_child(we)
@@ -105,6 +109,9 @@ func _ready() -> void:
 		for e in entrants:
 			e.node.snap()
 		return
+	effects = RaceEffects.new()
+	effects.world = self
+	add_child(effects)
 	hud = RaceHud.new()
 	hud.world = self
 	add_child(hud)
@@ -277,6 +284,7 @@ func _drive_tick(dt: float) -> void:
 				_bog -= dt
 				c.throttle *= 0.45
 		e.body.step(dt, c, path, e.draft)
+		_break_panels(e.body)
 		if e.is_player and e.body.impact > 4.0 and not attract:
 			camera.add_shake(clampf(e.body.impact / 20.0, 0.1, 0.8))
 	# Car-to-car contacts.
@@ -288,9 +296,18 @@ func _drive_tick(dt: float) -> void:
 			if hit > 2.0 and (entrants[i].is_player or entrants[j].is_player) and not attract:
 				camera.add_shake(clampf(hit / 18.0, 0.1, 0.6))
 				audio.bump(hit)
+	if phase == Phase.RACING:
+		player.body.earn_boost(dt, player.draft)
 	for e in entrants:
 		_update_progress(e)
 	_update_places()
+
+
+func _break_panels(body: CarBody) -> void:
+	if _show != null and _show.smash(body, effects) > 0 and body == player.body:
+		body.boost = minf(1.0, body.boost + 0.16)
+		camera.add_shake(0.26)
+		audio.bump(8.0)
 
 
 func _coast_controls() -> CarBody.Controls:
@@ -372,7 +389,7 @@ func _on_line_crossed(e: Entrant) -> void:
 		e.last_lap = t
 		lap_completed.emit(e, t, best)
 		if e.is_player and not autopilot:
-			Game.submit_time("lap|%s|%s" % [track_def.id, e.body.spec.id], t)
+			Game.submit_time("lap2|%s|%s" % [track_def.id, e.body.spec.id], t)
 	e.lap_start = race_time
 	if e.lap >= laps:
 		e.finished = true
@@ -404,6 +421,8 @@ func _update_places() -> void:
 
 
 func _process(delta: float) -> void:
+	if _show != null and phase == Phase.RACING:
+		_show.update_race(delta, player.body.hit.s, player.body.speed)
 	var alpha := Engine.get_physics_interpolation_fraction()
 	for e in entrants:
 		e.node.render(alpha)
@@ -412,7 +431,7 @@ func _process(delta: float) -> void:
 	elif phase == Phase.INTRO:
 		_intro_camera(delta)
 	else:
-		camera.update_camera(player.node.global_transform, player.body.speed, delta, player.body.slip)
+		camera.update_camera(player.node.global_transform, player.body.speed, delta, player.body.slip, player.body.boosting)
 
 
 func _intro_camera(delta: float) -> void:

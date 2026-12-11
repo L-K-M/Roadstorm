@@ -167,7 +167,10 @@ func _process(delta: float) -> void:
 	_tyres.pitch_scale = 0.9 + clampf(spd / 80.0, 0.0, 1.0) * 0.25
 	_set_level(_wind, clampf((spd - 15.0) / 60.0, 0.0, 1.0) * 0.8, -12.0)
 	_wind.pitch_scale = 0.7 + clampf(spd / 80.0, 0.0, 1.0) * 0.6
-	var off := b.surface == CarBody.Surface.SHOULDER and spd > 3.0 and b.grounded
+	if b.boosting:
+		_wind.pitch_scale += 0.65
+		_set_level(_wind, 1.0, -5.0)
+	var off := b.surface >= CarBody.Surface.SHOULDER and spd > 3.0 and b.grounded
 	_set_level(_rumble, (clampf(spd / 30.0, 0.0, 1.0) if off else 0.0), -2.0)
 	_set_level(_scrape, b.scraping * clampf(spd / 25.0, 0.0, 1.0), -8.0)
 	if b.impact > 3.0 and _hit_cooldown <= 0.0:
