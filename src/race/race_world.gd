@@ -381,6 +381,9 @@ func _update_progress(e: Entrant) -> void:
 func _on_line_crossed(e: Entrant) -> void:
 	if e.finished:
 		return
+	# Only the player's first forward crossing for each lap arms the show.
+	if e.is_player and e.lap < laps and _show != null:
+		_show.start_lap(e.lap, laps)
 	if e.lap >= 1:
 		var t := race_time - e.lap_start
 		var best := e.best_lap <= 0.0 or t < e.best_lap
@@ -422,7 +425,7 @@ func _update_places() -> void:
 
 func _process(delta: float) -> void:
 	if _show != null and phase == Phase.RACING:
-		_show.update_race(delta, player.body.hit.s, player.body.speed)
+		_show.update_race(delta, self)
 	var alpha := Engine.get_physics_interpolation_fraction()
 	for e in entrants:
 		e.node.render(alpha)

@@ -30,11 +30,11 @@ manual gearboxes and four colour schemes each.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
-| Accelerate | Up, W | A, right trigger |
+| Accelerate | Up, W | Right trigger |
 | Brake, reverse when stopped | Down, S | X, left trigger |
 | Steer | Left/Right, A/D | Left stick, d-pad |
 | Handbrake (drift) | Space | B |
-| Boost while accelerating | F or Z | Left stick click or d-pad up |
+| Boost while accelerating | F or Z | A |
 | Shift up / down (manual) | E, Shift / Q, Ctrl | RB / LB |
 | Change view | C | Y |
 | Pause | Esc, P | Start |
@@ -59,6 +59,12 @@ or make a clean close pass in Coast Run to fill the yellow gauge below
 the rev counter. Hold boost on the throttle to spend as much as you like.
 A full tank lasts four seconds. Release the button after emptying it to
 arm the next burn. The short drift exit boost still works on its own.
+
+Watch the skies on each lap. On Alpine Ring and Neon City, a helicopter
+crosses on the first lap, an express train races the jump on the second
+and the helicopter returns over dirt on the third. One-lap races include
+both passes. Palm Bay and Red Rock mix helicopter runs with airliners.
+Five-lap races add two more crossings.
 
 The four rebuilt circuits and the new Coast Run routes have separate
 record keys. Earlier times stay in the save file.
