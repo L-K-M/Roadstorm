@@ -30,6 +30,7 @@ var _curr_spin := 0.0
 var _steer := 0.0
 var _braking := false
 var _wheel_scale := 1.0
+var _wheel_wide := 1.0
 var _shadow_scale := Vector3.ONE
 
 
@@ -64,6 +65,7 @@ func setup(p_body: CarBody, livery: Array, number: int) -> void:
 		_wheel_meshes[wheel_key] = CarModel.build_wheel(style, hub, spokes).commit()
 	wheel_offsets = CarModel.wheel_positions(model)
 	_wheel_scale = CarModel.wheel_radius(model) / CarModel.WHEEL_RADIUS
+	_wheel_wide = CarModel.wheel_width(model) / CarModel.WHEEL_WIDTH
 	_shadow_scale = Vector3(body.spec.width / 1.9, 1.0, body.spec.length / 4.4)
 	for off in wheel_offsets:
 		var w := MeshInstance3D.new()
@@ -130,7 +132,7 @@ func render(alpha: float) -> void:
 		var steer_yaw := 0.0
 		if i < 2:
 			steer_yaw = -_steer * deg_to_rad(24.0)
-		wheels[i].basis = Basis(Vector3.UP, steer_yaw) * Basis(Vector3.RIGHT, -spin) * Basis.from_scale(Vector3.ONE * _wheel_scale)
+		wheels[i].basis = Basis(Vector3.UP, steer_yaw) * Basis(Vector3.RIGHT, -spin) * Basis.from_scale(Vector3(_wheel_wide, _wheel_scale, _wheel_scale))
 	var lamp := LAMP_ON if _braking else (LAMP_TAIL if lights_on else LAMP_OFF)
 	if body.gear < 0:
 		lamp = Color("f4f4f4")

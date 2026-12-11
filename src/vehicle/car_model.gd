@@ -504,9 +504,12 @@ static func _lamps(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary)
 					Vector3(xa, y0, z0), Vector3(xb, y0, z0), Vector3(xb, y1, z1), Vector3(xa, y1, z1),
 					Vector3(xa, yt, z0 + 0.03), Vector3(xb, yt, z0 + 0.03), Vector3(xb, y1 + h * 0.15, z1 - 0.08), Vector3(xa, y1 + h * 0.15, z1 - 0.08),
 				], c.body, (c.body as Color).lightened(0.08), false)
+				# The lens sits just inside the pod, whatever side the pod is on.
 				var zi := z0 + 0.03 - 0.008
-				mb.quad(Vector3(xa + side * -0.03, y0 + 0.03, zi), Vector3(xa + side * -0.03, yt - 0.025, zi),
-					Vector3(xb - side * -0.03, yt - 0.025, zi), Vector3(xb - side * -0.03, y0 + 0.03, zi), c.lamp)
+				var x_in := xa + side * 0.03
+				var x_out := xb - side * 0.03
+				mb.quad(Vector3(x_in, y0 + 0.03, zi), Vector3(x_in, yt - 0.025, zi),
+					Vector3(x_out, yt - 0.025, zi), Vector3(x_out, y0 + 0.03, zi), c.lamp)
 		"bar":
 			var y := float(p.get("y", float(front[6]) - 0.03))
 			var h := float(p.get("h", 0.09))
@@ -703,22 +706,49 @@ static func _naca(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) 
 		Vector3(x + w * 0.5, _top_y(rb, x + w * 0.5) + 0.01, z + l), c.dark)
 
 
-## A quad on the body side between heights y0 and y1, following the sill,
-## widest point and shoulder lines. `lift` holds it off the surface.
+## A patch on the body side between heights y0 and y1 from z0 to z1, following
+## the sill, widest point and shoulder lines. `lift` holds it off the surface.
+## It is cut at every ring between its ends, so it follows a body that bends.
 static func _side_quad(mb: MeshBuilder, rings: Array, side: float, z0: float, z1: float, y0: float, y1: float, lift: float, col: Color) -> void:
-	var ra := _ring_at(rings, z0)
-	var rb := _ring_at(rings, z1)
-	var ys: Array[float] = [y0, y1]
-	for r: Array in [ra, rb]:
-		var my := float(r[4])
-		if y0 < my and my < y1 and not ys.has(my):
-			ys.push_back(my)
-	ys.sort()
-	for k in ys.size() - 1:
-		var ya := ys[k]
-		var yb := ys[k + 1]
-		mb.quad(Vector3(side * (_side_x(ra, ya) + lift), ya, z0), Vector3(side * (_side_x(ra, yb) + lift), yb, z0),
-			Vector3(side * (_side_x(rb, yb) + lift), yb, z1), Vector3(side * (_side_x(rb, ya) + lift), ya, z1), col)
+	for span: Vector2 in _spans(rings, z0, z1):
+		_side_patch(mb, rings, side, span.x, span.y, y0, y0, y1, y1, lift, col)
+
+
+## The z of the rings strictly between z0 and z1.
+static func _spans(rings: Array, z0: float, z1: float) -> Array:
+	var zs: Array[float] = [z0]
+	for r: Array in rings:
+		var z := float(r[0])
+		if z > z0 + 0.01 and z < z1 - 0.01:
+			zs.push_back(z)
+	zs.push_back(z1)
+	var out: Array = []
+	for i in zs.size() - 1:
+		out.push_back(Vector2(zs[i], zs[i + 1]))
+	return out
+
+
+## One piece of a side patch between two rings: the heights run from
+## (ya0, yb0) at za to (ya1, yb1) at zb. It is split at the widest point of
+## the body where that lies inside both edges, so the patch never dips into
+## the body.
+static func _side_patch(mb: MeshBuilder, rings: Array, side: float, za: float, zb: float, ya0: float, yb0: float, ya1: float, yb1: float, lift: float, col: Color) -> void:
+	var ra := _ring_at(rings, za)
+	var rb := _ring_at(rings, zb)
+	var ma := float(ra[4])
+	var wide_b := float(rb[4])
+	var cuts_a := [ya0, yb0]
+	var cuts_b := [ya1, yb1]
+	if ya0 < ma and ma < yb0 and ya1 < wide_b and wide_b < yb1:
+		cuts_a = [ya0, ma, yb0]
+		cuts_b = [ya1, wide_b, yb1]
+	for k in cuts_a.size() - 1:
+		var a0: float = cuts_a[k]
+		var a1: float = cuts_a[k + 1]
+		var b0: float = cuts_b[k]
+		var b1: float = cuts_b[k + 1]
+		mb.quad(Vector3(side * (_side_x(ra, a0) + lift), a0, za), Vector3(side * (_side_x(ra, a1) + lift), a1, za),
+			Vector3(side * (_side_x(rb, b1) + lift), b1, zb), Vector3(side * (_side_x(rb, b0) + lift), b0, zb), col)
 
 
 ## A dark intake on the body side from z0 to z1 between y0 and y1. taper:
@@ -731,7 +761,11 @@ static func _side_intake(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dicti
 	var taper := float(p.get("taper", 0.3))
 	var inset := (y1 - y0) * taper * 0.5
 	for side: float in [-1.0, 1.0]:
-		_side_quad(mb, m.rings, side, z0, z1, y0 + inset, y1 - inset, 0.012, c.dark)
+		for span: Vector2 in _spans(m.rings, z0, z1):
+			var ta := inverse_lerp(z0, z1, span.x)
+			var tb := inverse_lerp(z0, z1, span.y)
+			_side_patch(mb, m.rings, side, span.x, span.y, lerpf(y0 + inset, y0, ta), lerpf(y1 - inset, y1, ta),
+				lerpf(y0 + inset, y0, tb), lerpf(y1 - inset, y1, tb), 0.012, c.dark)
 
 
 ## A dark recess with n horizontal fins along the body side (z0..z1, y0..y1).
@@ -913,7 +947,7 @@ static func _exhaust(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionar
 			var x0 := float(p.get("x", 0.4))
 			xs = [x0, x0 + r * 2.5]
 		"center":
-			xs = [-r * 1.3, r * 1.3]
+			xs = [r * 1.3]
 		"side":
 			xs = [float(tail[3]) - 0.14]
 		_:

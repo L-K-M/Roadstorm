@@ -23,8 +23,12 @@ behind the car, generous drifting and a clock that is always running out.
   benefit from the same effect.
 - **Time Trial**: three laps alone, with best laps saved per course and car.
 
-Four cars (wedge, hatchback, muscle car and roadster) with automatic or
-manual gearboxes and four colour schemes each.
+Twenty-five cars with automatic or manual gearboxes and four colour
+schemes each: wedge supercars, rally cars and hot hatchbacks, grand
+tourers, roadsters, fastbacks and muscle cars. A strip along the top of
+the car page shows the whole roster, and holding left or right runs
+through it. Rivals drive seven different cars, chosen from those closest
+to your car's top speed.
 
 ## Controls
 
@@ -80,6 +84,7 @@ GDScript). Open the folder in the editor, or run:
 ```sh
 godot --path .                       # title screen
 godot --path . -- --coast            # straight into a Coast Run
+godot --path . -- --cars --out=DIR   # contact sheets of every car, one PNG each
 godot --path . -- --race=red_rock    # straight into a circuit race
 godot --path . -- --pixels           # try the arcade pixels option
 ```
@@ -134,6 +139,7 @@ verifying its digest, and builds the Linux and Windows packages.
 | `src/ui` | Menus, HUD, maps, results |
 | `src/dev` | Course preview, prop gallery and performance log tools |
 | `tests` | Headless suites |
+| `docs` | How the car models are built ([car-models.md](docs/car-models.md)) |
 | `tools/ci` | Check script and verified engine download |
 
 ## License
