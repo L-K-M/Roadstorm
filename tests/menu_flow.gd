@@ -73,7 +73,7 @@ func run(_args: PackedStringArray) -> int:
 	await _frames(2)
 	var screen := get_viewport().get_visible_rect()
 	failures += _expect(screen.size.is_equal_approx(Vector2(640, 360)), "arcade pixels shrink the screen to 640x360 (%s)" % screen.size)
-	for p: int in [FrontEnd.Page.MAIN, FrontEnd.Page.CAR, FrontEnd.Page.COURSE, FrontEnd.Page.COAST, FrontEnd.Page.OPTIONS]:
+	for p: int in [FrontEnd.Page.MAIN, FrontEnd.Page.CAR, FrontEnd.Page.COURSE, FrontEnd.Page.COAST, FrontEnd.Page.OPTIONS, FrontEnd.Page.LOCAL]:
 		fe._show(p)
 		await _frames(1)
 		var off := _off_screen(fe, p, screen)

@@ -134,6 +134,8 @@ func _ready() -> void:
 	camera.view = int(Game.settings.get("camera", 0))
 	add_child(camera)
 	camera.make_current()
+	player.camera = camera
+	drivers.append(player)
 	audio = RaceAudio.new()
 	audio.world = self
 	add_child(audio)
@@ -142,6 +144,8 @@ func _ready() -> void:
 	add_child(effects)
 	hud = RaceHud.new()
 	hud.world = self
+	hud.driver = player
+	player.hud = hud
 	add_child(hud)
 	_menu = RaceMenu.new()
 	_menu.world = self
@@ -378,13 +382,12 @@ func _drive_tick(dt: float) -> void:
 		_steer_autopilot_to_fork()
 		c = player.ai.think(b, _bodies_on(stage), dt)
 	else:
-		InputSetup.read_controls(_controls)
-		c = _controls
-		if _bog > 0.0:
-			_bog -= dt
+		c = _read_driver(player)
+		if player.bog > 0.0:
+			player.bog -= dt
 			c.throttle *= 0.45
 	b.step(dt, c, path)
-	_break_panels(b)
+	_break_panels(player)
 	# The road starts here: no reversing back into the previous stage.
 	if b.hit.s < 1.0 and b.vel.dot(b.hit.fwd) < 0.0:
 		b.vel -= b.hit.fwd * b.vel.dot(b.hit.fwd)

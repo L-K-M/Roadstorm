@@ -4,6 +4,7 @@ extends CanvasLayer
 ## counter, a course map, the start countdown and short race messages.
 
 var world: RaceWorld
+var driver: RaceWorld.Entrant
 var _draw: Control
 var _map: Control
 var _message := ""
@@ -31,6 +32,7 @@ func _ready() -> void:
 	else:
 		var mm := MiniMap.new()
 		mm.world = world
+		mm.driver = driver
 		_map = mm
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_map)
@@ -47,7 +49,7 @@ func flash_message(text: String, life: float, col: Color = UiKit.SIGNAL, sub: St
 
 
 func _on_lap(e: RaceWorld.Entrant, t: float, best: bool) -> void:
-	if not e.is_player:
+	if e != driver:
 		return
 	_lap_flash = 3.0
 	_lap_flash_text = UiKit.format_time(t)
@@ -70,6 +72,11 @@ func _process(delta: float) -> void:
 	_map.position = Vector2(24.0, size.y - map_size - 24.0)
 	_map.size = Vector2(map_w, map_size)
 	_map.visible = world.phase != RaceWorld.Phase.INTRO
+	if world.grid != null:
+		var side := minf(size.x * 0.21, size.y * 0.34)
+		_map.visible = world.drivers.size() != 3
+		_map.position = Vector2(0, size.y - side)
+		_map.size = Vector2.ONE * side
 	_draw.queue_redraw()
 	_map.queue_redraw()
 
@@ -81,7 +88,10 @@ func _on_draw() -> void:
 	if world.phase == RaceWorld.Phase.INTRO:
 		_draw_intro(c, size, u)
 		return
-	var p := world.player
+	if world.grid != null:
+		_draw_split(c, size)
+		return
+	var p := driver
 	if world is CoastRun:
 		_draw_coast(c, size, u, world as CoastRun)
 	else:
@@ -91,6 +101,59 @@ func _on_draw() -> void:
 	_draw_speed(c, size, u, p)
 	_draw_countdown(c, size, u)
 	_draw_messages(c, size, u, p)
+
+
+## The smallest arcade pane is 320 by 180. Keep the centre clear, give
+## speed and position priority and use the player's own boost binding.
+func _draw_split(c: Control, size: Vector2) -> void:
+	var u := minf(size.x / 640.0, size.y / 360.0)
+	var col: Color = LocalGrid.COLOURS[driver.number - 1]
+	var b := driver.body
+	var right := size.x - 18 * u
+	var base := size.y - 20 * u
+	var lap := clampi(driver.lap + 1, 1, world.laps)
+	UiKit.draw_slant(c, Rect2(-16, 8 * u, 85 * u + 16, 42 * u), col)
+	UiKit.draw_text(c, Vector2(16, 40)*u, driver.name, roundi(30 * u), UiKit.ASPHALT, 0, null, 0)
+	UiKit.draw_text(c, Vector2(104, 40)*u, "LAP %d/%d" % [lap, world.laps], roundi(26 * u), UiKit.INK)
+	var place := "%d%s" % [driver.place, UiKit.ordinal(driver.place)]
+	UiKit.draw_text(c, Vector2(right, 46 * u), place, roundi(42 * u), col, 2)
+	if driver.finished:
+		UiKit.draw_text(c, Vector2(size.x * 0.5, size.y * 0.33), "FINISH  " + place, roundi(44 * u), col, 1)
+		UiKit.draw_text(c, Vector2(size.x * 0.5, size.y * 0.45), UiKit.format_time(driver.finish_time), roundi(30 * u), UiKit.INK, 1)
+		return
+	var mph: bool = Game.settings.units == "mph"
+	var speed := roundi(b.speed * (2.237 if mph else 3.6))
+	UiKit.draw_text(c, Vector2(right, base - 24 * u), "MPH" if mph else "KM/H", roundi(20 * u), UiKit.INK, 2)
+	UiKit.draw_text(c, Vector2(right - 66 * u, base - 24 * u), str(speed), roundi(48 * u), UiKit.INK, 2)
+	var key := "A"
+	match driver.local_input.device:
+		LocalInput.ARROWS:
+			key = "L"
+		LocalInput.WASD:
+			key = "F"
+	var cue := "BOOST " + key
+	if b.boosting:
+		cue = "BURN!"
+	elif b.drifting:
+		cue = "UNWIND" if b.drift_charge >= 1.0 else "DRIFT"
+	elif b.jumping:
+		cue = "AIR TIME"
+	elif driver.draft > 0.12:
+		cue = "DRAFT"
+	UiKit.draw_text(c, Vector2(right - 124 * u, base + 6 * u), cue, roundi(20 * u), UiKit.SIGNAL, 2)
+	for i in 10:
+		var r := Rect2(right - (120 - i * 12)*u, base - 8 * u, 10 * u, 14 * u)
+		UiKit.draw_slant(c, r, UiKit.ASPHALT)
+		r.size.x *= clampf(b.boost * 10.0 - i, 0, 1)
+		if r.size.x > 0:
+			UiKit.draw_slant(c, r, UiKit.SIGNAL)
+	if b.manual or b.gear < 0:
+		var gear := "R" if b.gear < 0 else str(b.gear)
+		UiKit.draw_text(c, Vector2(right, base - 52 * u), gear, roundi(26 * u), UiKit.KERB if b.rpm_ratio() > 0.9 else col, 2)
+	_draw_countdown(c, size, u * 0.54)
+	_draw_messages(c, size, u * 0.44, driver)
+	if _lap_flash > 0 and _message_time >= _message_life:
+		UiKit.draw_text(c, Vector2(16, 80)*u, _lap_flash_text, roundi(26 * u), col)
 
 
 func _draw_intro(c: Control, size: Vector2, u: float) -> void:

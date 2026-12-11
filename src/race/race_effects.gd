@@ -4,7 +4,6 @@ extends Node3D
 ## A private random stream keeps rendering frequency out of race simulation.
 
 const CAPACITY := 256
-const LENS := preload("res://src/render/afterburn.gdshader")
 
 class Fragment:
 	var pos: Vector3
@@ -19,15 +18,9 @@ var _rng := RandomNumberGenerator.new()
 var _batch := MultiMesh.new()
 var _pool: Array[Fragment] = []
 var _next := 0
-var _exhaust := MeshInstance3D.new()
-var _lens := ShaderMaterial.new()
-var _overlay := ColorRect.new()
-var _streaks := Control.new()
-var _burn := 0.0
 var _storm := 0.0
-var _snow := false
-var _dust := false
-var _speed := 0.0
+var snow := false
+var dust := false
 
 
 func _ready() -> void:
@@ -59,21 +52,12 @@ func _ready() -> void:
 				MeshBuilder.emissive(Color("e2ffff")))
 			mb.tri(rim + a * 0.22, rim + b * 0.22, base + Vector3.BACK * 2.4,
 				MeshBuilder.emissive(Color("16cdff") if i % 2 else Color("3870ff")))
-	_exhaust.mesh = mb.commit()
-	_exhaust.material_override = WorldLook.world_material()
-	_exhaust.position.z = world.player.body.spec.length * 0.45
-	_exhaust.hide()
-	world.player.node.add_child(_exhaust)
-	var layer := CanvasLayer.new()
-	layer.layer = 2
-	add_child(layer)
-	_lens.shader = LENS
-	_overlay.material = _lens
-	for control: Control in [_overlay, _streaks]:
-		control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		control.set_anchors_preset(Control.PRESET_FULL_RECT)
-		layer.add_child(control)
-	_streaks.draw.connect(_draw_streaks)
+	var plumes := mb.commit()
+	for e in world.drivers:
+		var lens := RaceLens.new()
+		var host: Node = e.camera.get_viewport() if world.split != null else self
+		host.add_child(lens)
+		lens.setup(world, e, plumes)
 
 
 func _emit(at: Vector3, v: Vector3, size: Vector3, color: Color, life: float, gravity: float) -> void:
@@ -99,7 +83,7 @@ func burst(at: Vector3, velocity: Vector3) -> void:
 func rotor_wash(s: float, lat: float) -> void:
 	var path := world.path
 	var flags := path.flags[path.sample_index_at(s)]
-	var spray := (flags & RoadPath.Flag.FORD) != 0 or (_snow and not (flags & RoadPath.Flag.DIRT))
+	var spray := (flags & RoadPath.Flag.FORD) != 0 or (snow and not (flags & RoadPath.Flag.DIRT))
 	var frame := path.frame_at(s, lat)
 	for side: float in [-1.0, 1.0]:
 		var angle := _rng.randf_range(-1.2, 1.2)
@@ -107,7 +91,7 @@ func rotor_wash(s: float, lat: float) -> void:
 		var at := frame.origin + out * _rng.randf_range(0.6, 2.0) + frame.basis.y * 0.25
 		var v := out * _rng.randf_range(7, 15) + Vector3.UP * _rng.randf_range(1.4, 4.8)
 		var size := _rng.randf_range(0.18, 0.56)
-		var col := Color("eca863") if _dust else Color("d5b684")
+		var col := Color("eca863") if dust else Color("d5b684")
 		if spray:
 			col = Color("ddfaff")
 			size *= 0.65
@@ -136,7 +120,7 @@ func _trails(b: CarBody) -> void:
 		if not b.grounded:
 			continue
 		var v := b.vel * 0.32 + out * _rng.randf_range(1.0, 5.0)
-		if wet or (_storm > 0.6 and not _dust and not _snow):
+		if wet or (_storm > 0.6 and not dust and not snow and not (b.hit.flags & RoadPath.Flag.TUNNEL)):
 			for i in (3 if wet else 1):
 				var splash := v + out * i + Vector3.UP * _rng.randf_range(2, 8)
 				_emit(at, splash, Vector3(0.13, 0.24, 0.16), Color("cdfaff"), 0.48, 21.0)
@@ -161,23 +145,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	var b := world.player.body
 	var course := world.path.course
-	_speed = clampf((b.speed - 52.0) / 36.0, 0.0, 1.0)
-	_burn = move_toward(_burn, 1.0 if b.boosting else 0.0, delta * 5.0)
-	_exhaust.visible = _burn > 0.05 or b.exit_drive > 0.0
-	_exhaust.scale.z = maxf(0.3, _burn) * (1.0 + 0.18 * sin(world.race_time * 41.0))
-	_snow = course in ["Summit Snow", "Alpine Pass", "Alpine Ring"]
-	_dust = course in ["Red Rock", "Red Canyon", "Desert Moon", "Mesa Run"]
-	# A moving squall builds and clears within a single lap.
-	var wave := sin(world.race_time * 0.142 - 1.8)
-	var outside := (b.hit.flags & RoadPath.Flag.TUNNEL) == 0
-	_storm = move_toward(_storm, smoothstep(-0.25, 0.8, wave) if outside else 0.0, delta * 4.0)
-	_overlay.visible = _burn > 0.0 or _storm > 0.0
-	_lens.set_shader_parameter("burn", _burn)
-	_lens.set_shader_parameter("storm", _storm)
-	_lens.set_shader_parameter("haze", Vector3(1, 0.54, 0.18) if _dust else Vector3(0.48, 0.65, 0.87))
-	_streaks.queue_redraw()
+	snow = course in ["Summit Snow", "Alpine Pass", "Alpine Ring"]
+	dust = course in ["Red Rock", "Red Canyon", "Desert Moon", "Mesa Run"]
+	_storm = storm_strength(world.race_time)
 	var n := 0
 	for bit in _pool:
 		if bit.life <= 0.0:
@@ -194,22 +165,6 @@ func _process(delta: float) -> void:
 	_batch.visible_instance_count = n
 
 
-func _draw_streaks() -> void:
-	var size := _streaks.size
-	var t := world.race_time
-	var power := maxf(_speed * 0.52, _burn)
-	var u := size.y / 720.0
-	for i in int(54 * power):
-		var ray := Vector2.from_angle(i * 2.4) * size
-		var at := size * Vector2(0.5, 0.46) + ray * (0.36 + fmod(t * 1.9 + i * 0.073, 0.34))
-		_streaks.draw_line(at, at + ray * 0.12 * power, Color(0.77, 0.97, 1, 0.52 * power), maxf(1, u * 2))
-	for i in int(200 * _storm):
-		var v := 0.7 + fmod(i * 0.374, 0.8)
-		var x := fposmod(i * 0.618 - t * v * (0.82 if _dust else 0.15), 1.0)
-		var y := fposmod(i * i * 0.371 + t * v * (0.24 if _snow or _dust else 1.5), 1.0)
-		var at := size * Vector2(x, y)
-		if _snow:
-			_streaks.draw_rect(Rect2(at, Vector2.ONE * maxf(2.0, 3 * u * v)), Color(1, 1, 1, 0.86))
-		else:
-			var streak := Vector2(-17, 3) if _dust else Vector2(-3, 19)
-			_streaks.draw_line(at, at + streak * u * v, Color(1, 0.76, 0.47, 0.48) if _dust else Color(0.8, 0.91, 1, 0.48))
+## A moving squall builds and clears within a single lap.
+static func storm_strength(time: float) -> float:
+	return smoothstep(-0.25, 0.8, sin(time * 0.142 - 1.8))

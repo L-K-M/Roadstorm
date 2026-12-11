@@ -125,9 +125,11 @@ static func _fundamental(fam: String, state: String) -> float:
 
 func _setup_rivals() -> void:
 	for e in world.entrants:
-		if e.is_player and not world.attract:
+		if e == world.player and not world.attract:
 			continue
-		add_vehicle_voice(e.body, e.node)
+		# Each split camera listens in the shared world. Give the other
+		# local engines a voice even when they are far from player one.
+		add_vehicle_voice(e.body, e.node, -6.0 if e.is_player and not world.attract else -10.0)
 
 
 ## Positional engine sound for another vehicle (rivals, traffic).
