@@ -25,6 +25,7 @@ func run(_args: PackedStringArray) -> int:
 		_steering(id)
 		_turning_circle(id)
 		_drift(id)
+		_brake_drift(id)
 		_corner_advantage(id)
 		_exit_drive(id)
 		_straight(id)
@@ -132,6 +133,41 @@ func _drift(id: String) -> void:
 	for i in 60:
 		b.step(DT, _controls(0.6, 0.0), _pad)
 	_check("slip 1 s after exit, deg", absf(rad_to_deg(b.slip)), 0.0, 4.0, "%.1f")
+
+
+func _brake_drift(id: String) -> void:
+	var b := _car(id, 48.0)
+	var braking := _controls(0.0, -1.0, 1.0)
+	braking.analog = false
+	for i in 24:
+		b.step(DT, braking, _pad)
+	_check("drift before brake release", float(b.drifting), 1.0, 1.0)
+	_check("off-throttle left slide, deg", -rad_to_deg(b.slip), 8.0, 45.0)
+	for i in 30:
+		b.step(DT, _controls(0.0, -1.0), _pad)
+	_check("coasting drift after release", float(b.drifting), 1.0, 1.0)
+	_check("unpowered drift charge", b.drift_charge, 0.0, 0.0)
+
+	# A sustained hard stop should end the slide without starting another.
+	var stop := _car(id, 60.0)
+	for i in 60:
+		stop.step(DT, braking, _pad)
+	_check("held brake ends drift", float(stop.drifting), 0.0, 0.0)
+	stop.step(DT, _controls(0.0, -1.0), _pad)
+	stop.step(DT, braking, _pad)
+	_check("fresh brake press starts drift", float(stop.drifting), 1.0, 1.0)
+
+	var slow := _car(id, 25.0)
+	var gentle := _car(id, 48.0)
+	var ai := _car(id, 48.0)
+	ai.brake_drift = false
+	for i in 24:
+		slow.step(DT, braking, _pad)
+		gentle.step(DT, _controls(0.0, 0.3, 1.0), _pad)
+		ai.step(DT, braking, _pad)
+	_check("slow braking drift", float(slow.drifting), 0.0, 0.0)
+	_check("gentle turn braking drift", float(gentle.drifting), 0.0, 0.0)
+	_check("AI braking drift", float(ai.drifting), 0.0, 0.0)
 
 
 func _straight(id: String) -> void:

@@ -97,13 +97,12 @@ var forward_speed := 0.0
 var lateral_speed := 0.0
 ## Seconds the car has been nearly stopped against something.
 var stuck_time := 0.0
-## Whether a quick brake stab while steering starts a drift. Off for AI and
+## Whether braking into a turn starts a drift. Off for AI and
 ## traffic, whose braking in corners is not meant as a drift request.
 var brake_drift := true
 
 var _stop_time := 0.0
-var _brake_hold := 0.0
-var _brake_tap_ready := false
+var _brake_drift_used := false
 var _drift_calm := 0.0
 var _drift_age := 0.0
 var _vy := 0.0
@@ -444,19 +443,23 @@ func _update_gearbox(dt: float, c: Controls, v_f: float) -> void:
 
 func _update_drift(dt: float, c: Controls, v_f: float, nose: float) -> void:
 	var spd := v_f
+	# Let steering build under braking, but don't retrigger after a hard stop
+	# or countersteer until the driver releases the pedal.
+	var braking := c.brake > 0.5
+	if not braking:
+		_brake_drift_used = false
+	elif drifting:
+		_brake_drift_used = true
+
 	if not drifting:
-		# Brake tap: a short stab of the brake while steering hard at speed.
-		if c.brake > 0.5 and brake_drift:
-			_brake_hold += dt
-			_brake_tap_ready = _brake_hold < 0.45 and spd > 26.0 and absf(steer) > 0.45
-		else:
-			if _brake_tap_ready and absf(steer) > 0.4 and spd > 22.0 and grounded:
-				_start_drift(signf(steer))
-			_brake_hold = 0.0
-			_brake_tap_ready = false
+		var brake_entry := braking and brake_drift and not _brake_drift_used
 		if c.handbrake and spd > 12.0 and absf(c.steer) > 0.2 and grounded:
 			_start_drift(signf(c.steer))
+		elif brake_entry and grounded and spd > 26.0 and absf(steer) > 0.45 and steer * c.steer > 0.0:
+			_brake_drift_used = true
+			_start_drift(signf(steer))
 		return
+
 	_drift_age += dt
 	var angle_deg := rad_to_deg(nose * drift_dir)
 	var counter := steer * drift_dir < -0.5
