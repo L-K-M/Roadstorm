@@ -87,9 +87,7 @@ static func read_controls(c: CarBody.Controls) -> void:
 		var x := Input.get_joy_axis(d, JOY_AXIS_LEFT_X)
 		if absf(x) > STICK_DEADZONE:
 			analog_steer = true
-			# Re-map past the deadzone with a gentle curve for fine control.
-			var m := (absf(x) - STICK_DEADZONE) / (1.0 - STICK_DEADZONE)
-			c.steer = signf(x) * pow(clampf(m, 0.0, 1.0), 1.5)
+			c.steer = stick_curve(x)
 			break
 	if not analog_steer:
 		c.steer = right - left
@@ -100,3 +98,9 @@ static func read_controls(c: CarBody.Controls) -> void:
 	c.handbrake = Input.is_action_pressed("handbrake")
 	c.shift_up = Input.is_action_just_pressed("gear_up")
 	c.shift_down = Input.is_action_just_pressed("gear_down")
+
+
+## Re-map past the deadzone with a gentle curve for fine control.
+static func stick_curve(x: float) -> float:
+	var m := (absf(x) - STICK_DEADZONE) / (1.0 - STICK_DEADZONE)
+	return signf(x) * pow(clampf(m, 0.0, 1.0), 1.5)

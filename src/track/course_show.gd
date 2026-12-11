@@ -258,7 +258,7 @@ func _railway() -> void:
 
 func update_race(delta: float, world: RaceWorld) -> void:
 	_clock += delta
-	var s := world.player.body.hit.s
+	var s := world.lead_driver().body.hit.s
 	if _flight_time != INF:
 		_fly(delta, _path.delta_s(s, _crossing), world)
 	if not _train.is_empty() and _train_time != INF:
@@ -285,7 +285,7 @@ func _fly(delta: float, gap: float, world: RaceWorld) -> void:
 	# crossing just ahead. Even a sudden stop cannot rewind the aircraft.
 	if _flight_time < -0.7:
 		var lead := 0.0 if along else (62.0 if jet else 28.0)
-		var aim := -maxf(0.0, gap - lead) / maxf(32.0, world.player.body.speed)
+		var aim := -maxf(0.0, gap - lead) / maxf(32.0, world.lead_driver().body.speed)
 		_flight_time = aim if starting else move_toward(_flight_time + delta, aim, delta * 0.65)
 	else:
 		_flight_time += delta
@@ -296,10 +296,10 @@ func _fly(delta: float, gap: float, world: RaceWorld) -> void:
 	var jet_height := CANYON_JET_HEIGHT if _path.course == "Red Rock" else JET_HEIGHT
 	if along:
 		_fly_straight(t, jet_height)
-		if t >= 0.0 and t - delta < 0.0 and absf(gap) < 25.0 and not world.attract:
-			world.camera.add_shake(0.31)
+		if t >= 0.0 and t - delta < 0.0 and not world.attract:
+			_shake_nearby(world, 25.0, 0.31)
 	else:
-		_fly_across(t, delta, gap, world, jet_height)
+		_fly_across(t, delta, world, jet_height)
 	if starting:
 		_aircraft.show()
 		if not jet:
@@ -307,7 +307,13 @@ func _fly(delta: float, gap: float, world: RaceWorld) -> void:
 		world.audio.follow_pass(_aircraft, _flight)
 
 
-func _fly_across(t: float, delta: float, gap: float, world: RaceWorld, jet_height: float) -> void:
+func _shake_nearby(world: RaceWorld, radius: float, amount: float) -> void:
+	for driver in world.drivers:
+		if absf(_path.delta_s(driver.body.hit.s, _crossing)) < radius:
+			driver.camera.add_shake(amount)
+
+
+func _fly_across(t: float, delta: float, world: RaceWorld, jet_height: float) -> void:
 	var jet := _flight == Event.AIRLINER
 	var direction := 1.0 if _approach == Approach.FROM_LEFT else -1.0
 	var lat := t * direction * (78.0 if jet else HELI_SPEED)
@@ -326,8 +332,8 @@ func _fly_across(t: float, delta: float, gap: float, world: RaceWorld, jet_heigh
 				world.effects.rotor_wash(_crossing, direction * _next_wash * HELI_SPEED)
 			_next_wash += 1.0 / 60.0
 
-		if t >= 0.25 and t - delta < 0.25 and absf(gap) < 22.0 and not world.attract:
-			world.camera.add_shake(0.24)
+		if t >= 0.25 and t - delta < 0.25 and not world.attract:
+			_shake_nearby(world, 22.0, 0.24)
 	_project_pass(xf, lat, direction)
 
 

@@ -21,6 +21,8 @@ behind the car, generous drifting and a clock that is always running out.
   Red Rock, Alpine Ring or Neon City. At speed, line up behind a rival
   to build speed in their slipstream, then pull out to pass. Rivals
   benefit from the same effect.
+- **Split Screen**: race two to four people on any circuit. Race each
+  other or turn on CPU rivals to fill the eight-car grid.
 - **Time Trial**: three laps alone, with best laps saved per course and car.
 
 Four cars (wedge, hatchback, muscle car and roadster) with automatic or
@@ -45,6 +47,36 @@ drift. Steer deeper to tighten your line, or ease the steering to open it.
 When the rev counter shows **UNWIND**, centre the steering, release the
 handbrake and stay on the throttle for a short exit boost. A quick tap
 works even if you press steer and handbrake together.
+
+## Local split screen
+
+Choose **Split Screen**. The pad or keyboard that opens it takes the first
+seat. To join, press **A** on another pad, **Enter** for the arrow keys or
+**F** for WASD. Two people can share one keyboard.
+
+Everyone can choose at once. Use left/right for a car and up/down for
+paint. The control next to **Gearbox** switches between automatic and
+manual. Once everyone has joined, press **Start** or **Space**. Choose
+laps and optional CPU difficulty, then select a circuit to start.
+
+| Action | Gamepad | Arrow keys | WASD |
+| --- | --- | --- | --- |
+| Join | A | Enter | F |
+| Leave lineup | B | Backspace | Q |
+| Change gearbox in lineup | Y | O | E |
+| Drift | B | K | Space |
+| Boost | A | L | F |
+| Change view | Y | I | C |
+| Shift down / up | LB / RB | U / O | Q / E |
+
+Two players get equal top and bottom views, or side by side on ultrawide
+screens. Three get a shared circuit map, race clock and standings in the
+fourth corner. Four get a 2×2 grid. The race ends when every human has
+finished. Split-screen times stay separate from solo records.
+
+Pause with **Start** or **Esc** to see the controls. If a pad disconnects,
+press **A** on a free pad to take its place, then resume. **Change Lineup**
+lets you swap cars, players or courses. **Race Again** keeps the same setup.
 
 ## Stunts and boost
 
@@ -100,6 +132,9 @@ The suites live in `tests/` and run through the game's entry point
 - `handling` measures acceleration, steering, turning circle and drifts.
 - `afterburn` checks the 19 layouts, jump and bypass lines, breakable boards, dirt cuts and boost.
 - `input_drive` drives the player car through the input actions.
+- `local_input` checks independent simultaneous keyboard and gamepad inputs.
+- `local_racing` joins players through the menus, checks the split layouts,
+  races with two to four drivers and tests disconnection and rematch controls.
 - `stage_joins` lays out every Coast Run stage and checks that each road
   continues its parent's surface at the fork without a step, and that the
   two roads out of a fork never cross or come back over their parent.

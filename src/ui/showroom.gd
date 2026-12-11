@@ -3,6 +3,7 @@ extends SubViewportContainer
 ## Turntable view of the selected car, rendered in its own small 3D world
 ## with a transparent background so the live race shows behind it.
 
+var compact := false
 var _vp := SubViewport.new()
 var _pivot := Node3D.new()
 var _car: CarNode
@@ -36,15 +37,16 @@ func _ready() -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = disc.commit()
 	mi.material_override = WorldLook.world_material()
+	mi.visible = not compact
 	_vp.add_child(mi)
-	_cam.fov = 34.0
+	_cam.fov = 21.0 if compact else 34.0
 	_vp.add_child(_cam)
 	_cam.look_at_from_position(Vector3(0.0, 3.0, 11.5), Vector3(0.0, 0.55, 0.0), Vector3.UP)
 	_cam.current = true
 
 
-func show_car(id: String, livery: int) -> void:
-	var key := "%s|%d" % [id, livery]
+func show_car(id: String, livery: int, number := 7) -> void:
+	var key := "%s|%d|%d" % [id, livery, number]
 	if key == _shown:
 		return
 	_shown = key
@@ -55,11 +57,11 @@ func show_car(id: String, livery: int) -> void:
 	body.spec = spec
 	_car = CarNode.new()
 	_pivot.add_child(_car)
-	_car.setup(body, spec.liveries[livery % spec.liveries.size()], 7)
+	_car.setup(body, spec.liveries[livery % spec.liveries.size()], number)
 
 
 func _process(delta: float) -> void:
-	if not visible:
+	if not is_visible_in_tree():
 		return
 	_angle += delta * 0.6
 	_pivot.rotation.y = _angle

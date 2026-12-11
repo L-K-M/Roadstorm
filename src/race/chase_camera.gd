@@ -15,6 +15,7 @@ const SETTINGS := {
 
 var view := View.CHASE
 var target: CarNode
+var panoramic := false
 var shake := 0.0
 var _yaw := 0.0
 var _pos := Vector3.ZERO
@@ -102,6 +103,9 @@ func update_camera(xf: Transform3D, speed: float, dt: float, slip: float = 0.0, 
 		return
 	global_transform = Transform3D(Basis.looking_at(dir, _up), p)
 	var target_fov := float(cfg.fov) + clampf(speed / 80.0, 0.0, 1.0) * 9.0
+	# Two stacked views have twice the usual horizontal field of view.
+	if panoramic:
+		target_fov *= 0.79
 	if boosting:
 		target_fov += 8.0
 	fov = lerpf(fov, target_fov, 1.0 - exp(-3.0 * dt))

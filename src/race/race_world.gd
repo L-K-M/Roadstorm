@@ -19,6 +19,12 @@ class Entrant:
 	var node: CarNode
 	var ai: AIDriver
 	var is_player := false
+	var controls := CarBody.Controls.new()
+	var local_input: LocalInput
+	var throttle_since := -1.0
+	var bog := 0.0
+	var camera: ChaseCamera
+	var hud: RaceHud
 	var lap := -1
 	## Highest lap reached. Backing over the line and crossing it again
 	## restores `lap` without completing another one.
@@ -45,6 +51,10 @@ var theme: Dictionary
 var path: RoadPath
 var line: RacingLine
 var entrants: Array[Entrant] = []
+var grid: LocalGrid
+var drivers: Array[Entrant] = []
+var split: SplitScreen
+var _show_lap := -1
 var player: Entrant
 var camera: ChaseCamera
 var hud: RaceHud
@@ -64,18 +74,13 @@ var ticks := 0
 ## Car-to-car contacts harder than 2 m/s so far (for tests and tuning).
 var contacts := 0
 
-var _controls := CarBody.Controls.new()
-var _intro_cam_s := 0.0
-var _throttle_since := -1.0
-var _start_boost := 0.0
-var _bog := 0.0
-var _paused := false
 var _menu: RaceMenu
 var _attract_cam: AttractCamera
 
 
 func _ready() -> void:
 	session = Game.session.duplicate()
+	grid = session.get("grid")
 	if attract:
 		autopilot = true
 		session.laps = 99
@@ -94,10 +99,16 @@ func _ready() -> void:
 	line = RacingLine.new()
 	line.build(path, 2.4, 19.0, 12.5, 90.0)
 	_spawn_field()
-	camera = ChaseCamera.new()
-	camera.view = int(Game.settings.get("camera", 0))
-	add_child(camera)
-	camera.make_current()
+	if grid != null:
+		split = SplitScreen.new()
+		split.world = self
+		add_child(split)
+	else:
+		player.camera = ChaseCamera.new()
+		player.camera.view = int(Game.settings.get("camera", 0))
+		add_child(player.camera)
+		player.camera.make_current()
+	camera = player.camera
 	audio = RaceAudio.new()
 	audio.world = self
 	add_child(audio)
@@ -112,13 +123,17 @@ func _ready() -> void:
 	effects = RaceEffects.new()
 	effects.world = self
 	add_child(effects)
-	hud = RaceHud.new()
-	hud.world = self
-	add_child(hud)
+	for e in drivers:
+		e.hud = RaceHud.new()
+		e.hud.world = self
+		e.hud.driver = e
+		var host: Node = e.camera.get_viewport() if split != null else self
+		host.add_child(e.hud)
+	hud = player.hud
 	_menu = RaceMenu.new()
 	_menu.world = self
 	add_child(_menu)
-	if autopilot or session.get("skip_intro", false):
+	if grid != null or autopilot or session.get("skip_intro", false):
 		_set_phase(Phase.COUNTDOWN)
 	else:
 		_set_phase(Phase.INTRO)
@@ -129,18 +144,26 @@ func _ready() -> void:
 func _spawn_field() -> void:
 	var opponents := int(session.get("opponents", 7))
 	var difficulty := int(session.get("difficulty", 1))
-	var total := opponents + 1
-	var player_slot := clampi(total - 3, 0, total - 1)
+	var humans := grid.seats.size() if grid != null else 1
+	var total := opponents + humans
+	var player_slot := 0 if grid != null else clampi(total - 3, 0, total - 1)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(track_def.id) + difficulty * 13
 	var names := RIVAL_NAMES.duplicate()
 	var rival_cars := CarLibrary.ids()
 	for slot in total:
 		var e := Entrant.new()
-		var is_player := slot == player_slot
+		var is_player := slot >= player_slot and slot < player_slot + humans
 		var spec: CarSpec
 		var livery: Array
-		if is_player:
+		if grid != null and is_player:
+			var seat := grid.seats[slot]
+			spec = CarLibrary.get_spec(seat.car)
+			livery = spec.liveries[seat.livery]
+			e.number = slot + 1
+			e.name = "P%d" % e.number
+			e.local_input = LocalInput.new(seat.device)
+		elif is_player:
 			spec = CarLibrary.get_spec(session.car)
 			livery = spec.liveries[int(session.livery) % spec.liveries.size()]
 			e.name = "YOU"
@@ -158,7 +181,8 @@ func _spawn_field() -> void:
 		xf.origin = path.point_at(s, lat)
 		var body := CarBody.new()
 		body.setup(spec, xf, path)
-		body.manual = bool(session.get("manual", false)) and is_player
+		if is_player:
+			body.manual = grid.seats[slot].manual if grid != null else bool(session.get("manual", false))
 		e.body = body
 		e.is_player = is_player
 		e.last_s = path.wrap_s(s)
@@ -174,7 +198,8 @@ func _spawn_field() -> void:
 			body.brake_drift = false
 		entrants.push_back(e)
 		if is_player:
-			player = e
+			drivers.append(e)
+	player = drivers[0]
 	# Grid order until the first racing tick sorts the field by progress.
 	_update_places()
 
@@ -194,6 +219,15 @@ func _set_phase(p: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if attract:
+		return
+	if split != null:
+		if event is InputEventJoypadButton and grid.index_of(event.device) < 0:
+			return
+		if event.is_action_pressed("pause"):
+			if phase != Phase.FINISHED:
+				_menu.open_pause()
+		else:
+			split.change_view(event)
 		return
 	if event.is_action_pressed("camera") and not get_tree().paused:
 		cycle_view()
@@ -227,18 +261,26 @@ func step_simulation() -> void:
 		e.node.capture()
 
 
-func _countdown_tick() -> void:
-	# Engines rev on the line; cars stay put.
-	InputSetup.read_controls(_controls)
-	if autopilot:
-		_controls.throttle = 1.0 if phase_time > COUNTDOWN_TIME - 0.6 else 0.0
-	if _controls.throttle > 0.5:
-		if _throttle_since < 0.0:
-			_throttle_since = phase_time
+func _read_driver(e: Entrant) -> CarBody.Controls:
+	if e.local_input != null:
+		e.local_input.read(e.controls)
 	else:
-		_throttle_since = -1.0
+		InputSetup.read_controls(e.controls)
+	return e.controls
+
+
+func _countdown_tick() -> void:
+	# Launch timing belongs to each driver, including on a shared keyboard.
 	for e in entrants:
-		var thr := _controls.throttle if e.is_player else (0.6 + 0.4 * sin(phase_time * 7.0 + float(e.number)))
+		var thr := 0.6 + 0.4 * sin(phase_time * 7.0 + float(e.number))
+		if e.is_player:
+			thr = _read_driver(e).throttle
+			if autopilot:
+				thr = 1.0 if phase_time > COUNTDOWN_TIME - 0.6 else 0.0
+			if thr <= 0.5:
+				e.throttle_since = -1.0
+			elif e.throttle_since < 0.0:
+				e.throttle_since = phase_time
 		e.body.throttle = thr
 		e.body.rpm = lerpf(e.body.rpm, lerpf(CarBody.IDLE_RPM, 6500.0, thr), 0.12)
 
@@ -248,21 +290,19 @@ func _start_race() -> void:
 	race_time = 0.0
 	for e in entrants:
 		e.lap_start = 0.0
-	# Arcade start: press the throttle in the last second for a launch.
-	if _throttle_since >= 0.0:
-		var held := COUNTDOWN_TIME - _throttle_since
-		if held <= 1.0:
-			_start_boost = 1.0
-			player.body.vel += player.body.forward() * 9.0
-			if hud != null:
-				hud.flash_message("GREAT START!", 1.4)
-		elif held > 2.2:
-			_bog = 0.9
-			if hud != null:
-				hud.flash_message("WHEELSPIN!", 1.0)
-	for e in entrants:
 		if e.ai != null and not e.is_player:
 			e.body.vel += e.body.forward() * randf_range(0.0, 4.0)
+		if not e.is_player or e.throttle_since < 0.0:
+			continue
+		var held := COUNTDOWN_TIME - e.throttle_since
+		if held <= 1.0:
+			e.body.vel += e.body.forward() * 9.0
+			if e.hud != null:
+				e.hud.flash_message("GREAT START!", 1.4)
+		elif held > 2.2:
+			e.bog = 0.9
+			if e.hud != null:
+				e.hud.flash_message("WHEELSPIN!", 1.0)
 
 
 func _drive_tick(dt: float) -> void:
@@ -273,20 +313,17 @@ func _drive_tick(dt: float) -> void:
 	_update_catch_up()
 	for e in entrants:
 		var c: CarBody.Controls
-		if e.finished and e.is_player and not autopilot:
-			c = e.ai.think(e.body, bodies, dt) if e.ai != null else _coast_controls()
-		elif e.ai != null:
+		if e.ai != null:
 			c = e.ai.think(e.body, bodies, dt)
 		else:
-			InputSetup.read_controls(_controls)
-			c = _controls
-			if _bog > 0.0:
-				_bog -= dt
+			c = _read_driver(e)
+			if e.bog > 0.0:
+				e.bog -= dt
 				c.throttle *= 0.45
 		e.body.step(dt, c, path, e.draft)
-		_break_panels(e.body)
+		_break_panels(e)
 		if e.is_player and e.body.impact > 4.0 and not attract:
-			camera.add_shake(clampf(e.body.impact / 20.0, 0.1, 0.8))
+			e.camera.add_shake(clampf(e.body.impact / 20.0, 0.1, 0.8))
 	# Car-to-car contacts.
 	for i in entrants.size():
 		for j in range(i + 1, entrants.size()):
@@ -294,26 +331,24 @@ func _drive_tick(dt: float) -> void:
 			if hit > 2.0:
 				contacts += 1
 			if hit > 2.0 and (entrants[i].is_player or entrants[j].is_player) and not attract:
-				camera.add_shake(clampf(hit / 18.0, 0.1, 0.6))
+				for car: Entrant in [entrants[i], entrants[j]]:
+					if car.is_player:
+						car.camera.add_shake(clampf(hit / 18.0, 0.1, 0.6))
 				audio.bump(hit)
 	if phase == Phase.RACING:
-		player.body.earn_boost(dt, player.draft)
+		for e in drivers:
+			if not e.finished:
+				e.body.earn_boost(dt, e.draft)
 	for e in entrants:
 		_update_progress(e)
 	_update_places()
 
 
-func _break_panels(body: CarBody) -> void:
-	if _show != null and _show.smash(body, effects) > 0 and body == player.body:
-		body.boost = minf(1.0, body.boost + 0.16)
-		camera.add_shake(0.26)
+func _break_panels(e: Entrant) -> void:
+	if _show != null and _show.smash(e.body, effects) > 0 and e.is_player:
+		e.body.boost = minf(1.0, e.body.boost + 0.16)
+		e.camera.add_shake(0.26)
 		audio.bump(8.0)
-
-
-func _coast_controls() -> CarBody.Controls:
-	_controls.clear()
-	_controls.brake = 0.3
-	return _controls
 
 
 ## Evaluate every wake before any car moves. Track distance rules out a
@@ -347,13 +382,22 @@ static func _can_draft(b: CarBody) -> bool:
 		and b.vel.dot(b.hit.fwd) > 20.0 and b.forward().dot(b.hit.fwd) > 0.8
 
 
+func lead_driver() -> Entrant:
+	var leader := player
+	for e in drivers:
+		if not e.finished and (leader.finished or e.progress > leader.progress):
+			leader = e
+	return leader
+
+
 func _update_catch_up() -> void:
 	if player == null:
 		return
+	var leader := lead_driver()
 	for e in entrants:
 		if e.ai == null or e.is_player:
 			continue
-		var gap := e.progress - player.progress
+		var gap := e.progress - leader.progress
 		# Ahead: ease off a little. Behind: push a little.
 		e.ai.catch_up = clampf(1.0 - gap / 2500.0, 0.96, 1.06)
 
@@ -381,8 +425,9 @@ func _update_progress(e: Entrant) -> void:
 func _on_line_crossed(e: Entrant) -> void:
 	if e.finished:
 		return
-	# Only the player's first forward crossing for each lap arms the show.
-	if e.is_player and e.lap < laps and _show != null:
+	# The first human across the line arms the shared show exactly once.
+	if e.is_player and e.lap > _show_lap and e.lap < laps and _show != null:
+		_show_lap = e.lap
 		_show.start_lap(e.lap, laps)
 	if e.lap >= 1:
 		var t := race_time - e.lap_start
@@ -391,7 +436,7 @@ func _on_line_crossed(e: Entrant) -> void:
 			e.best_lap = t
 		e.last_lap = t
 		lap_completed.emit(e, t, best)
-		if e.is_player and not autopilot:
+		if e.is_player and grid == null and not autopilot:
 			Game.submit_time("lap2|%s|%s" % [track_def.id, e.body.spec.id], t)
 	e.lap_start = race_time
 	if e.lap >= laps:
@@ -401,6 +446,11 @@ func _on_line_crossed(e: Entrant) -> void:
 		if e.is_player:
 			if e.ai == null:
 				e.ai = AIDriver.new(line, 0.7, 0.0, 0.0)
+			if grid != null:
+				e.body.manual = false
+				for driver in drivers:
+					if not driver.finished:
+						return
 			_set_phase(Phase.FINISHED)
 			player_finished.emit(finish_order.size())
 
@@ -415,7 +465,8 @@ func _update_places() -> void:
 	var order := entrants.duplicate()
 	order.sort_custom(func(a: Entrant, b: Entrant) -> bool:
 		if a.finished and b.finished:
-			return a.finish_time < b.finish_time
+			# Same-tick finishes keep their recorded crossing order.
+			return finish_order.find(a) < finish_order.find(b)
 		if a.finished != b.finished:
 			return a.finished
 		return a.progress > b.progress)
@@ -434,7 +485,8 @@ func _process(delta: float) -> void:
 	elif phase == Phase.INTRO:
 		_intro_camera(delta)
 	else:
-		camera.update_camera(player.node.global_transform, player.body.speed, delta, player.body.slip, player.body.boosting)
+		for e in drivers:
+			e.camera.update_camera(e.node.global_transform, e.body.speed, delta, e.body.slip, e.body.boosting)
 
 
 func _intro_camera(delta: float) -> void:
@@ -457,6 +509,11 @@ func countdown_value() -> int:
 
 func restart() -> void:
 	Game.goto("race")
+
+
+func change_lineup() -> void:
+	Game.session.return_to_grid = true
+	Game.goto("menu")
 
 
 func quit_to_menu() -> void:

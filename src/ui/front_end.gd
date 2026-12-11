@@ -4,10 +4,14 @@ extends Node
 ## select, course select, the Coast Run route and options. Every page works with keyboard and
 ## gamepad; ui_cancel goes back one page.
 
-enum Page { TITLE, MAIN, CAR, COURSE, COAST, OPTIONS }
+enum Page { TITLE, MAIN, CAR, COURSE, COAST, OPTIONS, LOCAL }
+
+const NO_DEVICE := -3
 
 var page := Page.TITLE
 var backdrop: RaceWorld
+var _lobby: LocalLobby
+var _join_device := NO_DEVICE
 var _ui: Control
 var _draw: Control
 var _pages := {}
@@ -65,6 +69,13 @@ func _ready() -> void:
 	_draw.draw.connect(_on_draw)
 	_ui.add_child(_draw)
 	_build_main()
+	_lobby = LocalLobby.new()
+	_lobby.sfx = _sfx
+	_ui.add_child(_lobby)
+	_pages[Page.LOCAL] = _lobby
+	_lobby.back.connect(_go_back)
+	_lobby.choose_course.connect(_choose_car)
+	Input.joy_connection_changed.connect(_pad_changed)
 	_build_car()
 	_build_course()
 	_build_coast()
@@ -75,6 +86,33 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_draw.queue_redraw()
+
+
+# Buttons fire on release. Remember the device that actually opened the lobby.
+func _input(event: InputEvent) -> void:
+	if page != Page.MAIN:
+		return
+	if event.is_action_pressed("ui_accept"):
+		_join_device = event.device if event is InputEventJoypadButton else LocalInput.ARROWS
+	elif event is InputEventMouseButton:
+		_join_device = NO_DEVICE
+
+
+func _open_lobby() -> void:
+	_mode = "split"
+	_lobby.grid = LocalGrid.new()
+	if _join_device != NO_DEVICE:
+		_lobby.grid.join(_join_device)
+	_sfx.play("confirm")
+	_show(Page.LOCAL)
+
+
+func _pad_changed(device: int, connected: bool) -> void:
+	if connected or page not in [Page.LOCAL, Page.COURSE] or _mode != "split":
+		return
+	if _lobby.grid.leave(device):
+		_show(Page.LOCAL)
+		_lobby.refresh("PAD %d DISCONNECTED    PRESS A TO REJOIN" % (device + 1))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -116,10 +154,10 @@ func _go_back() -> void:
 	match page:
 		Page.MAIN:
 			_show(Page.TITLE)
-		Page.CAR:
+		Page.CAR, Page.LOCAL:
 			_show(Page.MAIN)
 		Page.COURSE, Page.COAST:
-			_show(Page.CAR)
+			_show(Page.LOCAL if _mode == "split" else Page.CAR)
 		Page.OPTIONS:
 			Game.save_settings()
 			_show(Page.MAIN)
@@ -134,6 +172,8 @@ func _show(p: int) -> void:
 	match p:
 		Page.MAIN:
 			(_pages[Page.MAIN].get_meta("first") as Button).grab_focus()
+		Page.LOCAL:
+			_lobby.refresh()
 		Page.CAR:
 			_ensure_showroom()
 			_showroom.show_car(_car_ids[_car_index], _livery)
@@ -170,13 +210,14 @@ func _build_main() -> void:
 	var pg := _page()
 	_pages[Page.MAIN] = pg
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 10)
 	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	box.position = Vector2(80, -60)
+	box.position = Vector2(80, -100)
 	pg.add_child(box)
 	var items := [
 		["COAST RUN", func() -> void: _choose_mode("coast")],
 		["CIRCUIT RACE", func() -> void: _choose_mode("circuit")],
+		["SPLIT SCREEN", _open_lobby],
 		["TIME TRIAL", func() -> void: _choose_mode("time_trial")],
 		["OPTIONS", func() -> void: _show(Page.OPTIONS)],
 		["QUIT", func() -> void: get_tree().quit()],
@@ -297,12 +338,21 @@ func _build_course() -> void:
 func _refresh_labels() -> void:
 	var level: String = ["EASY", "NORMAL", "HARD"][_difficulty]
 	_laps_button.text = "LAPS  %d" % _laps
-	_rivals_button.text = "RIVALS  " + level
+	if _mode == "split":
+		_rivals_button.text = "CPU  " + (level if _lobby.grid.rivals else "OFF")
+	else:
+		_rivals_button.text = "RIVALS  " + level
 	_clock_button.text = "CLOCK  " + level
 
 
 func _cycle_difficulty() -> void:
-	_difficulty = (_difficulty + 1) % 3
+	if _mode == "split" and not _lobby.grid.rivals:
+		_lobby.grid.rivals = true
+		_difficulty = 0
+	elif _mode == "split" and _difficulty == 2:
+		_lobby.grid.rivals = false
+	else:
+		_difficulty = (_difficulty + 1) % 3
 	_sfx.play("move")
 	_refresh_labels()
 
@@ -310,6 +360,20 @@ func _cycle_difficulty() -> void:
 func _start_race() -> void:
 	_sfx.play("start")
 	var track := TrackLibrary.ids()[_course_index]
+	if _mode == "split":
+		var grid := _lobby.grid
+		if grid.seats.size() < 2:
+			_show(Page.LOCAL)
+			return
+		# Freeze the grid through the fade. A disconnect now belongs to
+		# the race's replacement-pad flow, not the lobby's leave action.
+		var lineup := LocalGrid.new()
+		lineup.seats.assign(grid.seats)
+		lineup.rivals = grid.rivals
+		Game.session = {"mode": "split", "track": track, "grid": lineup, "laps": _laps,
+			"difficulty": _difficulty, "opponents": 8 - grid.seats.size() if grid.rivals else 0}
+		Game.goto("race")
+		return
 	Game.settings.car = _car_ids[_car_index]
 	Game.settings.livery = _livery
 	Game.settings.manual = _manual
@@ -565,6 +629,14 @@ func _draw_course_preview(c: Control, size: Vector2, u: float) -> void:
 	UiKit.draw_text(c, Vector2(box.position.x, info_y), String(def.name).to_upper(), int(40 * u), UiKit.INK)
 	var meta := "%.1f KM   %s" % [path.length / 1000.0, String(Themes.get_theme(def.theme).name).to_upper()]
 	UiKit.draw_text(c, Vector2(box.position.x, info_y + 30.0 * u), meta, int(20 * u), UiKit.SIGNAL)
+	if _mode == "split":
+		var count := _lobby.grid.seats.size()
+		var detail := "%d PLAYERS" % count
+		if _lobby.grid.rivals:
+			detail += "  +  %d CPU" % (8 - count)
+		UiKit.draw_text(c, Vector2(box.position.x, info_y + 78.0 * u), detail, int(26 * u), UiKit.INK)
+		UiKit.draw_text(c, Vector2(box.position.x, info_y + 116.0 * u), "CHOOSE A COURSE TO RACE", int(22 * u), UiKit.SIGNAL)
+		return
 	var best := Game.best_time("lap2|%s|%s" % [id, _car_ids[_car_index]])
 	if best > 0.0:
 		UiKit.draw_text(c, Vector2(box.position.x, info_y + 58.0 * u), "BEST LAP " + UiKit.format_time(best), int(20 * u), UiKit.INK)
