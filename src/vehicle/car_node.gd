@@ -11,7 +11,7 @@ const LAMP_ON := Color("ff3030")
 const LAMP_TAIL := Color("b01818")
 
 static var _body_cache := {}
-static var _wheel_mesh: ArrayMesh
+static var _wheel_meshes := {}
 
 var body: CarBody
 var visual_root := Node3D.new()
@@ -56,14 +56,18 @@ func setup(p_body: CarBody, livery: Array, number: int) -> void:
 	lamp_mi.material_override = lamp_mat
 	visual_root.add_child(lamp_mi)
 
-	if _wheel_mesh == null:
-		_wheel_mesh = CarModel.build_wheel().commit()
+	var style := CarModel.wheel_style(model)
+	var hub := CarModel.wheel_color(model)
+	var spokes := CarModel.wheel_spokes(model)
+	var wheel_key := "%s|%s|%d" % [style, hub, spokes]
+	if not _wheel_meshes.has(wheel_key):
+		_wheel_meshes[wheel_key] = CarModel.build_wheel(style, hub, spokes).commit()
 	wheel_offsets = CarModel.wheel_positions(model)
 	_wheel_scale = CarModel.wheel_radius(model) / CarModel.WHEEL_RADIUS
 	_shadow_scale = Vector3(body.spec.width / 1.9, 1.0, body.spec.length / 4.4)
 	for off in wheel_offsets:
 		var w := MeshInstance3D.new()
-		w.mesh = _wheel_mesh
+		w.mesh = _wheel_meshes[wheel_key]
 		w.material_override = WorldLook.world_material()
 		w.position = off
 		visual_root.add_child(w)
