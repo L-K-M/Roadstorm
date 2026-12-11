@@ -133,7 +133,7 @@ func _pad_changed(device: int, connected: bool) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _missing.is_empty() or not _pause.visible:
+	if _missing.is_empty() or not (_pause.visible or _results_shown):
 		return
 	if not event is InputEventJoypadButton or not event.pressed or event.button_index != JOY_BUTTON_A:
 		return
@@ -148,7 +148,8 @@ func _input(event: InputEvent) -> void:
 		_resume.disabled = not _missing.is_empty()
 		_restart.disabled = _resume.disabled
 		if _missing.is_empty():
-			_resume.grab_focus()
+			var first := _restart if _results_shown else _resume
+			first.grab_focus()
 		get_viewport().set_input_as_handled()
 
 
@@ -263,6 +264,9 @@ func _draw_board() -> void:
 	UiKit.draw_text(c, Vector2(cx, top + 76.0 * u), sub, int(24 * u), UiKit.INK, 1)
 	if _new_record:
 		UiKit.draw_text(c, Vector2(cx, top + 104.0 * u), "NEW COURSE RECORD", int(22 * u), UiKit.SIGNAL, 1)
+	if not _missing.is_empty():
+		var message := "P%d DISCONNECTED    PRESS A ON A FREE PAD TO REJOIN" % (_missing[0] + 1)
+		UiKit.draw_text(c, Vector2(cx, size.y - 148.0 * u), message, int(24 * u), UiKit.SIGNAL, 1)
 	var order := world.entrants.duplicate()
 	order.sort_custom(func(a: RaceWorld.Entrant, b: RaceWorld.Entrant) -> bool: return a.place < b.place)
 	var row_h := 36.0 * u

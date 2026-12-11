@@ -138,7 +138,7 @@ func _leave(device: int) -> void:
 	if grid.leave(device):
 		sfx.play("back")
 		refresh()
-	elif device >= 0 or grid.seats.is_empty():
+	elif grid.seats.is_empty():
 		back.emit()
 
 

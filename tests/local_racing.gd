@@ -52,6 +52,8 @@ func run(_args: PackedStringArray) -> int:
 	if grid.seats.size() != 4:
 		menu.free()
 		return _failures + 1
+	_pad(6, JOY_BUTTON_B)
+	_check(menu.page == FrontEnd.Page.LOCAL, "an unjoined pad cannot dismiss the lineup")
 	_key(KEY_DOWN)
 	_key(KEY_E)
 	_pad(5, JOY_BUTTON_DPAD_RIGHT)
@@ -122,6 +124,12 @@ func _race(n: int) -> void:
 	for b: Button in world._menu._results.find_children("*", "Button", true, false):
 		var rect := b.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, b.size)
 		_check(get_viewport().get_visible_rect().encloses(rect), "%s fits the results screen %s" % [b.text, rect])
+	if n == 4:
+		world._menu._pad_changed(2, false)
+		_check(world._menu._restart.disabled, "no rematch with a missing pad")
+		_pad(9, JOY_BUTTON_A)
+		_check(not world._menu._restart.disabled and world.grid.seats[1].device == 9
+			and world._menu._restart.has_focus(), "recover pad at results and focus rematch")
 	world.free()
 	await get_tree().process_frame
 
