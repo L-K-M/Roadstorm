@@ -24,6 +24,25 @@ static func ids() -> PackedStringArray:
 	return _car_ids
 
 
+## The cars the AI rivals of `player` drive: the seven playable cars closest
+## to it in top speed, so the field is as quick as the player's car. Ties fall
+## back to the id, which makes the field the same on every start.
+static func rivals_for(player: String) -> PackedStringArray:
+	var base := get_spec(player).top_speed
+	var others: Array = []
+	for id in ids():
+		if id != player:
+			others.push_back(id)
+	others.sort_custom(func(a: String, b: String) -> bool:
+		var da := absf(get_spec(a).top_speed - base)
+		var db := absf(get_spec(b).top_speed - base)
+		return da < db if not is_equal_approx(da, db) else a < b)
+	var out := PackedStringArray()
+	for i in mini(7, others.size()):
+		out.push_back(others[i])
+	return out
+
+
 ## Civilian vehicles for Coast Run traffic.
 static func traffic_ids() -> PackedStringArray:
 	return PackedStringArray(["sedan", "sedan", "van", "truck"])
@@ -75,10 +94,12 @@ static func _traffic() -> Array:
 	]
 
 
+## The four original cars keep the collision box their handling and the AI
+## were tuned with (CarSpec's default length and width).
 static func _cars() -> Array:
 	return [
 		{
-			"id": "tempest", "name": "Tempest GT", "model": "wedge",
+			"id": "tempest", "length": 4.4, "width": 1.9, "name": "Tempest GT", "model": "wedge",
 			"blurb": "Balanced mid-engine wedge. Quick, stable, easy to slide.",
 			"top_speed": 79.0, "accel": 9.2, "grip": 22.5, "drift_grip": 0.82, "drift_angle": 24.0,
 			"stat_speed": 4, "stat_accel": 3, "stat_grip": 4, "stat_drift": 3,
@@ -91,7 +112,7 @@ static func _cars() -> Array:
 			],
 		},
 		{
-			"id": "vortex", "name": "Vortex RS", "model": "hatch",
+			"id": "vortex", "length": 4.4, "width": 1.9, "name": "Vortex RS", "model": "hatch",
 			"blurb": "Turbo rally hatch. Explodes off the line and loves tight bends.",
 			"top_speed": 72.0, "accel": 11.0, "accel_curve": 1.4, "grip": 24.5,
 			"drift_grip": 0.86, "drift_angle": 26.0, "yaw_response": 13.0, "wheelbase": 2.45,
@@ -105,7 +126,7 @@ static func _cars() -> Array:
 			],
 		},
 		{
-			"id": "bullhorn", "name": "Bullhorn V8", "model": "muscle",
+			"id": "bullhorn", "length": 4.4, "width": 1.9, "name": "Bullhorn V8", "model": "muscle",
 			"blurb": "Big-block coupe. Fastest down the straights, wide in the bends.",
 			"top_speed": 84.0, "accel": 8.6, "accel_curve": 2.0, "grip": 20.5, "brake": 17.5,
 			"drift_grip": 0.78, "drift_angle": 22.0, "yaw_response": 9.0, "wheelbase": 2.85,
@@ -119,7 +140,7 @@ static func _cars() -> Array:
 			],
 		},
 		{
-			"id": "spectre", "name": "Spectre Spider", "model": "spider",
+			"id": "spectre", "length": 4.4, "width": 1.9, "name": "Spectre Spider", "model": "spider",
 			"blurb": "Light open roadster. Twitchy and playful, drifts all day.",
 			"top_speed": 76.0, "accel": 9.8, "grip": 21.5, "drift_grip": 0.85, "drift_angle": 30.0,
 			"drift_carry": 0.7, "yaw_response": 12.5, "wheelbase": 2.4, "mass": 1050.0,
