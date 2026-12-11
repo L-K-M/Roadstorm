@@ -63,8 +63,10 @@ arm the next burn. The short drift exit boost still works on its own.
 Watch the skies on each lap. On Alpine Ring and Neon City, a helicopter
 crosses on the first lap, an express train races the jump on the second
 and the helicopter returns over dirt on the third. One-lap races include
-both passes. Palm Bay and Red Rock mix helicopter runs with airliners.
-Five-lap races add two more crossings.
+both passes. A jet overtakes you along Palm Bay's beach and another
+comes straight at you over Red Rock's dam. Five-lap races add two more
+passes. In Coast Run, look out for jets on the final straight at
+Sunset Bay and Harbor Lights.
 
 The four rebuilt circuits and the new Coast Run routes have separate
 record keys. Earlier times stay in the save file.

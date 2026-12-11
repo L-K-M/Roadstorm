@@ -12,6 +12,7 @@ extends RefCounted
 ## the fork heading, with a straight approach to the next decision.
 
 const LEVELS := 5
+const GOAL_TO_END := 660.0  # 60 m past the gantry, then 600 m of run-off.
 const FORK_OFFSET := 9.5
 const ROAD_WIDTH := 15.0
 ## Shoulder between a fork road and its barrier on the side facing its
@@ -152,7 +153,7 @@ static func make(level: int, index: int, side: int, start: Transform3D) -> Dicti
 		"bends": bends, "level": level, "index": index, "side": side,
 		"name": row[0], "theme_id": row[1], "time": row[2], "style": row[3],
 		"segments": segs, "landmarks": landmarks,
-		"goal_s": length - 660.0 if is_final(level) else -1.0,
+		"goal_s": length - GOAL_TO_END if is_final(level) else -1.0,
 	}
 
 
