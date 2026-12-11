@@ -25,6 +25,7 @@ func run(_args: PackedStringArray) -> int:
 	_controls()
 	_redwood()
 	_lap_events()
+	_jet_runs()
 	return _failures
 
 
@@ -161,8 +162,10 @@ func _panels() -> void:
 	rng.seed = 123
 	builder._place_prop(test_chunk, "mesa", rng, path.flat_frame_at(path.cut_s, path.cut_side * 34.0))
 	_check(test_chunk.is_empty(), "mesa must not cover the racing line")
-	builder._place_prop(test_chunk, "tower", rng, path.flat_frame_at(166.0, 55.0))
-	_check(test_chunk.is_empty(), "tall buildings must leave room for the first Palm Bay flyby")
+	builder._place_prop(test_chunk, "tower", rng, path.flat_frame_at(3020.0, 55.0))
+	_check(test_chunk.is_empty(), "tall buildings must leave room for the cross-track Palm Bay flyby")
+	var tower := AABB(path.point_at(260.0, -17.0), Vector3(4, 35, 4))
+	_check(CourseShow.blocks_flight(path, tower), "keep the beach overtake clear along the straight")
 	var show: CourseShow = root.get_node("Show")
 	var s := path.cut_s - 42.0
 	var body := CarBody.new()
@@ -209,3 +212,36 @@ func _boost() -> void:
 	for i in 200:
 		b.step(RaceWorld.TICK, c, pad)
 	_check(not b.boosting and b.boost == 0, "empty tank")
+
+
+func _jet_runs() -> void:
+	# Measure actual travel and nose direction in the road's frame.
+	for id in ["palm_bay", "red_rock"]:
+		Game.session = {"mode": "time_trial", "track": id, "car": "tempest", "livery": 0,
+			"manual": false, "laps": 3, "difficulty": 1, "opponents": 0, "skip_intro": true}
+		var world := RaceWorld.new()
+		world.autopilot = true
+		add_child(world)
+		var show := world._show
+		var overtaking: bool = id == "palm_bay"
+		show.start_lap(0 if overtaking else 1, 3)
+		var road := world.path.flat_frame_at(show._crossing)
+		var forward := -road.basis.z if overtaking else road.basis.z
+		var start := Vector3.ZERO
+		var aligned := false
+		world.player.body.speed = 60.0
+		for i in 240:
+			world.player.body.hit.s = show._crossing - 150.0 + i
+			show.update_race(RaceWorld.TICK, world)
+			var plane := show._aircraft
+			if not plane.visible:
+				continue
+			if show._flight_time < -0.45:
+				start = plane.position
+			elif show._flight_time >= 0.45:
+				var travel := plane.position - start
+				aligned = travel.dot(forward) > 60.0 and absf(travel.dot(road.basis.x)) < 8.0 \
+					and (-plane.basis.z).dot(forward) > 0.95
+				break
+		_check(aligned, id + " airliner must fly along the road in the scheduled direction")
+		world.free()

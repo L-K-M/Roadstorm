@@ -4,22 +4,35 @@ extends Node3D
 ## also takes its aircraft, trains and breakable furniture out of the scene.
 
 enum Event { HELICOPTER, AIRLINER, TRAIN }
+enum Approach { FROM_LEFT, FROM_RIGHT, OVERTAKE, ONCOMING }
 
-# Distance along the road in metres and direction across it. The first
+# Distance along the road in metres and flight path. The first
 # three entries tell the standard race story. Five-lap races get two more.
 const CIRCUITS := {
 	"Palm Bay": [
-		[Event.AIRLINER, 166.0, 1], [Event.HELICOPTER, 1080.0, -1], [Event.AIRLINER, 3020.0, -1],
-		[Event.HELICOPTER, 1350.0, 1], [Event.HELICOPTER, 3560.0, -1]],
+		[Event.AIRLINER, 166.0, Approach.OVERTAKE],
+		[Event.HELICOPTER, 1080.0, Approach.FROM_RIGHT],
+		[Event.AIRLINER, 3020.0, Approach.FROM_RIGHT],
+		[Event.HELICOPTER, 1350.0, Approach.FROM_LEFT],
+		[Event.HELICOPTER, 3560.0, Approach.FROM_RIGHT]],
 	"Red Rock": [
-		[Event.HELICOPTER, 262.0, -1], [Event.AIRLINER, 1360.0, 1], [Event.HELICOPTER, 3460.0, 1],
-		[Event.AIRLINER, 3130.0, -1], [Event.HELICOPTER, 4130.0, -1]],
+		[Event.HELICOPTER, 262.0, Approach.FROM_RIGHT],
+		[Event.AIRLINER, 2430.0, Approach.ONCOMING],
+		[Event.HELICOPTER, 3460.0, Approach.FROM_LEFT],
+		[Event.AIRLINER, 3130.0, Approach.FROM_RIGHT],
+		[Event.HELICOPTER, 4130.0, Approach.FROM_RIGHT]],
 	"Alpine Ring": [
-		[Event.HELICOPTER, 310.0, 1], [Event.TRAIN], [Event.HELICOPTER, 1270.0, -1],
-		[Event.HELICOPTER, 548.0, -1], [Event.HELICOPTER, 4030.0, 1]],
+		[Event.HELICOPTER, 310.0, Approach.FROM_LEFT],
+		[Event.TRAIN],
+		[Event.HELICOPTER, 1270.0, Approach.FROM_RIGHT],
+		[Event.HELICOPTER, 548.0, Approach.FROM_RIGHT],
+		[Event.HELICOPTER, 4030.0, Approach.FROM_LEFT]],
 	"Neon City": [
-		[Event.HELICOPTER, 322.0, -1], [Event.TRAIN], [Event.HELICOPTER, 1280.0, 1],
-		[Event.HELICOPTER, 2370.0, 1], [Event.HELICOPTER, 1910.0, -1]],
+		[Event.HELICOPTER, 322.0, Approach.FROM_RIGHT],
+		[Event.TRAIN],
+		[Event.HELICOPTER, 1280.0, Approach.FROM_LEFT],
+		[Event.HELICOPTER, 2370.0, Approach.FROM_LEFT],
+		[Event.HELICOPTER, 1910.0, Approach.FROM_RIGHT]],
 }
 const JETS := ["Palm Bay", "Sunrise Shore", "Sunset Bay", "Harbor Lights", "Midnight Freeway"]
 const TRAINS := ["Neon City", "Alpine Ring", "Green Valley", "Harvest Road", "Metro Dusk",
@@ -31,6 +44,8 @@ const HELI_SPEED := 19.0
 const HELI_HEIGHT := 4.1
 const JET_HEIGHT := 14.0
 const CANYON_JET_HEIGHT := 21.0
+const OVERTAKE_OFFSET := -8.5
+const ONCOMING_OFFSET := 4.0
 const SEARCHLIGHT_TINT := Vector3(1.0, 0.94, 0.68)
 
 var _path: RoadPath
@@ -40,7 +55,7 @@ var _rotor: MeshInstance3D
 var _shadow := MeshInstance3D.new()
 var _beam: MeshInstance3D
 var _flight := Event.HELICOPTER
-var _direction := 1.0
+var _approach := Approach.FROM_LEFT
 var _crossing := 0.0
 # -INF waits for approach, a finite value runs the pass, INF retires
 # the aircraft for this lap. Train time starts at -1 until the trigger.
@@ -59,13 +74,20 @@ var _clock := 0.0
 static func _schedule(path: RoadPath) -> Array:
 	if path.closed:
 		return CIRCUITS.get(path.course, [])
+	# The last 400 m before the finish and the run-off form a straight.
+	# Fly past the beaches before the goal gantry, away from the forks.
+	if path.course in ["Sunset Bay", "Harbor Lights"]:
+		var approach := Approach.OVERTAKE if path.course == "Sunset Bay" else Approach.ONCOMING
+		var goal := path.length - StageGenerator.GOAL_TO_END
+		return [[Event.AIRLINER, goal - 170.0, approach]]
 	# Coast Run visits each stage once. Keep clear of the waterfall cliff
 	# and tunnel roof, skipping the flight if there is no open stretch.
 	var crossing := 310.0 if path.course == "Sunrise Shore" else 510.0
 	while crossing < path.length:
 		var tunnel := path.flags[path.sample_index_at(crossing)] & RoadPath.Flag.TUNNEL
 		if not tunnel and absf(crossing - path.ford_s) >= 55.0:
-			return [[Event.AIRLINER if path.course in JETS else Event.HELICOPTER, crossing, 1]]
+			var side := Approach.FROM_RIGHT if path.course == "Midnight Freeway" else Approach.FROM_LEFT
+			return [[Event.AIRLINER if path.course in JETS else Event.HELICOPTER, crossing, side]]
 		crossing += 60.0
 	return []
 
@@ -78,8 +100,11 @@ static func blocks_flight(path: RoadPath, building: AABB) -> bool:
 			continue
 		var jet: bool = cue[0] == Event.AIRLINER
 		var xf := path.flat_frame_at(cue[1])
-		var centre := xf.origin + Vector3.UP * (13.0 if jet else 6.0)
+		var centre := xf.origin + Vector3.UP * (JET_HEIGHT if jet else HELI_HEIGHT)
 		var offset := xf.basis.x * (180.0 if jet else 65.0)
+		if cue[2] in [Approach.OVERTAKE, Approach.ONCOMING]:
+			centre += xf.basis.x * (OVERTAKE_OFFSET if cue[2] == Approach.OVERTAKE else ONCOMING_OFFSET)
+			offset = xf.basis.z * 215.0
 		var bounds := building.grow(18.0 if jet else 7.0)
 		if bounds.intersects_segment(centre - offset, centre + offset) != null:
 			return true
@@ -149,7 +174,7 @@ func start_lap(lap: int, laps: int) -> void:
 		_prepare_flight(cue[0], cue[1], cue[2])
 
 
-func _prepare_flight(kind: Event, s: float, direction: float) -> void:
+func _prepare_flight(kind: Event, s: float, approach: Approach) -> void:
 	if _aircraft == null or kind != _flight:
 		var mb := MeshBuilder.new()
 		if kind == Event.AIRLINER:
@@ -167,7 +192,7 @@ func _prepare_flight(kind: Event, s: float, direction: float) -> void:
 			_rotor = _instance(mb.commit(), Transform3D.IDENTITY)
 			_rotor.hide()
 	_flight = kind
-	_direction = direction
+	_approach = approach
 	_crossing = s
 	_flight_time = -INF
 	_next_wash = -0.55
@@ -252,13 +277,14 @@ func update_race(delta: float, world: RaceWorld) -> void:
 
 func _fly(delta: float, gap: float, world: RaceWorld) -> void:
 	var jet := _flight == Event.AIRLINER
+	var along := _approach in [Approach.OVERTAKE, Approach.ONCOMING]
 	var starting := _flight_time == -INF
 	if starting and (gap < 0.0 or gap > 190.0):
 		return
 	# Track the approach while the player accelerates, then commit to
 	# crossing just ahead. Even a sudden stop cannot rewind the aircraft.
 	if _flight_time < -0.7:
-		var lead := 62.0 if jet else 28.0
+		var lead := 0.0 if along else (62.0 if jet else 28.0)
 		var aim := -maxf(0.0, gap - lead) / maxf(32.0, world.player.body.speed)
 		_flight_time = aim if starting else move_toward(_flight_time + delta, aim, delta * 0.65)
 	else:
@@ -267,40 +293,77 @@ func _fly(delta: float, gap: float, world: RaceWorld) -> void:
 	if t > 5.0:
 		_finish_flight()
 		return
-	var lat := t * _direction * (78.0 if jet else HELI_SPEED)
-	# Pull up on either side to clear the hills. The canyon rim is
-	# higher than the beach, even at the lowest point of the pass.
 	var jet_height := CANYON_JET_HEIGHT if _path.course == "Red Rock" else JET_HEIGHT
-	var height := jet_height + 9.0 * t * t if jet else HELI_HEIGHT + 14.0 * t * t
-	var xf := _path.flat_frame_at(_crossing, lat)
-	xf.origin.y += height
-	xf.basis = xf.basis * Basis(Vector3.UP, -_direction * PI * 0.5)
-	xf.basis = xf.basis * Basis(Vector3.RIGHT, clampf(t * (0.12 if jet else 0.3), -0.32, 0.42))
-	_aircraft.transform = xf
+	if along:
+		_fly_straight(t, jet_height)
+		if t >= 0.0 and t - delta < 0.0 and absf(gap) < 25.0 and not world.attract:
+			world.camera.add_shake(0.31)
+	else:
+		_fly_across(t, delta, gap, world, jet_height)
 	if starting:
 		_aircraft.show()
 		if not jet:
 			_rotor.show()
 		world.audio.follow_pass(_aircraft, _flight)
+
+
+func _fly_across(t: float, delta: float, gap: float, world: RaceWorld, jet_height: float) -> void:
+	var jet := _flight == Event.AIRLINER
+	var direction := 1.0 if _approach == Approach.FROM_LEFT else -1.0
+	var lat := t * direction * (78.0 if jet else HELI_SPEED)
+	var height := jet_height + 9.0 * t * t if jet else HELI_HEIGHT + 14.0 * t * t
+	var xf := _path.flat_frame_at(_crossing, lat)
+	xf.origin.y += height
+	xf.basis = xf.basis * Basis(Vector3.UP, -direction * PI * 0.5)
+	xf.basis = xf.basis * Basis(Vector3.RIGHT, clampf(t * (0.12 if jet else 0.3), -0.32, 0.42))
+	_aircraft.transform = xf
 	if not jet:
 		_rotor.transform = xf.translated_local(Vector3.UP * ShowVehicles.ROTOR_HEIGHT)
 		_rotor.rotate_object_local(Vector3.UP, _clock * 32.0)
 		# Spread a fixed number of puffs along the flight path at any frame rate.
 		while _next_wash <= minf(t, 0.55):
 			if world.effects != null:
-				world.effects.rotor_wash(_crossing, _direction * _next_wash * HELI_SPEED)
+				world.effects.rotor_wash(_crossing, direction * _next_wash * HELI_SPEED)
 			_next_wash += 1.0 / 60.0
 
 		if t >= 0.25 and t - delta < 0.25 and absf(gap) < 22.0 and not world.attract:
 			world.camera.add_shake(0.24)
-	_project_pass(xf, lat)
+	_project_pass(xf, lat, direction)
 
 
-func _project_pass(xf: Transform3D, lat: float) -> void:
+## Hold the straight's heading, even as the road bends away. Match its
+## grade on the low pass, then bank and climb clear of the course.
+func _fly_straight(t: float, height: float) -> void:
+	var outbound := _approach == Approach.OVERTAKE
+	var heading := 1.0 if outbound else -1.0
+	var speed := 106.0 if outbound else 78.0
+	var distance := t * heading * speed
+	var turn := maxf(0.0, t - 0.9)
+	var side := OVERTAKE_OFFSET if outbound else ONCOMING_OFFSET
+	var lat := side - heading * 8.0 * turn * turn
+	var climb := maxf(0.0, absf(t) - 1.0)
+	var xf := _path.flat_frame_at(_crossing)
+	var grade := (_path.point_at(_crossing + 30, 0).y - _path.point_at(_crossing - 30, 0).y) / 60.0
+	xf.origin += xf.basis.x * lat - xf.basis.z * distance
+	xf.origin.y += height + distance * grade + climb * climb * 11.0
+	var pitch := atan(grade * heading + signf(t) * 22.0 * climb / speed)
+	var yaw := (0.0 if outbound else PI) + atan(16.0 * turn / speed)
+	xf.basis *= Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, minf(0.48, turn))
+	_aircraft.transform = xf
+	var fade := 1.0 - smoothstep(0.75, 1.35, absf(t))
+	_shadow.visible = fade > 0.0
+	if _shadow.visible:
+		var ground := _path.frame_at(_crossing + distance, lat)
+		ground.origin.y += 0.09
+		_shadow.transform = ground.scaled_local(Vector3(4.0, 1.0, 7.8))
+		(_shadow.material_override as ShaderMaterial).set_shader_parameter("strength", 0.42 * fade)
+
+
+func _project_pass(xf: Transform3D, lat: float, direction: float) -> void:
 	# At night a lit pool sweeps ahead of the skids in place of a shadow.
 	var jet := _flight == Event.AIRLINER
 	if _beam != null:
-		lat += _direction * 4.5
+		lat += direction * 4.5
 	var edge := absf(lat) / _path.half_width[_path.sample_index_at(_crossing)]
 	_shadow.visible = edge < 1.0
 	if _beam != null:
