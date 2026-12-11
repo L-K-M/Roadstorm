@@ -565,7 +565,7 @@ func _draw_course_preview(c: Control, size: Vector2, u: float) -> void:
 	UiKit.draw_text(c, Vector2(box.position.x, info_y), String(def.name).to_upper(), int(40 * u), UiKit.INK)
 	var meta := "%.1f KM   %s" % [path.length / 1000.0, String(Themes.get_theme(def.theme).name).to_upper()]
 	UiKit.draw_text(c, Vector2(box.position.x, info_y + 30.0 * u), meta, int(20 * u), UiKit.SIGNAL)
-	var best := Game.best_time("lap|%s|%s" % [id, _car_ids[_car_index]])
+	var best := Game.best_time("lap2|%s|%s" % [id, _car_ids[_car_index]])
 	if best > 0.0:
 		UiKit.draw_text(c, Vector2(box.position.x, info_y + 58.0 * u), "BEST LAP " + UiKit.format_time(best), int(20 * u), UiKit.INK)
 
@@ -603,7 +603,7 @@ func _draw_coast_map(c: Control, size: Vector2, u: float) -> void:
 			UiKit.draw_text(c, p + Vector2(0.0, 26.0 * u), StageGenerator.stage_name(lv, i).to_upper(), fs, UiKit.INK, 1, UiKit.text_font())
 	var best := INF
 	for i in levels:
-		var t := Game.best_time("coast|%d|%s" % [i, _car_ids[_car_index]])
+		var t := Game.best_time("coast2|%d|%s" % [i, _car_ids[_car_index]])
 		if t > 0.0:
 			best = minf(best, t)
 	if best < INF:

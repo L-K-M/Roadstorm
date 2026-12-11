@@ -333,6 +333,8 @@ func _traffic_passes() -> int:
 			run.step_simulation()
 		var bonus := run.time_left - start + 105 * TICK
 		print("pass clearance %.1f m: time earned %.1f s" % [clearance, bonus])
+		if not is_equal_approx(run.player.body.boost, 0.28 if clearance == 0.8 else 0.0):
+			failures += 1
 		if not is_equal_approx(bonus, 1.0 if clearance == 0.8 else 0.0):
 			failures += 1
 	run.queue_free()

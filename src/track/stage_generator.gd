@@ -7,9 +7,9 @@ extends RefCounted
 ## right road to (level + 1, index + 1). The five stages on the last level
 ## each end at a goal.
 ##
-## Layouts are generated from a fixed seed per stage, so a stage is the same
-## road every time, but they are built in place at whatever position and
-## heading the previous stage ended.
+## Each stage has a score of target headings. Mirror it at left forks so the
+## first bend takes the driver away from the sibling. Every score returns to
+## the fork heading, with a straight approach to the next decision.
 
 const LEVELS := 5
 const FORK_OFFSET := 9.5
@@ -23,20 +23,8 @@ const FORK_INNER_SHOULDER := 1.0
 ## steered off its sides onto one road or the other.
 const NOSE_LENGTH := 40.0
 const NOSE_TIP_HALF := 0.5
-## The two roads out of a fork stay at least this far to their own side of
-## the fork's axis (centreline, measured sideways from where the fork
-## points), so they never cross or crowd each other. Each road's terrain
-## stops halfway to its sibling, so a crossing would leave holes beside the
-## road once the sibling is gone.
-const SIBLING_CLEARANCE := 70.0
-## Angle and radius of the bend each fork road starts with to peel away
-## from its sibling; it then turns back by the same angle.
 const PEEL_ANGLE := 28.0
 const PEEL_RADIUS := 360.0
-## A fork road wanders around the westward heading nearest to it that
-## still points this many degrees (min..max) away from its sibling.
-const BRANCH_BEARING_MIN := 10.0
-const BRANCH_BEARING_MAX := 40.0
 
 const MAP := [
 	[["Sunrise Shore", "coast", "day", "coast"]],
@@ -46,13 +34,33 @@ const MAP := [
 	[["Summit Snow", "alpine", "golden", "mountain"], ["Lakeside Glow", "autumn", "dusk", "hills"], ["Sunset Bay", "sunset", "day", "coast"], ["Desert Moon", "canyon", "night", "canyon"], ["Harbor Lights", "coast", "night", "coast"]],
 ]
 
-## Style: [min_radius, max_radius, max_angle, rise_amp, min_y, max_y, straight_min, straight_max]
+# Three linked sequences per stage. Angles are headings relative to the
+# entrance, not turns: 65 followed by -60 is a 125 degree switchback.
+const LINES := {
+	"Sunrise Shore": [32, -18, 46, 0,  -36, 38, -28, 0,  64, -32, 24, 0],
+	"Green Valley": [48, 12, 60, 0,  -48, 40, -18, 0,  32, -40, 62, 0],
+	"Metro Dusk": [55, -42, 30, 0,  68, -20, 42, 0,  -56, 36, -24, 0],
+	"Autumn Ridge": [38, -25, 68, 0,  32, -62, 48, 0,  -26, 46, -52, 0],
+	"Red Canyon": [65, -36, 16, 0,  -24, 56, -58, 0,  45, 12, 72, 0],
+	"Neon Night": [28, 74, -38, 0,  -56, 24, -35, 0,  26, -32, 68, 0],
+	"Alpine Pass": [58, -36, 68, 0,  -72, 60, -32, 0,  36, -70, 58, 0],
+	"Harvest Road": [45, -24, 32, 0,  58, -66, 50, 0,  -40, 26, 74, 0],
+	"Mesa Run": [64, -16, 54, 0,  36, -54, 24, 0,  -68, 64, -36, 0],
+	"Midnight Freeway": [72, -48, 20, 0,  25, -38, 60, 0,  52, -34, 66, 0],
+	"Summit Snow": [44, -35, 78, 0,  -74, 72, -52, 0,  60, -74, 48, 0],
+	"Lakeside Glow": [66, -44, 28, 0,  -34, 68, -62, 0,  40, -30, 74, 0],
+	"Sunset Bay": [40, -32, 66, 0,  -55, 30, -36, 0,  64, -68, 32, 0],
+	"Desert Moon": [72, -56, 38, 0,  24, -62, 72, 0,  -42, 54, -66, 0],
+	"Harbor Lights": [58, -42, 76, 0,  -36, 48, -70, 0,  72, -42, 26, 0],
+}
+
+# Minimum radius, crest elevation, low point, road width at the apex.
 const STYLE := {
-	"coast": [190.0, 520.0, 70.0, 7.0, 5.0, 28.0, 90.0, 300.0],
-	"hills": [170.0, 480.0, 80.0, 12.0, 8.0, 48.0, 70.0, 260.0],
-	"canyon": [150.0, 420.0, 85.0, 9.0, 8.0, 40.0, 60.0, 220.0],
-	"mountain": [125.0, 360.0, 110.0, 16.0, 12.0, 90.0, 50.0, 200.0],
-	"city": [170.0, 360.0, 85.0, 4.0, 8.0, 16.0, 120.0, 380.0],
+	"coast": [155, 32, 5, 16],
+	"hills": [144, 56, 9, 14],
+	"canyon": [128, 64, 8, 14],
+	"mountain": [118, 88, 16, 13],
+	"city": [135, 38, 8, 17],
 }
 
 
@@ -73,122 +81,47 @@ static func is_final(level: int) -> bool:
 
 ## Stage definition: segments, landmarks and metadata. `side` is the fork
 ## branch this stage starts from (-1 left, 1 right, 0 for the first stage).
-## `start` is where the stage begins (its heading and height shape the layout:
-## the run trends west and every style keeps the road inside its height band).
 static func make(level: int, index: int, side: int, start: Transform3D) -> Dictionary:
 	var row: Array = MAP[level][index]
 	var style: Array = STYLE[row[3]]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9100 + level * 37 + index * 101
 	var segs: Array = []
-	var length := 0.0
-	var fwd := -start.basis.z
-	var heading := atan2(fwd.x, -fwd.z)
 	var y := start.origin.y
-	var pos := Vector2(start.origin.x, start.origin.z)
-	var min_r: float = style[0] - float(level) * 6.0
-	var guard := SideGuard.new(pos, heading, side, min_r) if side != 0 else null
-	# The run as a whole travels west (heading -PI/2); stages wander around it.
-	var bearing := -PI * 0.5
-	if guard != null:
-		var west_away := rad_to_deg(float(side) * wrapf(bearing - heading, -PI, PI))
-		bearing = heading + float(side) * deg_to_rad(clampf(west_away, BRANCH_BEARING_MIN, BRANCH_BEARING_MAX))
 	if level == 0:
-		segs.push_back(["S", 160.0, {}])
-		length += 160.0
+		segs.push_back(["S", 180.0, {}])
 	else:
-		# Peel away from the sibling road, then straighten up.
 		var inner := {"shoulder_r" if side < 0 else "shoulder_l": FORK_INNER_SHOULDER}
-		var turn := "L" if side < 0 else "R"
-		var back := "R" if side < 0 else "L"
-		segs.push_back([turn, PEEL_ANGLE, PEEL_RADIUS, inner])
-		segs.push_back([back, PEEL_ANGLE, PEEL_RADIUS, {}])
-		length += 2.0 * deg_to_rad(PEEL_ANGLE) * PEEL_RADIUS
-		pos = _arc_end(pos, heading, side, deg_to_rad(PEEL_ANGLE), PEEL_RADIUS)
-		heading += deg_to_rad(PEEL_ANGLE) * float(side)
-		pos = _arc_end(pos, heading, -side, deg_to_rad(PEEL_ANGLE), PEEL_RADIUS)
-		heading -= deg_to_rad(PEEL_ANGLE) * float(side)
-	var target := 2500.0 + float(level) * 160.0
-	var want_tunnel: bool = row[3] in ["mountain", "canyon"] or (row[3] == "city" and rng.randf() < 0.5)
-	var want_bridge: bool = row[3] in ["coast", "canyon"] or rng.randf() < 0.3
-	var tunnel_at := target * rng.randf_range(0.35, 0.6)
-	var bridge_at := target * rng.randf_range(0.2, 0.75)
-	if absf(bridge_at - tunnel_at) < 500.0:
-		bridge_at = fposmod(tunnel_at + 900.0, target * 0.8) + 200.0
-	var last_dir := 0
-	while length < target:
-		var opts := {}
-		var y_target := clampf(y + rng.randf_range(-1.0, 1.0) * float(style[3]) * 1.8, float(style[4]), float(style[5]))
-		if want_tunnel and length > tunnel_at:
-			opts["tunnel"] = true
-			want_tunnel = false
-		elif want_bridge and length > bridge_at:
-			opts["bridge"] = true
-			want_bridge = false
-		var straight := opts.has("bridge") or rng.randf() < 0.42 or last_dir == 2
-		if straight:
-			var l := rng.randf_range(float(style[6]), float(style[7]))
-			if opts.has("tunnel"):
-				l = rng.randf_range(160.0, 280.0)
-			if opts.has("bridge"):
-				l = rng.randf_range(160.0, 260.0)
-			if guard != null and not guard.straight_ok(pos, heading, l):
-				# Turn away first; the tunnel or bridge waits for the next straight.
-				want_tunnel = want_tunnel or opts.has("tunnel")
-				want_bridge = want_bridge or opts.has("bridge")
-				var away := guard.recovery(heading, rng)
-				var away_arc := deg_to_rad(away[0]) * min_r
-				var rec_rise := (y_target - y) * clampf(away_arc / 250.0, 0.3, 1.0)
-				y += rec_rise
-				segs.push_back(["R" if side > 0 else "L", away[0], min_r, {"rise": rec_rise}])
-				pos = _arc_end(pos, heading, side, deg_to_rad(away[0]), min_r)
-				heading += deg_to_rad(away[0]) * float(side)
-				length += away_arc
-				last_dir = side
-				continue
-			opts["rise"] = (y_target - y) * clampf(l / 250.0, 0.3, 1.0)
-			y += float(opts.rise)
-			segs.push_back(["S", l, opts])
-			pos += _forward(heading) * l
-			length += l
-			last_dir = 0
-			continue
-		var rel := wrapf(heading - bearing, -PI, PI)
-		var dir := 1 if rng.randf() < 0.5 else -1
-		if rel > deg_to_rad(40.0):
-			dir = -1
-		elif rel < deg_to_rad(-40.0):
-			dir = 1
-		elif last_dir != 0 and rng.randf() < 0.55:
-			dir = -last_dir
-		var ang := rng.randf_range(22.0, float(style[2]))
-		var radius := rng.randf_range(min_r, float(style[1]))
-		if ang > 80.0:
-			radius = rng.randf_range(min_r, min_r * 1.5)
-		if guard != null and not guard.arc_ok(pos, heading, dir, deg_to_rad(ang), radius):
-			dir = -dir
-			if not guard.arc_ok(pos, heading, dir, deg_to_rad(ang), radius):
-				dir = side
-				ang = guard.recovery(heading, rng)[0]
-				radius = min_r
-		var arc := deg_to_rad(ang) * radius
-		opts["rise"] = (y_target - y) * clampf(arc / 250.0, 0.3, 1.0)
-		y += float(opts.rise)
-		segs.push_back(["R" if dir > 0 else "L", ang, radius, opts])
-		pos = _arc_end(pos, heading, dir, deg_to_rad(ang), radius)
-		heading += deg_to_rad(ang) * float(dir)
-		length += arc
-		last_dir = dir if rng.randf() < 0.7 else 2
-	# The closing straights run on at the last heading; turn away first if
-	# they would cross toward the sibling.
-	var closing := 1000.0 if is_final(level) else 580.0
-	if guard != null and not guard.straight_ok(pos, heading, closing):
-		var away := guard.recovery(heading, rng)
-		segs.push_back(["R" if side > 0 else "L", away[0], min_r, {}])
-		length += deg_to_rad(away[0]) * min_r
+		segs.push_back(["L" if side < 0 else "R", PEEL_ANGLE, PEEL_RADIUS, inner])
+		segs.push_back(["R" if side < 0 else "L", PEEL_ANGLE, PEEL_RADIUS, {}])
+
+	var line: Array = LINES[row[0]]
+	var heading := 0
+	for i in line.size():
+		var turn := int(line[i]) - heading
+		heading = line[i]
+		if side < 0:
+			turn = -turn
+		var radius := float(style[0]) - level * 6.0 + maxf(80 - abs(turn), 0) * 1.45
+		var arc := deg_to_rad(absf(turn)) * radius
+		var high := (i + index) % 6 < 3
+		var rise := clampf(float(style[1 if high else 2]) - y, -arc * 0.115, arc * 0.115)
+		var opts := {"rise": rise, "width": style[3], "bank": signi(turn) * (3 if high else 1)}
+		segs.push_back(["R" if turn > 0 else "L", abs(turn), radius, opts])
+		y += rise
+		if i == 3 or i == 7:
+			var crossing := (i == 3) == (index % 2 == 0)
+			segs.push_back(["S", 260.0 if crossing else 212.0,
+				{"bridge": crossing, "tunnel": not crossing, "width": 17.0}])
+		elif (i + index) % 3 == 1 and i < 11:
+			segs.push_back(["S", 84.0 + 12.0 * level, {"width": 18.0}])
+
+	# Match RoadPath rounding so signs and the fork divider land on their rings.
+	var length := 0.0
+	for seg: Array in segs:
+		var metres := float(seg[1]) if seg[0] == "S" else deg_to_rad(float(seg[1])) * float(seg[2])
+		length += roundf(metres / RoadPath.STEP) * RoadPath.STEP
 	# Level the road out and finish with a fork flare or a goal straight.
 	var landmarks: Array = []
-	var level_out := (float(style[4]) + float(style[5])) * 0.5 - y
+	var level_out := clampf(16.0 - y, -36.0, 36.0)
 	level_out *= 0.5
 	if is_final(level):
 		segs.push_back(["S", 240.0, {"rise": level_out}])
@@ -228,75 +161,11 @@ static func make_path(def: Dictionary, start: Transform3D) -> RoadPath:
 	return RoadPath.build({
 		"segments": def.segments,
 		"start": start,
+		"course": def.name,
 		"closed": false,
 		"width": ROAD_WIDTH,
 		"shoulder": 4.0,
 	})
-
-
-static func _forward(h: float) -> Vector2:
-	return Vector2(sin(h), -cos(h))
-
-
-static func _right(h: float) -> Vector2:
-	return Vector2(cos(h), sin(h))
-
-
-## End of an arc that starts at `p` heading `h` and turns `ang` radians
-## (dir 1 right, -1 left) on radius `r`.
-static func _arc_end(p: Vector2, h: float, dir: int, ang: float, r: float) -> Vector2:
-	var centre := p + _right(h) * (float(dir) * r)
-	return centre - _right(h + float(dir) * ang) * (float(dir) * r)
-
-
-## Keeps a fork road on its own side of the fork: its centreline stays at
-## least SIBLING_CLEARANCE out from the fork axis, and it never points back
-## toward the sibling more steeply than a bend of `recover_r` can undo before
-## reaching that line.
-class SideGuard:
-	var origin: Vector2
-	var axis_heading: float
-	var side: int
-	var away: Vector2
-	var recover_r: float
-
-	func _init(p: Vector2, h: float, s: int, r: float) -> void:
-		origin = p
-		axis_heading = h
-		side = s
-		away = StageGenerator._right(h) * float(s)
-		recover_r = r
-
-	func lateral(p: Vector2) -> float:
-		return (p - origin).dot(away)
-
-	## Heading relative to the fork axis, positive when turned away from the
-	## sibling.
-	func angle_away(h: float) -> float:
-		return float(side) * wrapf(h - axis_heading, -PI, PI)
-
-	func end_ok(p: Vector2, h: float) -> bool:
-		var a := angle_away(h)
-		var margin := lateral(p) - SIBLING_CLEARANCE
-		if a < 0.0:
-			margin -= recover_r * (1.0 - cos(a))
-		return margin >= 0.0
-
-	func straight_ok(p: Vector2, h: float, l: float) -> bool:
-		return end_ok(p + StageGenerator._forward(h) * l, h)
-
-	func arc_ok(p: Vector2, h: float, dir: int, ang: float, r: float) -> bool:
-		for k in range(1, 9):
-			var e := StageGenerator._arc_end(p, h, dir, ang * float(k) / 8.0, r)
-			if lateral(e) < SIBLING_CLEARANCE:
-				return false
-		return end_ok(StageGenerator._arc_end(p, h, dir, ang, r), h + float(dir) * ang)
-
-	## [degrees] of a bend away from the sibling that leaves the road pointing
-	## a little away from it.
-	func recovery(h: float, rng: RandomNumberGenerator) -> Array:
-		var a := rad_to_deg(angle_away(h))
-		return [clampf(-a + rng.randf_range(8.0, 25.0), 22.0, 90.0)]
 
 
 ## Half width of the fork divider `into` metres past its front: NOSE_TIP_HALF

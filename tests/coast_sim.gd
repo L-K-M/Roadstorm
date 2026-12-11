@@ -2,8 +2,7 @@ extends Node
 ## Headless Coast Run on autopilot along given routes. Prints each stage's
 ## time, the clock at every checkpoint, traffic contacts and generation
 ## stalls, and fails if a route does not reach its goal in time or a car
-## leaves the road surface by more than MAX_AIR metres (the stages have no
-## jumps, so that only happens when the road surface steps).
+## leaves the road surface by more than MAX_AIR metres without a jump pad.
 ## Arguments: [routes, comma-separated, e.g. LLLL,RRRR,LRLR] [car].
 
 const MAX_AIR := 1.5
@@ -65,7 +64,7 @@ func _drive(route: String, car: String) -> int:
 		UiKit.format_time(run.player.finish_time), run.distance()])
 	print("  stage times %s, clock after each checkpoint %s, clock left %.1f" % [stage_times, clock_at, run.time_left])
 	print("  barrier hits %d, setup %d ms, sim %d ms for %d ticks, worst tick %.1f ms" % [barrier, setup_ms, ms, run.ticks, worst_tick / 1000.0])
-	print("  highest car above the road %.2f m" % air)
+	print("  highest unplanned lift above the road %.2f m" % air)
 	var ok := run.reached_goal
 	if air > MAX_AIR:
 		print("FAIL: a car left the road by %.2f m" % air)
@@ -75,4 +74,6 @@ func _drive(route: String, car: String) -> int:
 
 
 static func _height_above_road(b: CarBody) -> float:
+	if b.jumping and b.air_time < 1.5 and b.pos.y - b.hit.height <= 4.5:
+		return 0.0
 	return 0.0 if b.grounded else b.pos.y - b.hit.height

@@ -12,6 +12,7 @@ extends RefCounted
 
 enum Surface { ROAD, KERB, SHOULDER, OFFROAD }
 
+const BOOST_SECONDS := 4.0
 const GRAVITY := 22.0
 const KERB_WIDTH := 1.3
 const AIR_THRESHOLD := 0.14
@@ -36,6 +37,7 @@ class Controls:
 	var throttle := 0.0
 	var brake := 0.0
 	var handbrake := false
+	var boost := false
 	var shift_up := false
 	var shift_down := false
 	## Steering already smoothed by the input source (analog sticks, AI).
@@ -46,6 +48,7 @@ class Controls:
 		throttle = 0.0
 		brake = 0.0
 		handbrake = false
+		boost = false
 		shift_up = false
 		shift_down = false
 
@@ -68,6 +71,10 @@ var drift_dir := 0.0
 var drift_charge := 0.0
 var exit_drive := 0.0
 var slip := 0.0
+var boost := 0.0
+var boosting := false
+var _depleted := false
+var jumping := false
 var surface := Surface.ROAD
 var up := Vector3.UP
 var road_index := -1
@@ -108,6 +115,16 @@ func setup(p_spec: CarSpec, transform: Transform3D, path: RoadPath) -> void:
 	var f := -transform.basis.z
 	heading = atan2(f.x, -f.z)
 	vel = Vector3.ZERO
+	grounded = true
+	jumping = false
+	air_time = 0.0
+	_vy = 0.0
+	yaw_rate = 0.0
+	steer = 0.0
+	boost = 0.0
+	boosting = false
+	_depleted = false
+	scraping = 0.0
 	road_index = path.project(pos, -1, hit)
 	pos.y = hit.height
 	up = hit.up
@@ -161,7 +178,12 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 	var alat := absf(hit.lat)
 	var grip_mul := 1.0
 	var drag_extra := 0.0
-	if alat <= hit.half_width + 0.3:
+	var on_cut := hit.flags & RoadPath.Flag.CUT and hit.lat * path.cut_side > hit.half_width + KERB_WIDTH
+	if on_cut or (hit.flags & RoadPath.Flag.DIRT and alat <= hit.half_width):
+		surface = Surface.OFFROAD
+		grip_mul = 0.91
+		drag_extra = 0.8
+	elif alat <= hit.half_width + 0.3:
 		surface = Surface.ROAD
 	elif alat <= hit.half_width + KERB_WIDTH:
 		surface = Surface.KERB
@@ -171,7 +193,15 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 		grip_mul = 0.72
 		drag_extra = 0.035 * speed + 1.5
 
+	if grounded and hit.flags & RoadPath.Flag.FORD:
+		drag_extra += speed * 0.09
+		grip_mul *= 0.94
+
 	_update_gearbox(dt, c, v_f)
+	if not c.boost:
+		_depleted = false
+	boosting = c.boost and not _depleted and boost > 0.0 and throttle > 0.4 and brake < 0.1 and gear > 0 \
+		and not c.handbrake and v_f > 2.0 and scraping <= 0.0
 
 	# Longitudinal forces.
 	var a := 0.0
@@ -182,6 +212,11 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 		# straight. The overspeed bleeds off progressively after pulling out.
 		if draft > 0.0 and c.brake == 0.0 and (not manual or speed < gear_top(gear)):
 			a += throttle * 5.5 * draft
+		if boosting:
+			var burn := minf(dt, boost * BOOST_SECONDS)
+			boost = maxf(0.0, boost - burn / BOOST_SECONDS)
+			_depleted = boost <= 0.0
+			a += 19.0 * burn / dt
 		a -= maxf(speed - spec.top_speed, 0.0) * 0.8
 		if exit_drive > 0.0:
 			if surface > Surface.KERB or brake > 0.1 or c.handbrake or not grounded:
@@ -276,13 +311,20 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 
 	# Move horizontally, then settle onto the surface.
 	var old_y := pos.y
+	var old_s := hit.s
 	pos.x += vel.x * dt
 	pos.z += vel.z * dt
 	road_index = path.project(pos, road_index, hit)
 	var ground := hit.height
 	var y_pred := old_y + _vy * dt - GRAVITY * dt * dt
 	if grounded:
-		if y_pred > ground + AIR_THRESHOLD and _vy > 2.0:
+		if old_s < path.jump_s and hit.s >= path.jump_s and absf(hit.lat - path.jump_lat) <= RoadPath.PAD_HALF_WIDTH \
+				and vel.dot(hit.fwd) >= 24.0:
+			_vy = _surface_vy() + clampf(speed * 0.18, 7.0, 12.0)
+			grounded = false
+			jumping = true
+			air_time = 0.0
+		elif y_pred > ground + AIR_THRESHOLD and _vy > 2.0:
 			grounded = false
 			air_time = 0.0
 		else:
@@ -294,6 +336,7 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 		pos.y = old_y + _vy * dt
 		air_time += dt
 		if pos.y <= ground:
+			jumping = false
 			landing = clampf(-_vy / 12.0, 0.0, 1.0)
 			pos.y = ground
 			grounded = true
@@ -305,6 +348,8 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 	# Visual body motion.
 	var roll_target := clampf(-yaw_rate * speed * 0.0042 - v_l * 0.012, -0.12, 0.12)
 	var pitch_target := clampf(a * -0.006, -0.07, 0.07)
+	if jumping:
+		pitch_target = clampf(_vy / 65.0, -0.18, 0.18)
 	body_roll = lerpf(body_roll, roll_target, 1.0 - exp(-8.0 * dt))
 	body_pitch = lerpf(body_pitch, pitch_target, 1.0 - exp(-6.0 * dt))
 	wheel_spin = wrapf(wheel_spin + v_f / 0.34 * dt, -TAU * 100.0, TAU * 100.0)
@@ -313,6 +358,21 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 		stuck_time += dt
 	else:
 		stuck_time = 0.0
+
+
+## Resolve contacts first. Continuous skills only refill between burns.
+func earn_boost(dt: float, draft: float) -> void:
+	if boosting or vehicle_contact or scraping > 0.0 or vel.dot(hit.fwd) < 16.0:
+		return
+	var rate := 0.0
+	if jumping:
+		rate = 0.32
+	elif grounded and surface != Surface.SHOULDER:
+		if drifting and absf(slip) > 0.15 and throttle > 0.4:
+			rate = 0.24 * absf(steer)
+		else:
+			rate = draft * 0.22
+	boost = minf(1.0, boost + dt * rate)
 
 
 func _resistance(v_f: float) -> float:
@@ -461,6 +521,9 @@ func barrier_contact(n: Vector3, pen: float, along: Vector3) -> void:
 	drift_charge = 0.0
 	exit_drive = 0.0
 	pos -= n * pen
+	# A widening divider can scrape the flank even with no normal speed.
+	scraping = 1.0
+	impact_point = pos + n * spec.width * 0.5
 	var vn := vel.dot(n)
 	if vn <= 0.0:
 		return
@@ -474,7 +537,6 @@ func barrier_contact(n: Vector3, pen: float, along: Vector3) -> void:
 	# The point of the body's outline that meets the barrier.
 	var reach := absf(n.dot(forward())) * spec.length * 0.5 + absf(n.dot(right())) * spec.width * 0.5
 	impact_point = pos + n * reach
-	scraping = 1.0
 	if along == Vector3.ZERO:
 		yaw_rate *= 0.5
 		return
@@ -513,6 +575,9 @@ func rpm_ratio() -> float:
 func collide(other: CarBody) -> float:
 	var d := other.pos - pos
 	var reach := (spec.length + other.spec.length) * 0.5 + 0.5
+	if jumping or other.jumping:
+		if absf((pos.y - hit.height) - (other.pos.y - other.hit.height)) > 2.8:
+			return 0.0
 	if d.x * d.x + d.z * d.z > reach * reach:
 		return 0.0
 	var ra := spec.width * 0.5

@@ -47,7 +47,7 @@ func add_shake(amount: float) -> void:
 	shake = minf(shake + amount, 1.2)
 
 
-func update_camera(xf: Transform3D, speed: float, dt: float, slip: float = 0.0) -> void:
+func update_camera(xf: Transform3D, speed: float, dt: float, slip: float = 0.0, boosting: bool = false) -> void:
 	_t += dt
 	var cfg: Dictionary = SETTINGS[view]
 	var fwd := -xf.basis.z
@@ -102,4 +102,6 @@ func update_camera(xf: Transform3D, speed: float, dt: float, slip: float = 0.0) 
 		return
 	global_transform = Transform3D(Basis.looking_at(dir, _up), p)
 	var target_fov := float(cfg.fov) + clampf(speed / 80.0, 0.0, 1.0) * 9.0
+	if boosting:
+		target_fov += 8.0
 	fov = lerpf(fov, target_fov, 1.0 - exp(-3.0 * dt))

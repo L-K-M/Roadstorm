@@ -23,6 +23,9 @@ enum Flag {
 	NO_SCENERY = 8,
 	CITY = 16,
 	PIT = 32,
+	FORD = 64,
+	DIRT = 128,
+	CUT = 256,
 }
 
 class Hit:
@@ -42,6 +45,16 @@ class Hit:
 	var curvature := 0.0
 	var flags := 0
 
+
+const PAD_HALF_WIDTH := 2.65
+const CUT_HALF_LENGTH := 106.0
+var course := ""
+var jump_s := -1.0
+var jump_lat := 0.0
+var cut_s := -1.0
+var cut_side := 0
+var ford_s := -1.0
+var dirt_s := -1.0
 
 var closed := true
 var length := 0.0
@@ -67,6 +80,9 @@ var segment_opts: Array = []
 static func build(spec: Dictionary) -> RoadPath:
 	var p := RoadPath.new()
 	p._build(spec)
+	p.course = spec.get("course", "")
+	if not p.course.is_empty():
+		p._lay_out_stunts()
 	return p
 
 
@@ -227,6 +243,75 @@ func _build(spec: Dictionary) -> void:
 		up[i] = (up0 * cos(bank[i]) + rh * sin(bank[i])).normalized()
 
 	length = float(count) * STEP if closed else float(count - 1) * STEP
+
+
+## Work in sample space after smoothing, so collision and mesh generation
+## agree on the exact lip, apex and edges, including mirrored fork stages.
+func _lay_out_stunts() -> void:
+	var end := length - (160.0 if closed else 1000.0)
+	var best := -INF
+	# A straight with enough clear road to land at full boost.
+	for i in range(40, int(end / STEP) - 60, 2):
+		if flags[i] & Flag.TUNNEL or flags[i + 60] & Flag.TUNNEL:
+			continue
+		var bend := 0.0
+		for j in range(i - 8, i + 61, 4):
+			bend = maxf(bend, absf(curv[j]))
+		var score := -bend * 5000.0 - absf(i * STEP / end - 0.48)
+		if score > best:
+			best = score
+			jump_s = i * STEP
+	jump_lat = 3.7 if hash(course) % 2 == 0 else -3.7
+	# Carve a dirt chord into the inside of a sustained bend. Leave the
+	# centreline and its distance coordinate intact for timing and AI.
+	best = 0.0
+	for i in range(90 if closed else 240, int(end / STEP) - 55, 2):
+		if absf(i * STEP - jump_s) < 250.0:
+			continue
+		var sweep := 0.0
+		for j in range(i - 54, i + 55):
+			if flags[j] & (Flag.TUNNEL | Flag.BRIDGE):
+				sweep = 0.0
+				break
+			sweep += curv[j]
+		if absf(sweep) > best:
+			best = absf(sweep)
+			cut_s = i * STEP
+			cut_side = 1 if sweep > 0.0 else -1
+	if cut_side != 0:
+		for i in range(int((cut_s - CUT_HALF_LENGTH) / STEP), int((cut_s + CUT_HALF_LENGTH) / STEP) + 1):
+			var t := absf(i * STEP - cut_s) / CUT_HALF_LENGTH
+			var extra := 12.0 * (1.0 - smoothstep(0.25, 1.0, t))
+			if cut_side < 0:
+				wall_l[i] += extra
+			else:
+				wall_r[i] += extra
+			flags[i] |= Flag.CUT
+	var early := hash(course) % 3 == 0
+	ford_s = _surface_section(Flag.FORD, end * (0.24 if early else 0.74), end, 38)
+	dirt_s = _surface_section(Flag.DIRT, end * (0.8 if early else 0.28), end, 94)
+
+
+func _surface_section(flag: int, target: float, end: float, half: int) -> float:
+	var best := -1
+	var distance := INF
+	for i in range(90 if closed else 225, int((end - half) / STEP), 2):
+		var s := i * STEP
+		if absf(s - target) >= distance or absf(s - jump_s) < half + 130.0:
+			continue
+		var free := true
+		for j in range(i - half / 2, i + half / 2 + 1):
+			if flags[j] & (Flag.CUT | Flag.TUNNEL | Flag.BRIDGE | Flag.FORD):
+				free = false
+				break
+		if free:
+			best = i
+			distance = absf(s - target)
+	if best < 0:
+		return -1.0
+	for j in range(best - half / 2, best + half / 2):
+		flags[j] |= flag
+	return best * STEP
 
 
 static func _heading_of(v: Vector3) -> float:
