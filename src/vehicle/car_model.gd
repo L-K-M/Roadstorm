@@ -51,6 +51,9 @@ const CATALOGS := [
 	preload("res://src/vehicle/cars_classic.gd"),
 	preload("res://src/vehicle/cars_saloon.gd"),
 	preload("res://src/vehicle/cars_jetage.gd"),
+	preload("res://src/vehicle/cars_funky.gd"),
+	preload("res://src/vehicle/cars_gp.gd"),
+	preload("res://src/vehicle/cars_proto.gd"),
 ]
 
 const MODELS := {
@@ -176,8 +179,9 @@ static func model_def(model: String) -> Dictionary:
 	return all_models().get(model, MODELS["wedge"])
 
 
-## [length, width] in metres of the body, bumpers, arches and wheels. Mirrors
-## and exhaust tips are left out, as they are from the collision box.
+## [length, width] in metres of the body, bumpers, arches, wheels and any
+## `overhang`. Mirrors and exhaust tips are left out, as they are from the
+## collision box.
 static func dimensions(model: String) -> Vector2:
 	var m := model_def(model)
 	var z0 := INF
@@ -191,6 +195,8 @@ static func dimensions(model: String) -> Vector2:
 		var cg: Array = m.cargo
 		z1 = maxf(z1, float(cg[1]))
 		half = maxf(half, float(cg[2]))
+	# Details an extra draws beyond the tail (an engine, a propeller).
+	z1 += float(m.get("overhang", 0.0))
 	var w := _wheel_w(m)
 	var tyre := 0.0
 	for wh: Array in wheel_layout(m):
@@ -425,6 +431,7 @@ static func _build_part(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictio
 		"cockpit": _cockpit(mb, m, c, p)
 		"fender_tubes": _fender_tubes(mb, m, c, p)
 		"skirt": _skirt(mb, m, c, p)
+		"arms": _arms(mb, m, c, p)
 		_:
 			push_error("CarModel: unknown part %s" % p.t)
 
@@ -936,12 +943,14 @@ static func _wing(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) 
 			var y := float(p.get("y", _top_y(ring, half)))
 			mb.box(Vector3(0.0, y + 0.03, z), Vector3(half * 2.0, 0.06, float(p.get("chord", 0.4))), col, col.lightened(0.1))
 		_:
-			_wing_gt(mb, z, float(p.get("y", 1.1)), half, col, body, float(p.get("post", 0.22)))
+			_wing_gt(mb, z, float(p.get("y", 1.1)), half, col, body, float(p.get("post", 0.22)), float(p.get("strut_x", half * 0.6)))
 
 
-static func _wing_gt(mb: MeshBuilder, z: float, y: float, half: float, col: Color, body: Color, post: float = 0.22) -> void:
-	mb.box(Vector3(-half * 0.6, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
-	mb.box(Vector3(half * 0.6, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
+static func _wing_gt(mb: MeshBuilder, z: float, y: float, half: float, col: Color, body: Color, post: float = 0.22, strut_x: float = -1.0) -> void:
+	# strut_x: half the spacing of the struts, for a wing wider than the body under it.
+	var sx := half * 0.6 if strut_x < 0.0 else strut_x
+	mb.box(Vector3(-sx, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
+	mb.box(Vector3(sx, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
 	_plane(mb, z + 0.01, y, half, 0.46, col)
 	mb.box(Vector3(-half, y + 0.03, z + 0.02), Vector3(0.04, 0.22, 0.5), body)
 	mb.box(Vector3(half, y + 0.03, z + 0.02), Vector3(0.04, 0.22, 0.5), body)
@@ -1026,10 +1035,23 @@ static func _cockpit(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionar
 	var w := float(r[7])
 	var y := float(r[8])
 	var glass: Color = c.glass
-	var race := String(p.get("style", "race")) == "race"
+	var style := String(p.get("style", "race"))
+	var race := style == "race"
 	var sh := float(p.get("screen", 0.3))
 	var rake := float(p.get("rake", 0.22))
 	mb.quad(Vector3(-w + 0.05, y, z), Vector3(-w + 0.12, y + sh, z + rake), Vector3(w - 0.12, y + sh, z + rake), Vector3(w - 0.05, y, z), glass.lightened(0.15))
+	if style == "single":
+		# One seat on the centre line: a helmet, a headrest and a roll hoop.
+		var one: Color = c.stripe
+		var hoop := (c.body as Color).darkened(0.15)
+		mb.box(Vector3(0.0, y + 0.02, z + 0.62), Vector3(0.40, 0.08, 0.46), Color("3a2a2a"))
+		mb.box(Vector3(0.0, y + 0.20, z + 0.70), Vector3(0.25, 0.27, 0.27), one)
+		mb.box(Vector3(0.0, y + 0.22, z + 0.56), Vector3(0.21, 0.10, 0.02), Color("1a1a1a"))
+		mb.box(Vector3(0.0, y + 0.20, z + 0.92), Vector3(0.34, 0.30, 0.08), hoop)
+		for side: float in [-1.0, 1.0]:
+			mb.box(Vector3(side * 0.16, y + 0.44, z + 0.98), Vector3(0.05, 0.26, 0.05), hoop)
+		mb.box(Vector3(0.0, y + 0.56, z + 0.98), Vector3(0.37, 0.05, 0.05), hoop)
+		return
 	if race:
 		var helmet: Color = c.stripe
 		for side: float in [-1.0, 1.0]:
@@ -1122,6 +1144,38 @@ static func _skirt(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary)
 			prev_hi = hi
 			prev_in = inner
 		mb.quad(prev_lo, prev_hi, prev_in, Vector3(side * _side_x(_ring_at(m.rings, z1), prev_lo.y), prev_lo.y, z1), shade)
+
+
+## Wishbones from the body to the hubs of wheels that stand clear of it (the
+## single-seaters). axles: which axles get arms (all by default); y: height of
+## the lower arm; up: how far the upper arm sits above it; spread: how far
+## apart the two legs of each wishbone meet the body; color.
+static func _arms(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) -> void:
+	var w := _wheel_w(m)
+	var r := _wheel_r(m)
+	var y := float(p.get("y", r - 0.07))
+	var up := float(p.get("up", 0.15))
+	var spread := float(p.get("spread", 0.18))
+	var col := _color(c, p.get("color", Color("5a5e68")))
+	var axles: Array = p.get("axles", [])
+	var t := 0.018
+	for i in wheel_layout(m).size():
+		if not axles.is_empty() and not axles.has(i):
+			continue
+		var wz := float(wheel_layout(m)[i][0])
+		var xin := float(wheel_layout(m)[i][1]) - w * 0.5
+		for side: float in [-1.0, 1.0]:
+			for level: float in [y, y + up]:
+				for dz: float in [-spread, spread]:
+					var xb := _side_x(_ring_at(m.rings, wz + dz), level)
+					if xb >= xin:
+						continue
+					var a := side * xb
+					var e := side * xin
+					mb.hexahedron([
+						Vector3(a, level - t, wz + dz - t), Vector3(e, level - t, wz - t), Vector3(e, level - t, wz + t), Vector3(a, level - t, wz + dz + t),
+						Vector3(a, level + t, wz + dz - t), Vector3(e, level + t, wz - t), Vector3(e, level + t, wz + t), Vector3(a, level + t, wz + dz + t),
+					], col, col, false)
 
 
 # --- Numbers ------------------------------------------------------------------

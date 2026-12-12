@@ -35,6 +35,11 @@ All notable changes to this project are documented here. The format follows
 - Twenty-five older cars from the 1950s and 1960s: sports and racing
   cars, roadsters, people's cars and saloons, and American cruisers.
   Wheel skirts hide the top of the rear wheels on the streamlined ones.
+- Eighteen more cars: classic single-seat racing cars and sports
+  prototypes of the 1950s to the 1980s, and five oddities (a bug with its
+  engine on show, a bubble car, a three-wheeler, an amphibious car and a
+  city car with a V8). Open-wheel cars get suspension arms and a
+  single-seat cockpit.
 - A contact sheet tool for the cars (`--cars`), and `docs/car-models.md`
   on how a car is defined in code.
 - Flat-shaded procedural roads, terrain, tunnels, bridges and about 40
