@@ -22,7 +22,6 @@ const DRIVERS: Array[Dictionary] = [
 		"livery": [Color("1f7a3d"), Color("f4f1ea"), Color("f8d020"), Color("16161e")]},
 	{"id": "xiaomin", "name": "Xiaomin", "number": 2, "helmet": "stripe",
 		"livery": [Color("d6336c"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
-	# Stand-ins until the other drivers arrive.
 	{"id": "tom", "name": "Tom", "number": 3, "helmet": "stripe",
 		"livery": [Color("1f3f9a"), Color("d5d9e0"), Color("f4f1ea"), Color("1f3f9a")]},
 	{"id": "bonny", "name": "Bonny", "number": 4, "helmet": "stripe",
@@ -31,12 +30,14 @@ const DRIVERS: Array[Dictionary] = [
 		"livery": [Color("f8d020"), Color("16161e"), Color("16161e"), Color("f4f1ea")]},
 	{"id": "money", "name": "Miss Money Money", "short": "Money", "number": 6, "helmet": "stripe",
 		"livery": [Color("6a35c9"), Color("f8d020"), Color("f8d020"), Color("16161e")]},
-	{"id": "standin_6", "name": "Driver Six", "number": 16, "helmet": "band",
-		"livery": [Color("16161e"), Color("f07a1c"), Color("f07a1c"), Color("16161e")]},
-	{"id": "standin_7", "name": "Driver Seven", "number": 17, "helmet": "stripe",
-		"livery": [Color("f07a1c"), Color("1c2a5c"), Color("f4f1ea"), Color("1c2a5c")]},
-	{"id": "standin_8", "name": "Driver Eight", "number": 18, "helmet": "split",
+	{"id": "danger_dave", "name": "Danger Dave", "number": 7, "helmet": "stripe",
+		"livery": [Color("20222b"), Color("e0262c"), Color("e0262c"), Color("f4f1ea")]},
+	{"id": "burner", "name": "Burner", "number": 8, "helmet": "stripe",
+		"livery": [Color("f07a1c"), Color("16161e"), Color("16161e"), Color("f4f1ea")]},
+	{"id": "e_leni", "name": "e-Leni", "number": 9, "helmet": "stripe",
 		"livery": [Color("1a9aa8"), Color("f4f1ea"), Color("f8d020"), Color("16161e")]},
+	{"id": "spinout", "name": "Spinout", "number": 10, "helmet": "stripe",
+		"livery": [Color("f4f1ea"), Color("d8262c"), Color("d8262c"), Color("f4f1ea")]},
 ]
 
 static var _portraits := {}
