@@ -37,6 +37,7 @@ class Controls:
 	var throttle := 0.0
 	var brake := 0.0
 	var handbrake := false
+	var hold_stop := false
 	var boost := false
 	var shift_up := false
 	var shift_down := false
@@ -48,6 +49,7 @@ class Controls:
 		throttle = 0.0
 		brake = 0.0
 		handbrake = false
+		hold_stop = false
 		boost = false
 		shift_up = false
 		shift_down = false
@@ -149,7 +151,7 @@ func gear_top(g: int) -> float:
 	return spec.top_speed * 1.04 * pow(float(g) / n, 0.78)
 
 
-func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
+func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0, cover: Vector3 = Vector3.ZERO) -> void:
 	impact = 0.0
 	vehicle_contact = false
 	landing = 0.0
@@ -192,6 +194,8 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 		grip_mul = 0.72
 		drag_extra = 0.035 * speed + 1.5
 
+	if grounded and surface <= Surface.KERB:
+		grip_mul *= RaceWeather.grip(cover, hit)
 	if grounded and hit.flags & RoadPath.Flag.FORD:
 		drag_extra += speed * 0.09
 		grip_mul *= 0.94
@@ -243,6 +247,9 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 		var dh := -(hit.up.x * fwd.x + hit.up.z * fwd.z) / hit.up.y
 		a -= GRAVITY * 0.45 * dh
 	var new_vf := v_f + a * dt
+	# Hold a parked car on a grade without engaging reverse.
+	if grounded and c.hold_stop and speed < 0.8:
+		new_vf = 0.0
 	# Braking and drag never reverse the direction of travel by themselves.
 	if gear > 0 and v_f >= 0.0 and new_vf < 0.0 and throttle <= 0.0:
 		new_vf = 0.0

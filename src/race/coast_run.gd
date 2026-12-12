@@ -93,7 +93,6 @@ var traffic: Array[Vehicle] = []
 ## Autopilot only: the side to take at each fork, "L" or "R" per level.
 var autopilot_route := ""
 
-var _sky_mat: ShaderMaterial
 var _blend_from: Dictionary
 var _blend_t := 1.0
 var _rng := RandomNumberGenerator.new()
@@ -383,7 +382,7 @@ func _drive_tick(dt: float) -> void:
 		if _bog > 0.0:
 			_bog -= dt
 			c.throttle *= 0.45
-	b.step(dt, c, path)
+	b.step(dt, c, path, 0.0, weather.cover)
 	_break_panels(b)
 	# The road starts here: no reversing back into the previous stage.
 	if b.hit.s < 1.0 and b.vel.dot(b.hit.fwd) < 0.0:
@@ -438,6 +437,7 @@ func _finish_controls(dt: float) -> CarBody.Controls:
 		var room := maxf(path.length - b.hit.s - 8.0, 0.0)
 		_finish_driver.cruise = minf(_finish_driver.cruise, sqrt(2.0 * 10.0 * room))
 	var c := _finish_driver.think(b, [])
+	c.hold_stop = _finish_driver.cruise == 0.0
 	c.throttle = minf(c.throttle, 0.4)
 	return c
 
@@ -574,7 +574,7 @@ func _traffic_tick(dt: float) -> void:
 	for v in traffic:
 		if v.stage == null:
 			continue
-		v.body.step(dt, v.driver.think(v.body, bodies), v.stage.path)
+		v.body.step(dt, v.driver.think(v.body, bodies), v.stage.path, 0.0, weather.cover)
 		_nose_contact(v.body, v.stage)
 		if v.body.hit.s >= v.stage.path.length - 1.0:
 			_carry_on(v)

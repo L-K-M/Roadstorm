@@ -3,7 +3,7 @@ extends Node3D
 ## One batch of world-space fragments and a lens pass below the instruments.
 ## A private random stream keeps rendering frequency out of race simulation.
 
-const CAPACITY := 256
+const CAPACITY := 768
 const LENS := preload("res://src/render/afterburn.gdshader")
 
 class Fragment:
@@ -24,14 +24,18 @@ var _lens := ShaderMaterial.new()
 var _overlay := ColorRect.new()
 var _streaks := Control.new()
 var _burn := 0.0
-var _storm := 0.0
-var _snow := false
-var _dust := false
+var _field := Precipitation.new()
+var _glass := WeatherLens.new()
+var _tracks := TyreTracks.new()
+var _lamps := PackedVector4Array()
+var _lamp_count := 0
 var _speed := 0.0
 
 
 func _ready() -> void:
 	_rng.seed = 239
+	_lamps.resize(8)
+	add_child(_field)
 	var mb := MeshBuilder.new()
 	mb.box(Vector3.ZERO, Vector3.ONE, Color.WHITE, Color.WHITE, false)
 	_batch.transform_format = MultiMesh.TRANSFORM_3D
@@ -74,6 +78,7 @@ func _ready() -> void:
 		control.set_anchors_preset(Control.PRESET_FULL_RECT)
 		layer.add_child(control)
 	_streaks.draw.connect(_draw_streaks)
+	layer.add_child(_glass)
 
 
 func _emit(at: Vector3, v: Vector3, size: Vector3, color: Color, life: float, gravity: float) -> void:
@@ -99,7 +104,7 @@ func burst(at: Vector3, velocity: Vector3) -> void:
 func rotor_wash(s: float, lat: float) -> void:
 	var path := world.path
 	var flags := path.flags[path.sample_index_at(s)]
-	var spray := (flags & RoadPath.Flag.FORD) != 0 or (_snow and not (flags & RoadPath.Flag.DIRT))
+	var spray := (flags & RoadPath.Flag.FORD) != 0 or (world.weather.cover.y > 0.15 and not (flags & RoadPath.Flag.DIRT))
 	var frame := path.frame_at(s, lat)
 	for side: float in [-1.0, 1.0]:
 		var angle := _rng.randf_range(-1.2, 1.2)
@@ -107,7 +112,7 @@ func rotor_wash(s: float, lat: float) -> void:
 		var at := frame.origin + out * _rng.randf_range(0.6, 2.0) + frame.basis.y * 0.25
 		var v := out * _rng.randf_range(7, 15) + Vector3.UP * _rng.randf_range(1.4, 4.8)
 		var size := _rng.randf_range(0.18, 0.56)
-		var col := Color("eca863") if _dust else Color("d5b684")
+		var col := Color("eca863") if world.weather.cover.z > 0.1 else Color("d5b684")
 		if spray:
 			col = Color("ddfaff")
 			size *= 0.65
@@ -136,10 +141,12 @@ func _trails(b: CarBody) -> void:
 		if not b.grounded:
 			continue
 		var v := b.vel * 0.32 + out * _rng.randf_range(1.0, 5.0)
-		if wet or (_storm > 0.6 and not _dust and not _snow):
-			for i in (3 if wet else 1):
+		if wet:
+			for i in 3:
 				var splash := v + out * i + Vector3.UP * _rng.randf_range(2, 8)
 				_emit(at, splash, Vector3(0.13, 0.24, 0.16), Color("cdfaff"), 0.48, 21.0)
+		elif not (b.hit.flags & (RoadPath.Flag.TUNNEL | RoadPath.Flag.DIRT)) and world.weather.cover.length_squared() > 0.003:
+			_spray(b, at, v, out)
 		elif loose or b.drifting or b.landing > 0.4:
 			_emit(at, v + Vector3.UP * 1.9, Vector3.ONE * _rng.randf_range(0.28, 0.58),
 				Color("eaa666") if loose else Color("e4e7f0"), 0.46, 2.0)
@@ -148,11 +155,42 @@ func _trails(b: CarBody) -> void:
 			Vector3(0.06, 0.06, 0.48), MeshBuilder.emissive(Color("ffb026")), 0.3, 18.0)
 
 
+func _spray(b: CarBody, at: Vector3, v: Vector3, out: Vector3) -> void:
+	var layer := world.weather.cover
+	var amount := layer.x + layer.y + layer.z
+	if _rng.randf() > amount * clampf(b.speed / 46.0, 0.0, 1.0):
+		return
+	var powder := layer.y + layer.z > layer.x
+	var tint := Color("eef9ff") if layer.y > layer.z else Color("edab5f")
+	if not powder:
+		tint = Color("96c4e6")
+	for i in 3:
+		var width := _rng.randf_range(0.025, 0.094) if powder else _rng.randf_range(0.016, 0.046)
+		var size := Vector3(width, width * 0.7, width * (1.8 if powder else 6.0))
+		var lift := _rng.randf_range(0.6, 3.9) * (1.55 if b.drifting else 1.0)
+		var spray := v * _rng.randf_range(0.7, 1.65) + out * _rng.randf_range(-0.8, 3.0)
+		_emit(at + out * _rng.randf_range(-0.14, 0.14), spray + Vector3.UP * lift, size,
+			MeshBuilder.emissive(tint.darkened(_rng.randf_range(0.0, 0.34))), 0.26, 12.0 if powder else 18.0)
+
+
 func _physics_process(delta: float) -> void:
 	if world.phase == RaceWorld.Phase.INTRO:
 		return
+	var leave_tracks := world.weather.cover.y + world.weather.cover.z > 0.001
+	if leave_tracks:
+		_tracks.begin(world.path)
 	for e in world.entrants:
+		if e.body.pos.distance_squared_to(world.player.body.pos) > 6400.0:
+			continue
 		_trails(e.body)
+		if leave_tracks and e.body.pos.distance_squared_to(world.player.body.pos) < TyreTracks.RANGE_M ** 2:
+			_tracks.stamp(e.body, world.race_time)
+	if world is CoastRun:
+		for vehicle in (world as CoastRun).traffic:
+			if vehicle.stage != null and vehicle.body.pos.distance_squared_to(world.player.body.pos) < 6400.0:
+				_trails(vehicle.body)
+				if leave_tracks and vehicle.stage.path == world.path:
+					_tracks.stamp(vehicle.body, world.race_time)
 	for bit in _pool:
 		if bit.life > 0.0:
 			bit.life -= delta
@@ -162,21 +200,13 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	var b := world.player.body
-	var course := world.path.course
 	_speed = clampf((b.speed - 52.0) / 36.0, 0.0, 1.0)
 	_burn = move_toward(_burn, 1.0 if b.boosting else 0.0, delta * 5.0)
 	_exhaust.visible = _burn > 0.05 or b.exit_drive > 0.0
 	_exhaust.scale.z = maxf(0.3, _burn) * (1.0 + 0.18 * sin(world.race_time * 41.0))
-	_snow = course in ["Summit Snow", "Alpine Pass", "Alpine Ring"]
-	_dust = course in ["Red Rock", "Red Canyon", "Desert Moon", "Mesa Run"]
-	# A moving squall builds and clears within a single lap.
-	var wave := sin(world.race_time * 0.142 - 1.8)
-	var outside := (b.hit.flags & RoadPath.Flag.TUNNEL) == 0
-	_storm = move_toward(_storm, smoothstep(-0.25, 0.8, wave) if outside else 0.0, delta * 4.0)
-	_overlay.visible = _burn > 0.0 or _storm > 0.0
+	_update_weather(delta)
+	_overlay.visible = _burn > 0.0
 	_lens.set_shader_parameter("burn", _burn)
-	_lens.set_shader_parameter("storm", _storm)
-	_lens.set_shader_parameter("haze", Vector3(1, 0.54, 0.18) if _dust else Vector3(0.48, 0.65, 0.87))
 	_streaks.queue_redraw()
 	var n := 0
 	for bit in _pool:
@@ -203,13 +233,52 @@ func _draw_streaks() -> void:
 		var ray := Vector2.from_angle(i * 2.4) * size
 		var at := size * Vector2(0.5, 0.46) + ray * (0.36 + fmod(t * 1.9 + i * 0.073, 0.34))
 		_streaks.draw_line(at, at + ray * 0.12 * power, Color(0.77, 0.97, 1, 0.52 * power), maxf(1, u * 2))
-	for i in int(200 * _storm):
-		var v := 0.7 + fmod(i * 0.374, 0.8)
-		var x := fposmod(i * 0.618 - t * v * (0.82 if _dust else 0.15), 1.0)
-		var y := fposmod(i * i * 0.371 + t * v * (0.24 if _snow or _dust else 1.5), 1.0)
-		var at := size * Vector2(x, y)
-		if _snow:
-			_streaks.draw_rect(Rect2(at, Vector2.ONE * maxf(2.0, 3 * u * v)), Color(1, 1, 1, 0.86))
-		else:
-			var streak := Vector2(-17, 3) if _dust else Vector2(-3, 19)
-			_streaks.draw_line(at, at + streak * u * v, Color(1, 0.76, 0.47, 0.48) if _dust else Color(0.8, 0.91, 1, 0.48))
+
+
+func _update_weather(delta: float) -> void:
+	var weather := world.weather
+	var air := weather.air
+	var strength := air.x + air.y + air.z
+	var b := world.player.body
+	var seconds := world.race_time + Engine.get_physics_interpolation_fraction() * RaceWorld.TICK
+	_field.update_field(world, seconds)
+	_glass.advance(delta, Vector3.ZERO if b.hit.flags & RoadPath.Flag.TUNNEL else air, b.speed, world.camera.view)
+	var mat := WorldLook.world_material()
+	var sky := world._sky_mat
+	mat.set_shader_parameter("weather_air", air)
+	mat.set_shader_parameter("cover", weather.cover)
+	sky.set_shader_parameter("storm", strength)
+	_tracks.upload(mat)
+	if strength > 0.0 or weather.cover != Vector3.ZERO:
+		var rain := Vector3(0.42, 0.55, 0.68)
+		var mist := rain.lerp(Vector3(0.76, 0.84, 0.92), air.y).lerp(Vector3(0.96, 0.63, 0.31), air.z)
+		# The blended ambient light follows the Coast Run dusk transition.
+		var ambient: Color = mat.get_shader_parameter("sky_ambient")
+		var night := 1.0 - smoothstep(0.32, 0.64, ambient.g)
+		mist *= Vector3.ONE.lerp(Vector3(0.41, 0.43, 0.62), night)
+		for material: ShaderMaterial in [mat, sky]:
+			material.set_shader_parameter("mist", mist)
+			material.set_shader_parameter("seconds", seconds)
+	if weather.cover.x <= 0.0:
+		return
+	_lamp_count = 0
+	for e in world.entrants:
+		_add_lamps(e.node)
+	if world is CoastRun:
+		for v in (world as CoastRun).traffic:
+			if v.stage != null:
+				_add_lamps(v.node)
+	mat.set_shader_parameter("lamp_count", _lamp_count)
+	mat.set_shader_parameter("tail_lamps", _lamps)
+
+
+func _add_lamps(car: CarNode) -> void:
+	if _lamp_count >= _lamps.size() or not car.body.grounded:
+		return
+	var xf := car.global_transform
+	if xf.origin.distance_squared_to(world.camera.global_position) > 6400.0:
+		return
+	var tail := xf.origin + xf.basis.z * car.body.spec.length * 0.48
+	var back := xf.basis.z * (0.88 if car.body.brake > 0.1 else (0.38 if car.lights_on else 0.18))
+	_lamps[_lamp_count] = Vector4(tail.x, tail.z, back.x, back.z)
+	_lamp_count += 1

@@ -20,6 +20,7 @@ const EMISSIVE_ALPHA := 0.0
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
+var _surface_uv := PackedVector2Array()
 ## Transform applied to every point passed to the helpers.
 var xform := Transform3D.IDENTITY
 
@@ -36,6 +37,7 @@ func clear() -> void:
 	verts.clear()
 	normals.clear()
 	colors.clear()
+	_surface_uv.clear()
 	xform = Transform3D.IDENTITY
 
 
@@ -77,6 +79,19 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
 func quad_raw(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
 	tri_raw(a, b, c, col)
 	tri_raw(a, c, d, col)
+
+
+## Optional weather coordinates. Positive y is road distance plus one,
+## negative y is terrain. Leave other geometry at zero, including tunnels.
+func surface_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color,
+		near_left: Vector2, far_left: Vector2, far_right: Vector2, near_right: Vector2) -> void:
+	_surface_uv.resize(verts.size())
+	tri_raw(a, b, c, col)
+	if verts.size() > _surface_uv.size():
+		_surface_uv.append_array(PackedVector2Array([near_left, far_left, far_right]))
+	tri_raw(a, c, d, col)
+	if verts.size() > _surface_uv.size():
+		_surface_uv.append_array(PackedVector2Array([near_left, far_right, near_right]))
 
 
 ## Axis-aligned box in local space (after xform). `top` and `bottom` colours
@@ -194,6 +209,9 @@ func loft(rings: Array, cols: Array, closed_ring: bool = true) -> void:
 
 ## Appends another builder's geometry, transformed by this builder's xform.
 func append(other: MeshBuilder) -> void:
+	if not other._surface_uv.is_empty():
+		_surface_uv.resize(verts.size())
+		_surface_uv.append_array(other._surface_uv)
 	if xform == Transform3D.IDENTITY:
 		verts.append_array(other.verts)
 		normals.append_array(other.normals)
@@ -215,5 +233,8 @@ func commit(mesh: ArrayMesh = null) -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	if not _surface_uv.is_empty():
+		_surface_uv.resize(verts.size())
+		arrays[Mesh.ARRAY_TEX_UV] = _surface_uv
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return m
