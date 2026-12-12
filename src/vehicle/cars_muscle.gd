@@ -33,6 +33,33 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.52, "y": 0.28},
 			],
 		},
+		"windhover": {
+			"rings": [
+				[-3.02, 0.62, 0.25, 0.68, 0.38, 0.64, 0.48, 0.56, 0.50, 0.52],
+				[-2.30, 0.88, 0.24, 0.94, 0.44, 0.92, 0.68, 0.82, 0.74, 0.76],
+				[-1.45, 0.92, 0.24, 0.97, 0.48, 0.95, 0.80, 0.85, 0.86, 0.88],
+				[-0.45, 0.93, 0.24, 0.97, 0.50, 0.95, 0.85, 0.84, 0.90, 0.92],
+				[0.28, 0.93, 0.24, 0.97, 0.50, 0.92, 0.88, 0.68, 1.28, 1.30],
+				[1.02, 0.93, 0.25, 0.97, 0.50, 0.92, 0.88, 0.68, 1.27, 1.29],
+				[1.56, 0.93, 0.26, 0.97, 0.51, 0.94, 0.86, 0.82, 0.91, 0.93],
+				[2.54, 0.88, 0.30, 0.94, 0.50, 0.91, 0.84, 0.82, 0.88, 0.89],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "deck"],
+			"wheels": [[-1.45, 0.85], [1.34, 0.86]],
+			"wheel_r": 0.34, "wheel_w": 0.27, "wheel_style": "steelie",
+			"wheel_color": Color("c8ccd2"),
+			"stripe_w": 0.0,
+			"tail": "bar",
+			"parts": [
+				{"t": "arches", "lip": 0.045, "out": 0.02},
+				{"t": "lamps", "style": "round", "x": 0.50, "y": 0.41, "r": 0.07, "depth": 0.03},
+				{"t": "grille", "style": "slot", "w": 0.30, "y0": 0.28, "y1": 0.38},
+				{"t": "bumper", "end": "rear", "y": 0.40, "h": 0.08, "d": 0.08, "w": 0.94, "wrap": 0.12},
+				{"t": "mirrors", "z": -0.35, "y": 0.90, "x": 0.94},
+				{"t": "wing", "style": "hoop", "z": 2.36, "y": 1.52, "half": 0.82, "chord": 0.34, "color": "body"},
+				{"t": "exhaust", "style": "dual", "x": 0.54, "y": 0.28},
+			],
+		},
 	}
 
 
@@ -51,6 +78,21 @@ static func specs() -> Array:
 				[Color("b85a2a"), Color("22252a"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("2b4d3e"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("31506e"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+			],
+		},
+		{
+			"id": "windhover", "name": "Windhover", "model": "windhover",
+			"blurb": "Long-nose winged coupe. Built for flat-out speed on long straights.",
+			"top_speed": 85.0, "accel": 8.8, "accel_curve": 2.1, "grip": 19.8,
+			"drift_grip": 0.78, "drift_angle": 22.0, "drift_carry": 0.55, "yaw_response": 8.6,
+			"wheelbase": 2.79, "mass": 1600.0, "gears": 4,
+			"stat_speed": 5, "stat_accel": 2, "stat_grip": 1, "stat_drift": 3,
+			"engine_kind": "v8", "engine_pitch": 0.7,
+			"liveries": [
+				[Color("c9982e"), Color("22252a"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("a8432b"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("245c63"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("e3ddd0"), Color("9e2c2e"), Color("9e2c2e"), Color("f4f1ea")],
 			],
 		},
 	]
