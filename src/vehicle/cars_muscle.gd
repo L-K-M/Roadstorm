@@ -60,6 +60,33 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.54, "y": 0.28},
 			],
 		},
+		"puffin": {
+			"rings": [
+				[-2.14, 0.80, 0.28, 0.88, 0.44, 0.86, 0.62, 0.78, 0.68, 0.62],
+				[-1.80, 0.90, 0.25, 0.96, 0.46, 0.94, 0.70, 0.84, 0.77, 0.71],
+				[-1.22, 0.92, 0.24, 0.98, 0.48, 0.96, 0.76, 0.85, 0.82, 0.78],
+				[-0.82, 0.93, 0.24, 0.98, 0.50, 0.95, 0.80, 0.84, 0.84, 0.84],
+				[-0.10, 0.93, 0.24, 0.98, 0.50, 0.92, 0.82, 0.74, 1.33, 1.37],
+				[1.08, 0.93, 0.25, 0.98, 0.50, 0.92, 0.82, 0.72, 1.32, 1.36],
+				[1.88, 0.90, 0.28, 0.95, 0.52, 0.90, 0.80, 0.80, 0.88, 0.90],
+				[2.14, 0.80, 0.34, 0.86, 0.52, 0.82, 0.74, 0.74, 0.78, 0.80],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "deck"],
+			"wheels": [[-1.22, 0.86], [1.22, 0.86]],
+			"wheel_r": 0.29, "wheel_w": 0.21, "wheel_style": "steel",
+			"wheel_color": Color("c8ccd2"),
+			"stripe_w": 0.0,
+			"tail": "bar",
+			"parts": [
+				{"t": "arches", "lip": 0.04, "out": 0.015},
+				{"t": "lamps", "style": "round", "x": 0.68, "y": 0.56, "r": 0.09, "depth": 0.03},
+				{"t": "grille", "style": "slats", "w": 0.46, "y0": 0.44, "y1": 0.58, "slats": 3},
+				{"t": "bumper", "y": 0.36, "h": 0.08, "d": 0.08, "w": 0.88, "wrap": 0.14},
+				{"t": "bumper", "end": "rear", "y": 0.40, "h": 0.08, "d": 0.08, "w": 0.86, "wrap": 0.14},
+				{"t": "mirrors", "z": -0.68, "y": 0.84, "x": 0.96},
+				{"t": "exhaust", "style": "dual", "x": 0.42, "y": 0.30},
+			],
+		},
 	}
 
 
@@ -93,6 +120,21 @@ static func specs() -> Array:
 				[Color("a8432b"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("245c63"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("e3ddd0"), Color("9e2c2e"), Color("9e2c2e"), Color("f4f1ea")],
+			],
+		},
+		{
+			"id": "puffin", "name": "Puffin", "model": "puffin",
+			"blurb": "Wide glasshouse hatch. Short, steady and easy to throw sideways.",
+			"top_speed": 66.5, "accel": 8.4, "accel_curve": 1.7, "grip": 20.8,
+			"drift_grip": 0.83, "drift_angle": 28.0, "drift_carry": 0.7, "yaw_response": 11.0,
+			"wheelbase": 2.44, "mass": 1350.0, "gears": 4,
+			"stat_speed": 1, "stat_accel": 2, "stat_grip": 3, "stat_drift": 4,
+			"engine_kind": "v8", "engine_pitch": 1.0,
+			"liveries": [
+				[Color("6a7d3c"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("d4a438"), Color("4a3222"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("6c99b8"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("b85a3a"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
 			],
 		},
 	]
