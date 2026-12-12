@@ -5,7 +5,7 @@ extends Node
 
 
 func run(_args: PackedStringArray) -> int:
-	Game.session = {"mode": "time_trial", "track": "palm_bay", "car": "tempest", "livery": 0,
+	Game.session = {"mode": "time_trial", "track": "palm_bay", "car": "tempest", 
 		"manual": false, "laps": 3, "difficulty": 1, "opponents": 0, "skip_intro": true}
 	var world := RaceWorld.new()
 	# Autopilot keeps the test from writing lap records.

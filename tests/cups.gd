@@ -18,7 +18,7 @@ func run(_args: PackedStringArray) -> int:
 		for stage in 4:
 			_check(cup.stage == stage, "advance one race")
 			Game.session = {"mode": "cup", "cup": cup, "track": cup.track(), "car": "tempest",
-				"livery": 0, "manual": false, "laps": 3, "difficulty": 1, "opponents": 7}
+				"manual": false, "laps": 3, "difficulty": 1, "opponents": 7}
 			var world := RaceWorld.new()
 			world.autopilot = true
 			add_child(world)

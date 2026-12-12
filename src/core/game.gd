@@ -25,7 +25,7 @@ var settings := {
 	"units": "kmh",
 	"camera": 0,
 	"car": "tempest",
-	"livery": 0,
+	"driver": DriverLibrary.ids()[0],
 	"track": "palm_bay",
 	"karting": false,
 	"difficulty": 1,
@@ -36,7 +36,7 @@ var session := {
 	"mode": "circuit",
 	"track": "palm_bay",
 	"car": "tempest",
-	"livery": 0,
+	"driver": DriverLibrary.ids()[0],
 	"manual": false,
 	"laps": 3,
 	"difficulty": 1,
@@ -99,6 +99,11 @@ func apply_settings() -> void:
 		DisplayServer.window_set_mode(mode)
 	get_viewport().msaa_3d = Viewport.MSAA_4X if settings.msaa else Viewport.MSAA_DISABLED
 	_apply_pixels(settings.retro_pixels)
+
+
+## True while arcade pixels mode is on.
+func pixels_on() -> bool:
+	return get_tree().root.content_scale_mode == Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
 ## Arcade pixels: the whole picture renders at 640x360 and is scaled up

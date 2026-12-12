@@ -27,15 +27,21 @@ behind the car, generous drifting and a clock that is always running out.
   benefit from the same effect.
 - **Time Trial**: three laps alone, with best laps saved per course and car.
 
-Ninety-three cars with automatic or manual gearboxes and four colour
-schemes each: wedge supercars, rally cars and hot hatchbacks, grand
-tourers, roadsters, fastbacks, muscle cars, Japanese sports cars,
-classics of the 1950s and 1960s, single-seat racing cars and sports
-prototypes, and a handful of oddities. A strip along
-the top of the car page shows a window of the roster with an arrow at
-each end to page through it, and holding left or right runs through the
-cars. Rivals drive seven different cars, chosen from those closest to your
-car's top speed.
+Ninety-three cars with automatic or manual gearboxes: wedge supercars,
+rally cars and hot hatchbacks, grand tourers, roadsters, fastbacks,
+muscle cars, Japanese sports cars, classics of the 1950s and 1960s,
+single-seat racing cars and sports prototypes, and a handful of oddities.
+A strip along the top of the car page shows a window of the roster with
+an arrow at each end to page through it, and holding left or right runs
+through the cars. Rivals drive seven different cars, chosen from those
+closest to your car's top speed.
+
+Every car is painted in the colours of the driver you pick. Up or down on
+the car page opens the driver list, where each driver has a portrait, a
+race number and a helmet in their colours; the helmet is the livery in
+miniature. The seven rivals are the other drivers, each in a different
+car. There are as many liveries as there are drivers. See the
+[driver guide](docs/drivers.md).
 
 **Pure Racing** is the default in Cup Race and Circuit Race. After choosing
 a car, use **Rules** above the course list to switch to **Karting**.

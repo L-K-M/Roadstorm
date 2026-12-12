@@ -62,7 +62,7 @@ func _redwood() -> void:
 
 
 func _lap_events() -> void:
-	Game.session = {"mode": "time_trial", "track": "alpine_ring", "car": "tempest", "livery": 0,
+	Game.session = {"mode": "time_trial", "track": "alpine_ring", "car": "tempest", 
 		"manual": false, "laps": 3, "difficulty": 1, "opponents": 0, "skip_intro": true}
 	var world := RaceWorld.new()
 	world.autopilot = true
@@ -217,7 +217,7 @@ func _boost() -> void:
 func _jet_runs() -> void:
 	# Measure actual travel and nose direction in the road's frame.
 	for id in ["palm_bay", "red_rock"]:
-		Game.session = {"mode": "time_trial", "track": id, "car": "tempest", "livery": 0,
+		Game.session = {"mode": "time_trial", "track": id, "car": "tempest", 
 			"manual": false, "laps": 3, "difficulty": 1, "opponents": 0, "skip_intro": true}
 		var world := RaceWorld.new()
 		world.autopilot = true

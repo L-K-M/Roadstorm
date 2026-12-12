@@ -325,9 +325,10 @@ static func _smooth(t: float) -> float:
 func _spawn_player() -> void:
 	var e := Entrant.new()
 	var spec := CarLibrary.get_spec(session.car)
-	var livery: Array = spec.liveries[int(session.livery) % spec.liveries.size()]
+	e.driver = DriverLibrary.index_of(String(session.get("driver", "")))
+	var driver := DriverLibrary.get_driver(e.driver)
 	e.name = "YOU"
-	e.number = 7
+	e.number = int(driver.number)
 	e.is_player = true
 	var body := CarBody.new()
 	body.setup(spec, path.frame_at(START_SPOT, 0.0), path)
@@ -335,7 +336,7 @@ func _spawn_player() -> void:
 	e.body = body
 	var node := CarNode.new()
 	add_child(node)
-	node.setup(body, livery, e.number)
+	node.setup(body, driver.livery, e.number, DriverLibrary.helmet(e.driver))
 	node.lights_on = theme.get("night", false)
 	e.node = node
 	if autopilot:

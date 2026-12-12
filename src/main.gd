@@ -8,7 +8,7 @@ extends Node
 ##   --gallery                                      every scenery prop on a grid
 ##   --cars[=id,id] [--livery=N] [--out=DIR]        contact sheets of the cars, one PNG each
 ##   --pixels                                       turn on arcade pixels for this run
-##   --menu=<main|car|course|coast|options>         open the menus on that page
+##   --menu=<main|car|driver|course|coast|options>  open the menus on that page
 ##   --perf-log                                     print frame rate and draw calls each second, vsync off
 
 

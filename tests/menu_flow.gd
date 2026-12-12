@@ -1,6 +1,7 @@
 extends Node
 ## Clicks through the front end with the mouse: the title screen, the mode
-## buttons, the car page (swatches, roster chips, gearbox, arrows, choose), the course and
+## buttons, the car page (driver card, roster chips, gearbox, arrows, choose),
+## the driver page (tiles, keyboard, back), the course and
 ## Coast Run pages, which share one difficulty setting and hide what a time
 ## trial does not use, and a BACK button on every page. In arcade pixels
 ## mode (a 640x360 screen) every page must still fit on the screen.
@@ -26,15 +27,39 @@ func run(_args: PackedStringArray) -> int:
 	failures += await _press(fe, FrontEnd.Page.MAIN, "CIRCUIT RACE")
 	await _frames(1)
 	var car0 := fe._car_index
-	failures += _expect(fe._swatch_rects.size() >= 2, "the car page lays out colour swatches")
-	if fe._swatch_rects.size() >= 2:
-		_click(_on_screen(fe._draw, fe._swatch_rects[1].get_center()))
-		# The headless screen is square, taller than 16:9: the artwork must
-		# keep the design scale of the controls (swatches 36 px tall).
-		failures += _expect(absf(fe._swatch_rects[1].size.y - 36.0) < 0.5,
-			"menu artwork keeps the design scale on a screen taller than 16:9 (swatch %.0f px)" % fe._swatch_rects[1].size.y)
+	failures += _expect(fe._driver_rect.size.x > 0.0, "the car page lays out the driver card")
+	# The headless screen is square, taller than 16:9: the artwork must keep
+	# the design scale of the controls (the card 136 px tall).
+	failures += _expect(absf(fe._driver_rect.size.y - 136.0) < 0.5,
+		"menu artwork keeps the design scale on a screen taller than 16:9 (driver card %.0f px)" % fe._driver_rect.size.y)
+	_click(_on_screen(fe._draw, fe._driver_rect.get_center()))
+	await _frames(1)
+	failures += _expect(fe.page == FrontEnd.Page.DRIVER, "a click on the driver card opens the driver page")
+	failures += _expect(fe._driver_rects.size() == DriverLibrary.count(), "the driver page keeps one slot per driver")
+	if DriverLibrary.count() > 1:
+		var pick := (fe._driver + 1) % DriverLibrary.count()
+		_click(_on_screen(fe._draw, fe._driver_rects[pick].get_center()))
 		await _frames(1)
-		failures += _expect(fe._livery == 1, "a click on the second swatch picks that colour")
+		failures += _expect(fe.page == FrontEnd.Page.CAR and fe._driver == pick, "a click on a driver tile chooses that driver")
+		# Keyboard: up or down opens the page on the current driver, the
+		# arrows move, Esc backs out and Enter chooses.
+		_key(KEY_UP)
+		await _frames(1)
+		failures += _expect(fe.page == FrontEnd.Page.DRIVER and fe._driver_focus == pick, "UP on the car page opens the driver page on the current driver")
+		_key(KEY_RIGHT)
+		await _frames(1)
+		failures += _expect(fe._driver_focus == (pick + 1) % DriverLibrary.count(), "RIGHT moves to the next driver")
+		_key(KEY_ESCAPE)
+		await _frames(1)
+		failures += _expect(fe.page == FrontEnd.Page.CAR and fe._driver == pick, "ESC returns to the car page without changing the driver")
+		_key(KEY_DOWN)
+		await _frames(1)
+		_key(KEY_RIGHT)
+		await _frames(1)
+		_key(KEY_ENTER)
+		await _frames(1)
+		failures += _expect(fe.page == FrontEnd.Page.CAR and fe._driver == (pick + 1) % DriverLibrary.count(), "ENTER chooses the highlighted driver")
+		fe._driver = 0
 	failures += _expect(fe._roster_rects.size() == fe._car_ids.size(), "the car page keeps one roster slot per car")
 	if fe._roster_rects.size() == fe._car_ids.size():
 		var last := fe._roster_rects.size() - 1
@@ -47,7 +72,7 @@ func run(_args: PackedStringArray) -> int:
 		failures += _expect(fe._roster_hi == fe._car_ids.size() and fe._roster_rects[last].size.x > 0.0, "the roster's > pages on to the end of the roster")
 		_click(_on_screen(fe._draw, fe._roster_rects[last].get_center()))
 		await _frames(1)
-		failures += _expect(fe._car_index == last and fe._livery == 0, "a click on the last roster chip shows that car in its first colour")
+		failures += _expect(fe._car_index == last, "a click on the last roster chip shows that car")
 		for _step in fe._car_ids.size():
 			if fe._roster_lo <= 0:
 				break
@@ -137,7 +162,7 @@ func run(_args: PackedStringArray) -> int:
 	await _frames(2)
 	var screen := get_viewport().get_visible_rect()
 	failures += _expect(screen.size.is_equal_approx(Vector2(640, 360)), "arcade pixels shrink the screen to 640x360 (%s)" % screen.size)
-	for p: int in [FrontEnd.Page.MAIN, FrontEnd.Page.CAR, FrontEnd.Page.COURSE, FrontEnd.Page.COAST, FrontEnd.Page.OPTIONS]:
+	for p: int in [FrontEnd.Page.MAIN, FrontEnd.Page.CAR, FrontEnd.Page.DRIVER, FrontEnd.Page.COURSE, FrontEnd.Page.COAST, FrontEnd.Page.OPTIONS]:
 		fe._show(p)
 		await _frames(1)
 		var off := _off_screen(fe, p, screen)
@@ -147,6 +172,12 @@ func run(_args: PackedStringArray) -> int:
 			strip = strip.expand(fe._roster_prev.position).expand(fe._roster_next.end)
 			strip = fe._draw.get_global_transform_with_canvas() * strip
 			failures += _expect(screen.grow(0.5).encloses(strip), "the roster strip fits the arcade pixels screen (%s)" % strip)
+		if p == FrontEnd.Page.DRIVER and not fe._driver_rects.is_empty():
+			var tiles := Rect2(fe._driver_rects[0].position, Vector2.ZERO)
+			for r in fe._driver_rects:
+				tiles = tiles.expand(r.end)
+			tiles = fe._draw.get_global_transform_with_canvas() * tiles
+			failures += _expect(screen.grow(0.5).encloses(tiles), "the driver tiles fit the arcade pixels screen (%s)" % tiles)
 	for mode in ["cup", "circuit"]:
 		fe._mode = mode
 		fe._show(FrontEnd.Page.COURSE)
@@ -179,6 +210,14 @@ func _click(at: Vector2) -> void:
 		ev.pressed = pressed
 		ev.position = at
 		ev.global_position = at
+		get_viewport().push_input(ev, true)
+
+
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.pressed = down
 		get_viewport().push_input(ev, true)
 
 

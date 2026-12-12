@@ -59,6 +59,7 @@ step input_drive -- --test=input_drive
 step stage_joins -- --test=stage_joins
 step race_rules -- --test=race_rules
 step menu_flow -- --test=menu_flow
+step drivers -- --test=drivers
 step coast_edges -- --test=coast_edges
 step fork_ground -- --test=fork_ground
 if [ "$quick" -eq 1 ]; then

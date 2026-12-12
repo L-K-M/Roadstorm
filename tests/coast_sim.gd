@@ -22,7 +22,7 @@ func run(args: PackedStringArray) -> int:
 
 
 func _drive(route: String, car: String) -> int:
-	Game.session = {"mode": "coast", "car": car, "livery": 0, "manual": false, "difficulty": 1}
+	Game.session = {"mode": "coast", "car": car, "manual": false, "difficulty": 1}
 	var run := CoastRun.new()
 	run.autopilot = true
 	run.autopilot_route = route

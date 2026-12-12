@@ -220,9 +220,10 @@ static func dimensions(model: String) -> Vector2:
 
 
 ## Builds the body (everything that does not move relative to the chassis).
-static func build_body(model: String, livery: Array, number: int) -> MeshBuilder:
+static func build_body(model: String, livery: Array, number: int, helmet: Dictionary = {}) -> MeshBuilder:
 	var m := model_def(model)
 	var c := _colors(m, livery)
+	c.helmet = helmet
 	var rings: Array = m.rings
 	var sections: Array = m.sections
 	var mb := MeshBuilder.new()
@@ -276,7 +277,7 @@ static func _colors(m: Dictionary, livery: Array) -> Dictionary:
 		lower = stripe
 	return {
 		"body": body, "stripe": stripe, "lower": lower,
-		"disc": livery[2], "digit": livery[3],
+		"disc": livery[2], "digit": livery[3], "helmet": {},
 		"glass": Color("26364a"), "dark": Color("1c1c22"), "interior": Color("2a2226"),
 		"chrome": Color("c8ccd2"), "lamp": Color("fff4c8"),
 	}
@@ -1027,6 +1028,24 @@ static func _rear_grille(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dicti
 
 ## The open cabin of a roadster: a raked windscreen and seats. style "race"
 ## adds helmets and roll hoops, "touring" a chrome-framed screen and headrests.
+## The driver's helmet: the livery in miniature, in the driver's pattern.
+## `c.helmet` holds base, accent and style when a driver is at the wheel;
+## without one the helmet is a plain `fallback` colour.
+static func _helmet(mb: MeshBuilder, at: Vector3, size: Vector3, c: Dictionary, fallback: Color) -> void:
+	var h: Dictionary = c.get("helmet", {})
+	var accent: Color = h.get("accent", fallback)
+	mb.box(at, size, h.get("base", fallback))
+	# Each pattern stands a few millimetres proud of the shell, so no two
+	# faces of different colours share a plane.
+	match String(h.get("style", "")):
+		"split":
+			mb.box(at + Vector3(size.x * 0.25, 0.0, 0.0), Vector3(size.x * 0.5 + 0.008, size.y + 0.008, size.z + 0.008), accent)
+		"band":
+			mb.box(at + Vector3(0.0, size.y * 0.14, size.z * 0.03), Vector3(size.x + 0.008, size.y * 0.24, size.z - 0.02), accent)
+		"stripe":
+			mb.box(at + Vector3(0.0, size.y * 0.5, 0.0), Vector3(size.x * 0.3, 0.012, size.z + 0.008), accent)
+
+
 static func _cockpit(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) -> void:
 	var rings: Array = m.rings
 	var sections: Array = m.sections
@@ -1042,10 +1061,9 @@ static func _cockpit(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionar
 	mb.quad(Vector3(-w + 0.05, y, z), Vector3(-w + 0.12, y + sh, z + rake), Vector3(w - 0.12, y + sh, z + rake), Vector3(w - 0.05, y, z), glass.lightened(0.15))
 	if style == "single":
 		# One seat on the centre line: a helmet, a headrest and a roll hoop.
-		var one: Color = c.stripe
 		var hoop := (c.body as Color).darkened(0.15)
 		mb.box(Vector3(0.0, y + 0.02, z + 0.62), Vector3(0.40, 0.08, 0.46), Color("3a2a2a"))
-		mb.box(Vector3(0.0, y + 0.20, z + 0.70), Vector3(0.25, 0.27, 0.27), one)
+		_helmet(mb, Vector3(0.0, y + 0.20, z + 0.70), Vector3(0.25, 0.27, 0.27), c, c.stripe)
 		mb.box(Vector3(0.0, y + 0.22, z + 0.56), Vector3(0.21, 0.10, 0.02), Color("1a1a1a"))
 		mb.box(Vector3(0.0, y + 0.20, z + 0.92), Vector3(0.34, 0.30, 0.08), hoop)
 		for side: float in [-1.0, 1.0]:
@@ -1053,11 +1071,11 @@ static func _cockpit(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionar
 		mb.box(Vector3(0.0, y + 0.56, z + 0.98), Vector3(0.37, 0.05, 0.05), hoop)
 		return
 	if race:
-		var helmet: Color = c.stripe
 		for side: float in [-1.0, 1.0]:
 			var x: float = side * 0.38
 			mb.box(Vector3(x, y + 0.02, z + 0.75), Vector3(0.42, 0.08, 0.5), Color("3a2a2a"))
-			mb.box(Vector3(x, y + 0.22, z + 0.82), Vector3(0.26, 0.28, 0.28), helmet if side < 0.0 else Color("f2c230"))
+			# The driver sits on the left; the passenger keeps a plain helmet.
+			_helmet(mb, Vector3(x, y + 0.22, z + 0.82), Vector3(0.26, 0.28, 0.28), c, c.stripe if side < 0.0 else Color("f2c230"))
 			mb.box(Vector3(x, y + 0.24, z + 0.68), Vector3(0.22, 0.1, 0.02), Color("1a1a1a"))
 		for side: float in [-1.0, 1.0]:
 			mb.box(Vector3(side * 0.38, y + 0.22, z + 1.05), Vector3(0.36, 0.3, 0.08), (c.body as Color).darkened(0.15))
