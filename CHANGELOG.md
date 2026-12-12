@@ -32,6 +32,9 @@ All notable changes to this project are documented here. The format follows
 - Twenty-five more cars: American muscle and pony cars, Japanese sports
   cars, more rally and Group B machines, and more grand tourers and
   sporting saloons.
+- Twenty-five older cars from the 1950s and 1960s: sports and racing
+  cars, roadsters, people's cars and saloons, and American cruisers.
+  Wheel skirts hide the top of the rear wheels on the streamlined ones.
 - A contact sheet tool for the cars (`--cars`), and `docs/car-models.md`
   on how a car is defined in code.
 - Flat-shaded procedural roads, terrain, tunnels, bridges and about 40
