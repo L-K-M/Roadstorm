@@ -63,7 +63,7 @@ static func models() -> Dictionary:
 				{"t": "bumper", "end": "rear", "y": 0.27, "h": 0.06, "d": 0.08, "w": 0.52, "wrap": 0.12, "gap": 0.36},
 				{"t": "cockpit", "style": "touring", "screen": 0.44, "rake": 0.34, "seat_z": 0.40},
 				{"t": "mirrors", "z": -0.17, "y": 0.70, "x": 0.84},
-				{"t": "exhaust", "style": "dual", "x": 0.20, "y": 0.26},
+				{"t": "exhaust", "style": "dual", "x": 0.09, "y": 0.26},
 			],
 		},
 		"gannet": {

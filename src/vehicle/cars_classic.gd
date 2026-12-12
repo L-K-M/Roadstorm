@@ -114,7 +114,7 @@ static func models() -> Dictionary:
 				{"t": "arches", "lip": 0.035, "out": 0.015},
 				{"t": "lamps", "style": "round", "x": 0.50, "y": 0.45, "r": 0.075, "depth": 0.03, "rim": "body"},
 				{"t": "grille", "style": "oval", "w": 0.30, "y0": 0.30, "y1": 0.42},
-				{"t": "hood_scoop", "z": -1.80, "l": 0.72, "w": 0.46, "h": 0.05, "opening": false},
+				{"t": "hood_scoop", "z": -1.12, "l": 0.62, "w": 0.46, "h": 0.05, "opening": false},
 				{"t": "side_intake", "z0": -0.72, "z1": -0.48, "y0": 0.36, "y1": 0.54},
 				{"t": "wing", "style": "ducktail", "z": 2.10, "l": 0.30, "h": 0.07, "color": "body"},
 				{"t": "mirrors", "z": -0.25, "y": 0.78, "x": 0.84},
