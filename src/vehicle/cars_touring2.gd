@@ -177,6 +177,33 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "center", "y": 0.28},
 			],
 		},
+		"spillo": {
+			"rings": [
+				[-1.91, 0.56, 0.22, 0.62, 0.32, 0.60, 0.40, 0.52, 0.44, 0.46],
+				[-1.70, 0.66, 0.18, 0.72, 0.32, 0.70, 0.42, 0.60, 0.50, 0.52],
+				[-1.10, 0.72, 0.18, 0.78, 0.34, 0.76, 0.50, 0.64, 0.56, 0.58],
+				[-0.55, 0.74, 0.18, 0.80, 0.36, 0.78, 0.58, 0.66, 0.60, 0.62],
+				[0.10, 0.74, 0.18, 0.80, 0.36, 0.78, 0.62, 0.66, 0.62, 0.64],
+				[0.55, 0.74, 0.18, 0.80, 0.36, 0.78, 0.60, 0.64, 0.60, 0.62],
+				[1.10, 0.72, 0.20, 0.78, 0.36, 0.76, 0.56, 0.60, 0.54, 0.56],
+				[1.65, 0.68, 0.24, 0.74, 0.36, 0.72, 0.52, 0.56, 0.50, 0.52],
+				[1.91, 0.60, 0.28, 0.66, 0.36, 0.64, 0.48, 0.50, 0.46, 0.48],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "rear_window", "deck"],
+			"wheels": [[-1.10, 0.72], [1.10, 0.72]],
+			"wheel_r": 0.28, "wheel_w": 0.18, "wheel_style": "slot", "wheel_spokes": 4,
+			"wheel_color": Color("c8ccd2"),
+			"stripe_w": 0.0,
+			"tail": "rect",
+			"parts": [
+				{"t": "arches", "lip": 0.035},
+				{"t": "lamps", "style": "popup", "x": 0.54, "z": -1.75, "w": 0.22, "l": 0.25, "h": 0.09},
+				{"t": "grille", "style": "slot", "w": 0.15, "y0": 0.26, "y1": 0.34},
+				{"t": "airdam", "y0": 0.14, "y1": 0.24, "w": 0.55, "d": 0.06},
+				{"t": "wing", "style": "ducktail", "z": 1.81, "l": 0.15, "h": 0.04, "color": "body"},
+				{"t": "exhaust", "style": "dual", "x": 0.32, "y": 0.26},
+			],
+		},
 	}
 
 
@@ -270,6 +297,21 @@ static func specs() -> Array:
 				[Color("1a1a2a"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("3a5a3a"), Color("d2a13a"), Color("d2a13a"), Color("1a1a1a")],
 				[Color("c8b88a"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+			],
+		},
+		{
+			"id": "spillo", "name": "Spillo", "model": "spillo",
+			"blurb": "Tiny wedge targa. The smallest closed car, darts through gaps others cannot.",
+			"top_speed": 68.5, "accel": 8.8, "accel_curve": 1.4, "grip": 22.6,
+			"drift_grip": 0.85, "drift_angle": 28.0, "drift_carry": 0.7, "yaw_response": 13.0,
+			"wheelbase": 2.20, "mass": 880.0, "gears": 4,
+			"stat_speed": 1, "stat_accel": 2, "stat_grip": 4, "stat_drift": 4,
+			"engine_kind": "i4", "engine_pitch": 1.3,
+			"liveries": [
+				[Color("8a3a3a"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("3a5a7a"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("1a1a2a"), Color("f2c230"), Color("f2c230"), Color("1a1a1a")],
+				[Color("3a4a3a"), Color("d2a13a"), Color("d2a13a"), Color("1a1a1a")],
 			],
 		},
 	]
