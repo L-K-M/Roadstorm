@@ -17,6 +17,9 @@ car is a new entry in one of the catalog scripts.
 | `src/vehicle/cars_classic.gd` | Sports and racing cars of the 1950s and 1960s |
 | `src/vehicle/cars_saloon.gd` | Roadsters, people's cars and saloons of the 1950s and 1960s |
 | `src/vehicle/cars_jetage.gd` | American cars of the 1950s and 1960s |
+| `src/vehicle/cars_funky.gd` | Oddities: a bug with its engine on show, a bubble car, a three-wheeler, an amphibious car and a city car with a V8 |
+| `src/vehicle/cars_gp.gd` | Classic single-seat racing cars of the 1950s to the 1980s |
+| `src/vehicle/cars_proto.gd` | Classic sports prototypes of the 1950s to the 1980s |
 | `src/vehicle/car_library.gd` | Names, handling, liveries (`specs()` in each catalog) |
 
 Each catalog script has `static func models() -> Dictionary` (model name to
@@ -117,6 +120,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 | --- | --- | --- |
 | `arches` | `style` (`round` or `box`), `lip` (0.05), `out` (0.015), `n` (6), `color` | A dark wheel well with a lip over every wheel. `box` is the flat-topped rally flare |
 | `skirt` | `axle` (0 front, 1 rear), `y` (lower edge at the wheel centre), `round`, `top` (upper edge, above the arch), `z0`, `z1`, `n` (4), `color` | A body-coloured panel over the upper part of one axle's wheels, so they look half covered. It stands just proud of the tyres and returns to the body along its top edge; skirt the rear axle, since steered front wheels poke through |
+| `arms` | `axles` (all by default), `y` (lower arm), `up` (upper arm above it), `spread`, `color` | Wishbones from the body to the hubs of wheels that stand clear of it |
 
 ### Front
 
@@ -151,7 +155,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 | `roof_scoop` | `z`, `l`, `w`, `h`, `opening`, `color` | A wedge on the roof |
 | `exhaust` | `style` `dual`, `quad`, `center` (a pair either side of the centre line), `side` (at the tail's corners); `x`, `y`, `r` | Exhaust tips under the tail |
 | `rear_grille` | `w`, `y0`, `y1`, `n`, `color`, `slat_color`, `z` | The panel across the tail |
-| `cockpit` | `style` `race` or `touring`; `screen`, `rake`, `seat_z`, `frame`, `seat` | Windscreen and seats of an open car |
+| `cockpit` | `style` `race`, `touring` or `single` (one seat on the centre line, with a roll hoop); `screen`, `rake`, `seat_z`, `frame`, `seat` | Windscreen and seats of an open car |
 
 ## Liveries and specs
 
