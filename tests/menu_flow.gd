@@ -1,6 +1,6 @@
 extends Node
 ## Clicks through the front end with the mouse: the title screen, the mode
-## buttons, the car page (swatches, gearbox, arrows, choose), the course and
+## buttons, the car page (swatches, roster chips, gearbox, arrows, choose), the course and
 ## Coast Run pages, which share one difficulty setting and hide what a time
 ## trial does not use, and a BACK button on every page. In arcade pixels
 ## mode (a 640x360 screen) every page must still fit on the screen.
@@ -34,6 +34,15 @@ func run(_args: PackedStringArray) -> int:
 			"menu artwork keeps the design scale on a screen taller than 16:9 (swatch %.0f px)" % fe._swatch_rects[1].size.y)
 		await _frames(1)
 		failures += _expect(fe._livery == 1, "a click on the second swatch picks that colour")
+	failures += _expect(fe._roster_rects.size() == fe._car_ids.size(), "the car page lays out one roster chip per car")
+	if fe._roster_rects.size() == fe._car_ids.size():
+		var last := fe._roster_rects.size() - 1
+		_click(_on_screen(fe._draw, fe._roster_rects[last].get_center()))
+		await _frames(1)
+		failures += _expect(fe._car_index == last and fe._livery == 0, "a click on the last roster chip shows that car in its first colour")
+		_click(_on_screen(fe._draw, fe._roster_rects[0].get_center()))
+		await _frames(1)
+		failures += _expect(fe._car_index == 0, "a click on the first roster chip goes back to the first car")
 	var manual := fe._manual
 	_click(_on_screen(fe._draw, fe._gearbox_rect.get_center()))
 	await _frames(1)
@@ -78,6 +87,10 @@ func run(_args: PackedStringArray) -> int:
 		await _frames(1)
 		var off := _off_screen(fe, p, screen)
 		failures += _expect(off.is_empty(), "page %d fits the arcade pixels screen%s" % [p, "" if off.is_empty() else " (off: %s)" % ", ".join(off)])
+		if p == FrontEnd.Page.CAR:
+			var strip := Rect2(fe._roster_rects[0].position, Vector2.ZERO).expand(fe._roster_rects[-1].end)
+			strip = fe._draw.get_global_transform_with_canvas() * strip
+			failures += _expect(screen.grow(0.5).encloses(strip), "the roster strip fits the arcade pixels screen (%s)" % strip)
 	Game._apply_pixels(bool(Game.settings.get("retro_pixels", false)))
 	root.content_scale_aspect = aspect
 

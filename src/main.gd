@@ -6,6 +6,7 @@ extends Node
 ##   --race=<track>[,<car>] [--autopilot]           start a race directly (screenshots, playtests)
 ##   --coast[=<car>] [--autopilot] [--route=LRLR]   start a Coast Run directly
 ##   --gallery                                      every scenery prop on a grid
+##   --cars[=id,id] [--livery=N] [--out=DIR]        contact sheets of the cars, one PNG each
 ##   --pixels                                       turn on arcade pixels for this run
 ##   --menu=<main|car|course|coast|options>         open the menus on that page
 ##   --perf-log                                     print frame rate and draw calls each second, vsync off
@@ -29,6 +30,9 @@ func _ready() -> void:
 			return
 		if a == "--gallery":
 			add_child(load("res://src/dev/prop_gallery.gd").new())
+			return
+		if a == "--cars" or a.begins_with("--cars="):
+			add_child(load("res://src/dev/car_gallery.gd").new())
 			return
 		if a.begins_with("--test="):
 			_run_test(a.get_slice("=", 1), args)

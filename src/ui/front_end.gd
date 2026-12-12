@@ -28,8 +28,10 @@ var _laps_button: Button
 var _rivals_button: Button
 var _course_back: Button
 var _clock_button: Button
-## Where the car page drew its colour swatches and gearbox line, for clicks.
+## Where the car page drew its colour swatches, roster chips and gearbox line,
+## for clicks.
 var _swatch_rects: Array[Rect2] = []
+var _roster_rects: Array[Rect2] = []
 var _gearbox_rect := Rect2()
 var _sfx: MenuSfx
 var _paths := {}
@@ -89,9 +91,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if page == Page.CAR:
-		if event.is_action_pressed("ui_left"):
+		# Echo counts here: holding the key or stick runs through the roster.
+		if event.is_action_pressed("ui_left", true):
 			_cycle_car(-1)
-		elif event.is_action_pressed("ui_right"):
+		elif event.is_action_pressed("ui_right", true):
 			_cycle_car(1)
 		elif event.is_action_pressed("ui_up"):
 			_cycle_livery(-1)
@@ -244,6 +247,13 @@ func _choose_car() -> void:
 
 func _click_car_page(event: InputEventMouseButton) -> bool:
 	var at := (_draw.make_input_local(event) as InputEventMouseButton).position
+	for i in _roster_rects.size():
+		if _roster_rects[i].has_point(at) and i != _car_index:
+			_car_index = i
+			_livery = 0
+			_sfx.play("move")
+			_showroom.show_car(_car_ids[_car_index], _livery)
+			return true
 	for i in _swatch_rects.size():
 		if _swatch_rects[i].has_point(at):
 			_livery = i
@@ -518,6 +528,7 @@ func _draw_car_page(c: Control, size: Vector2, u: float) -> void:
 	var trans := "GEARBOX  " + ("MANUAL" if _manual else "AUTOMATIC")
 	UiKit.draw_text(c, Vector2(x, sy + 62.0 * u), trans, int(22 * u), UiKit.SIGNAL if _manual else UiKit.INK)
 	_gearbox_rect = Rect2(Vector2(x, sy + 38.0 * u), Vector2(UiKit.text_width(trans, int(22 * u)), 30.0 * u))
+	_draw_roster(c, size, u)
 	var hint := "LEFT/RIGHT CAR    UP/DOWN COLOUR    Q/E GEARBOX    ENTER CHOOSE"
 	if not Input.get_connected_joypads().is_empty():
 		hint = "D-PAD CAR / COLOUR    LB/RB GEARBOX    A CHOOSE    B BACK"
@@ -534,6 +545,35 @@ func _draw_car_page(c: Control, size: Vector2, u: float) -> void:
 		UiKit.draw_slant(c, Rect2(r.position + Vector2(0.0, r.size.y * 0.62), Vector2(r.size.x, r.size.y * 0.38)), liv[1], 0.3)
 		if i == _livery:
 			UiKit.draw_slant_outline(c, r.grow(4.0 * u), UiKit.SIGNAL, 3.0 * u, 0.3)
+
+
+## One chip per car along the top right, in the first colour scheme of each,
+## so the whole roster shows at once and a click jumps to a car.
+func _draw_roster(c: Control, size: Vector2, u: float) -> void:
+	var n := _car_ids.size()
+	# Between the header and the right margin. On a narrow screen the gaps
+	# close first and the chips shrink to a few pixels, never past the header.
+	var room := size.x - 660.0 * u
+	var gap := 0.0
+	if n > 1:
+		gap = minf(5.0 * u, maxf((room - float(n) * 4.0 * u) / float(n - 1), 0.0))
+	var chip_w := clampf((room - gap * float(n - 1)) / float(n), 1.0, 44.0 * u)
+	var total := chip_w * float(n) + gap * float(n - 1)
+	var x := size.x - 60.0 * u - total
+	var y := 60.0 * u
+	var h := 20.0 * u
+	UiKit.draw_slant(c, Rect2(Vector2(x - 14.0 * u, y - 10.0 * u), Vector2(total + 28.0 * u, h + 20.0 * u)), UiKit.PANEL, 0.08)
+	_roster_rects.clear()
+	for i in n:
+		var r := Rect2(Vector2(x + float(i) * (chip_w + gap), y), Vector2(chip_w, h))
+		_roster_rects.push_back(r.grow(2.0 * u))
+		if i == _car_index:
+			r = Rect2(r.position - Vector2(0.0, 6.0 * u), r.size + Vector2(0.0, 12.0 * u))
+		var liv: Array = CarLibrary.get_spec(_car_ids[i]).liveries[0]
+		UiKit.draw_slant(c, r, liv[0], 0.3)
+		UiKit.draw_slant(c, Rect2(r.position + Vector2(0.0, r.size.y * 0.62), Vector2(r.size.x, r.size.y * 0.38)), liv[1], 0.3)
+		if i == _car_index:
+			UiKit.draw_slant_outline(c, r.grow(3.0 * u), UiKit.SIGNAL, 3.0 * u, 0.3)
 
 
 func _draw_course_preview(c: Control, size: Vector2, u: float) -> void:

@@ -11,7 +11,7 @@ const LAMP_ON := Color("ff3030")
 const LAMP_TAIL := Color("b01818")
 
 static var _body_cache := {}
-static var _wheel_mesh: ArrayMesh
+static var _wheel_meshes := {}
 
 var body: CarBody
 var visual_root := Node3D.new()
@@ -30,6 +30,7 @@ var _curr_spin := 0.0
 var _steer := 0.0
 var _braking := false
 var _wheel_scale := 1.0
+var _wheel_width_scale := 1.0
 var _shadow_scale := Vector3.ONE
 
 
@@ -56,14 +57,19 @@ func setup(p_body: CarBody, livery: Array, number: int) -> void:
 	lamp_mi.material_override = lamp_mat
 	visual_root.add_child(lamp_mi)
 
-	if _wheel_mesh == null:
-		_wheel_mesh = CarModel.build_wheel().commit()
+	var style := CarModel.wheel_style(model)
+	var hub := CarModel.wheel_color(model)
+	var spokes := CarModel.wheel_spokes(model)
+	var wheel_key := "%s|%s|%d" % [style, hub, spokes]
+	if not _wheel_meshes.has(wheel_key):
+		_wheel_meshes[wheel_key] = CarModel.build_wheel(style, hub, spokes).commit()
 	wheel_offsets = CarModel.wheel_positions(model)
 	_wheel_scale = CarModel.wheel_radius(model) / CarModel.WHEEL_RADIUS
+	_wheel_width_scale = CarModel.wheel_width(model) / CarModel.WHEEL_WIDTH
 	_shadow_scale = Vector3(body.spec.width / 1.9, 1.0, body.spec.length / 4.4)
 	for off in wheel_offsets:
 		var w := MeshInstance3D.new()
-		w.mesh = _wheel_mesh
+		w.mesh = _wheel_meshes[wheel_key]
 		w.material_override = WorldLook.world_material()
 		w.position = off
 		visual_root.add_child(w)
@@ -126,7 +132,7 @@ func render(alpha: float) -> void:
 		var steer_yaw := 0.0
 		if i < 2:
 			steer_yaw = -_steer * deg_to_rad(24.0)
-		wheels[i].basis = Basis(Vector3.UP, steer_yaw) * Basis(Vector3.RIGHT, -spin) * Basis.from_scale(Vector3.ONE * _wheel_scale)
+		wheels[i].basis = Basis(Vector3.UP, steer_yaw) * Basis(Vector3.RIGHT, -spin) * Basis.from_scale(Vector3(_wheel_width_scale, _wheel_scale, _wheel_scale))
 	var lamp := LAMP_ON if _braking else (LAMP_TAIL if lights_on else LAMP_OFF)
 	if body.gear < 0:
 		lamp = Color("f4f4f4")

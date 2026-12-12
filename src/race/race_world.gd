@@ -134,7 +134,8 @@ func _spawn_field() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(track_def.id) + difficulty * 13
 	var names := RIVAL_NAMES.duplicate()
-	var rival_cars := CarLibrary.ids()
+	var rival_cars := CarLibrary.rivals_for(String(session.car))
+	var rival_slot := 0
 	for slot in total:
 		var e := Entrant.new()
 		var is_player := slot == player_slot
@@ -146,7 +147,9 @@ func _spawn_field() -> void:
 			e.name = "YOU"
 			e.number = 7
 		else:
-			spec = CarLibrary.get_spec(rival_cars[(slot * 3 + 1) % rival_cars.size()])
+			# Every rival drives a different car, as close to the player's pace as the roster allows.
+			spec = CarLibrary.get_spec(rival_cars[rival_slot % rival_cars.size()])
+			rival_slot += 1
 			livery = spec.liveries[(slot + 1) % spec.liveries.size()]
 			e.name = names[slot % names.size()]
 			e.number = [3, 11, 22, 5, 9, 14, 27, 31][slot % 8]

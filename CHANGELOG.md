@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Car bodies, wheels and lamps are built from rings and detail parts
+  instead of hand-written geometry, and the wheels sit in dark arches.
 - Rebuilt the game from scratch as an early-90s style flat-shaded arcade
   racer. The previous implementation, its plan documents and its tooling
   were removed.
@@ -19,8 +21,14 @@ All notable changes to this project are documented here. The format follows
   background while you drive.
 - Circuit races against seven AI rivals and time trials on four courses:
   Palm Bay, Red Rock, Alpine Ring and Neon City.
-- Four cars with automatic or manual gearboxes, drifting, and four colour
-  schemes each; sedans, vans and trucks as traffic.
+- Twenty-five cars with automatic or manual gearboxes, drifting, and four
+  colour schemes each: the four original cars and twenty-one new ones,
+  from wedge supercars and rally hatchbacks to roadsters and muscle
+  cars. Sedans, vans and trucks serve as traffic.
+- A roster strip on the car page that shows every car and jumps to the
+  one clicked; rivals drive seven different cars, paced to the player's.
+- A contact sheet tool for the cars (`--cars`), and `docs/car-models.md`
+  on how a car is defined in code.
 - Flat-shaded procedural roads, terrain, tunnels, bridges and about 40
   kinds of scenery, a banded sky with faceted mountains, and eight looks
   that change with the time of day.
