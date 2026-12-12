@@ -35,7 +35,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "quad", "x": 0.40, "y": 0.30, "r": 0.04},
 			],
 		},
-		"peregrine": {
+		"shearwater": {
 			"rings": [
 				[-2.02, 0.66, 0.17, 0.76, 0.26, 0.74, 0.33, 0.66, 0.35, 0.37],
 				[-1.70, 0.80, 0.16, 0.87, 0.28, 0.85, 0.40, 0.76, 0.44, 0.47],
@@ -147,7 +147,7 @@ static func models() -> Dictionary:
 				{"t": "side_pipes", "z0": -0.95, "z1": 0.25, "y": 0.24, "r": 0.045},
 			],
 		},
-		"taipan": {
+		"mulga": {
 			"rings": [
 				[-1.90, 0.52, 0.24, 0.62, 0.38, 0.60, 0.50, 0.52, 0.52, 0.55],
 				[-1.60, 0.72, 0.22, 0.80, 0.40, 0.78, 0.58, 0.68, 0.62, 0.66],
@@ -163,7 +163,7 @@ static func models() -> Dictionary:
 			"wheel_color": Color("b8bcc4"),
 			"bare": true,
 			"tail": "quad",
-			"extra": _taipan_extra,
+			"extra": _mulga_extra,
 			"parts": [
 				{"t": "arches", "lip": 0.10, "out": 0.06},
 				{"t": "lamps", "style": "round", "x": 0.50, "y": 0.43, "r": 0.075, "depth": 0.03},
@@ -203,7 +203,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "center", "y": 0.32},
 			],
 		},
-		"hobby": {
+		"adze": {
 			"rings": [
 				[-1.86, 0.30, 0.34, 0.34, 0.50, 0.32, 0.74, 0.26, 0.80, 0.82],
 				[-1.55, 0.34, 0.30, 0.40, 0.48, 0.38, 0.74, 0.30, 0.80, 0.83],
@@ -220,7 +220,7 @@ static func models() -> Dictionary:
 			"stripe_w": 0.0,
 			"number": "hood",
 			"tail": "round",
-			"extra": _hobby_extra,
+			"extra": _adze_extra,
 			"parts": [
 				{"t": "arches", "lip": 0.05, "out": 0.02},
 				{"t": "fender_tubes", "x": 0.56, "w": 0.24, "h": 0.10, "z0": -1.74, "z1": -0.80, "r": 0.09},
@@ -283,7 +283,7 @@ static func _sailfish_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> v
 	], body, body.lightened(0.1), true)
 
 
-static func _taipan_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
+static func _mulga_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
 	# A roll hoop behind the seats.
 	var col: Color = c.body
 	for side: float in [-1.0, 1.0]:
@@ -291,7 +291,7 @@ static func _taipan_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> voi
 	mb.box(Vector3(0.0, 1.14, 0.74), Vector3(1.11, 0.07, 0.10), col, col.lightened(0.12), false)
 
 
-static func _hobby_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
+static func _adze_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
 	var body: Color = c.body
 	# Running boards between the wings.
 	for side: float in [-1.0, 1.0]:
@@ -319,7 +319,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "peregrine", "name": "Peregrine", "model": "peregrine",
+			"id": "shearwater", "name": "Shearwater", "model": "shearwater",
 			"blurb": "Forty inches of mid-engine prototype. Lowest car in the game, and it flies.",
 			"top_speed": 86.5, "accel": 11.4, "accel_curve": 1.7, "grip": 23.4,
 			"drift_grip": 0.82, "drift_angle": 24.0, "yaw_response": 12.5,
@@ -379,7 +379,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "taipan", "name": "Taipan", "model": "taipan",
+			"id": "mulga", "name": "Mulga", "model": "mulga",
 			"blurb": "Open roadster with a huge V8. Short, wide, loud, and it slides all day.",
 			"top_speed": 78.0, "accel": 11.6, "accel_curve": 1.7, "grip": 21.4,
 			"drift_grip": 0.78, "drift_angle": 30.0, "drift_carry": 0.72, "yaw_response": 10.6,
@@ -409,7 +409,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "hobby", "name": "Hobby", "model": "hobby",
+			"id": "adze", "name": "Adze", "model": "adze",
 			"blurb": "A roadster in the 1930s style. Slow, light and happy to be thrown about.",
 			"top_speed": 66.0, "accel": 9.8, "accel_curve": 1.5, "grip": 22.8,
 			"drift_grip": 0.84, "drift_angle": 28.0, "yaw_response": 12.6,

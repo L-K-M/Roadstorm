@@ -23,9 +23,11 @@ behind the car, generous drifting and a clock that is always running out.
   benefit from the same effect.
 - **Time Trial**: three laps alone, with best laps saved per course and car.
 
-Fifty cars with automatic or manual gearboxes and four colour schemes
-each: wedge supercars, rally cars and hot hatchbacks, grand tourers,
-roadsters, fastbacks, muscle cars and Japanese sports cars. A strip along
+Seventy-five cars with automatic or manual gearboxes and four colour
+schemes each: wedge supercars, rally cars and hot hatchbacks, grand
+tourers, roadsters, fastbacks, muscle cars, Japanese sports cars and
+classics of the 1950s and 1960s, from sports racers and people's cars to
+tailfin cruisers. A strip along
 the top of the car page shows a window of the roster with an arrow at
 each end to page through it, and holding left or right runs through the
 cars. Rivals drive seven different cars, chosen from those closest to your

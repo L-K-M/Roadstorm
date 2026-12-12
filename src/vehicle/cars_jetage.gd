@@ -34,7 +34,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.60, "y": 0.34},
 			],
 		},
-		"breeze": {
+		"virga": {
 			"rings": [
 				[-2.52, 0.80, 0.36, 0.88, 0.54, 0.86, 0.70, 0.78, 0.74, 0.78],
 				[-2.20, 0.90, 0.32, 0.97, 0.52, 0.95, 0.78, 0.86, 0.84, 0.89],
@@ -51,7 +51,7 @@ static func models() -> Dictionary:
 			"wheel_color": Color("d8dce2"),
 			"stripe_w": 0.0,
 			"tail": "tall",
-			"extra": _breeze_extra,
+			"extra": _virga_extra,
 			"parts": [
 				{"t": "arches", "lip": 0.045, "out": 0.02},
 				{"t": "lamps", "style": "round", "x": 0.70, "y": 0.59, "r": 0.095, "depth": 0.04},
@@ -122,7 +122,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.50, "y": 0.34},
 			],
 		},
-		"harbinger": {
+		"petrichor": {
 			"rings": [
 				[-2.46, 0.66, 0.30, 0.74, 0.46, 0.72, 0.58, 0.64, 0.60, 0.63],
 				[-2.10, 0.80, 0.27, 0.87, 0.46, 0.85, 0.66, 0.76, 0.70, 0.74],
@@ -211,7 +211,7 @@ static func _lodestar_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> vo
 			Vector3(side * (w - 0.12), y + 0.42, z + 0.50), Vector3(side * (w - 0.05), y, z + 0.62), glass)
 
 
-static func _breeze_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
+static func _virga_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
 	_fin(mb, 0.85, 1.45, 2.53, 2.49, 0.80, 0.99, c.body)
 
 
@@ -262,7 +262,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "breeze", "name": "Breeze", "model": "breeze",
+			"id": "virga", "name": "Virga", "model": "virga",
 			"blurb": "Two-tone hardtop with small fins. Smooth, heavy and happy to slide.",
 			"top_speed": 68.5, "accel": 10.4, "accel_curve": 1.75, "grip": 20.6,
 			"drift_grip": 0.79, "drift_angle": 25.0, "yaw_response": 9.6,
@@ -307,7 +307,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "harbinger", "name": "Harbinger", "model": "harbinger",
+			"id": "petrichor", "name": "Petrichor", "model": "petrichor",
 			"blurb": "Grille-less fastback. Clean, low and quicker than it looks.",
 			"top_speed": 70.5, "accel": 10.4, "accel_curve": 1.7, "grip": 21.2,
 			"drift_grip": 0.80, "drift_angle": 25.0, "yaw_response": 10.4,

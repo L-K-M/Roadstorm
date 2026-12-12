@@ -22,7 +22,8 @@ static func models() -> Dictionary:
 			"wheel_r": 0.31, "wheel_w": 0.17, "wheel_style": "wire", "wheel_spokes": 12,
 			"wheel_color": Color("d4d8de"),
 			"stripe_w": 0.0,
-			"number": "hood",
+			# The bonnet dips between the wings, which would hide a top number.
+			"number": "none",
 			"tail": "rect",
 			"parts": [
 				{"t": "arches", "lip": 0.045, "out": 0.015},
@@ -151,7 +152,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.32, "y": 0.30},
 			],
 		},
-		"sparrow": {
+		"shrew": {
 			"rings": [
 				[-1.915, 0.60, 0.30, 0.66, 0.40, 0.64, 0.50, 0.58, 0.62, 0.54],
 				[-1.60, 0.66, 0.28, 0.70, 0.42, 0.67, 0.54, 0.60, 0.66, 0.60],
@@ -393,7 +394,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "sparrow", "name": "Sparrow", "model": "sparrow",
+			"id": "shrew", "name": "Shrew", "model": "shrew",
 			"blurb": "Arched-roof economy classic. Stalked lamps, skirted hips and unhurried charm.",
 			"top_speed": 60.0, "accel": 8.4, "accel_curve": 1.6, "grip": 23.2,
 			"drift_grip": 0.86, "drift_angle": 28.0, "drift_carry": 0.6, "yaw_response": 12.0,
