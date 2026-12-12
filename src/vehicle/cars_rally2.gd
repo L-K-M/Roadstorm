@@ -75,6 +75,39 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "x": 0.44, "y": 0.29, "r": 0.044},
 			],
 		},
+		"grit": {
+			"rings": [
+				[-2.00, 0.70, 0.27, 0.76, 0.40, 0.75, 0.60, 0.68, 0.64, 0.66],
+				[-1.68, 0.74, 0.24, 0.80, 0.44, 0.78, 0.70, 0.71, 0.75, 0.77],
+				[-0.92, 0.75, 0.23, 0.81, 0.46, 0.79, 0.80, 0.72, 0.84, 0.86],
+				[-0.32, 0.75, 0.23, 0.81, 0.46, 0.78, 0.84, 0.60, 1.30, 1.32],
+				[0.36, 0.76, 0.23, 0.82, 0.48, 0.79, 0.86, 0.60, 1.30, 1.32],
+				[0.68, 0.78, 0.24, 0.84, 0.50, 0.81, 0.90, 0.72, 0.98, 1.00],
+				[1.68, 0.78, 0.26, 0.84, 0.52, 0.82, 0.90, 0.76, 0.94, 0.95],
+				[2.00, 0.74, 0.30, 0.80, 0.52, 0.78, 0.88, 0.74, 0.92, 0.93],
+			],
+			"sections": ["nose", "hood", "windshield", "roof", "fastback", "engine", "deck"],
+			"wheels": [[-1.18, 0.73], [1.22, 0.76]],
+			"wheel_r": 0.31, "wheel_w": 0.25, "wheel_style": "disc", "wheel_color": Color("eceef0"),
+			"stripe_w": 0.14,
+			"lower": DARK,
+			"number": "hood",
+			"door_z": 0.74,
+			"extra": _grit_extra,
+			"parts": [
+				{"t": "arches", "style": "box", "lip": 0.08, "out": 0.03},
+				{"t": "lamps", "style": "rect", "x": 0.73, "w": 0.22, "h": 0.10, "y": 0.59},
+				{"t": "grille", "style": "slot", "w": 0.52, "y0": 0.29, "y1": 0.37},
+				{"t": "airdam", "y0": 0.20, "y1": 0.29, "w": 0.76, "d": 0.09},
+				{"t": "rally_pod", "n": 4, "r": 0.072, "y": 0.54, "z": -2.02, "gap": 0.19},
+				{"t": "side_intake", "z0": 0.32, "z1": 0.68, "y0": 0.50, "y1": 0.82, "taper": 0.25},
+				{"t": "mirrors", "z": -0.64, "color": DARK},
+				{"t": "louvers", "z0": 0.86, "z1": 1.48, "n": 5, "inset": 0.10, "lift": 0.028, "color": Color("363a42")},
+				{"t": "wing", "style": "gt", "z": 1.74, "y": 1.12, "half": 0.80},
+				{"t": "rear_grille", "w": 0.74, "y0": 0.50, "y1": 0.84, "n": 3, "slat_color": Color("343840")},
+				{"t": "exhaust", "x": 0.44, "y": 0.30, "r": 0.045},
+			],
+		},
 	}
 
 
@@ -114,6 +147,61 @@ static func _bento_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 		)
 
 
+static func _grit_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+	var rings: Array = m.rings
+	var body: Color = c.body
+	var dark: Color = c.dark
+	# Roof-mounted twin-mouth engine airbox seated solidly on the rear cabin roof.
+	var z0 := 0.08
+	var z_mid := 0.40
+	var z1 := 0.84
+	var w0 := 0.42
+	var w_mid := 0.44
+	var w1 := 0.36
+	var y_roof := 1.29
+	var y_top := 1.41
+	var rb := CarModel._ring_at(rings, z1)
+	var y1 := CarModel._top_y(rb, w1) - 0.02
+	mb.hexahedron([
+		Vector3(-w0, y_roof, z0), Vector3(w0, y_roof, z0),
+		Vector3(w_mid, y_roof, z_mid), Vector3(-w_mid, y_roof, z_mid),
+		Vector3(-w0 + 0.03, y_top, z0 + 0.02), Vector3(w0 - 0.03, y_top, z0 + 0.02),
+		Vector3(w_mid - 0.03, y_top, z_mid), Vector3(-w_mid + 0.03, y_top, z_mid),
+	], body, body.lightened(0.08), false)
+	# Rear intake fairing anchored deep into the fastback bulkhead down to the engine deck.
+	mb.hexahedron([
+		Vector3(-w_mid, 0.90, z_mid - 0.04), Vector3(w_mid, 0.90, z_mid - 0.04),
+		Vector3(w1, y1, z1), Vector3(-w1, y1, z1),
+		Vector3(-w_mid + 0.03, y_top, z_mid), Vector3(w_mid - 0.03, y_top, z_mid),
+		Vector3(w1 - 0.03, y1 + 0.045, z1), Vector3(-w1 + 0.03, y1 + 0.045, z1),
+	], body, body.lightened(0.08), false)
+	# Twin dark air mouths split by a central spine on the front face of the roof airbox.
+	var zm := z0 + 0.004
+	for side: float in [-1.0, 1.0]:
+		var xa := side * 0.035
+		var xb := side * (w0 - 0.055)
+		mb.quad(
+			Vector3(xa, y_roof + 0.025, zm), Vector3(xa, y_top - 0.018, zm),
+			Vector3(xb, y_top - 0.018, zm), Vector3(xb, y_roof + 0.025, zm),
+			dark,
+		)
+	# Dark recessed engine-bay tray beneath the rear louvers.
+	var rla := CarModel._ring_at(rings, 0.84)
+	var rlb := CarModel._ring_at(rings, 1.49)
+	var xla := float(rla[7]) - 0.09
+	var xlb := float(rlb[7]) - 0.09
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(side * xla, CarModel._top_y(rla, xla) + 0.004, 0.84),
+			Vector3(0.0, float(rla[9]) + 0.004, 0.84),
+			Vector3(0.0, float(rlb[9]) + 0.004, 1.49),
+			Vector3(side * xlb, CarModel._top_y(rlb, xlb) + 0.004, 1.49),
+			Color("141518"),
+		)
+	# Thin dark front bumper bar separating the lamps from the lower air dam.
+	mb.box(Vector3(0.0, 0.405, -2.01), Vector3(1.52, 0.055, 0.08), DARK, DARK.lightened(0.1), false)
+
+
 static func specs() -> Array:
 	return [
 		{
@@ -144,6 +232,21 @@ static func specs() -> Array:
 				[Color("e6b020"), Color("1f3a6e"), Color("f4f1ea"), Color("1a1c22")],
 				[Color("c42238"), Color("e4e6ea"), Color("1c1e24"), Color("f4f1ea")],
 				[Color("eeeae0"), Color("d84e1c"), Color("1c1e24"), Color("f4f1ea")],
+			],
+		},
+		{
+			"id": "grit", "name": "Grit", "model": "grit",
+			"blurb": "Mid-engine Group B weapon. Massive boost, huge grip, and an intake right behind your head.",
+			"top_speed": 77.0, "accel": 11.2, "accel_curve": 1.35, "grip": 24.4,
+			"drift_grip": 0.86, "drift_angle": 26.0, "drift_carry": 0.65, "yaw_response": 12.8,
+			"wheelbase": 2.40, "mass": 1100.0, "gears": 5,
+			"stat_speed": 3, "stat_accel": 5, "stat_grip": 5, "stat_drift": 4,
+			"engine_kind": "i4", "engine_pitch": 1.15,
+			"liveries": [
+				[Color("1a6c72"), Color("f2eee2"), Color("f2eee2"), Color("1a1c22")],
+				[Color("f0ede4"), Color("c82828"), Color("1c1e24"), Color("f2eee2")],
+				[Color("dfa422"), Color("1c1e24"), Color("f2eee2"), Color("1a1c22")],
+				[Color("383e46"), Color("e85c20"), Color("f2eee2"), Color("1a1c22")],
 			],
 		},
 	]
