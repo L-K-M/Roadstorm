@@ -135,7 +135,7 @@ static func models() -> Dictionary:
 			"stripe_w": 0.0,
 			"number": "hood",
 			"tail": "quad",
-			"extra": _thresher_extra,
+			"extra": _hammerhead_extra,
 			"parts": [
 				{"t": "arches", "lip": 0.04, "out": 0.015},
 				{"t": "lamps", "style": "popup", "x": 0.54, "z": -1.82, "w": 0.26, "l": 0.28, "h": 0.10},
@@ -164,7 +164,7 @@ static func models() -> Dictionary:
 			"stripe_w": 0.0,
 			"bare": true,
 			"tail": "rect",
-			"extra": _mamba_extra,
+			"extra": _boomslang_extra,
 			"parts": [
 				{"t": "arches", "lip": 0.045, "out": 0.02},
 				{"t": "lamps", "style": "rect", "x": 0.74, "w": 0.26, "h": 0.09, "y": 0.48},
@@ -179,7 +179,7 @@ static func models() -> Dictionary:
 	}
 
 
-static func _thresher_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+static func _hammerhead_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 	var z0 := 0.62
 	var z1 := 0.86
 	var ra := CarModel._ring_at(m.rings, z0)
@@ -191,7 +191,7 @@ static func _thresher_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> vo
 			Vector3(xb, float(rb[8]) + 0.012, z1), Vector3(0.0, float(rb[9]) + 0.012, z1), c.dark)
 
 
-static func _mamba_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
+static func _boomslang_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
 	var hoop_z := 1.00
 	var col: Color = c.body
 	for side: float in [-1.0, 1.0]:

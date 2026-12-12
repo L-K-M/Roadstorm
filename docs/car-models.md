@@ -142,7 +142,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 
 | Type | Parameters | Draws |
 | --- | --- | --- |
-| `wing` | `style` `gt`, `hoop`, `box`, `ducktail`, `whale`, `roof`; `z`, `y`, `half`, `chord`, `plate`, `l`, `h`, `color`, `lip` (the whale tail's rubber) | Spoilers and wings |
+| `wing` | `style` `gt`, `hoop`, `box`, `ducktail`, `whale`, `roof`; `z`, `y`, `half`, `chord`, `plate`, `l`, `h`, `color`, `post` (height of the `gt` struts), `lip` (the whale tail's rubber) | Spoilers and wings |
 | `louvers` | `z0`, `z1`, `n`, `inset`, `lift`, `color` | Shingled slats over the rear window or engine cover |
 | `roof_scoop` | `z`, `l`, `w`, `h`, `opening`, `color` | A wedge on the roof |
 | `exhaust` | `style` `dual`, `quad`, `center` (a pair either side of the centre line), `side` (at the tail's corners); `x`, `y`, `r` | Exhaust tips under the tail |

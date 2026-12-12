@@ -57,7 +57,7 @@ static func models() -> Dictionary:
 			"lower": DARK,
 			"tail": "tall",
 			"door_z": 0.86,
-			"extra": _bento_extra,
+			"extra": _lunchbox_extra,
 			"parts": [
 				{"t": "arches", "style": "box", "lip": 0.08, "out": 0.03},
 				{"t": "lamps", "style": "rect", "x": 0.68, "w": 0.22, "h": 0.16, "y": 0.74},
@@ -187,7 +187,7 @@ static func models() -> Dictionary:
 			"bare": true,
 			"tail": "rect",
 			"door_z": 0.64,
-			"extra": _ibex_extra,
+			"extra": _marmot_extra,
 			"parts": [
 				{"t": "arches", "style": "round", "lip": 0.038, "out": 0.015, "n": 6},
 				{"t": "fender_tubes", "x": 0.42, "w": 0.19, "z0": -1.90, "z1": -0.84, "h": 0.095, "r": 0.064},
@@ -204,7 +204,7 @@ static func models() -> Dictionary:
 	}
 
 
-static func _bento_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+static func _lunchbox_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 	var rings: Array = m.rings
 	var dark: Color = c.dark
 	# Dark recessed engine-bay tray beneath the rear louvers so the slats pop cleanly.
@@ -309,7 +309,7 @@ static func _gorse_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 			Vector3(side * (float(pr[5]) + 0.008), float(pr[6]) + 0.01, 0.32),
 			dark,
 		)
-	# Period lower rally side stripe between the front and rear arches (workaround for CarModel._side_quad).
+	# Period lower rally side stripe between the front and rear arches.
 	var z0 := -0.74
 	var z1 := 0.70
 	var y0 := 0.34
@@ -407,7 +407,7 @@ static func _plume_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 	], dark, dark.lightened(0.08), false)
 
 
-static func _ibex_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+static func _marmot_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 	var rings: Array = m.rings
 	var body: Color = c.body
 	var chrome: Color = c.chrome

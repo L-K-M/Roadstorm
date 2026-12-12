@@ -866,7 +866,7 @@ static func _plane(mb: MeshBuilder, z: float, y: float, half: float, chord: floa
 
 
 ## Spoilers and wings. style:
-##   gt        a plane on two struts with end plates (z, y, half)
+##   gt        a plane on two struts with end plates (z, y, half, post: strut height)
 ##   hoop      a plane whose end plates run down to the body (z, y, half, chord)
 ##   box       a plane on struts with deep end plates (z, y, half, chord, plate)
 ##   ducktail  a lip rising from the deck to the tail edge (z, l, h)
@@ -928,12 +928,12 @@ static func _wing(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) 
 			var y := float(p.get("y", _top_y(ring, half)))
 			mb.box(Vector3(0.0, y + 0.03, z), Vector3(half * 2.0, 0.06, float(p.get("chord", 0.4))), col, col.lightened(0.1))
 		_:
-			_wing_gt(mb, z, float(p.get("y", 1.1)), half, col, body)
+			_wing_gt(mb, z, float(p.get("y", 1.1)), half, col, body, float(p.get("post", 0.22)))
 
 
-static func _wing_gt(mb: MeshBuilder, z: float, y: float, half: float, col: Color, body: Color) -> void:
-	mb.box(Vector3(-half * 0.6, y - 0.1, z), Vector3(0.06, 0.22, 0.12), body.darkened(0.2))
-	mb.box(Vector3(half * 0.6, y - 0.1, z), Vector3(0.06, 0.22, 0.12), body.darkened(0.2))
+static func _wing_gt(mb: MeshBuilder, z: float, y: float, half: float, col: Color, body: Color, post: float = 0.22) -> void:
+	mb.box(Vector3(-half * 0.6, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
+	mb.box(Vector3(half * 0.6, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
 	_plane(mb, z + 0.01, y, half, 0.46, col)
 	mb.box(Vector3(-half, y + 0.03, z + 0.02), Vector3(0.04, 0.22, 0.5), body)
 	mb.box(Vector3(half, y + 0.03, z + 0.02), Vector3(0.04, 0.22, 0.5), body)
