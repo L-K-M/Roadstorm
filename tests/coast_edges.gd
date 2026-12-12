@@ -261,7 +261,7 @@ func _traffic_at_divider() -> int:
 
 
 func _new_run(route: String) -> CoastRun:
-	Game.session = {"mode": "coast", "car": "tempest", "livery": 0, "manual": false, "difficulty": 1}
+	Game.session = {"mode": "coast", "car": "tempest", "manual": false, "difficulty": 1}
 	var run := CoastRun.new()
 	run.autopilot = true
 	run.autopilot_route = route

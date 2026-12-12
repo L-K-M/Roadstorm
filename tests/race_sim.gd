@@ -12,7 +12,7 @@ func run(args: PackedStringArray) -> int:
 	var track: String = rest[0] if rest.size() > 0 else "palm_bay"
 	var laps := int(rest[1]) if rest.size() > 1 else 2
 	var car: String = rest[2] if rest.size() > 2 else "tempest"
-	Game.session = {"mode": "circuit", "track": track, "car": car, "livery": 0, "manual": false,
+	Game.session = {"mode": "circuit", "track": track, "car": car, "manual": false,
 		"laps": laps, "difficulty": 1, "opponents": 7, "karting": args.has("--karting")}
 	var world := RaceWorld.new()
 	world.autopilot = true

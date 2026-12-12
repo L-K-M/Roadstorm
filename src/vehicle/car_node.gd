@@ -34,13 +34,13 @@ var _wheel_width_scale := 1.0
 var _shadow_scale := Vector3.ONE
 
 
-func setup(p_body: CarBody, livery: Array, number: int) -> void:
+func setup(p_body: CarBody, livery: Array, number: int, helmet: Dictionary = {}) -> void:
 	body = p_body
 	var model := body.spec.model
 	add_child(visual_root)
-	var key := "%s|%s|%d" % [model, str(livery), number]
+	var key := "%s|%s|%d|%s" % [model, str(livery), number, str(helmet)]
 	if not _body_cache.has(key):
-		_body_cache[key] = CarModel.build_body(model, livery, number).commit()
+		_body_cache[key] = CarModel.build_body(model, livery, number, helmet).commit()
 	var body_mi := MeshInstance3D.new()
 	body_mi.mesh = _body_cache[key]
 	body_mi.material_override = WorldLook.world_material()

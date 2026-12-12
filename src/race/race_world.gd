@@ -15,6 +15,9 @@ const RIVAL_NAMES := ["BLAZE", "KATO", "ROOK", "VEGA", "NITRO", "SABLE", "DASH",
 class Entrant:
 	extends RefCounted
 	var name := ""
+	## Index into DriverLibrary, or -1 when the entrant keeps the factory
+	## colours of the car.
+	var driver := -1
 	var body: CarBody
 	var node: CarNode
 	var ai: AIDriver
@@ -150,21 +153,32 @@ func _spawn_field() -> void:
 	rng.seed = hash(track_def.id) + difficulty * 13
 	var names := RIVAL_NAMES.duplicate()
 	var rival_cars := CarLibrary.rivals_for(String(session.car))
+	var player_driver := DriverLibrary.index_of(String(session.get("driver", "")))
 	var rival_slot := 0
 	for slot in total:
 		var e := Entrant.new()
 		var is_player := slot == player_slot
 		var spec: CarSpec
 		var livery: Array
+		var helmet := {}
 		if is_player:
 			spec = CarLibrary.get_spec(session.car)
-			livery = spec.liveries[int(session.livery) % spec.liveries.size()]
+			e.driver = player_driver
 			e.name = "YOU"
-			e.number = 7
 		else:
 			# Every rival drives a different car, as close to the player's pace as the roster allows.
 			spec = CarLibrary.get_spec(rival_cars[rival_slot % rival_cars.size()])
+			# Each rival is another driver, while the roster has enough of them.
+			e.driver = DriverLibrary.rival_for(player_driver, rival_slot)
 			rival_slot += 1
+		if e.driver >= 0:
+			var driver := DriverLibrary.get_driver(e.driver)
+			livery = driver.livery
+			helmet = DriverLibrary.helmet(e.driver)
+			e.number = int(driver.number)
+			if not is_player:
+				e.name = String(driver.name).to_upper()
+		else:
 			livery = spec.liveries[(slot + 1) % spec.liveries.size()]
 			e.name = names[slot % names.size()]
 			e.number = [3, 11, 22, 5, 9, 14, 27, 31][slot % 8]
@@ -183,7 +197,7 @@ func _spawn_field() -> void:
 		e.progress = e.last_s - path.length
 		var node := CarNode.new()
 		add_child(node)
-		node.setup(body, livery, e.number)
+		node.setup(body, livery, e.number, helmet)
 		node.lights_on = theme.get("night", false)
 		e.node = node
 		if not is_player or autopilot:

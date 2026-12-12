@@ -43,8 +43,9 @@ func _ready() -> void:
 	_cam.current = true
 
 
-func show_car(id: String, livery: int) -> void:
-	var key := "%s|%d" % [id, livery]
+## Shows car `id` in the colours, number and helmet of driver `driver`.
+func show_car(id: String, driver: int) -> void:
+	var key := "%s|%d" % [id, driver]
 	if key == _shown:
 		return
 	_shown = key
@@ -55,7 +56,7 @@ func show_car(id: String, livery: int) -> void:
 	body.spec = spec
 	_car = CarNode.new()
 	_pivot.add_child(_car)
-	_car.setup(body, spec.liveries[livery % spec.liveries.size()], 7)
+	_car.setup(body, DriverLibrary.livery(driver), int(DriverLibrary.get_driver(driver).number), DriverLibrary.helmet(driver))
 
 
 func _process(delta: float) -> void:

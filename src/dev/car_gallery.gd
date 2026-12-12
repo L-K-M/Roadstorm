@@ -1,6 +1,6 @@
 extends Node
 ## Contact sheets of the cars, six views each, for visual checks. Run with
-##   godot --path . --resolution 1920x1080 -- --cars[=id,id] [--livery=N] [--out=DIR] [--overview]
+##   godot --path . --resolution 1920x1080 -- --cars[=id,id] [--livery=N|--driver=N] [--out=DIR] [--overview]
 ## Without ids every playable and traffic car is rendered. One PNG per car is
 ## written to DIR/<id>.png (default: user://cars). Each view is lit from the
 ## camera's upper left, so no side is left in shadow. --overview also writes
@@ -24,6 +24,9 @@ const VIEWS := [
 
 var _ids := PackedStringArray()
 var _livery := 0
+## Driver whose livery, number and helmet the cars wear, or -1 for the
+## factory colours of each car.
+var _driver := -1
 var _out := "user://cars"
 var _overview := false
 var _vp := SubViewport.new()
@@ -41,6 +44,8 @@ func _ready() -> void:
 			_ids = PackedStringArray(a.get_slice("=", 1).split(","))
 		elif a.begins_with("--livery="):
 			_livery = int(a.get_slice("=", 1))
+		elif a.begins_with("--driver="):
+			_driver = int(a.get_slice("=", 1))
 		elif a.begins_with("--out="):
 			_out = a.get_slice("=", 1)
 		elif a == "--overview":
@@ -95,7 +100,10 @@ func _run() -> void:
 		body.spec = spec
 		var car := CarNode.new()
 		_pivot.add_child(car)
-		car.setup(body, spec.liveries[_livery % spec.liveries.size()], 7)
+		if _driver >= 0:
+			car.setup(body, DriverLibrary.livery(_driver), int(DriverLibrary.get_driver(_driver).number), DriverLibrary.helmet(_driver))
+		else:
+			car.setup(body, spec.liveries[_livery % spec.liveries.size()], 7)
 		# Pull the camera back for vehicles longer or wider than a car.
 		var reach := maxf(1.0, maxf(spec.length / 4.8, spec.width / 2.0))
 		var tris := 0

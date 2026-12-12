@@ -179,8 +179,15 @@ func _draw_board() -> void:
 		var col := UiKit.ASPHALT if e.is_player else UiKit.INK
 		var base := y + row_h * 0.72
 		UiKit.draw_text(c, Vector2(x0 + 22.0 * u, base), str(e.place), int(24 * u), col, 0, null, 0 if e.is_player else -1)
-		UiKit.draw_text(c, Vector2(x0 + 70.0 * u, base), e.name, int(24 * u), col, 0, null, 0 if e.is_player else -1)
-		UiKit.draw_text(c, Vector2(x0 + 230.0 * u, base), e.body.spec.name.to_upper(), int(18 * u), col, 0, UiKit.text_font(), 0 if e.is_player else -1)
+		# A long name goes by its short form, then shrinks, to keep clear of the car.
+		var nm := e.name
+		if UiKit.text_width(nm, int(24 * u)) > 180.0 * u and e.driver >= 0:
+			nm = DriverLibrary.short_name(e.driver).to_upper()
+		var ns := int(24 * u)
+		while ns > int(18 * u) and UiKit.text_width(nm, ns) > 180.0 * u:
+			ns -= 1
+		UiKit.draw_text(c, Vector2(x0 + 70.0 * u, base), nm, ns, col, 0, null, 0 if e.is_player else -1)
+		UiKit.draw_text(c, Vector2(x0 + 260.0 * u, base), e.body.spec.name.to_upper(), int(18 * u), col, 0, UiKit.text_font(), 0 if e.is_player else -1)
 		var t := ""
 		if e.finished:
 			if leader_time <= 0.0:
@@ -219,8 +226,12 @@ func _draw_standings(c: Control, size: Vector2, u: float) -> void:
 		var r := Rect2(x - 358 * u, y, 716 * u, 38 * u)
 		UiKit.draw_slant(c, r, UiKit.SIGNAL if row.player else UiKit.PANEL)
 		var values := [str(i + 1), row.name, str(row.place), "+" + str(row.earned), str(row.total)]
+		# The driver's name shrinks to stay inside its column.
+		var ns := int(26 * u)
+		while ns > int(20 * u) and UiKit.text_width(String(row.name), ns) > 300.0 * u:
+			ns -= 1
 		for j in columns.size():
-			UiKit.draw_text(c, Vector2(x + columns[j] * u, y + 28 * u), values[j], int(26 * u),
+			UiKit.draw_text(c, Vector2(x + columns[j] * u, y + 28 * u), values[j], ns if j == 1 else int(26 * u),
 				UiKit.ASPHALT if row.player else UiKit.INK, 2 if j > 1 else 0, null, 0 if row.player else -1)
 	var footer := "FINAL STANDINGS" if next.is_empty() else "NEXT   " + next.capitalize().to_upper()
 	UiKit.draw_text(c, Vector2(x, 571 * u), footer, int(28 * u), UiKit.INK, 1)

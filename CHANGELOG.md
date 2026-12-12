@@ -16,6 +16,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Drivers: every car is painted in the colours of the driver you pick, and
+  there are as many liveries as there are drivers. The car page has a
+  driver card, and a driver page with a portrait, race number and helmet
+  for each driver. Each helmet shows its driver's livery in miniature, in
+  the menus and in the open cars, and the seven rivals are the other
+  drivers. See docs/drivers.md.
 - Coast Run: a point-to-point drive against the clock through traffic
   across five levels of branching stages with five goals, generated in the
   background while you drive.

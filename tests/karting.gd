@@ -41,7 +41,7 @@ func run(_args: PackedStringArray) -> int:
 
 
 func _race(mode: String, karting: bool) -> RaceWorld:
-	Game.session = {"mode": mode, "track": "apogee", "car": "tempest", "livery": 0, "karting": karting,
+	Game.session = {"mode": mode, "track": "apogee", "car": "tempest", "karting": karting,
 		"manual": false, "laps": 3, "difficulty": 1, "opponents": 2}
 	var world := RaceWorld.new()
 	world.set_physics_process(false)

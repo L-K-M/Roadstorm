@@ -89,6 +89,24 @@ static func draw_text(ci: CanvasItem, pos: Vector2, text: String, size: int, col
 	return w
 
 
+## `text` split into lines that each fit `width` at `size`, breaking at
+## spaces. A word wider than the width stays on a line of its own.
+static func wrap_text(text: String, size: int, width: float, font: Font = null) -> PackedStringArray:
+	var f := font if font != null else display_font()
+	var lines := PackedStringArray()
+	var line := ""
+	for word: String in text.split(" ", false):
+		var trial := word if line.is_empty() else line + " " + word
+		if not line.is_empty() and f.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+			lines.push_back(line)
+			line = word
+		else:
+			line = trial
+	if not line.is_empty():
+		lines.push_back(line)
+	return lines
+
+
 static func text_width(text: String, size: int, font: Font = null) -> float:
 	var f := font if font != null else display_font()
 	return f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
@@ -191,6 +209,72 @@ static func _box(bg: Color, border: Color) -> StyleBoxFlat:
 	b.content_margin_top = 8.0
 	b.content_margin_bottom = 8.0
 	return b
+
+
+## Helmet shapes in a unit square: profile facing right. The shell is the
+## whole helmet, the visor its window, and the patterns the three ways a
+## driver's livery can run across the shell.
+const HELMET_SHELL := [
+	[0.22, 0.94], [0.10, 0.80], [0.05, 0.60], [0.08, 0.38], [0.20, 0.19], [0.38, 0.07],
+	[0.58, 0.04], [0.76, 0.11], [0.89, 0.26], [0.95, 0.44], [0.97, 0.60], [0.95, 0.76],
+	[0.86, 0.89], [0.66, 0.95], [0.44, 0.97],
+]
+const HELMET_VISOR := [[0.55, 0.40], [0.93, 0.43], [0.965, 0.60], [0.60, 0.62]]
+const HELMET_GLINTS := [
+	[[0.64, 0.45], [0.80, 0.465], [0.74, 0.57], [0.63, 0.575]],
+	[[0.70, 0.74], [0.88, 0.73], [0.875, 0.77], [0.70, 0.78]],
+	[[0.68, 0.82], [0.84, 0.81], [0.83, 0.85], [0.68, 0.86]],
+]
+const HELMET_TRIM := [[0.60, 0.62], [0.965, 0.60], [0.965, 0.645], [0.61, 0.665]]
+const HELMET_PATTERNS := {
+	"stripe": [
+		[0.055, 0.52], [0.085, 0.37], [0.205, 0.185], [0.38, 0.065], [0.58, 0.035], [0.765, 0.105],
+		[0.895, 0.255], [0.95, 0.43], [0.80, 0.40], [0.72, 0.27], [0.60, 0.18], [0.44, 0.17],
+		[0.30, 0.26], [0.20, 0.42], [0.17, 0.56],
+	],
+	"split": [
+		[0.52, 0.045], [0.58, 0.04], [0.76, 0.11], [0.89, 0.26], [0.95, 0.44], [0.97, 0.60],
+		[0.95, 0.76], [0.86, 0.89], [0.66, 0.95], [0.52, 0.965],
+	],
+	"band": [
+		[0.05, 0.50], [0.05, 0.66], [0.58, 0.69], [0.555, 0.40],
+	],
+}
+
+
+static func _helmet_poly(points: Array, o: Vector2, s: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p: Array in points:
+		out.push_back(o + Vector2(p[0], p[1]) * s)
+	return out
+
+
+## A racing helmet in profile, drawn to fill the square `r`. `helmet` holds
+## base, accent, trim and style (see DriverLibrary.helmet): the helmet is
+## the driver's livery in miniature, so it stands in for a colour swatch.
+static func draw_helmet(ci: CanvasItem, r: Rect2, helmet: Dictionary) -> void:
+	var s := minf(r.size.x, r.size.y)
+	var o := r.position + (r.size - Vector2(s, s)) * 0.5
+	var shell := _helmet_poly(HELMET_SHELL, o, s)
+	ci.draw_colored_polygon(shell, helmet.base)
+	var pattern: Array = HELMET_PATTERNS.get(String(helmet.style), HELMET_PATTERNS.stripe)
+	ci.draw_colored_polygon(_helmet_poly(pattern, o, s), helmet.accent)
+	ci.draw_colored_polygon(_helmet_poly(HELMET_VISOR, o, s), Color("16161e"))
+	ci.draw_colored_polygon(_helmet_poly(HELMET_GLINTS[0], o, s), Color("3a4658"))
+	ci.draw_colored_polygon(_helmet_poly(HELMET_TRIM, o, s), helmet.trim)
+	for vent: Array in [HELMET_GLINTS[1], HELMET_GLINTS[2]]:
+		ci.draw_colored_polygon(_helmet_poly(vent, o, s), Color("16161e"))
+	shell.push_back(shell[0])
+	ci.draw_polyline(shell, OUTLINE, maxf(1.5, s * 0.05), true)
+
+
+## `text` shortened with a full stop until it fits `width` at `size`.
+static func fit_text(text: String, size: int, width: float, font: Font = null) -> String:
+	var f := font if font != null else display_font()
+	var out := text
+	while out.length() > 1 and f.get_string_size(out, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+		out = out.substr(0, out.length() - 2) + "."
+	return out
 
 
 ## A menu button sized for a gamepad-first list.

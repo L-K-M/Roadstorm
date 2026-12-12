@@ -1,13 +1,22 @@
 class_name FrontEnd
 extends Node
 ## Title screen and menus over a live AI race. Pages: title, main, car
-## select, course select, the Coast Run route and options. Every page works with keyboard and
-## gamepad; ui_cancel goes back one page.
+## select, driver select, course select, the Coast Run route and options.
+## Every page works with keyboard and gamepad; ui_cancel goes back one page.
 
-enum Page { TITLE, MAIN, CAR, COURSE, COAST, OPTIONS }
+enum Page { TITLE, MAIN, CAR, DRIVER, COURSE, COAST, OPTIONS }
 
 ## The most roster chips the car page's strip shows at a readable size.
 const ROSTER_WINDOW := 17
+## The driver page's grid: at most three rows, six columns to a page.
+const DRIVER_ROWS := 3
+const DRIVER_COLS := 6
+## Ground of the driver page's panels: nearly opaque, so portraits and
+## helmets read against the race behind them.
+const DRIVER_PANEL := Color(0.07, 0.07, 0.1, 0.92)
+## Portrait side in design pixels. Portraits are drawn at this size and at
+## twice it, so a portrait belongs on a grid of this many pixels.
+const PORTRAIT := 120.0
 
 var page := Page.TITLE
 var backdrop: RaceWorld
@@ -18,7 +27,7 @@ var _time := 0.0
 var _showroom: Showroom
 var _car_ids: PackedStringArray
 var _car_index := 0
-var _livery := 0
+var _driver := 0
 var _course_index := 0
 var _cup_index := 0
 var _pager: HBoxContainer
@@ -36,15 +45,22 @@ var _laps_button: Button
 var _rivals_button: Button
 var _course_back: Button
 var _clock_button: Button
-## Where the car page drew its colour swatches, roster chips and gearbox line,
-## for clicks.
-var _swatch_rects: Array[Rect2] = []
+## Where the car page drew its driver card and gearbox line, for clicks.
+var _driver_rect := Rect2()
 ## One slot per car; cars outside the strip's window have an empty rect.
 var _roster_rects: Array[Rect2] = []
 var _roster_lo := 0
 var _roster_hi := 0
 var _roster_prev := Rect2()
 var _roster_next := Rect2()
+## Driver page: the highlighted driver, and one slot per driver; drivers
+## outside the window have an empty rect.
+var _driver_focus := 0
+var _driver_rects: Array[Rect2] = []
+var _driver_lo := 0
+var _driver_hi := 0
+var _driver_prev := Rect2()
+var _driver_next := Rect2()
 var _gearbox_rect := Rect2()
 var _sfx: MenuSfx
 var _maps := {}
@@ -53,7 +69,7 @@ var _maps := {}
 func _ready() -> void:
 	_car_ids = CarLibrary.ids()
 	_car_index = maxi(_car_ids.find(String(Game.settings.car)), 0)
-	_livery = int(Game.settings.livery)
+	_driver = DriverLibrary.index_of(String(Game.settings.driver))
 	_manual = bool(Game.settings.manual)
 	_difficulty = int(Game.settings.difficulty)
 	_karting = Game.settings.karting
@@ -65,7 +81,7 @@ func _ready() -> void:
 			_cup_index = i
 			_course_index = tracks.find(attract_track)
 			break
-	Game.session = {"mode": "circuit", "track": attract_track, "car": _car_ids[_car_index], "livery": 0,
+	Game.session = {"mode": "circuit", "track": attract_track, "car": _car_ids[_car_index], "driver": DriverLibrary.ids()[_driver],
 		"manual": false, "laps": 99, "difficulty": 2, "opponents": 7}
 	backdrop = RaceWorld.new()
 	backdrop.attract = true
@@ -88,6 +104,7 @@ func _ready() -> void:
 	_ui.add_child(_draw)
 	_build_main()
 	_build_car()
+	_build_driver()
 	_build_course()
 	_build_coast()
 	_build_options()
@@ -115,16 +132,36 @@ func _unhandled_input(event: InputEvent) -> void:
 			_page_cup(-1 if event.is_action_pressed("ui_left") else 1)
 			get_viewport().set_input_as_handled()
 			return
+	if page == Page.DRIVER:
+		if event.is_action_pressed("ui_left", true):
+			_focus_driver(-1)
+		elif event.is_action_pressed("ui_right", true):
+			_focus_driver(1)
+		elif event.is_action_pressed("ui_up"):
+			_focus_driver(-_driver_columns())
+		elif event.is_action_pressed("ui_down"):
+			_focus_driver(_driver_columns())
+		elif event.is_action_pressed("ui_accept"):
+			_choose_driver()
+		elif event is InputEventMouseMotion:
+			_hover_driver(event)
+			return
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if not _click_driver_page(event):
+				return
+		else:
+			return
+		get_viewport().set_input_as_handled()
+		return
 	if page == Page.CAR:
 		# Echo counts here: holding the key or stick runs through the roster.
 		if event.is_action_pressed("ui_left", true):
 			_cycle_car(-1)
 		elif event.is_action_pressed("ui_right", true):
 			_cycle_car(1)
-		elif event.is_action_pressed("ui_up"):
-			_cycle_livery(-1)
-		elif event.is_action_pressed("ui_down"):
-			_cycle_livery(1)
+		elif event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
+			_sfx.play("confirm")
+			_show(Page.DRIVER)
 		elif event.is_action_pressed("gear_up") or event.is_action_pressed("gear_down") or event.is_action_pressed("camera"):
 			_manual = not _manual
 			_sfx.play("move")
@@ -146,6 +183,8 @@ func _go_back() -> void:
 			_show(Page.TITLE)
 		Page.CAR:
 			_show(Page.MAIN)
+		Page.DRIVER:
+			_show(Page.CAR)
 		Page.COURSE, Page.COAST:
 			_show(Page.CAR)
 		Page.OPTIONS:
@@ -164,7 +203,9 @@ func _show(p: int) -> void:
 			(_pages[Page.MAIN].get_meta("first") as Button).grab_focus()
 		Page.CAR:
 			_ensure_showroom()
-			_showroom.show_car(_car_ids[_car_index], _livery)
+			_showroom.show_car(_car_ids[_car_index], _driver)
+		Page.DRIVER:
+			_driver_focus = _driver
 		Page.COURSE:
 			# A time trial is always three laps alone.
 			var trial := _mode == "time_trial"
@@ -244,7 +285,15 @@ func _build_car() -> void:
 	_car_page_button(pg, "BACK", Vector2(1.0, 1.0), 180.0, _go_back, 60.0 + 300.0 + 20.0)
 
 
-## `inset`: for the bottom-right row, the gap from the right edge, pixels.
+func _build_driver() -> void:
+	var pg := _page()
+	_pages[Page.DRIVER] = pg
+	# Mouse only: keyboard and gamepad drive this page through the actions
+	# in _unhandled_input, so this button never takes focus.
+	_car_page_button(pg, "BACK", Vector2(0.0, 1.0), 180.0, _go_back)
+
+
+## `inset`: for the bottom row, the gap from the nearer side edge, pixels.
 func _car_page_button(pg: Control, text: String, anchor: Vector2, width: float, action: Callable, inset := 60.0) -> void:
 	var b := UiKit.button(text, width)
 	b.focus_mode = Control.FOCUS_NONE
@@ -254,10 +303,11 @@ func _car_page_button(pg: Control, text: String, anchor: Vector2, width: float, 
 	b.anchor_top = anchor.y
 	b.anchor_bottom = anchor.y
 	var h := b.custom_minimum_size.y
-	if anchor.x >= 1.0:
-		# Bottom-right corner, clear of the controls hint.
-		b.offset_left = -width - inset
-		b.offset_right = -inset
+	if anchor.x >= 1.0 or anchor.x <= 0.0:
+		# Bottom corner, clear of the controls hint.
+		var left := inset if anchor.x <= 0.0 else -width - inset
+		b.offset_left = left
+		b.offset_right = left + width
 		b.offset_top = -h - 84.0
 		b.offset_bottom = -84.0
 	else:
@@ -291,12 +341,10 @@ func _click_car_page(event: InputEventMouseButton) -> bool:
 		if _roster_rects[i].has_point(at) and i != _car_index:
 			_jump_to_car(i)
 			return true
-	for i in _swatch_rects.size():
-		if _swatch_rects[i].has_point(at):
-			_livery = i
-			_sfx.play("move")
-			_showroom.show_car(_car_ids[_car_index], _livery)
-			return true
+	if _driver_rect.has_point(at):
+		_sfx.play("confirm")
+		_show(Page.DRIVER)
+		return true
 	if _gearbox_rect.has_point(at):
 		_manual = not _manual
 		_sfx.play("move")
@@ -393,7 +441,7 @@ func _start_race() -> void:
 	_sfx.play("start")
 	var track: String = TrackLibrary.CUPS[_cup_index].tracks[0 if _mode == "cup" else _course_index]
 	Game.settings.car = _car_ids[_car_index]
-	Game.settings.livery = _livery
+	Game.settings.driver = DriverLibrary.ids()[_driver]
 	Game.settings.manual = _manual
 	Game.settings.track = track
 	if _mode != "time_trial":
@@ -402,7 +450,7 @@ func _start_race() -> void:
 	Game.save_settings()
 	var trial := _mode == "time_trial"
 	Game.session = {
-		"mode": _mode, "track": track, "car": _car_ids[_car_index], "livery": _livery,
+		"mode": _mode, "track": track, "car": _car_ids[_car_index], "driver": DriverLibrary.ids()[_driver],
 		"manual": _manual, "laps": _laps if _mode == "circuit" else 3, "difficulty": _difficulty,
 		"opponents": 0 if trial else 7, "karting": _karting and not trial,
 	}
@@ -434,12 +482,12 @@ func _build_coast() -> void:
 func _start_coast() -> void:
 	_sfx.play("start")
 	Game.settings.car = _car_ids[_car_index]
-	Game.settings.livery = _livery
+	Game.settings.driver = DriverLibrary.ids()[_driver]
 	Game.settings.manual = _manual
 	Game.settings.difficulty = _difficulty
 	Game.save_settings()
 	Game.session = {
-		"mode": "coast", "track": "coast", "car": _car_ids[_car_index], "livery": _livery,
+		"mode": "coast", "track": "coast", "car": _car_ids[_car_index], "driver": DriverLibrary.ids()[_driver],
 		"manual": _manual, "laps": 1, "difficulty": _difficulty, "opponents": 0,
 	}
 	Game.goto("coast")
@@ -528,19 +576,65 @@ func _cycle_car(d: int) -> void:
 	_jump_to_car(posmod(_car_index + d, _car_ids.size()))
 
 
-## Shows car `i` in its first colour. The roster strip's window follows.
+## Shows car `i` in the selected driver's colours. The roster strip's
+## window follows.
 func _jump_to_car(i: int) -> void:
 	_car_index = i
-	_livery = 0
 	_sfx.play("move")
-	_showroom.show_car(_car_ids[_car_index], _livery)
+	_showroom.show_car(_car_ids[_car_index], _driver)
 
 
-func _cycle_livery(d: int) -> void:
-	var spec := CarLibrary.get_spec(_car_ids[_car_index])
-	_livery = posmod(_livery + d, spec.liveries.size())
+## Rows of the driver grid: one for a handful of drivers, three for a crowd.
+func _driver_rows() -> int:
+	var n := DriverLibrary.count()
+	return 1 if n <= 6 else (2 if n <= 12 else DRIVER_ROWS)
+
+
+func _driver_columns() -> int:
+	return int(ceil(float(DriverLibrary.count()) / float(_driver_rows())))
+
+
+## Moves the highlight by `d` drivers: one step left or right, wrapping
+## around, or a whole column up or down, stopping at the ends.
+func _focus_driver(d: int) -> void:
+	var n := DriverLibrary.count()
+	if absi(d) == 1:
+		_driver_focus = posmod(_driver_focus + d, n)
+	else:
+		_driver_focus = clampi(_driver_focus + d, 0, n - 1)
 	_sfx.play("move")
-	_showroom.show_car(_car_ids[_car_index], _livery)
+
+
+func _choose_driver() -> void:
+	_driver = _driver_focus
+	_sfx.play("confirm")
+	_show(Page.CAR)
+
+
+func _click_driver_page(event: InputEventMouseButton) -> bool:
+	var at := (_draw.make_input_local(event) as InputEventMouseButton).position
+	if _driver_next.has_point(at) and _driver_hi < _driver_columns():
+		_driver_focus = _driver_hi
+		_sfx.play("move")
+		return true
+	if _driver_prev.has_point(at) and _driver_lo > 0:
+		_driver_focus = _driver_lo - 1
+		_sfx.play("move")
+		return true
+	for i in _driver_rects.size():
+		if _driver_rects[i].has_point(at):
+			_driver_focus = i
+			_choose_driver()
+			return true
+	return false
+
+
+func _hover_driver(event: InputEventMouseMotion) -> void:
+	var at := (_draw.make_input_local(event) as InputEventMouseMotion).position
+	for i in _driver_rects.size():
+		if _driver_rects[i].has_point(at) and i != _driver_focus:
+			_driver_focus = i
+			return
 
 
 # --- Drawing -----------------------------------------------------------------
@@ -548,6 +642,9 @@ func _cycle_livery(d: int) -> void:
 func _on_draw() -> void:
 	var c := _draw
 	var size := c.size
+	# Portraits keep hard edges in arcade pixels mode and are smooth
+	# otherwise; both sample the mip that matches the drawn size.
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS if Game.pixels_on() else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var u := UiKit.draw_scale(size)
 	match page:
 		Page.TITLE:
@@ -558,6 +655,8 @@ func _on_draw() -> void:
 			_draw_logo(c, Vector2(80.0 * u + 330.0 * u, 150.0 * u), u * 0.8, false)
 		Page.CAR:
 			_draw_car_page(c, size, u)
+		Page.DRIVER:
+			_draw_driver_page(c, size, u)
 		Page.COURSE:
 			if _rules_button.has_focus():
 				var info := "Collect and use items" if _karting else "Race without items"
@@ -598,7 +697,8 @@ func _draw_car_page(c: Control, size: Vector2, u: float) -> void:
 	_draw_header(c, u, "SELECT CAR")
 	var spec := CarLibrary.get_spec(_car_ids[_car_index])
 	var x := 70.0 * u
-	var y := size.y * 0.36
+	_draw_driver_card(c, Vector2(x, 128.0 * u), u)
+	var y := size.y * 0.44
 	UiKit.draw_text(c, Vector2(x, y), spec.name.to_upper(), int(56 * u), UiKit.INK)
 	UiKit.draw_text(c, Vector2(x, y + 36.0 * u), spec.blurb, int(20 * u), UiKit.INK, 0, UiKit.text_font())
 	var stats := [["SPEED", spec.stat_speed], ["ACCEL", spec.stat_accel], ["GRIP", spec.stat_grip], ["DRIFT", spec.stat_drift]]
@@ -617,22 +717,120 @@ func _draw_car_page(c: Control, size: Vector2, u: float) -> void:
 	UiKit.draw_text(c, Vector2(x, sy + 62.0 * u), trans, int(22 * u), UiKit.SIGNAL if _manual else UiKit.INK)
 	_gearbox_rect = Rect2(Vector2(x, sy + 38.0 * u), Vector2(UiKit.text_width(trans, int(22 * u)), 30.0 * u))
 	_draw_roster(c, size, u)
-	var hint := "LEFT/RIGHT CAR    UP/DOWN COLOUR    Q/E GEARBOX    ENTER CHOOSE"
+	var hint := "LEFT/RIGHT CAR    UP/DOWN DRIVER    Q/E GEARBOX    ENTER CHOOSE"
 	if not Input.get_connected_joypads().is_empty():
-		hint = "D-PAD CAR / COLOUR    LB/RB GEARBOX    A CHOOSE    B BACK"
+		hint = "D-PAD CAR / DRIVER    LB/RB GEARBOX    A CHOOSE    B BACK"
 	UiKit.draw_text(c, Vector2(size.x * 0.5, size.y - 30.0 * u), hint, int(18 * u), UiKit.INK, 1, UiKit.text_font())
-	# Colour swatches.
-	var sw_x := x
-	var sw_y := sy + 90.0 * u
-	_swatch_rects.clear()
-	for i in spec.liveries.size():
-		var liv: Array = spec.liveries[i]
-		var r := Rect2(Vector2(sw_x + float(i) * 56.0 * u, sw_y), Vector2(44.0 * u, 28.0 * u))
-		_swatch_rects.push_back(r.grow(4.0 * u))
-		UiKit.draw_slant(c, r, liv[0], 0.3)
-		UiKit.draw_slant(c, Rect2(r.position + Vector2(0.0, r.size.y * 0.62), Vector2(r.size.x, r.size.y * 0.38)), liv[1], 0.3)
-		if i == _livery:
-			UiKit.draw_slant_outline(c, r.grow(4.0 * u), UiKit.SIGNAL, 3.0 * u, 0.3)
+
+
+## The car page's driver card: portrait, name, number and helmet. A click,
+## or up or down, opens the driver page.
+func _draw_driver_card(c: Control, at: Vector2, u: float) -> void:
+	var d := DriverLibrary.get_driver(_driver)
+	var card := Rect2(at - Vector2(12.0, 8.0) * u, Vector2(452.0, PORTRAIT + 16.0) * u)
+	UiKit.draw_slant(c, card, UiKit.PANEL, 0.08)
+	_draw_portrait(c, Rect2(at, Vector2(PORTRAIT, PORTRAIT) * u), _driver)
+	var tx := at.x + (PORTRAIT + 20.0) * u
+	var room := card.end.x - tx - 20.0 * u
+	UiKit.draw_text(c, Vector2(tx, at.y + 26.0 * u), "DRIVER", int(20 * u), UiKit.DIM)
+	var name := String(d.name).to_upper()
+	var fs := int(40 * u)
+	while fs > int(18 * u) and UiKit.text_width(name, fs) > room:
+		fs -= 1
+	UiKit.draw_text(c, Vector2(tx, at.y + 72.0 * u), UiKit.fit_text(name, fs, room), fs, UiKit.INK)
+	UiKit.draw_helmet(c, Rect2(Vector2(tx, at.y + 82.0 * u), Vector2(40.0, 40.0) * u), DriverLibrary.helmet(_driver))
+	UiKit.draw_text(c, Vector2(tx + 50.0 * u, at.y + 112.0 * u), "No. %d" % int(d.number), int(22 * u), UiKit.INK)
+	_driver_rect = card
+
+
+## A driver's portrait, or the helmet on a plain ground for a driver
+## without one.
+func _draw_portrait(c: Control, r: Rect2, i: int) -> void:
+	var tex := DriverLibrary.portrait(i)
+	if tex != null:
+		c.draw_texture_rect(tex, r, false)
+		return
+	UiKit.draw_slant(c, r, Color(UiKit.ASPHALT, 0.9), 0.0)
+	UiKit.draw_helmet(c, r.grow(-r.size.x * 0.14), DriverLibrary.helmet(i))
+
+
+## The driver page: the highlighted driver large on the left, every driver
+## as a tile on the right. With more columns than fit, the grid shows a
+## window that follows the highlight, with an arrow at each end.
+func _draw_driver_page(c: Control, size: Vector2, u: float) -> void:
+	_draw_header(c, u, "SELECT DRIVER")
+	var n := DriverLibrary.count()
+	var rows := _driver_rows()
+	var cols := _driver_columns()
+	var shown := mini(cols, DRIVER_COLS)
+	_driver_lo = clampi(_driver_focus % cols - shown / 2, 0, cols - shown)
+	_driver_hi = _driver_lo + shown
+	var tile := PORTRAIT * u
+	var pitch := (PORTRAIT + 16.0) * u
+	var label := 30.0 * u
+	var arrow := 24.0 * u if shown < cols else 0.0
+	var grid_w := float(shown) * pitch - 16.0 * u
+	var room := size.x - 440.0 * u
+	var grid := Rect2(Vector2(380.0 * u + arrow + maxf((room - grid_w) * 0.5, 0.0), 150.0 * u), Vector2(grid_w, float(rows) * (tile + label) + 16.0 * u))
+	UiKit.draw_slant(c, Rect2(grid.position - Vector2(arrow + 26.0 * u, 22.0 * u), grid.size + Vector2(arrow * 2.0 + 52.0 * u, 44.0 * u)), DRIVER_PANEL, 0.05)
+	_driver_rects.resize(n)
+	_driver_rects.fill(Rect2())
+	for i in n:
+		var col := i % cols
+		if col < _driver_lo or col >= _driver_hi:
+			continue
+		var r := Rect2(grid.position + Vector2(float(col - _driver_lo) * pitch, float(i / cols) * (tile + label)), Vector2(tile, tile))
+		_driver_rects[i] = r.grow(3.0 * u)
+		_draw_portrait(c, r, i)
+		if i == _driver_focus:
+			UiKit.draw_slant_outline(c, r.grow(5.0 * u), UiKit.SIGNAL, 3.0 * u, 0.0)
+		var name := String(DriverLibrary.get_driver(i).name).to_upper()
+		var ts := int(14 * u)
+		while ts > int(11 * u) and UiKit.text_width(name, ts, UiKit.text_font()) > tile:
+			ts -= 1
+		if UiKit.text_width(name, ts, UiKit.text_font()) > tile:
+			# Too long for a tile at any size: the short form of the name.
+			name = DriverLibrary.short_name(i).to_upper()
+			ts = int(14 * u)
+			while ts > int(11 * u) and UiKit.text_width(name, ts, UiKit.text_font()) > tile:
+				ts -= 1
+		UiKit.draw_text(c, Vector2(r.get_center().x, r.end.y + 22.0 * u), UiKit.fit_text(name, ts, tile, UiKit.text_font()), ts,
+			UiKit.SIGNAL if i == _driver_focus else UiKit.INK, 1, UiKit.text_font())
+		if i == _driver:
+			# The driver at the wheel.
+			UiKit.draw_slant(c, Rect2(Vector2(r.position.x, r.end.y + 27.0 * u), Vector2(tile, 3.0 * u)), UiKit.KERB, 0.0)
+	_driver_prev = Rect2()
+	_driver_next = Rect2()
+	if arrow > 0.0:
+		_driver_prev = Rect2(Vector2(grid.position.x - arrow - 8.0 * u, grid.position.y), Vector2(arrow, grid.size.y))
+		_driver_next = Rect2(Vector2(grid.end.x + 8.0 * u, grid.position.y), Vector2(arrow, grid.size.y))
+		var mid := grid.get_center().y
+		UiKit.draw_text(c, Vector2(_driver_prev.get_center().x, mid + 8.0 * u), "<", int(24 * u), UiKit.SIGNAL if _driver_lo > 0 else UiKit.DIM, 1)
+		UiKit.draw_text(c, Vector2(_driver_next.get_center().x, mid + 8.0 * u), ">", int(24 * u), UiKit.SIGNAL if _driver_hi < cols else UiKit.DIM, 1)
+	# The highlighted driver, large.
+	var focus := DriverLibrary.get_driver(_driver_focus)
+	var fname := String(focus.name).to_upper()
+	var fs := int(40 * u)
+	while fs > int(24 * u) and UiKit.text_width(fname, fs) > 260.0 * u:
+		fs -= 1
+	# A long name takes a second line, and the panel grows to hold it.
+	var lines := UiKit.wrap_text(fname, fs, 260.0 * u)
+	if lines.size() > 2:
+		lines = PackedStringArray([lines[0], " ".join(lines.slice(1))])
+	var step := float(fs) * 1.15
+	var drop := float(lines.size() - 1) * step
+	UiKit.draw_slant(c, Rect2(Vector2(50.0 * u, 128.0 * u), Vector2(300.0 * u, 410.0 * u + drop)), DRIVER_PANEL, 0.05)
+	_draw_portrait(c, Rect2(Vector2(70.0 * u, 150.0 * u), Vector2(PORTRAIT, PORTRAIT) * 2.0 * u), _driver_focus)
+	for k in lines.size():
+		UiKit.draw_text(c, Vector2(70.0 * u, 436.0 * u + float(k) * step), UiKit.fit_text(lines[k], fs, 260.0 * u), fs, UiKit.INK)
+	UiKit.draw_helmet(c, Rect2(Vector2(70.0 * u, 456.0 * u + drop), Vector2(56.0, 56.0) * u), DriverLibrary.helmet(_driver_focus))
+	UiKit.draw_text(c, Vector2(138.0 * u, 494.0 * u + drop), "No. %d" % int(focus.number), int(30 * u), UiKit.INK)
+	if _driver_focus == _driver:
+		UiKit.draw_text(c, Vector2(70.0 * u, 528.0 * u + drop), "AT THE WHEEL", int(18 * u), UiKit.SIGNAL)
+	var hint := "ARROWS DRIVER    ENTER CHOOSE    ESC BACK"
+	if not Input.get_connected_joypads().is_empty():
+		hint = "D-PAD DRIVER    A CHOOSE    B BACK"
+	UiKit.draw_text(c, Vector2(size.x * 0.5, size.y - 30.0 * u), hint, int(18 * u), UiKit.INK, 1, UiKit.text_font())
 
 
 ## Chips for the cars along the top right, in the first colour scheme of each,
