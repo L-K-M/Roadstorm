@@ -106,8 +106,7 @@ static func models() -> Dictionary:
 			"sections": ["nose", "hood", "windshield", "roof", "fastback", "deck"],
 			"wheels": [[-1.21, 0.69], [1.26, 0.69]],
 			"wheel_r": 0.295, "wheel_w": 0.19, "wheel_style": "steelie", "wheel_color": Color("c4c8ce"),
-			# Tiny positive stripe_w keeps c.stripe from livery[1] without drawing a top stripe.
-			"stripe_w": 0.0000001,
+			"stripe_w": 0.0,
 			"door_z": 0.36,
 			"extra": _sizzle_extra,
 			"parts": [

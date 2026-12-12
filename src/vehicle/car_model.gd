@@ -22,7 +22,8 @@ extends RefCounted
 ##   parts         [Dictionary]                   detail parts, see _build_part
 ##   tail          tail lamp style, see build_lamps
 ##   lower         colour of the sills: a Color, "stripe" or absent
-##   stripe_w      width of the top stripe (0 for none)
+##   stripe_w      width of the top stripe (0 for none); the stripe colour
+##                 stays the livery's for parts that ask for it
 ##   number        where the top number goes: roof, hood, deck or none
 ##   plain         no numbers or stripes (traffic)
 ##   bare          none of the default lamps, grille, tail panel or exhausts
@@ -244,7 +245,7 @@ static func build_body(model: String, livery: Array, number: int) -> MeshBuilder
 static func _colors(m: Dictionary, livery: Array) -> Dictionary:
 	var body: Color = livery[0]
 	var stripe := body
-	if not m.get("plain", false) and float(m.get("stripe_w", STRIPE_W)) > 0.0:
+	if not m.get("plain", false):
 		stripe = livery[1]
 	var lower := body.darkened(0.06)
 	var lower_key: Variant = m.get("lower", null)
@@ -410,6 +411,12 @@ static func _build_part(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictio
 		"fender_tubes": _fender_tubes(mb, m, c, p)
 		_:
 			push_error("CarModel: unknown part %s" % p.t)
+
+
+## A part colour: a Color, or the name of one of the shared colours
+## (body, stripe, lower, glass, dark, interior, chrome, lamp).
+static func _color(c: Dictionary, v: Variant) -> Color:
+	return v if v is Color else c.get(String(v), c.body)
 
 
 ## Point on a side view (z, y) at `x`.
@@ -686,11 +693,18 @@ static func _hood_vents(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictio
 		var zb := za + dz * 0.55
 		var ra := _ring_at(rings, za)
 		var rb := _ring_at(rings, zb)
+		if absf(x) >= w * 0.5:
+			# Wholly on one side of the centre line: one slat.
+			var xa := x - w * 0.5
+			var xb := x + w * 0.5
+			mb.quad(Vector3(xa, _top_y(ra, xa) + 0.01, za), Vector3(xb, _top_y(ra, xb) + 0.01, za),
+				Vector3(xb, _top_y(rb, xb) + 0.01, zb), Vector3(xa, _top_y(rb, xa) + 0.01, zb), c.dark)
+			continue
+		# Across the crown: two halves that meet on the centre line.
 		for side: float in [-1.0, 1.0]:
-			var xa := x + side * w * 0.5
-			var xm := x if absf(x) < w * 0.5 else xa
-			mb.quad(Vector3(xa, _top_y(ra, xa) + 0.01, za), Vector3(xm, _top_y(ra, xm) + 0.01, za),
-				Vector3(xm, _top_y(rb, xm) + 0.01, zb), Vector3(xa, _top_y(rb, xa) + 0.01, zb), c.dark)
+			var xe := x + side * w * 0.5
+			mb.quad(Vector3(xe, _top_y(ra, xe) + 0.01, za), Vector3(0.0, _top_y(ra, 0.0) + 0.01, za),
+				Vector3(0.0, _top_y(rb, 0.0) + 0.01, zb), Vector3(xe, _top_y(rb, xe) + 0.01, zb), c.dark)
 
 
 ## A dark triangular duct on the bonnet, apex forward at (x, z).
@@ -801,7 +815,7 @@ static func _side_stripe(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dicti
 	var z1 := float(p.get("z1", float(rings[rings.size() - 1][0]) - 0.3))
 	var y0 := float(p.get("y0", 0.3))
 	var y1 := float(p.get("y1", 0.4))
-	var col: Color = p.get("color", c.stripe)
+	var col := _color(c, p.get("color", "stripe"))
 	for side: float in [-1.0, 1.0]:
 		_side_quad(mb, rings, side, z0, z1, y0, y1, 0.01, col)
 
@@ -851,7 +865,7 @@ static func _wing(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) 
 	var z := float(p.get("z", zr - 0.15))
 	var ring := _ring_at(rings, z)
 	var half := float(p.get("half", float(ring[7])))
-	var col: Color = p.get("color", c.stripe)
+	var col := _color(c, p.get("color", "stripe"))
 	var body: Color = c.body
 	var style := String(p.get("style", "gt"))
 	match style:
@@ -1071,7 +1085,9 @@ static func _numbers(mb: MeshBuilder, m: Dictionary, c: Dictionary, number: int)
 		var origin := Vector3(0.0, (float(ra[9]) + float(rb[9])) * 0.5, zc) + nrm * 0.012
 		_number_top(mb, origin, u, v, radius, number, disc, digit)
 	# Door numbers, behind the front wheel.
-	var cowl := maxi(sections.find("windshield"), mini(3, sections.size() - 1))
+	var cowl := sections.find("windshield")
+	if cowl < 0:
+		cowl = mini(3, sections.size() - 1)
 	var door_z := float(rings[cowl][0]) + float(m.get("door_z", 0.55))
 	var door := _ring_at(rings, door_z)
 	var door_x := float(door[3]) + 0.012

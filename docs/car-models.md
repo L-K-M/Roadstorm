@@ -24,7 +24,8 @@ godot --path . --resolution 1280x720 -- --cars=id1,id2 --out=/some/dir
 writes one contact sheet per car, six views each (front three-quarter, side,
 rear three-quarter, front, rear, top), lit from the camera. `--cars` alone
 renders every car; `--livery=N` picks another colour scheme. The ground is a
-one-metre checker.
+one-metre checker. `--overview` adds `side.png` and `rear.png`, the side and
+rear three-quarter view of every car in one grid, in menu order.
 
 ## Frame and sizes
 
@@ -83,7 +84,7 @@ fenders; above it makes a crowned bonnet or roof.
 | `parts` | Detail parts, see below |
 | `tail` | Tail lamp style: `rect`, `bar`, `round`, `quad`, `tall` |
 | `lower` | Colour of the sills and lower body: a Color, `"stripe"`, or absent |
-| `stripe_w` | Width of the top stripe (0.2 by default, 0 for none) |
+| `stripe_w` | Width of the top stripe (0.2 by default, 0 for none). The stripe colour stays the livery's for parts that ask for it |
 | `number` | Where the top number goes: `roof`, `hood`, `deck` or `none` |
 | `door_z` | How far behind the windscreen base the door numbers sit (0.55) |
 | `plain` | No numbers or stripes (traffic) |
@@ -138,7 +139,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 | `wing` | `style` `gt`, `hoop`, `box`, `ducktail`, `whale`, `roof`; `z`, `y`, `half`, `chord`, `plate`, `l`, `h`, `color` | Spoilers and wings |
 | `louvers` | `z0`, `z1`, `n`, `inset`, `lift`, `color` | Shingled slats over the rear window or engine cover |
 | `roof_scoop` | `z`, `l`, `w`, `h`, `opening`, `color` | A wedge on the roof |
-| `exhaust` | `style` `dual`, `quad`, `center`, `side`; `x`, `y`, `r` | Exhaust tips under the tail |
+| `exhaust` | `style` `dual`, `quad`, `center`, `side` (at the tail's corners); `x`, `y`, `r` | Exhaust tips under the tail |
 | `rear_grille` | `w`, `y0`, `y1`, `n`, `color`, `slat_color`, `z` | The panel across the tail |
 | `cockpit` | `style` `race` or `touring`; `screen`, `rake`, `seat_z`, `frame`, `seat` | Windscreen and seats of an open car |
 
@@ -147,6 +148,11 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 A livery is `[body, stripe, number disc, number digit]`. The stripe colours
 the band along the bonnet, roof and boot; `lower: "stripe"` paints the sills
 with it too.
+
+A part colour is a Color or the name of a shared colour: `body`, `stripe`,
+`lower`, `glass`, `dark`, `interior`, `chrome` or `lamp`. A wing or side
+stripe takes `stripe` by default, so on a car without a top stripe
+(`stripe_w: 0`) give it `"color": "body"` to keep it in the paint.
 
 A spec in `specs()` is a car definition for `CarSpec`: `id`, `name`, `model`,
 `blurb`, `liveries`, the menu stats (`stat_speed`, `stat_accel`,
