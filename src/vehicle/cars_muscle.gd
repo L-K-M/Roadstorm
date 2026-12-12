@@ -147,6 +147,35 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "quad", "x": 0.38, "y": 0.26, "r": 0.04},
 			],
 		},
+		"mamba": {
+			"rings": [
+				[-2.24, 0.72, 0.22, 0.80, 0.36, 0.78, 0.50, 0.68, 0.54, 0.55],
+				[-1.92, 0.88, 0.20, 0.94, 0.42, 0.92, 0.62, 0.80, 0.68, 0.70],
+				[-1.24, 0.92, 0.19, 0.97, 0.46, 0.95, 0.72, 0.82, 0.78, 0.80],
+				[-0.22, 0.92, 0.19, 0.97, 0.48, 0.95, 0.78, 0.82, 0.82, 0.82],
+				[0.92, 0.92, 0.20, 0.98, 0.50, 0.96, 0.82, 0.82, 0.82, 0.82],
+				[1.45, 0.93, 0.22, 0.98, 0.52, 0.95, 0.84, 0.82, 0.88, 0.90],
+				[2.20, 0.84, 0.28, 0.90, 0.52, 0.86, 0.80, 0.76, 0.84, 0.85],
+			],
+			"sections": ["nose", "hood", "hood", "cockpit", "deck", "deck"],
+			"wheels": [[-1.24, 0.84], [1.20, 0.86]],
+			"wheel_r": 0.34, "wheel_w": 0.30, "wheel_style": "star", "wheel_spokes": 5,
+			"wheel_color": Color("d8dce2"),
+			"stripe_w": 0.0,
+			"bare": true,
+			"tail": "rect",
+			"extra": _mamba_extra,
+			"parts": [
+				{"t": "arches", "lip": 0.045, "out": 0.02},
+				{"t": "lamps", "style": "rect", "x": 0.74, "w": 0.26, "h": 0.09, "y": 0.48},
+				{"t": "grille", "style": "slot", "w": 0.42, "y0": 0.24, "y1": 0.36},
+				{"t": "hood_vents", "z0": -1.45, "z1": -0.85, "x": 0.0, "w": 0.62, "n": 3},
+				{"t": "cockpit", "style": "race", "screen": 0.28, "rake": 0.28},
+				{"t": "side_pipes", "z0": -0.82, "z1": 0.82, "y": 0.22, "r": 0.055},
+				{"t": "mirrors", "z": -0.14, "y": 0.84, "x": 0.96},
+				{"t": "rear_grille", "w": 0.74, "y0": 0.54, "y1": 0.74},
+			],
+		},
 	}
 
 
@@ -160,6 +189,14 @@ static func _thresher_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> vo
 		var xb := side * float(rb[7])
 		mb.quad(Vector3(0.0, float(ra[9]) + 0.012, z0), Vector3(xa, float(ra[8]) + 0.012, z0),
 			Vector3(xb, float(rb[8]) + 0.012, z1), Vector3(0.0, float(rb[9]) + 0.012, z1), c.dark)
+
+
+static func _mamba_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
+	var hoop_z := 1.00
+	var col: Color = c.body
+	for side: float in [-1.0, 1.0]:
+		mb.box(Vector3(side * 0.76, 1.00, hoop_z), Vector3(0.10, 0.38, 0.16), col, col.lightened(0.1), false)
+	mb.box(Vector3(0.0, 1.18, hoop_z), Vector3(1.62, 0.10, 0.16), col, col.lightened(0.12), false)
 
 
 static func specs() -> Array:
@@ -237,6 +274,21 @@ static func specs() -> Array:
 				[Color("e8e3d6"), Color("a82e30"), Color("a82e30"), Color("f4f1ea")],
 				[Color("20595c"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("9e2629"), Color("22252a"), Color("f4f1ea"), Color("1a1a1a")],
+			],
+		},
+		{
+			"id": "mamba", "name": "Mamba", "model": "mamba",
+			"blurb": "Wide open roadster. Huge torque, wide tyres and a wild rear end.",
+			"top_speed": 84.0, "accel": 10.6, "accel_curve": 1.75, "grip": 20.4,
+			"drift_grip": 0.79, "drift_angle": 28.0, "drift_carry": 0.7, "yaw_response": 10.2,
+			"wheelbase": 2.44, "mass": 1500.0, "gears": 6,
+			"stat_speed": 5, "stat_accel": 4, "stat_grip": 1, "stat_drift": 5,
+			"engine_kind": "v8", "engine_pitch": 0.65,
+			"liveries": [
+				[Color("d9a826"), Color("22252a"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("23523b"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("c45424"), Color("22252a"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("4d2842"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
 			],
 		},
 	]
