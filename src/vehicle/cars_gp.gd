@@ -55,7 +55,6 @@ static func models() -> Dictionary:
 			"parts": [
 				{"t": "lamps", "style": "round", "x": 0.16, "y": 0.36, "r": 0.05, "depth": 0.03, "rim": "body"},
 				{"t": "grille", "style": "oval", "w": 0.18, "y0": 0.18, "y1": 0.30},
-				{"t": "skirt", "axle": 0, "y": 0.16, "round": 0.04, "top": 0.52, "z0": -1.79, "z1": -0.56, "n": 5},
 				{"t": "skirt", "axle": 1, "y": 0.16, "round": 0.04, "top": 0.52, "z0": 0.56, "z1": 1.79, "n": 5},
 				{"t": "exhaust", "style": "dual", "x": 0.16, "y": 0.26, "r": 0.04},
 			],

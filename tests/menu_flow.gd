@@ -37,7 +37,8 @@ func run(_args: PackedStringArray) -> int:
 	failures += _expect(fe._roster_rects.size() == fe._car_ids.size(), "the car page keeps one roster slot per car")
 	if fe._roster_rects.size() == fe._car_ids.size():
 		var last := fe._roster_rects.size() - 1
-		for step in 8:
+		# Each click moves the window on by half a page, so allow one per car.
+		for _step in fe._car_ids.size():
 			if fe._roster_hi >= fe._car_ids.size():
 				break
 			_click(_on_screen(fe._draw, fe._roster_next.get_center()))
@@ -46,7 +47,7 @@ func run(_args: PackedStringArray) -> int:
 		_click(_on_screen(fe._draw, fe._roster_rects[last].get_center()))
 		await _frames(1)
 		failures += _expect(fe._car_index == last and fe._livery == 0, "a click on the last roster chip shows that car in its first colour")
-		for step in 8:
+		for _step in fe._car_ids.size():
 			if fe._roster_lo <= 0:
 				break
 			_click(_on_screen(fe._draw, fe._roster_prev.get_center()))
