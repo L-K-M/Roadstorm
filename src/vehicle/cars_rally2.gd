@@ -40,33 +40,78 @@ static func models() -> Dictionary:
 		},
 		"bento": {
 			"rings": [
-				[-1.83, 0.62, 0.30, 0.80, 0.50, 0.80, 0.82, 0.76, 0.84, 0.86],
-				[-1.50, 0.78, 0.26, 0.88, 0.50, 0.88, 0.88, 0.84, 0.90, 0.92],
-				[-0.90, 0.80, 0.26, 0.90, 0.52, 0.90, 0.94, 0.80, 1.32, 1.34],
-				[0.00, 0.80, 0.26, 0.90, 0.52, 0.90, 0.94, 0.78, 1.34, 1.36],
-				[0.80, 0.80, 0.26, 0.90, 0.52, 0.90, 0.94, 0.78, 1.32, 1.34],
-				[1.44, 0.84, 0.28, 0.94, 0.54, 0.94, 0.90, 0.82, 1.00, 1.02],
-				[1.83, 0.78, 0.32, 0.86, 0.56, 0.86, 0.82, 0.80, 0.92, 0.94],
+				[-1.83, 0.68, 0.28, 0.73, 0.44, 0.72, 0.76, 0.67, 0.80, 0.82],
+				[-1.68, 0.70, 0.25, 0.75, 0.46, 0.73, 0.81, 0.68, 0.85, 0.87],
+				[-1.02, 0.70, 0.24, 0.75, 0.48, 0.74, 0.88, 0.68, 0.92, 0.94],
+				[-0.50, 0.71, 0.24, 0.76, 0.48, 0.74, 0.91, 0.62, 1.35, 1.37],
+				[0.44, 0.72, 0.24, 0.78, 0.48, 0.76, 0.92, 0.62, 1.35, 1.37],
+				[0.90, 0.80, 0.24, 0.86, 0.50, 0.83, 0.94, 0.64, 1.34, 1.36],
+				[1.05, 0.82, 0.25, 0.88, 0.52, 0.85, 0.96, 0.73, 1.11, 1.13],
+				[1.70, 0.82, 0.27, 0.88, 0.54, 0.85, 0.94, 0.75, 1.00, 1.02],
+				[1.83, 0.77, 0.31, 0.83, 0.54, 0.81, 0.91, 0.73, 0.95, 0.97],
 			],
-			"sections": ["nose", "hood", "windshield", "roof", "rear_window", "deck"],
-			"wheels": [[-1.10, 0.72], [1.34, 0.84]],
-			"wheel_r": 0.31, "wheel_w": 0.26, "wheel_style": "star", "wheel_spokes": 8, "wheel_color": SILVER,
+			"sections": ["nose", "hood", "windshield", "roof", "roof", "fastback", "engine", "deck"],
+			"wheels": [[-1.21, 0.69], [1.23, 0.80]],
+			"wheel_r": 0.305, "wheel_w": 0.24, "wheel_style": "turbine", "wheel_spokes": 8, "wheel_color": SILVER,
 			"stripe_w": 0.14,
 			"lower": DARK,
+			"tail": "tall",
+			"door_z": 0.86,
+			"extra": _bento_extra,
 			"parts": [
-				{"t": "arches", "style": "box", "lip": 0.09, "out": 0.035, "color": DARK},
-				{"t": "lamps", "style": "rect", "x": 0.72, "w": 0.24, "h": 0.11, "y": 0.78},
-				{"t": "grille", "style": "slats", "w": 0.50, "y0": 0.60, "y1": 0.82, "slats": 3, "slat_color": Color("383c42")},
-				{"t": "bumper", "end": "front", "y": 0.44, "h": 0.10, "d": 0.08, "w": 0.80, "wrap": 0.14, "color": DARK},
-				{"t": "airdam", "y0": 0.24, "y1": 0.36, "w": 0.78, "d": 0.08},
-				{"t": "hood_vents", "z0": -1.42, "z1": -0.92, "x": 0.0, "w": 0.42, "n": 2},
-				{"t": "mirrors", "z": -0.55, "color": DARK},
-				{"t": "louvers", "z0": 0.55, "z1": 1.35, "n": 5, "inset": 0.08, "lift": 0.03},
-				{"t": "wing", "style": "roof", "z": 1.40, "y": 1.36, "half": 0.72, "chord": 0.30},
-				{"t": "exhaust", "x": 0.44, "y": 0.30, "r": 0.045},
+				{"t": "arches", "style": "box", "lip": 0.08, "out": 0.03},
+				{"t": "lamps", "style": "rect", "x": 0.68, "w": 0.22, "h": 0.16, "y": 0.74},
+				{"t": "grille", "style": "slats", "w": 0.42, "y0": 0.58, "y1": 0.74, "slats": 3, "slat_color": Color("3a3e44")},
+				{"t": "bumper", "end": "front", "y": 0.43, "h": 0.13, "d": 0.10, "w": 0.79, "wrap": 0.20, "color": DARK},
+				{"t": "airdam", "y0": 0.22, "y1": 0.35, "w": 0.77, "d": 0.09},
+				{"t": "bumper", "end": "rear", "y": 0.41, "h": 0.12, "d": 0.09, "w": 0.91, "wrap": 0.22, "color": DARK},
+				{"t": "hood_vents", "z0": -1.56, "z1": -1.14, "x": 0.34, "w": 0.24, "n": 3},
+				{"t": "hood_vents", "z0": -1.56, "z1": -1.14, "x": -0.34, "w": 0.24, "n": 3},
+				{"t": "side_intake", "z0": 0.46, "z1": 0.71, "y0": 0.51, "y1": 0.88, "taper": 0.1},
+				{"t": "mirrors", "z": -0.74, "color": DARK},
+				{"t": "louvers", "z0": 1.08, "z1": 1.66, "n": 5, "inset": 0.08, "lift": 0.03, "color": Color("363a42")},
+				{"t": "wing", "style": "roof", "z": 0.93, "y": 1.31, "half": 0.64, "chord": 0.19, "color": DARK},
+				{"t": "rear_grille", "w": 0.56, "y0": 0.57, "y1": 0.82},
+				{"t": "exhaust", "x": 0.44, "y": 0.29, "r": 0.044},
 			],
 		},
 	}
+
+
+static func _bento_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+	var rings: Array = m.rings
+	var dark: Color = c.dark
+	# Dark recessed engine-bay tray beneath the rear louvers so the slats pop cleanly.
+	var ra := CarModel._ring_at(rings, 1.055)
+	var rb := CarModel._ring_at(rings, 1.67)
+	var xa := float(ra[7]) - 0.07
+	var xb := float(rb[7]) - 0.07
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(side * xa, CarModel._top_y(ra, xa) + 0.004, 1.055),
+			Vector3(0.0, float(ra[9]) + 0.004, 1.055),
+			Vector3(0.0, float(rb[9]) + 0.004, 1.67),
+			Vector3(side * xb, CarModel._top_y(rb, xb) + 0.004, 1.67),
+			Color("141518"),
+		)
+	# Upright B-pillar dividing the side glass.
+	var pr := CarModel._ring_at(rings, 0.34)
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(side * (float(pr[5]) + 0.008), float(pr[6]) + 0.01, 0.30),
+			Vector3(side * (float(pr[7]) + 0.008), float(pr[8]) - 0.01, 0.30),
+			Vector3(side * (float(pr[7]) + 0.008), float(pr[8]) - 0.01, 0.38),
+			Vector3(side * (float(pr[5]) + 0.008), float(pr[6]) + 0.01, 0.38),
+			dark,
+		)
+	# Pair of fog lamps inset into the front bumper face.
+	var zf := float(rings[0][0]) - 0.076
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(side * 0.42, 0.38, zf), Vector3(side * 0.42, 0.47, zf),
+			Vector3(side * 0.58, 0.47, zf), Vector3(side * 0.58, 0.38, zf),
+			c.lamp,
+		)
 
 
 static func specs() -> Array:
@@ -88,17 +133,17 @@ static func specs() -> Array:
 		},
 		{
 			"id": "bento", "name": "Bento", "model": "bento",
-			"blurb": "Short, tall mid-engine box. Wide rear arches, a steep square nose and a louvred engine cover behind a cabin pushed to the front.",
+			"blurb": "Short, tall mid-engine hatch. Wide rear arches and a cab pushed forward for hairpin snap.",
 			"top_speed": 73.0, "accel": 10.4, "accel_curve": 1.4, "grip": 23.2,
-			"drift_grip": 0.85, "drift_angle": 30.0, "yaw_response": 13.4,
+			"drift_grip": 0.85, "drift_angle": 30.0, "drift_carry": 0.75, "yaw_response": 13.4,
 			"wheelbase": 2.44, "mass": 900.0, "gears": 5,
 			"stat_speed": 2, "stat_accel": 4, "stat_grip": 4, "stat_drift": 5,
 			"engine_kind": "i4", "engine_pitch": 1.25,
 			"liveries": [
-				[Color("f4f1ea"), Color("1f4fd8"), Color("1f4fd8"), Color("f4f1ea")],
-				[Color("e5262b"), Color("f4f1ea"), Color("f4f1ea"), Color("1a1a1a")],
-				[Color("2d5a2a"), Color("d8a52a"), Color("d8a52a"), Color("1a1a1a")],
-				[Color("e87a1c"), Color("1a1a24"), Color("1a1a24"), Color("f4f1ea")],
+				[Color("1e60b8"), Color("f2eee2"), Color("f2eee2"), Color("1a1c22")],
+				[Color("e6b020"), Color("1f3a6e"), Color("f4f1ea"), Color("1a1c22")],
+				[Color("c42238"), Color("e4e6ea"), Color("1c1e24"), Color("f4f1ea")],
+				[Color("eeeae0"), Color("d84e1c"), Color("1c1e24"), Color("f4f1ea")],
 			],
 		},
 	]
