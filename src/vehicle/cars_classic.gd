@@ -8,8 +8,8 @@ static func models() -> Dictionary:
 		"krait": {
 			"rings": [
 				[-2.20, 0.62, 0.20, 0.72, 0.30, 0.70, 0.38, 0.62, 0.40, 0.42],
-				[-1.85, 0.78, 0.19, 0.86, 0.32, 0.84, 0.46, 0.74, 0.50, 0.53],
-				[-1.05, 0.82, 0.18, 0.88, 0.36, 0.86, 0.56, 0.76, 0.62, 0.66],
+				[-1.85, 0.78, 0.19, 0.86, 0.32, 0.84, 0.52, 0.74, 0.56, 0.59],
+				[-1.05, 0.82, 0.18, 0.88, 0.36, 0.86, 0.64, 0.76, 0.68, 0.72],
 				[-0.72, 0.82, 0.18, 0.88, 0.38, 0.86, 0.60, 0.76, 0.66, 0.69],
 				[-0.22, 0.82, 0.18, 0.88, 0.40, 0.86, 0.62, 0.60, 1.02, 1.06],
 				[0.38, 0.83, 0.18, 0.88, 0.42, 0.86, 0.64, 0.60, 1.00, 1.04],
@@ -19,13 +19,13 @@ static func models() -> Dictionary:
 			],
 			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "engine", "deck"],
 			"wheels": [[-1.20, 0.74], [1.30, 0.76]],
-			"wheel_r": 0.31, "wheel_w": 0.22, "wheel_style": "star", "wheel_spokes": 5,
+			"wheel_r": 0.30, "wheel_w": 0.22, "wheel_style": "star", "wheel_spokes": 5,
 			"wheel_color": Color("d8dce2"),
 			"stripe_w": 0.0,
 			"tail": "quad",
 			"extra": _krait_extra,
 			"parts": [
-				{"t": "arches", "lip": 0.04, "out": 0.015},
+				{"t": "arches", "lip": 0.035, "out": 0.015},
 				{"t": "lamps", "style": "round", "x": 0.56, "y": 0.30, "r": 0.07, "depth": 0.03, "rim": "body"},
 				{"t": "grille", "style": "oval", "w": 0.30, "y0": 0.24, "y1": 0.32},
 				{"t": "side_intake", "z0": 0.55, "z1": 0.95, "y0": 0.30, "y1": 0.44},
@@ -38,8 +38,8 @@ static func models() -> Dictionary:
 		"shearwater": {
 			"rings": [
 				[-2.02, 0.66, 0.17, 0.76, 0.26, 0.74, 0.33, 0.66, 0.35, 0.37],
-				[-1.70, 0.80, 0.16, 0.87, 0.28, 0.85, 0.40, 0.76, 0.44, 0.47],
-				[-1.00, 0.83, 0.15, 0.89, 0.32, 0.87, 0.50, 0.78, 0.56, 0.60],
+				[-1.70, 0.80, 0.16, 0.87, 0.28, 0.85, 0.50, 0.76, 0.54, 0.57],
+				[-1.00, 0.83, 0.15, 0.89, 0.32, 0.87, 0.62, 0.78, 0.66, 0.70],
 				[-0.58, 0.83, 0.15, 0.89, 0.34, 0.87, 0.54, 0.78, 0.60, 0.63],
 				[-0.10, 0.83, 0.15, 0.89, 0.36, 0.86, 0.56, 0.60, 0.98, 1.03],
 				[0.42, 0.83, 0.15, 0.89, 0.38, 0.86, 0.58, 0.60, 0.97, 1.01],
@@ -49,7 +49,7 @@ static func models() -> Dictionary:
 			],
 			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "engine", "deck"],
 			"wheels": [[-1.18, 0.74], [1.23, 0.76]],
-			"wheel_r": 0.30, "wheel_w": 0.24, "wheel_style": "star", "wheel_spokes": 5,
+			"wheel_r": 0.29, "wheel_w": 0.24, "wheel_style": "star", "wheel_spokes": 5,
 			"wheel_color": Color("b8bcc4"),
 			"tail": "quad",
 			"parts": [
@@ -67,9 +67,9 @@ static func models() -> Dictionary:
 		"razorbill": {
 			"rings": [
 				[-2.10, 0.74, 0.15, 0.84, 0.24, 0.82, 0.30, 0.74, 0.32, 0.34],
-				[-1.75, 0.90, 0.14, 0.97, 0.26, 0.95, 0.36, 0.86, 0.40, 0.43],
-				[-1.00, 0.94, 0.13, 0.99, 0.30, 0.97, 0.44, 0.88, 0.50, 0.54],
-				[-0.62, 0.94, 0.13, 0.99, 0.32, 0.97, 0.48, 0.88, 0.54, 0.57],
+				[-1.75, 0.90, 0.14, 0.97, 0.26, 0.95, 0.48, 0.86, 0.52, 0.55],
+				[-1.00, 0.94, 0.13, 0.99, 0.30, 0.97, 0.62, 0.88, 0.66, 0.70],
+				[-0.62, 0.94, 0.13, 0.99, 0.32, 0.97, 0.58, 0.88, 0.62, 0.65],
 				[-0.18, 0.94, 0.13, 0.99, 0.34, 0.96, 0.50, 0.66, 0.90, 0.94],
 				[0.30, 0.94, 0.13, 0.99, 0.36, 0.96, 0.52, 0.66, 0.89, 0.93],
 				[0.55, 0.95, 0.13, 0.99, 0.38, 0.97, 0.56, 0.84, 0.74, 0.76],
@@ -78,7 +78,7 @@ static func models() -> Dictionary:
 			],
 			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "engine", "deck"],
 			"wheels": [[-1.10, 0.80], [1.20, 0.82]],
-			"wheel_r": 0.30, "wheel_w": 0.26, "wheel_style": "star", "wheel_spokes": 5,
+			"wheel_r": 0.29, "wheel_w": 0.26, "wheel_style": "star", "wheel_spokes": 5,
 			"wheel_color": Color("b8bcc4"),
 			"tail": "rect",
 			"parts": [
@@ -114,7 +114,7 @@ static func models() -> Dictionary:
 				{"t": "arches", "lip": 0.035, "out": 0.015},
 				{"t": "lamps", "style": "round", "x": 0.50, "y": 0.45, "r": 0.075, "depth": 0.03, "rim": "body"},
 				{"t": "grille", "style": "oval", "w": 0.30, "y0": 0.30, "y1": 0.42},
-				{"t": "hood_scoop", "z": -1.55, "l": 0.90, "w": 0.46, "h": 0.05, "opening": false},
+				{"t": "hood_scoop", "z": -1.80, "l": 0.72, "w": 0.46, "h": 0.05, "opening": false},
 				{"t": "side_intake", "z0": -0.72, "z1": -0.48, "y0": 0.36, "y1": 0.54},
 				{"t": "wing", "style": "ducktail", "z": 2.10, "l": 0.30, "h": 0.07, "color": "body"},
 				{"t": "mirrors", "z": -0.25, "y": 0.78, "x": 0.84},
@@ -125,7 +125,7 @@ static func models() -> Dictionary:
 			"rings": [
 				[-2.10, 0.44, 0.22, 0.54, 0.34, 0.52, 0.44, 0.44, 0.46, 0.48],
 				[-1.80, 0.62, 0.20, 0.72, 0.36, 0.70, 0.52, 0.58, 0.56, 0.60],
-				[-1.00, 0.74, 0.18, 0.82, 0.40, 0.80, 0.62, 0.66, 0.68, 0.74],
+				[-1.00, 0.74, 0.18, 0.82, 0.40, 0.80, 0.66, 0.66, 0.72, 0.77],
 				[0.05, 0.76, 0.18, 0.83, 0.42, 0.81, 0.66, 0.68, 0.72, 0.76],
 				[0.75, 0.76, 0.18, 0.83, 0.44, 0.81, 0.68, 0.68, 0.74, 0.78],
 				[1.30, 0.72, 0.20, 0.80, 0.46, 0.78, 0.68, 0.56, 0.76, 0.80],
@@ -133,14 +133,15 @@ static func models() -> Dictionary:
 			],
 			"sections": ["nose", "hood", "hood", "cockpit", "deck", "deck"],
 			"wheels": [[-1.25, 0.68], [1.05, 0.68]],
-			"wheel_r": 0.33, "wheel_w": 0.18, "wheel_style": "wire", "wheel_spokes": 12,
+			"wheel_r": 0.31, "wheel_w": 0.18, "wheel_style": "wire", "wheel_spokes": 12,
 			"wheel_color": Color("d8dce2"),
 			"stripe_w": 0.0,
 			"number": "hood",
+			"door_z": 0.30,
 			"tail": "rect",
 			"extra": _sailfish_extra,
 			"parts": [
-				{"t": "arches", "lip": 0.04, "out": 0.015},
+				{"t": "arches", "lip": 0.035, "out": 0.015},
 				{"t": "lamps", "style": "round", "x": 0.44, "y": 0.41, "r": 0.065, "depth": 0.05, "rim": "body"},
 				{"t": "grille", "style": "oval", "w": 0.22, "y0": 0.28, "y1": 0.38},
 				{"t": "cockpit", "style": "race", "screen": 0.20, "rake": 0.20},
@@ -150,8 +151,8 @@ static func models() -> Dictionary:
 		"mulga": {
 			"rings": [
 				[-1.90, 0.52, 0.24, 0.62, 0.38, 0.60, 0.50, 0.52, 0.52, 0.55],
-				[-1.60, 0.72, 0.22, 0.80, 0.40, 0.78, 0.58, 0.68, 0.62, 0.66],
-				[-0.95, 0.78, 0.20, 0.86, 0.44, 0.84, 0.66, 0.72, 0.72, 0.77],
+				[-1.60, 0.72, 0.22, 0.80, 0.40, 0.78, 0.66, 0.68, 0.72, 0.75],
+				[-0.95, 0.78, 0.20, 0.86, 0.44, 0.84, 0.74, 0.72, 0.80, 0.83],
 				[-0.15, 0.78, 0.20, 0.86, 0.46, 0.84, 0.70, 0.74, 0.76, 0.80],
 				[0.70, 0.78, 0.20, 0.86, 0.48, 0.84, 0.72, 0.74, 0.78, 0.82],
 				[1.50, 0.76, 0.22, 0.84, 0.50, 0.82, 0.72, 0.70, 0.76, 0.80],
@@ -163,15 +164,14 @@ static func models() -> Dictionary:
 			"wheel_color": Color("b8bcc4"),
 			"bare": true,
 			"tail": "quad",
-			"extra": _mulga_extra,
 			"parts": [
-				{"t": "arches", "lip": 0.10, "out": 0.06},
+				{"t": "arches", "lip": 0.08, "out": 0.05},
 				{"t": "lamps", "style": "round", "x": 0.50, "y": 0.43, "r": 0.075, "depth": 0.03},
 				{"t": "grille", "style": "oval", "w": 0.30, "y0": 0.28, "y1": 0.46},
-				{"t": "hood_scoop", "z": -0.95, "l": 0.60, "w": 0.42, "h": 0.09},
+				{"t": "hood_scoop", "z": -1.42, "l": 0.50, "w": 0.42, "h": 0.09},
 				{"t": "cockpit", "style": "race", "screen": 0.20, "rake": 0.20},
 				{"t": "side_pipes", "z0": -0.85, "z1": 0.85, "y": 0.22, "r": 0.055},
-				{"t": "mirrors", "z": -0.05, "y": 0.80, "x": 0.90},
+				{"t": "mirrors", "z": -0.05},
 				{"t": "rear_grille", "w": 0.50, "y0": 0.52, "y1": 0.64},
 			],
 		},
@@ -208,17 +208,18 @@ static func models() -> Dictionary:
 				[-1.86, 0.30, 0.34, 0.34, 0.50, 0.32, 0.74, 0.26, 0.80, 0.82],
 				[-1.55, 0.34, 0.30, 0.40, 0.48, 0.38, 0.74, 0.30, 0.80, 0.83],
 				[-0.70, 0.42, 0.28, 0.50, 0.46, 0.48, 0.72, 0.40, 0.78, 0.82],
-				[-0.25, 0.52, 0.26, 0.58, 0.46, 0.56, 0.72, 0.50, 0.76, 0.79],
-				[0.55, 0.54, 0.26, 0.60, 0.46, 0.58, 0.72, 0.52, 0.76, 0.79],
-				[1.20, 0.46, 0.28, 0.52, 0.48, 0.50, 0.70, 0.42, 0.74, 0.77],
+				[-0.25, 0.56, 0.26, 0.62, 0.46, 0.60, 0.72, 0.56, 0.76, 0.79],
+				[0.55, 0.58, 0.26, 0.63, 0.46, 0.61, 0.72, 0.58, 0.76, 0.79],
+				[1.20, 0.48, 0.28, 0.54, 0.48, 0.52, 0.70, 0.44, 0.74, 0.77],
 				[1.81, 0.34, 0.34, 0.40, 0.50, 0.38, 0.66, 0.28, 0.70, 0.73],
 			],
 			"sections": ["nose", "hood", "hood", "cockpit", "deck", "deck"],
-			"wheels": [[-1.18, 0.60], [1.26, 0.60]],
+			"wheels": [[-1.18, 0.60], [1.26, 0.63]],
 			"wheel_r": 0.35, "wheel_w": 0.16, "wheel_style": "wire", "wheel_spokes": 12,
 			"wheel_color": Color("d8dce2"),
 			"stripe_w": 0.0,
 			"number": "hood",
+			"bare": true,
 			"tail": "round",
 			"extra": _adze_extra,
 			"parts": [
@@ -233,7 +234,7 @@ static func models() -> Dictionary:
 			"rings": [
 				[-1.98, 0.46, 0.22, 0.54, 0.34, 0.52, 0.42, 0.44, 0.44, 0.46],
 				[-1.68, 0.60, 0.20, 0.68, 0.36, 0.66, 0.50, 0.56, 0.54, 0.58],
-				[-1.00, 0.66, 0.19, 0.73, 0.40, 0.71, 0.58, 0.60, 0.64, 0.69],
+				[-1.00, 0.66, 0.19, 0.73, 0.40, 0.71, 0.60, 0.60, 0.66, 0.70],
 				[-0.55, 0.67, 0.19, 0.74, 0.42, 0.72, 0.62, 0.62, 0.68, 0.72],
 				[-0.10, 0.67, 0.19, 0.74, 0.44, 0.72, 0.64, 0.50, 1.14, 1.18],
 				[0.40, 0.67, 0.19, 0.74, 0.46, 0.72, 0.66, 0.50, 1.12, 1.16],
@@ -242,12 +243,12 @@ static func models() -> Dictionary:
 			],
 			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "deck"],
 			"wheels": [[-1.14, 0.62], [1.26, 0.62]],
-			"wheel_r": 0.30, "wheel_w": 0.17, "wheel_style": "steel",
+			"wheel_r": 0.29, "wheel_w": 0.17, "wheel_style": "steel",
 			"wheel_color": Color("c8ccd2"),
 			"stripe_w": 0.0,
 			"tail": "rect",
 			"parts": [
-				{"t": "arches", "lip": 0.035, "out": 0.015},
+				{"t": "arches", "lip": 0.03, "out": 0.015},
 				{"t": "lamps", "style": "round", "x": 0.44, "y": 0.37, "r": 0.065, "depth": 0.03},
 				{"t": "grille", "style": "slot", "w": 0.22, "y0": 0.26, "y1": 0.32},
 				{"t": "side_intake", "z0": 0.50, "z1": 0.86, "y0": 0.36, "y1": 0.52},
@@ -283,22 +284,14 @@ static func _sailfish_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> v
 	], body, body.lightened(0.1), true)
 
 
-static func _mulga_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
-	# A roll hoop behind the seats.
-	var col: Color = c.body
-	for side: float in [-1.0, 1.0]:
-		mb.box(Vector3(side * 0.52, 0.96, 0.74), Vector3(0.07, 0.40, 0.10), col, col.lightened(0.1), false)
-	mb.box(Vector3(0.0, 1.14, 0.74), Vector3(1.11, 0.07, 0.10), col, col.lightened(0.12), false)
-
-
 static func _adze_extra(mb: MeshBuilder, _m: Dictionary, c: Dictionary) -> void:
 	var body: Color = c.body
 	# Running boards between the wings.
 	for side: float in [-1.0, 1.0]:
 		mb.box(Vector3(side * 0.60, 0.275, 0.0), Vector3(0.26, 0.05, 1.70), body, body.lightened(0.1), false)
 	# The spare wheel on the tail.
-	CarModel._octagon(mb, Vector3(0.0, 0.56, 1.84), 0.30, Color("26262a"))
-	CarModel._octagon(mb, Vector3(0.0, 0.56, 1.85), 0.17, c.chrome)
+	CarModel._octagon(mb, Vector3(0.0, 0.56, 1.83), 0.30, Color("26262a"))
+	CarModel._octagon(mb, Vector3(0.0, 0.56, 1.835), 0.17, c.chrome)
 
 
 static func specs() -> Array:
@@ -320,7 +313,7 @@ static func specs() -> Array:
 		},
 		{
 			"id": "shearwater", "name": "Shearwater", "model": "shearwater",
-			"blurb": "Forty inches of mid-engine prototype. Lowest car in the game, and it flies.",
+			"blurb": "Forty inches of mid-engine prototype. Low, wide and it flies.",
 			"top_speed": 86.5, "accel": 11.4, "accel_curve": 1.7, "grip": 23.4,
 			"drift_grip": 0.82, "drift_angle": 24.0, "yaw_response": 12.5,
 			"wheelbase": 2.41, "mass": 950.0, "gears": 5,
@@ -335,7 +328,7 @@ static func specs() -> Array:
 		},
 		{
 			"id": "razorbill", "name": "Razorbill", "model": "razorbill",
-			"blurb": "Flat-twelve prototype with a tall wing. Widest, lowest and fastest of them all.",
+			"blurb": "Flat-twelve prototype with a tall wing. The lowest car in the game, and the fastest.",
 			"top_speed": 88.0, "accel": 11.6, "accel_curve": 1.65, "grip": 24.0,
 			"drift_grip": 0.83, "drift_angle": 23.0, "yaw_response": 13.0,
 			"wheelbase": 2.30, "mass": 820.0, "gears": 5,

@@ -116,7 +116,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 | Type | Parameters | Draws |
 | --- | --- | --- |
 | `arches` | `style` (`round` or `box`), `lip` (0.05), `out` (0.015), `n` (6), `color` | A dark wheel well with a lip over every wheel. `box` is the flat-topped rally flare |
-| `skirt` | `axle` (0 front, 1 rear), `y` (lower edge at the wheel centre), `round`, `z0`, `z1`, `n` (4), `color` | A body-coloured panel over the upper part of one axle's wheels, so they look half covered |
+| `skirt` | `axle` (0 front, 1 rear), `y` (lower edge at the wheel centre), `round`, `top` (upper edge, above the arch), `z0`, `z1`, `n` (4), `color` | A body-coloured panel over the upper part of one axle's wheels, so they look half covered. It stands just proud of the tyres and returns to the body along its top edge; skirt the rear axle, since steered front wheels poke through |
 
 ### Front
 

@@ -32,7 +32,7 @@ static func models() -> Dictionary:
 				{"t": "bumper", "y": 0.34, "h": 0.07, "d": 0.08, "w": 0.62, "wrap": 0.12},
 				{"t": "bumper", "end": "rear", "y": 0.36, "h": 0.07, "d": 0.08, "w": 0.60, "wrap": 0.12},
 				{"t": "cockpit", "style": "touring", "screen": 0.40, "rake": 0.32, "seat_z": 0.38},
-				{"t": "mirrors", "z": 0.10, "y": 0.66, "x": 0.80},
+				{"t": "mirrors", "z": -0.13, "y": 0.66, "x": 0.80},
 				{"t": "exhaust", "style": "dual", "x": 0.40, "y": 0.30},
 			],
 		},
@@ -47,7 +47,7 @@ static func models() -> Dictionary:
 				[1.20, 0.76, 0.24, 0.80, 0.45, 0.77, 0.68, 0.74, 0.80, 0.84],
 				[1.62, 0.68, 0.26, 0.72, 0.44, 0.70, 0.62, 0.62, 0.74, 0.82],
 				[1.87, 0.58, 0.28, 0.62, 0.40, 0.60, 0.52, 0.50, 0.62, 0.72],
-				[2.125, 0.44, 0.30, 0.50, 0.36, 0.46, 0.42, 0.36, 0.46, 0.56],
+				[2.125, 0.44, 0.24, 0.50, 0.34, 0.46, 0.44, 0.36, 0.48, 0.56],
 			],
 			"sections": ["nose", "hood", "hood", "hood", "cockpit", "deck", "deck", "deck", "deck"],
 			"wheels": [[-1.05, 0.76], [1.20, 0.72]],
@@ -60,10 +60,10 @@ static func models() -> Dictionary:
 				{"t": "lamps", "style": "round", "x": 0.50, "y": 0.42, "r": 0.07, "depth": 0.03},
 				{"t": "grille", "style": "slot", "w": 0.12, "y0": 0.28, "y1": 0.38},
 				{"t": "bumper", "y": 0.32, "h": 0.06, "d": 0.08, "w": 0.72, "wrap": 0.12, "gap": 0.28},
-				{"t": "bumper", "end": "rear", "y": 0.28, "h": 0.06, "d": 0.08, "w": 0.60, "wrap": 0.12, "gap": 0.36},
+				{"t": "bumper", "end": "rear", "y": 0.27, "h": 0.06, "d": 0.08, "w": 0.52, "wrap": 0.12, "gap": 0.36},
 				{"t": "cockpit", "style": "touring", "screen": 0.44, "rake": 0.34, "seat_z": 0.40},
-				{"t": "mirrors", "z": 0.05, "y": 0.74, "x": 0.84},
-				{"t": "exhaust", "style": "dual", "x": 0.34, "y": 0.28},
+				{"t": "mirrors", "z": -0.17, "y": 0.70, "x": 0.84},
+				{"t": "exhaust", "style": "dual", "x": 0.20, "y": 0.26},
 			],
 		},
 		"gannet": {
@@ -91,9 +91,9 @@ static func models() -> Dictionary:
 				{"t": "lamps", "style": "round", "x": 0.40, "y": 0.44, "r": 0.06, "depth": 0.03},
 				{"t": "grille", "style": "slot", "w": 0.44, "y0": 0.36, "y1": 0.46},
 				{"t": "bumper", "y": 0.34, "h": 0.06, "d": 0.08, "w": 0.50, "wrap": 0.10},
-				{"t": "bumper", "end": "rear", "y": 0.36, "h": 0.06, "d": 0.08, "w": 0.42, "wrap": 0.10},
-				{"t": "mirrors", "z": -0.55, "y": 0.84, "x": 0.92},
-				{"t": "exhaust", "style": "dual", "x": 0.36, "y": 0.30},
+				{"t": "bumper", "end": "rear", "y": 0.29, "h": 0.06, "d": 0.08, "w": 0.42, "wrap": 0.10},
+				{"t": "mirrors", "z": -0.65, "y": 0.80, "x": 0.92},
+				{"t": "exhaust", "style": "dual", "x": 0.36, "y": 0.22},
 			],
 		},
 		"wren": {
@@ -120,7 +120,7 @@ static func models() -> Dictionary:
 				{"t": "grille", "style": "slot", "w": 0.44, "y0": 0.34, "y1": 0.44},
 				{"t": "bumper", "y": 0.36, "h": 0.07, "d": 0.08, "w": 0.60, "wrap": 0.10},
 				{"t": "bumper", "end": "rear", "y": 0.38, "h": 0.07, "d": 0.08, "w": 0.58, "wrap": 0.10},
-				{"t": "mirrors", "z": -0.30, "y": 0.74, "x": 0.76},
+				{"t": "mirrors", "z": -0.41, "y": 0.74, "x": 0.76},
 				{"t": "exhaust", "style": "dual", "x": 0.28, "y": 0.28},
 			],
 		},
@@ -141,15 +141,16 @@ static func models() -> Dictionary:
 			"wheel_r": 0.27, "wheel_w": 0.16, "wheel_style": "steel",
 			"wheel_color": Color("c8ccd2"),
 			"stripe_w": 0.0,
+			"number": "none",
 			"tail": "rect",
 			"parts": [
 				{"t": "arches", "lip": 0.04, "out": 0.015},
 				{"t": "lamps", "style": "round", "x": 0.50, "y": 0.52, "r": 0.07, "depth": 0.03},
 				{"t": "grille", "style": "slot", "w": 0.16, "y0": 0.42, "y1": 0.54},
 				{"t": "bumper", "y": 0.38, "h": 0.07, "d": 0.08, "w": 0.56, "wrap": 0.10},
-				{"t": "bumper", "end": "rear", "y": 0.40, "h": 0.07, "d": 0.08, "w": 0.54, "wrap": 0.10},
-				{"t": "mirrors", "z": 0.0, "y": 0.76, "x": 0.74},
-				{"t": "exhaust", "style": "dual", "x": 0.32, "y": 0.30},
+				{"t": "bumper", "end": "rear", "y": 0.30, "h": 0.07, "d": 0.08, "w": 0.54, "wrap": 0.10},
+				{"t": "mirrors", "z": -0.33, "y": 0.76, "x": 0.74},
+				{"t": "exhaust", "style": "dual", "x": 0.32, "y": 0.22},
 			],
 		},
 		"shrew": {
@@ -170,6 +171,7 @@ static func models() -> Dictionary:
 			"wheel_r": 0.28, "wheel_w": 0.15, "wheel_style": "steel",
 			"wheel_color": Color("c8ccd2"),
 			"stripe_w": 0.0,
+			"number": "none",
 			"bare": true,
 			"tail": "rect",
 			"parts": [
@@ -196,7 +198,7 @@ static func models() -> Dictionary:
 				[1.70, 0.74, 0.27, 0.77, 0.45, 0.73, 0.70, 0.66, 0.96, 1.00],
 				[2.07, 0.68, 0.30, 0.73, 0.42, 0.71, 0.56, 0.64, 0.76, 0.80],
 			],
-			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "deck", "deck"],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "roof", "rear_window", "deck"],
 			"wheels": [[-1.35, 0.73], [1.16, 0.73]],
 			"wheel_r": 0.28, "wheel_w": 0.17, "wheel_style": "steel",
 			"wheel_color": Color("c8ccd2"),
@@ -224,7 +226,7 @@ static func models() -> Dictionary:
 				[2.10, 0.89, 0.28, 0.94, 0.47, 0.91, 0.72, 0.82, 1.06, 1.10],
 				[2.77, 0.84, 0.31, 0.90, 0.44, 0.87, 0.60, 0.80, 0.78, 0.82],
 			],
-			"sections": ["nose", "hood", "hood", "windshield", "roof", "roof", "deck", "deck"],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "roof", "fastback", "deck"],
 			"wheels": [[-1.85, 0.90], [1.35, 0.90]],
 			"wheel_r": 0.33, "wheel_w": 0.20, "wheel_style": "steel",
 			"wheel_color": Color("c8ccd2"),
@@ -232,12 +234,12 @@ static func models() -> Dictionary:
 			"tail": "tall",
 			"parts": [
 				{"t": "arches", "lip": 0.045, "out": 0.015},
-				{"t": "lamps", "style": "rect", "x": 0.55, "w": 0.16, "h": 0.12, "y": 0.62},
-				{"t": "lamps", "style": "rect", "x": 0.55, "w": 0.16, "h": 0.12, "y": 0.48},
-				{"t": "grille", "style": "slot", "w": 0.42, "y0": 0.44, "y1": 0.78},
+				{"t": "lamps", "style": "rect", "x": 0.60, "w": 0.16, "h": 0.12, "y": 0.62},
+				{"t": "lamps", "style": "rect", "x": 0.60, "w": 0.16, "h": 0.12, "y": 0.48},
+				{"t": "grille", "style": "slot", "w": 0.42, "y0": 0.44, "y1": 0.66},
 				{"t": "bumper", "y": 0.36, "h": 0.08, "d": 0.10, "w": 0.86, "wrap": 0.16},
 				{"t": "bumper", "end": "rear", "y": 0.36, "h": 0.08, "d": 0.10, "w": 0.62, "wrap": 0.12},
-				{"t": "mirrors", "z": -0.45, "y": 0.92, "x": 1.02},
+				{"t": "mirrors", "z": -0.63},
 				{"t": "exhaust", "style": "dual", "x": 0.52, "y": 0.32},
 			],
 			"extra": _margrave_extra,
@@ -308,7 +310,7 @@ static func _margrave_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> vo
 	var z := float(m.rings[0][0]) - 0.03
 	var w := 0.36
 	var y0 := 0.46
-	var y1 := 0.76
+	var y1 := 0.64
 	var n := 7
 	for i in n:
 		var x := lerpf(-w, w, float(i) / float(n - 1))
@@ -425,7 +427,7 @@ static func specs() -> Array:
 		},
 		{
 			"id": "margrave", "name": "Margrave", "model": "margrave",
-			"blurb": "The longest car in the game. Deep V8 reserve, soft ride and late-arriving corners.",
+			"blurb": "The heaviest car in the game. Deep V8 reserve, soft ride and late-arriving corners.",
 			"top_speed": 71.5, "accel": 9.0, "accel_curve": 1.7, "grip": 20.2,
 			"drift_grip": 0.80, "drift_angle": 23.0, "drift_carry": 0.55, "yaw_response": 9.2,
 			"wheelbase": 3.20, "mass": 2000.0, "gears": 4,
