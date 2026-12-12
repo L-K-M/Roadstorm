@@ -33,7 +33,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.42, "y": 0.32},
 			],
 		},
-		"pfeil": {
+		"pipit": {
 			"rings": [
 				[-2.22, 0.64, 0.30, 0.70, 0.46, 0.68, 0.66, 0.60, 0.72, 0.74],
 				[-2.00, 0.74, 0.26, 0.80, 0.48, 0.78, 0.74, 0.68, 0.82, 0.84],
@@ -116,7 +116,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.38, "y": 0.28},
 			],
 		},
-		"aileron": {
+		"updraft": {
 			"rings": [
 				[-2.34, 0.64, 0.30, 0.70, 0.42, 0.68, 0.54, 0.60, 0.62, 0.64],
 				[-2.10, 0.74, 0.26, 0.80, 0.44, 0.78, 0.62, 0.68, 0.72, 0.74],
@@ -146,7 +146,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.38, "y": 0.30},
 			],
 		},
-		"saetta": {
+		"strale": {
 			"rings": [
 				[-2.14, 0.76, 0.22, 0.82, 0.36, 0.80, 0.48, 0.70, 0.50, 0.52],
 				[-1.90, 0.88, 0.18, 0.94, 0.36, 0.92, 0.52, 0.78, 0.56, 0.58],
@@ -225,7 +225,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "pfeil", "name": "Pfeil", "model": "pfeil",
+			"id": "pipit", "name": "Pipit", "model": "pipit",
 			"blurb": "Tidy four-door saloon. Flat sides, high tail and a crisp turn-in.",
 			"top_speed": 76.0, "accel": 9.6, "accel_curve": 1.5, "grip": 23.6,
 			"drift_grip": 0.85, "drift_angle": 25.0, "drift_carry": 0.6, "yaw_response": 12.0,
@@ -270,7 +270,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "aileron", "name": "Aileron", "model": "aileron",
+			"id": "updraft", "name": "Updraft", "model": "updraft",
 			"blurb": "Long-bonnet hatch with a turbo kick. Light front end and a willing tail.",
 			"top_speed": 74.0, "accel": 10.0, "accel_curve": 1.55, "grip": 21.8,
 			"drift_grip": 0.82, "drift_angle": 24.0, "drift_carry": 0.6, "yaw_response": 10.8,
@@ -285,7 +285,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "saetta", "name": "Saetta", "model": "saetta",
+			"id": "strale", "name": "Strale", "model": "strale",
 			"blurb": "Low wide berlinetta with pop-up lamps. Brutal acceleration and a short tail.",
 			"top_speed": 85.0, "accel": 10.6, "accel_curve": 1.55, "grip": 23.0,
 			"drift_grip": 0.82, "drift_angle": 25.0, "drift_carry": 0.6, "yaw_response": 11.6,

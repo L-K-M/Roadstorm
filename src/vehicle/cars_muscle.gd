@@ -117,7 +117,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.56, "y": 0.28},
 			],
 		},
-		"thresher": {
+		"hammerhead": {
 			"rings": [
 				[-2.26, 0.62, 0.23, 0.68, 0.36, 0.66, 0.48, 0.58, 0.50, 0.51],
 				[-1.92, 0.82, 0.21, 0.88, 0.40, 0.86, 0.60, 0.76, 0.64, 0.65],
@@ -147,7 +147,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "quad", "x": 0.38, "y": 0.26, "r": 0.04},
 			],
 		},
-		"mamba": {
+		"boomslang": {
 			"rings": [
 				[-2.24, 0.72, 0.22, 0.80, 0.36, 0.78, 0.50, 0.68, 0.54, 0.55],
 				[-1.92, 0.88, 0.20, 0.94, 0.42, 0.92, 0.62, 0.80, 0.68, 0.70],
@@ -262,7 +262,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "thresher", "name": "Thresher", "model": "thresher",
+			"id": "hammerhead", "name": "Hammerhead", "model": "hammerhead",
 			"blurb": "Low wedge fastback. Flat through quick bends with long-legged pace.",
 			"top_speed": 83.0, "accel": 9.6, "accel_curve": 1.85, "grip": 21.8,
 			"drift_grip": 0.81, "drift_angle": 25.0, "drift_carry": 0.6, "yaw_response": 11.0,
@@ -277,7 +277,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "mamba", "name": "Mamba", "model": "mamba",
+			"id": "boomslang", "name": "Boomslang", "model": "boomslang",
 			"blurb": "Wide open roadster. Huge torque, wide tyres and a wild rear end.",
 			"top_speed": 84.0, "accel": 10.6, "accel_curve": 1.75, "grip": 20.4,
 			"drift_grip": 0.79, "drift_angle": 28.0, "drift_carry": 0.7, "yaw_response": 10.2,
