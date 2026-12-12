@@ -138,7 +138,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 
 | Type | Parameters | Draws |
 | --- | --- | --- |
-| `wing` | `style` `gt`, `hoop`, `box`, `ducktail`, `whale`, `roof`; `z`, `y`, `half`, `chord`, `plate`, `l`, `h`, `color` | Spoilers and wings |
+| `wing` | `style` `gt`, `hoop`, `box`, `ducktail`, `whale`, `roof`; `z`, `y`, `half`, `chord`, `plate`, `l`, `h`, `color`, `lip` (the whale tail's rubber) | Spoilers and wings |
 | `louvers` | `z0`, `z1`, `n`, `inset`, `lift`, `color` | Shingled slats over the rear window or engine cover |
 | `roof_scoop` | `z`, `l`, `w`, `h`, `opening`, `color` | A wedge on the roof |
 | `exhaust` | `style` `dual`, `quad`, `center` (a pair either side of the centre line), `side` (at the tail's corners); `x`, `y`, `r` | Exhaust tips under the tail |
@@ -151,10 +151,12 @@ A livery is `[body, stripe, number disc, number digit]`. The stripe colours
 the band along the bonnet, roof and boot; `lower: "stripe"` paints the sills
 with it too.
 
-A part colour is a Color or the name of a shared colour: `body`, `stripe`,
-`lower`, `glass`, `dark`, `interior`, `chrome` or `lamp`. A wing or side
-stripe takes `stripe` by default, so on a car without a top stripe
-(`stripe_w: 0`) give it `"color": "body"` to keep it in the paint.
+A part colour (`color`, and also `rim`, `surround`, `slat_color`, `frame`,
+`seat` and `lip` where a part has them) is a Color or the name of a shared
+colour: `body`, `stripe`, `lower`, `glass`, `dark`, `interior`, `chrome` or
+`lamp`. A wing or side stripe takes `stripe` by default, so on a car
+without a top stripe (`stripe_w: 0`) give it `"color": "body"` to keep it
+in the paint.
 
 A spec in `specs()` is a car definition for `CarSpec`: `id`, `name`, `model`,
 `blurb`, `liveries`, the menu stats (`stat_speed`, `stat_accel`,

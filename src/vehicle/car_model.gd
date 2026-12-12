@@ -424,7 +424,12 @@ static func _build_part(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictio
 ## A part colour: a Color, or the name of one of the shared colours
 ## (body, stripe, lower, glass, dark, interior, chrome, lamp).
 static func _color(c: Dictionary, v: Variant) -> Color:
-	return v if v is Color else c.get(String(v), c.body)
+	if v is Color:
+		return v
+	if c.has(String(v)):
+		return c[String(v)]
+	push_error("CarModel: unknown colour %s" % v)
+	return c.body
 
 
 ## Point on a side view (z, y) at `x`.
@@ -440,7 +445,7 @@ static func _arches(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary
 	var w := _wheel_w(m)
 	var lip := float(p.get("lip", 0.05))
 	var out := float(p.get("out", 0.015))
-	var col: Color = p.get("color", c.body)
+	var col := _color(c, p.get("color", c.body))
 	var well := Color("141416")
 	var r_in := r + 0.04
 	var r_out := r_in + lip
@@ -494,7 +499,7 @@ static func _lamps(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary)
 			var x := float(p.get("x", float(front[3]) - 0.18))
 			var y := float(p.get("y", float(front[6]) - r - 0.02))
 			var depth := float(p.get("depth", 0.04))
-			var rim: Color = p.get("rim", c.chrome)
+			var rim := _color(c, p.get("rim", c.chrome))
 			for side: float in [-1.0, 1.0]:
 				_round_lamp(mb, c, Vector3(side * x, y, zf - depth), r, depth, rim)
 				if String(p.get("style", "rect")) == "quad":
@@ -581,14 +586,14 @@ static func _grille(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary
 	var y0 := float(p.get("y0", float(front[2]) + 0.04))
 	var y1 := float(p.get("y1", y0 + 0.1))
 	var n := int(p.get("slats", 0))
-	var col: Color = p.get("color", c.dark)
+	var col := _color(c, p.get("color", c.dark))
 	if String(p.get("style", "slot")) == "oval":
 		var ym := (y0 + y1) * 0.5
 		var hh := (y1 - y0) * 0.5
 		var pts := [Vector2(-w, ym - hh * 0.45), Vector2(-w * 0.6, ym - hh), Vector2(w * 0.6, ym - hh), Vector2(w, ym - hh * 0.45),
 			Vector2(w, ym + hh * 0.45), Vector2(w * 0.6, ym + hh), Vector2(-w * 0.6, ym + hh), Vector2(-w, ym + hh * 0.45)]
 		var centre := Vector3(0.0, ym, z)
-		var surround: Color = p.get("surround", c.chrome)
+		var surround := _color(c, p.get("surround", c.chrome))
 		for i in 8:
 			var a: Vector2 = pts[i]
 			var b: Vector2 = pts[(i + 1) % 8]
@@ -598,7 +603,7 @@ static func _grille(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary
 			mb.quad(Vector3(a.x, a.y, z + 0.006), Vector3(b.x, b.y, z + 0.006), Vector3(b2.x, b2.y, z + 0.006), Vector3(a2.x, a2.y, z + 0.006), surround)
 		return
 	mb.quad(Vector3(-w, y0, z), Vector3(-w, y1, z), Vector3(w, y1, z), Vector3(w, y0, z), col)
-	var slat: Color = p.get("slat_color", c.chrome)
+	var slat := _color(c, p.get("slat_color", c.chrome))
 	for i in n:
 		var y := lerpf(y0, y1, (float(i) + 0.5) / float(n))
 		var t := (y1 - y0) / float(n) * 0.3
@@ -618,7 +623,7 @@ static func _bumper(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary
 	var d := float(p.get("d", 0.1))
 	var y := float(p.get("y", float(ring[4])))
 	var wrap := float(p.get("wrap", 0.15))
-	var col: Color = p.get("color", c.chrome)
+	var col := _color(c, p.get("color", c.chrome))
 	var gap := float(p.get("gap", 0.0))
 	for side: float in [-1.0, 1.0]:
 		mb.box(Vector3(side * (gap + w) * 0.5, y, z + s * (d * 0.5 - 0.03)), Vector3(w - gap, h, d), col, col.lightened(0.15), false)
@@ -635,7 +640,7 @@ static func _airdam(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary
 	var y0 := float(p.get("y0", float(ring[2]) - 0.12))
 	var y1 := float(p.get("y1", float(ring[2]) + 0.06))
 	var d := float(p.get("d", 0.12))
-	var col: Color = p.get("color", c.dark)
+	var col := _color(c, p.get("color", c.dark))
 	mb.box(Vector3(0.0, (y0 + y1) * 0.5, z + s * (d * 0.5 - 0.05)), Vector3(w * 2.0, y1 - y0, d), col, col.lightened(0.1), false)
 
 
@@ -649,7 +654,7 @@ static func _rally_pod(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Diction
 	var z := float(p.get("z", zf - 0.05))
 	var gap := float(p.get("gap", r * 2.0 + 0.04))
 	var half := (float(n) - 1.0) * gap * 0.5
-	var lens: Color = p.get("color", Color("fff8e0"))
+	var lens := _color(c, p.get("color", Color("fff8e0")))
 	mb.box(Vector3(0.0, y, z + 0.03), Vector3(half * 2.0 + r * 2.0, r * 1.2, 0.07), c.dark, c.dark, false)
 	for i in n:
 		var x := -half + float(i) * gap
@@ -680,11 +685,11 @@ static func _scoop(mb: MeshBuilder, rings: Array, c: Dictionary, p: Dictionary, 
 
 
 static func _hood_scoop(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) -> void:
-	_scoop(mb, m.rings, c, p, p.get("color", c.body))
+	_scoop(mb, m.rings, c, p, _color(c, p.get("color", c.body)))
 
 
 static func _roof_scoop(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) -> void:
-	_scoop(mb, m.rings, c, p, p.get("color", c.body))
+	_scoop(mb, m.rings, c, p, _color(c, p.get("color", c.body)))
 
 
 ## Dark slats lying on the bonnet between z0 and z1, `w` wide at `x`.
@@ -799,7 +804,7 @@ static func _strakes(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionar
 	var y1 := float(p.get("y1", 0.7))
 	var n := int(p.get("n", 4))
 	var d := float(p.get("d", 0.05))
-	var col: Color = p.get("color", c.body)
+	var col := _color(c, p.get("color", c.body))
 	var ra := _ring_at(rings, z0)
 	var rb := _ring_at(rings, z1)
 	var t := (y1 - y0) / float(n)
@@ -834,7 +839,7 @@ static func _mirrors(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionar
 	var ring := _ring_at(m.rings, z)
 	var y := float(p.get("y", float(ring[6]) + 0.04))
 	var x := float(p.get("x", _side_x(ring, y - 0.06) + 0.1))
-	var col: Color = p.get("color", c.body)
+	var col := _color(c, p.get("color", c.body))
 	for side: float in [-1.0, 1.0]:
 		mb.box(Vector3(side * x, y, z), Vector3(0.17, 0.1, 0.07), col, col.lightened(0.1), false)
 
@@ -911,7 +916,7 @@ static func _wing(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) 
 		"whale":
 			var y := float(p.get("y", float(ring[9]) + 0.12))
 			var chord := float(p.get("chord", 0.46))
-			var lip: Color = p.get("lip", c.dark)
+			var lip := _color(c, p.get("lip", c.dark))
 			mb.box(Vector3(0.0, y - 0.07, z - 0.02), Vector3(half * 1.7, 0.12, chord * 0.7), body, body.lightened(0.1), false)
 			mb.hexahedron([
 				Vector3(-half - 0.03, y, z - chord * 0.5), Vector3(half + 0.03, y, z - chord * 0.5),
@@ -942,7 +947,7 @@ static func _louvers(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionar
 	var n := int(p.get("n", 5))
 	var inset := float(p.get("inset", 0.06))
 	var lift := float(p.get("lift", 0.03))
-	var col: Color = p.get("color", c.dark)
+	var col := _color(c, p.get("color", c.dark))
 	var dz := (z1 - z0) / float(n)
 	for i in n:
 		var za := z0 + float(i) * dz
@@ -994,9 +999,9 @@ static func _rear_grille(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dicti
 	var y0 := float(p.get("y0", float(tail[4]) - 0.06))
 	var y1 := float(p.get("y1", float(tail[6]) - 0.04))
 	var n := int(p.get("n", 0))
-	var col: Color = p.get("color", c.dark)
+	var col := _color(c, p.get("color", c.dark))
 	mb.quad(Vector3(-w, y0, z), Vector3(-w, y1, z), Vector3(w, y1, z), Vector3(w, y0, z), col)
-	var slat: Color = p.get("slat_color", c.body)
+	var slat := _color(c, p.get("slat_color", c.body))
 	for i in n:
 		var y := lerpf(y0, y1, (float(i) + 0.5) / float(n))
 		var t := (y1 - y0) / float(n) * 0.3
@@ -1027,12 +1032,12 @@ static func _cockpit(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionar
 		for side: float in [-1.0, 1.0]:
 			mb.box(Vector3(side * 0.38, y + 0.22, z + 1.05), Vector3(0.36, 0.3, 0.08), (c.body as Color).darkened(0.15))
 		return
-	var frame: Color = p.get("frame", c.chrome)
+	var frame := _color(c, p.get("frame", c.chrome))
 	var zi := z - 0.012
 	mb.quad(Vector3(-w + 0.02, y, zi), Vector3(-w + 0.09, y + sh + 0.03, zi + rake), Vector3(-w + 0.14, y + sh + 0.03, zi + rake), Vector3(-w + 0.07, y, zi), frame)
 	mb.quad(Vector3(w - 0.02, y, zi), Vector3(w - 0.07, y, zi), Vector3(w - 0.14, y + sh + 0.03, zi + rake), Vector3(w - 0.09, y + sh + 0.03, zi + rake), frame)
 	mb.quad(Vector3(-w + 0.09, y + sh, zi + rake), Vector3(-w + 0.14, y + sh + 0.03, zi + rake), Vector3(w - 0.14, y + sh + 0.03, zi + rake), Vector3(w - 0.09, y + sh, zi + rake), frame)
-	var seat: Color = p.get("seat", c.interior)
+	var seat := _color(c, p.get("seat", c.interior))
 	var seat_z := float(p.get("seat_z", z + 0.85))
 	for side: float in [-1.0, 1.0]:
 		mb.box(Vector3(side * 0.36, y + 0.04, seat_z), Vector3(0.44, 0.16, 0.5), seat, seat.lightened(0.1))
@@ -1061,7 +1066,7 @@ static func _fender_tubes(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dict
 			Vector3(xi, ya, z0), Vector3(xo, ya, z0), Vector3(xo, yb, z1), Vector3(xi, yb, z1),
 			Vector3(xi + side * 0.03, ya + h, z0), Vector3(xo - side * 0.03, ya + h, z0), Vector3(xo - side * 0.05, yb + h * 0.2, z1), Vector3(xi + side * 0.03, yb + h * 0.2, z1),
 		], c.body, (c.body as Color).lightened(0.08), false)
-		_round_lamp(mb, c, Vector3(side * x, ya + h * 0.5 + 0.01, z0 - 0.03), r, 0.04, p.get("rim", c.chrome))
+		_round_lamp(mb, c, Vector3(side * x, ya + h * 0.5 + 0.01, z0 - 0.03), r, 0.04, _color(c, p.get("rim", c.chrome)))
 
 
 # --- Numbers ------------------------------------------------------------------
