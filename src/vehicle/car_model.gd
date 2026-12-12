@@ -44,6 +44,10 @@ const CATALOGS := [
 	preload("res://src/vehicle/cars_wedge.gd"),
 	preload("res://src/vehicle/cars_rally.gd"),
 	preload("res://src/vehicle/cars_touring.gd"),
+	preload("res://src/vehicle/cars_muscle.gd"),
+	preload("res://src/vehicle/cars_japan.gd"),
+	preload("res://src/vehicle/cars_rally2.gd"),
+	preload("res://src/vehicle/cars_touring2.gd"),
 ]
 
 const MODELS := {
