@@ -108,6 +108,37 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "x": 0.44, "y": 0.30, "r": 0.045},
 			],
 		},
+		"gorse": {
+			"rings": [
+				[-1.98, 0.67, 0.30, 0.71, 0.46, 0.70, 0.78, 0.65, 0.81, 0.83],
+				[-1.86, 0.68, 0.25, 0.72, 0.48, 0.71, 0.81, 0.66, 0.84, 0.86],
+				[-0.74, 0.69, 0.24, 0.72, 0.48, 0.71, 0.86, 0.66, 0.89, 0.91],
+				[-0.24, 0.69, 0.24, 0.72, 0.48, 0.70, 0.89, 0.58, 1.36, 1.38],
+				[0.82, 0.69, 0.24, 0.72, 0.48, 0.70, 0.90, 0.58, 1.36, 1.38],
+				[1.26, 0.69, 0.25, 0.72, 0.50, 0.71, 0.90, 0.66, 0.93, 0.95],
+				[1.88, 0.68, 0.27, 0.71, 0.50, 0.70, 0.89, 0.65, 0.91, 0.93],
+				[1.99, 0.66, 0.32, 0.70, 0.50, 0.69, 0.86, 0.64, 0.89, 0.91],
+			],
+			"sections": ["nose", "hood", "windshield", "roof", "fastback", "deck", "deck"],
+			"wheels": [[-1.22, 0.67], [1.18, 0.67]],
+			"wheel_r": 0.295, "wheel_w": 0.21, "wheel_style": "steelie", "wheel_color": Color("d4d8de"),
+			"stripe_w": 0.12,
+			"door_z": 0.72,
+			"extra": _gorse_extra,
+			"parts": [
+				{"t": "arches", "style": "box", "lip": 0.068, "out": 0.025},
+				{"t": "lamps", "style": "round", "x": 0.54, "r": 0.092, "y": 0.665, "depth": 0.035, "rim": Color("c4c8ce")},
+				{"t": "grille", "style": "slats", "w": 0.68, "y0": 0.56, "y1": 0.77, "slats": 4, "slat_color": Color("2e3238")},
+				{"t": "rally_pod", "n": 4, "r": 0.075, "y": 0.58, "z": -2.06, "gap": 0.19},
+				{"t": "bumper", "end": "front", "y": 0.45, "h": 0.06, "d": 0.08, "w": 0.75, "wrap": 0.16},
+				{"t": "airdam", "y0": 0.24, "y1": 0.35, "w": 0.69, "d": 0.06},
+				{"t": "bumper", "end": "rear", "y": 0.44, "h": 0.06, "d": 0.07, "w": 0.74, "wrap": 0.14},
+				{"t": "mirrors", "z": -0.46, "color": DARK},
+				{"t": "wing", "style": "ducktail", "z": 1.98, "l": 0.28, "h": 0.10, "color": DARK},
+				{"t": "rear_grille", "w": 0.22, "y0": 0.58, "y1": 0.75},
+				{"t": "exhaust", "x": 0.40, "y": 0.28, "r": 0.036},
+			],
+		},
 	}
 
 
@@ -202,6 +233,48 @@ static func _grit_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 	mb.box(Vector3(0.0, 0.405, -2.01), Vector3(1.52, 0.055, 0.08), DARK, DARK.lightened(0.1), false)
 
 
+static func _gorse_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+	var rings: Array = m.rings
+	var dark: Color = c.dark
+	var stripe: Color = c.stripe
+	# Upright B-pillar dividing the front door and rear quarter glass.
+	var pr := CarModel._ring_at(rings, 0.28)
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(side * (float(pr[5]) + 0.008), float(pr[6]) + 0.01, 0.24),
+			Vector3(side * (float(pr[7]) + 0.008), float(pr[8]) - 0.01, 0.24),
+			Vector3(side * (float(pr[7]) + 0.008), float(pr[8]) - 0.01, 0.32),
+			Vector3(side * (float(pr[5]) + 0.008), float(pr[6]) + 0.01, 0.32),
+			dark,
+		)
+	# Period lower rally side stripe between the front and rear arches (workaround for CarModel._side_quad).
+	var z0 := -0.74
+	var z1 := 0.70
+	var y0 := 0.34
+	var y1 := 0.40
+	var ra := CarModel._ring_at(rings, z0)
+	var rb := CarModel._ring_at(rings, z1)
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(side * (CarModel._side_x(ra, y0) + 0.01), y0, z0),
+			Vector3(side * (CarModel._side_x(ra, y1) + 0.01), y1, z0),
+			Vector3(side * (CarModel._side_x(rb, y1) + 0.01), y1, z1),
+			Vector3(side * (CarModel._side_x(rb, y0) + 0.01), y0, z1),
+			stripe,
+		)
+	# Compact dark cabin extractor vents set flush on the C-pillars.
+	var rva := CarModel._ring_at(rings, 0.88)
+	var rvb := CarModel._ring_at(rings, 0.99)
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(side * (CarModel._side_x(rva, 0.96) + 0.005), 0.96, 0.88),
+			Vector3(side * (CarModel._side_x(rva, 1.09) + 0.005), 1.09, 0.88),
+			Vector3(side * (CarModel._side_x(rvb, 1.06) + 0.005), 1.06, 0.99),
+			Vector3(side * (CarModel._side_x(rvb, 0.95) + 0.005), 0.95, 0.99),
+			dark,
+		)
+
+
 static func specs() -> Array:
 	return [
 		{
@@ -247,6 +320,21 @@ static func specs() -> Array:
 				[Color("f0ede4"), Color("c82828"), Color("1c1e24"), Color("f2eee2")],
 				[Color("dfa422"), Color("1c1e24"), Color("f2eee2"), Color("1a1c22")],
 				[Color("383e46"), Color("e85c20"), Color("f2eee2"), Color("1a1c22")],
+			],
+		},
+		{
+			"id": "gorse", "name": "Gorse", "model": "gorse",
+			"blurb": "Narrow 1970s rally saloon. Light, upright, and happiest hanging the tail out.",
+			"top_speed": 69.0, "accel": 9.4, "accel_curve": 1.45, "grip": 22.2,
+			"drift_grip": 0.83, "drift_angle": 31.0, "drift_carry": 0.75, "yaw_response": 12.6,
+			"wheelbase": 2.40, "mass": 900.0, "gears": 4,
+			"stat_speed": 1, "stat_accel": 3, "stat_grip": 3, "stat_drift": 5,
+			"engine_kind": "i4", "engine_pitch": 1.05,
+			"liveries": [
+				[Color("245c36"), Color("e8b824"), Color("f2eee2"), Color("1a1c22")],
+				[Color("dfa61c"), Color("262422"), Color("f2eee2"), Color("1a1c22")],
+				[Color("cc4a20"), Color("f2ede0"), Color("1c1e24"), Color("f2ede0")],
+				[Color("dfd8c4"), Color("7e2028"), Color("1c1e24"), Color("f2eee2")],
 			],
 		},
 	]
