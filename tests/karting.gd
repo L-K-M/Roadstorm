@@ -20,6 +20,13 @@ func run(_args: PackedStringArray) -> int:
 		pure.free()
 	var seen := {}
 	for id in TrackLibrary.ids():
+		var path := TrackLibrary.make_path(TrackLibrary.get_track(id))
+		var line := RacingLine.new()
+		line.build(path)
+		var course := KartCourse.new(line)
+		for i in course.gates.size():
+			var gap := path.delta_s(course.gates[i-1].s, course.gates[i].s)
+			_check(gap > 139, id + " has clear pickup approaches")
 		var kind: KartItems.Kind = KartItems.SPECIAL[id]
 		_check(not seen.has(kind) and kind not in KartRace.COMMON, "exclusive to " + id)
 		seen[kind] = true
@@ -74,6 +81,16 @@ func _pickups(w: RaceWorld) -> void:
 	var p := w.player
 	var slot := p.items
 	var blue := w.kart.course.gates[0]
+	var fx: KartEffects
+	for node in w.get_children():
+		if node is KartEffects:
+			fx = node
+			break
+	_place(w, p, w.path.length - 12)
+	p.progress -= w.path.length
+	p.lap = -1
+	fx._process(0)
+	_check(fx._crystals[0][0].get_parent().visible, "first row visible on grid")
 	_place(w, p, blue.s)
 	p.body.vel *= -1
 	w.kart.step(w, DT, false)
@@ -92,7 +109,12 @@ func _pickups(w: RaceWorld) -> void:
 	slot.held = K.NONE
 	w.kart.step(w, DT, false)
 	_check(slot.held == K.NONE, "one pickup per row per lap")
+	_place(w, p, blue.s)
+	fx._process(0)
+	_check(not fx._crystals[0][0].get_parent().visible, "an earlier row cannot reappear after reversing")
+	_place(w, p, gold.s)
 	p.lap = 1
+	p.progress += w.path.length
 	w.kart.step(w, DT, false)
 	_check(slot.held == K.SPACE_FOLD, "row returns next lap")
 	_reset(w)

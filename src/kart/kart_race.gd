@@ -71,8 +71,10 @@ func _collect(e: RaceWorld.Entrant, total: int) -> void:
 		return
 	for i in course.gates.size():
 		var gate := course.gates[i]
-		var index := e.lap * KartCourse.ROW_COUNT + i
-		if index <= slot.last_gate or absf(b.hit.s - gate.s) > 1.8:
+		if absf(b.hit.s - gate.s) > 1.8:
+			continue
+		var index := course.row_number(i, e.progress)
+		if index <= slot.last_gate:
 			continue
 		for lane in gate.lanes:
 			if absf(lane - b.hit.lat) <= KartCourse.PICKUP_REACH + b.spec.width * 0.5:

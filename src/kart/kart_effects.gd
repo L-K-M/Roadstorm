@@ -68,7 +68,7 @@ func _process(_delta: float) -> void:
 	for i in _crystals.size():
 		var gate := _world.kart.course.gates[i]
 		var near_row := absf(_world.path.delta_s(player.body.hit.s, gate.s)) < 360
-		var taken := player.items.last_gate == player.lap * KartCourse.ROW_COUNT + i
+		var taken := _world.kart.course.row_number(i, player.progress) <= player.items.last_gate
 		for crystal: MeshInstance3D in _crystals[i]:
 			crystal.get_parent().visible = near_row and not taken
 			if not near_row or taken:

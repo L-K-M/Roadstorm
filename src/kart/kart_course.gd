@@ -54,6 +54,13 @@ func _init(line: RacingLine) -> void:
 		gates.append(gate)
 
 
+## Number the nearest occurrence of this row. From the grid the first
+## crystals belong to lap zero, even though the cars are still on lap -1.
+func row_number(i: int, progress: float) -> int:
+	var lap := roundi((progress - gates[i].s) / _path.length)
+	return lap * ROW_COUNT + i
+
+
 func add(kind: KartItems.Kind, owner: int, s: float, lat: float, reach: float, width: float, life: float) -> void:
 	var z := Zone.new()
 	z.kind = kind
