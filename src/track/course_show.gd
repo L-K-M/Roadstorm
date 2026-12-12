@@ -69,6 +69,7 @@ var _blades: Array[MeshInstance3D] = []
 var _lava: Array[MeshInstance3D] = []
 var _crater := Vector3.ZERO
 var _clock := 0.0
+var _events: CircuitEvents
 
 
 static func _schedule(path: RoadPath) -> Array:
@@ -155,6 +156,10 @@ func setup(builder: TrackBuilder) -> void:
 		(_shadow.material_override as ShaderMaterial).set_shader_parameter("tint", SEARCHLIGHT_TINT)
 	if _path.course in TRAINS:
 		_railway()
+	if _path.closed and CircuitEvents.PROGRAM.has(_path.course):
+		_events = CircuitEvents.new()
+		add_child(_events)
+		_events.setup(_path)
 	_set_pieces(builder)
 	# An open Coast Run stage is visited once and has no lap line.
 	if not _path.closed:
@@ -162,6 +167,8 @@ func setup(builder: TrackBuilder) -> void:
 
 
 func start_lap(lap: int, laps: int) -> void:
+	if _events != null:
+		_events.start_lap(lap)
 	# Lap zero starts at the first forward crossing, after the grid.
 	_finish_flight()
 	for unit in _train:
@@ -259,6 +266,8 @@ func _railway() -> void:
 func update_race(delta: float, world: RaceWorld) -> void:
 	_clock += delta
 	var s := world.player.body.hit.s
+	if _events != null:
+		_events.update(delta, s, world.player.body.speed, _clock)
 	if _flight_time != INF:
 		_fly(delta, _path.delta_s(s, _crossing), world)
 	if not _train.is_empty() and _train_time != INF:
@@ -447,6 +456,8 @@ func _set_pieces(builder: TrackBuilder) -> void:
 			var s := _site(480 + j * 83)
 			if s < 0 or s - last < 52.0:
 				continue
+			if name_id == "Red Rock" and absf(s - absf(CircuitScenery.SITES[name_id])) < 76:
+				continue
 			var frame := _base(builder, s, -46)
 			if builder.clear_site(frame.origin, s, 20):
 				frame.basis = frame.basis.rotated(Vector3.UP, 0.6)
@@ -461,6 +472,8 @@ func _set_pieces(builder: TrackBuilder) -> void:
 		var giant := tree.commit()
 		for j in 56:
 			var s := end * 0.51 + j * 13
+			if name_id == "Alpine Ring" and absf(s - CircuitScenery.SITES[name_id]) < 173:
+				continue
 			if _path.flags[_path.sample_index_at(s)] & (RoadPath.Flag.TUNNEL | RoadPath.Flag.BRIDGE | RoadPath.Flag.CUT | RoadPath.Flag.FORD):
 				continue
 			for side: int in [-1, 1]:
@@ -500,6 +513,8 @@ func _waterfall(builder: TrackBuilder) -> void:
 		return
 	var urban := _path.course in ["Neon City", "Metro Dusk", "Neon Night", "Midnight Freeway"]
 	var rock: Color = builder.theme.colors.rock
+	var liquid: Color = builder.theme.get("cascade", Color("3cb4dc"))
+	var foam := liquid.lightened(0.66)
 	for j in range(-9, 10):
 		var z := j * 3.0
 		if absi(j) >= 4:
@@ -516,17 +531,17 @@ func _waterfall(builder: TrackBuilder) -> void:
 			mb.cylinder(Vector3(x + 9,-15,z), 8.4, h + 20.5, 7, rock, builder.theme.colors.grass, 5.5)
 			continue
 		mb.box(Vector3(9, 10, z), Vector3(12, 46, 3), rock.darkened(0.2))
-		var blue := Color("7adcec") if j % 2 else Color("3cb4dc")
+		var water := liquid.lightened(0.32) if j % 2 else liquid
 		mb.quad(Vector3(2.8,33.5,z-1.5), Vector3(2.8,33.5,z+1.5),
-			Vector3(-1,-2,z+1.5), Vector3(-1,-2,z-1.5), blue)
-		mb.box(Vector3(2.9, 33.5, z), Vector3(1.0,0.5,3.0), Color("e6ffff"))
+			Vector3(-1,-2,z+1.5), Vector3(-1,-2,z-1.5), water)
+		mb.box(Vector3(2.9, 33.5, z), Vector3(1.0,0.5,3.0), foam)
 		for k in 3:
 			mb.cylinder(Vector3(-1.6 + cos(k + j), -1, z + k - 1), 1.55,
-				2.8 + sin(j * 3.7 + k), 6, Color("bbfaff"), Color("f0ffff"), 0.65)
+				2.8 + sin(j * 3.7 + k), 6, foam, foam.lightened(0.5), 0.65)
 	_instance(mb.commit(), xf)
 	_water_frame = xf
 	mb = MeshBuilder.new()
-	mb.box(Vector3.ZERO, Vector3(0.24, 3, 0.5), MeshBuilder.emissive(Color("b4ffff")))
+	mb.box(Vector3.ZERO, Vector3(0.24, 3, 0.5), MeshBuilder.emissive(foam))
 	var streak := mb.commit()
 	for i in 19:
 		_water.append(_instance(streak, xf.translated_local(Vector3(0, i, i - 9))))

@@ -19,8 +19,9 @@ All notable changes to this project are documented here. The format follows
 - Coast Run: a point-to-point drive against the clock through traffic
   across five levels of branching stages with five goals, generated in the
   background while you drive.
-- Circuit races against seven AI rivals and time trials on four courses:
-  Palm Bay, Red Rock, Alpine Ring and Neon City.
+- Four cups of four circuits with cumulative scoring, single races against
+  seven AI rivals and time trials. Each circuit has its own landmarks,
+  weather and three different lap encounters.
 - Twenty-five cars with automatic or manual gearboxes, drifting, and four
   colour schemes each: the four original cars and twenty-one new ones,
   from wedge supercars and rally hatchbacks to roadsters and muscle

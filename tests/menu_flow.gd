@@ -68,6 +68,23 @@ func run(_args: PackedStringArray) -> int:
 	failures += _expect(fe._laps_button.visible and fe._rivals_button.visible, "a circuit race shows laps and rivals")
 	failures += _expect(fe._course_buttons[0].pressed.is_connected(fe._start_race), "a course button starts the race")
 
+	var cup := fe._cup_index
+	for key in [KEY_RIGHT, KEY_LEFT]:
+		for down in [true, false]:
+			var ev := InputEventKey.new()
+			ev.keycode = key
+			ev.pressed = down
+			get_viewport().push_input(ev, true)
+		await _frames(1)
+		var offset := 1 if key == KEY_RIGHT else 0
+		failures += _expect(fe._cup_index == (cup + offset) % 4, "arrow key pages between cups")
+	for i in 4:
+		failures += await _press(fe, FrontEnd.Page.COURSE, ">")
+		var index := (cup + i + 1) % 4
+		var tracks: Array = TrackLibrary.CUPS[index].tracks
+		for j in 4:
+			failures += _expect(fe._course_buttons[j].text == String(tracks[j]).capitalize().to_upper(), "select " + tracks[j])
+
 	fe._difficulty = 0
 	_click(_on_screen(fe._rivals_button, fe._rivals_button.size * 0.5))
 	await _frames(1)
@@ -82,6 +99,19 @@ func run(_args: PackedStringArray) -> int:
 	failures += await _press(fe, FrontEnd.Page.COAST, "BACK")
 	failures += _expect(fe.page == FrontEnd.Page.CAR, "BACK on the Coast Run page returns to the car page")
 
+	failures += await _press(fe, FrontEnd.Page.CAR, "BACK")
+	failures += await _press(fe, FrontEnd.Page.MAIN, "CUP RACE")
+	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
+	failures += _expect(fe._mode == "cup" and fe.page == FrontEnd.Page.COURSE, "choose a cup after a car")
+	failures += _expect(not fe._pager.visible and not fe._laps_button.visible and fe._rivals_button.visible,
+		"cups use fixed laps and adjustable difficulty")
+	for i in 4:
+		var label := String(TrackLibrary.CUPS[i].name).to_upper() + " CUP"
+		var option := _button(fe, fe.page, label)
+		if option != null:
+			option.grab_focus()
+		failures += _expect(option != null and fe._cup_index == i, "select " + label)
+	failures += await _press(fe, FrontEnd.Page.COURSE, "BACK")
 	failures += await _press(fe, FrontEnd.Page.CAR, "BACK")
 	failures += await _press(fe, FrontEnd.Page.MAIN, "TIME TRIAL")
 	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
@@ -106,6 +136,11 @@ func run(_args: PackedStringArray) -> int:
 			strip = strip.expand(fe._roster_prev.position).expand(fe._roster_next.end)
 			strip = fe._draw.get_global_transform_with_canvas() * strip
 			failures += _expect(screen.grow(0.5).encloses(strip), "the roster strip fits the arcade pixels screen (%s)" % strip)
+	for mode in ["cup", "circuit"]:
+		fe._mode = mode
+		fe._show(FrontEnd.Page.COURSE)
+		await _frames(2)
+		failures += _expect(_off_screen(fe, fe.page, screen).is_empty(), mode + " selection fits in arcade pixels")
 	Game._apply_pixels(bool(Game.settings.get("retro_pixels", false)))
 	root.content_scale_aspect = aspect
 

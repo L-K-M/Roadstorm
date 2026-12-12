@@ -24,7 +24,11 @@ var _lens := ShaderMaterial.new()
 var _overlay := ColorRect.new()
 var _streaks := Control.new()
 var _burn := 0.0
-var _field := Precipitation.new()
+var _field: Precipitation
+var _gusts: Precipitation
+var _effect := CircuitWeather.Effect.NONE
+var _splash := Color("cdfaff")
+var _dust := Color("edab5f")
 var _glass := WeatherLens.new()
 var _tracks := TyreTracks.new()
 var _lamps := PackedVector4Array()
@@ -35,7 +39,21 @@ var _speed := 0.0
 func _ready() -> void:
 	_rng.seed = 239
 	_lamps.resize(8)
-	add_child(_field)
+	if world.path.closed:
+		if world.theme.has("cascade"):
+			_splash = world.theme.cascade.lightened(0.52)
+		_effect = CircuitWeather.FORECAST[world.track_def.id][0]
+		world._sky_mat.set_shader_parameter("effect", _effect)
+		if CircuitWeather.has_gusts(_effect):
+			_gusts = Precipitation.new(_effect)
+			add_child(_gusts)
+		if CircuitWeather.DEPOSITS.has(_effect):
+			_dust = CircuitWeather.DEPOSITS[_effect]
+			WorldLook.world_material().set_shader_parameter("deposit", Vector3(_dust.r, _dust.g, _dust.b))
+	# Coloured dust and underwater plumes replace the usual field.
+	if _gusts == null or (not CircuitWeather.DEPOSITS.has(_effect) and _effect != CircuitWeather.Effect.BUBBLES):
+		_field = Precipitation.new()
+		add_child(_field)
 	var mb := MeshBuilder.new()
 	mb.box(Vector3.ZERO, Vector3.ONE, Color.WHITE, Color.WHITE, false)
 	_batch.transform_format = MultiMesh.TRANSFORM_3D
@@ -144,7 +162,7 @@ func _trails(b: CarBody) -> void:
 		if wet:
 			for i in 3:
 				var splash := v + out * i + Vector3.UP * _rng.randf_range(2, 8)
-				_emit(at, splash, Vector3(0.13, 0.24, 0.16), Color("cdfaff"), 0.48, 21.0)
+				_emit(at, splash, Vector3(0.13, 0.24, 0.16), _splash, 0.48, 21.0)
 		elif not (b.hit.flags & (RoadPath.Flag.TUNNEL | RoadPath.Flag.DIRT)) and world.weather.cover.length_squared() > 0.003:
 			_spray(b, at, v, out)
 		elif loose or b.drifting or b.landing > 0.4:
@@ -161,7 +179,7 @@ func _spray(b: CarBody, at: Vector3, v: Vector3, out: Vector3) -> void:
 	if _rng.randf() > amount * clampf(b.speed / 46.0, 0.0, 1.0):
 		return
 	var powder := layer.y + layer.z > layer.x
-	var tint := Color("eef9ff") if layer.y > layer.z else Color("edab5f")
+	var tint := Color("eef9ff") if layer.y > layer.z else _dust
 	if not powder:
 		tint = Color("96c4e6")
 	for i in 3:
@@ -241,24 +259,32 @@ func _update_weather(delta: float) -> void:
 	var strength := air.x + air.y + air.z
 	var b := world.player.body
 	var seconds := world.race_time + Engine.get_physics_interpolation_fraction() * RaceWorld.TICK
-	_field.update_field(world, seconds)
+	if _gusts != null:
+		_gusts.update_field(world, seconds)
+	if _field != null:
+		_field.update_field(world, seconds)
 	_glass.advance(delta, Vector3.ZERO if b.hit.flags & RoadPath.Flag.TUNNEL else air, b.speed, world.camera.view)
 	var mat := WorldLook.world_material()
 	var sky := world._sky_mat
 	mat.set_shader_parameter("weather_air", air)
 	mat.set_shader_parameter("cover", weather.cover)
 	sky.set_shader_parameter("storm", strength)
+	sky.set_shader_parameter("seconds", seconds)
 	_tracks.upload(mat)
 	if strength > 0.0 or weather.cover != Vector3.ZERO:
 		var rain := Vector3(0.42, 0.55, 0.68)
 		var mist := rain.lerp(Vector3(0.76, 0.84, 0.92), air.y).lerp(Vector3(0.96, 0.63, 0.31), air.z)
+		if CircuitWeather.DEPOSITS.has(_effect):
+			mist = Vector3(_dust.r, _dust.g, _dust.b) * 0.85
+		elif _effect == CircuitWeather.Effect.BUBBLES:
+			mist = Vector3(0.03, 0.54, 0.72)
 		# The blended ambient light follows the Coast Run dusk transition.
 		var ambient: Color = mat.get_shader_parameter("sky_ambient")
 		var night := 1.0 - smoothstep(0.32, 0.64, ambient.g)
 		mist *= Vector3.ONE.lerp(Vector3(0.41, 0.43, 0.62), night)
-		for material: ShaderMaterial in [mat, sky]:
-			material.set_shader_parameter("mist", mist)
-			material.set_shader_parameter("seconds", seconds)
+		mat.set_shader_parameter("mist", mist)
+		mat.set_shader_parameter("seconds", seconds)
+		sky.set_shader_parameter("mist", mist)
 	if weather.cover.x <= 0.0:
 		return
 	_lamp_count = 0
