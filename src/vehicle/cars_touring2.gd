@@ -60,6 +60,34 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.40, "y": 0.30},
 			],
 		},
+		"margay": {
+			"rings": [
+				[-2.22, 0.72, 0.26, 0.78, 0.40, 0.76, 0.52, 0.66, 0.58, 0.60],
+				[-1.95, 0.82, 0.22, 0.88, 0.42, 0.86, 0.58, 0.74, 0.66, 0.68],
+				[-1.25, 0.90, 0.22, 0.95, 0.46, 0.92, 0.68, 0.80, 0.84, 0.86],
+				[-0.63, 0.92, 0.22, 0.96, 0.48, 0.93, 0.78, 0.84, 0.92, 0.94],
+				[0.30, 0.92, 0.22, 0.96, 0.48, 0.93, 0.84, 0.86, 1.05, 1.07],
+				[1.00, 0.90, 0.24, 0.94, 0.48, 0.90, 0.80, 0.80, 1.00, 1.02],
+				[1.63, 0.88, 0.26, 0.92, 0.48, 0.88, 0.74, 0.76, 0.90, 0.92],
+				[2.22, 0.82, 0.30, 0.86, 0.48, 0.84, 0.70, 0.72, 0.84, 0.86],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "fastback", "deck"],
+			"wheels": [[-1.255, 0.88], [1.255, 0.88]],
+			"wheel_r": 0.33, "wheel_w": 0.24, "wheel_style": "star", "wheel_spokes": 5,
+			"wheel_color": Color("d8dce2"),
+			"lower": "stripe",
+			"stripe_w": 0.14,
+			"tail": "bar",
+			"parts": [
+				{"t": "arches", "lip": 0.045},
+				{"t": "lamps", "style": "popup", "x": 0.78, "z": -1.85, "w": 0.28, "l": 0.32, "h": 0.12},
+				{"t": "grille", "style": "slot", "w": 0.35, "y0": 0.32, "y1": 0.42},
+				{"t": "airdam", "y0": 0.20, "y1": 0.30, "w": 0.75, "d": 0.08},
+				{"t": "wing", "style": "ducktail", "z": 2.15, "l": 0.35, "h": 0.07, "color": "body"},
+				{"t": "side_stripe", "z0": -1.9, "z1": 1.9, "y0": 0.36, "y1": 0.50, "color": "stripe"},
+				{"t": "exhaust", "style": "quad", "x": 0.45, "y": 0.30},
+			],
+		},
 	}
 
 
@@ -93,6 +121,21 @@ static func specs() -> Array:
 				[Color("1a3a5a"), Color("d2a13a"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("3a5a3a"), Color("e8dfc8"), Color("e8dfc8"), Color("1a1a1a")],
 				[Color("c8c0b0"), Color("7a2528"), Color("f4f1ea"), Color("1a1a1a")],
+			],
+		},
+		{
+			"id": "margay", "name": "Margay", "model": "margay",
+			"blurb": "Wide grand tourer with pop-up lamps. Strong rear grip and a long slide.",
+			"top_speed": 81.0, "accel": 9.6, "accel_curve": 1.7, "grip": 22.4,
+			"drift_grip": 0.83, "drift_angle": 25.0, "drift_carry": 0.6, "yaw_response": 11.0,
+			"wheelbase": 2.51, "mass": 1450.0, "gears": 5,
+			"stat_speed": 4, "stat_accel": 3, "stat_grip": 4, "stat_drift": 3,
+			"engine_kind": "v8", "engine_pitch": 0.95,
+			"liveries": [
+				[Color("3a5a7a"), Color("d2a13a"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("7a3a3a"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("1a1a2a"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("5a4a3a"), Color("f2c230"), Color("f2c230"), Color("1a1a1a")],
 			],
 		},
 	]
