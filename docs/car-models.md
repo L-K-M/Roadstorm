@@ -10,6 +10,10 @@ car is a new entry in one of the catalog scripts.
 | `src/vehicle/cars_wedge.gd` | Wedge and mid-engine supercars |
 | `src/vehicle/cars_rally.gd` | Rally cars, Group B machines, hot hatches |
 | `src/vehicle/cars_touring.gd` | Grand tourers, roadsters, fastbacks, muscle cars |
+| `src/vehicle/cars_muscle.gd` | American muscle and pony cars |
+| `src/vehicle/cars_japan.gd` | Japanese sports cars |
+| `src/vehicle/cars_rally2.gd` | More rally cars and Group B machines |
+| `src/vehicle/cars_touring2.gd` | More grand tourers and sporting saloons |
 | `src/vehicle/car_library.gd` | Names, handling, liveries (`specs()` in each catalog) |
 
 Each catalog script has `static func models() -> Dictionary` (model name to
