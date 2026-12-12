@@ -51,9 +51,7 @@ func run(_args: PackedStringArray) -> int:
 		var model := CarLibrary.get_spec(id).model
 		for i in n:
 			var mesh := CarModel.build_body(model, DriverLibrary.livery(i), int(DriverLibrary.get_driver(i).number), DriverLibrary.helmet(i)).commit()
-			var tris := 0
-			for s in mesh.get_surface_count():
-				tris += mesh.surface_get_array_index_len(s) / 3
+			var tris := _triangles(mesh)
 			if tris > worst:
 				worst = tris
 				worst_id = id
@@ -61,6 +59,16 @@ func run(_args: PackedStringArray) -> int:
 				over += 1
 				print("FAIL: %s in the colours of %s has %d triangles" % [id, DriverLibrary.get_driver(i).id, tris])
 	failures += _expect(over == 0, "every car in every driver's colours stays within %d triangles (largest: %s, %d)" % [MAX_TRIANGLES, worst_id, worst])
+
+	# Every helmet pattern draws its accent on an open car, whatever the
+	# roster uses. The shell is drawn in any case; the pattern adds one
+	# accent box, ten triangles (a box has no bottom face).
+	var open_model := CarLibrary.get_spec("needlefish").model
+	var plain := _triangles(CarModel.build_body(open_model, DriverLibrary.livery(0), 1).commit())
+	for style: String in DriverLibrary.HELMET_STYLES:
+		var helmet := {"base": Color.WHITE, "accent": Color.BLACK, "trim": Color.RED, "style": style}
+		var extra := _triangles(CarModel.build_body(open_model, DriverLibrary.livery(0), 1, helmet).commit()) - plain
+		failures += _expect(extra == 10, "the %s helmet pattern draws its accent (%d triangles)" % [style, extra])
 
 	# A full field: the session's driver, then the other drivers in order,
 	# and factory colours for the rivals the roster cannot cover.
@@ -95,3 +103,10 @@ const MAX_TRIANGLES := 1800
 func _expect(ok: bool, what: String) -> int:
 	print(("ok: " if ok else "FAIL: ") + what)
 	return 0 if ok else 1
+
+
+func _triangles(mesh: ArrayMesh) -> int:
+	var n := 0
+	for s in mesh.get_surface_count():
+		n += mesh.surface_get_array_len(s) / 3
+	return n

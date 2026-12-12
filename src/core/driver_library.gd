@@ -18,17 +18,17 @@ const PORTRAIT_DIR := "res://assets/drivers/"
 const HELMET_STYLES := ["stripe", "split", "band"]
 
 const DRIVERS: Array[Dictionary] = [
-	{"id": "lukas", "name": "Lukas", "number": 1, "helmet": "stripe",
+	{"id": "lukas", "name": "Lucky", "number": 1, "helmet": "stripe",
 		"livery": [Color("1f7a3d"), Color("f4f1ea"), Color("f8d020"), Color("16161e")]},
-	{"id": "xiaomin", "name": "Xiaomin", "number": 2, "helmet": "stripe",
+	{"id": "xiaomin", "name": "Little Min", "number": 2, "helmet": "stripe",
 		"livery": [Color("d6336c"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
-	{"id": "tom", "name": "Tom", "number": 3, "helmet": "stripe",
+	{"id": "tom", "name": "Turbo Tom", "number": 3, "helmet": "stripe",
 		"livery": [Color("1f3f9a"), Color("d5d9e0"), Color("f4f1ea"), Color("1f3f9a")]},
 	{"id": "bonny", "name": "Bonny", "number": 4, "helmet": "stripe",
 		"livery": [Color("ff7eb8"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
 	{"id": "happy", "name": "Happy", "number": 5, "helmet": "stripe",
 		"livery": [Color("f8d020"), Color("16161e"), Color("16161e"), Color("f4f1ea")]},
-	{"id": "money", "name": "Miss Money Money", "short": "Money", "number": 6, "helmet": "stripe",
+	{"id": "money", "name": "Miss Money", "short": "Money", "number": 6, "helmet": "stripe",
 		"livery": [Color("6a35c9"), Color("f8d020"), Color("f8d020"), Color("16161e")]},
 	{"id": "danger_dave", "name": "Danger Dave", "number": 7, "helmet": "stripe",
 		"livery": [Color("20222b"), Color("e0262c"), Color("e0262c"), Color("f4f1ea")]},

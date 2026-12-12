@@ -60,6 +60,10 @@ func run(_args: PackedStringArray) -> int:
 		await _frames(1)
 		failures += _expect(fe.page == FrontEnd.Page.CAR and fe._driver == (pick + 1) % DriverLibrary.count(), "ENTER chooses the highlighted driver")
 		fe._driver = 0
+		_key(KEY_UP)
+		await _frames(1)
+		failures += await _press(fe, FrontEnd.Page.DRIVER, "BACK")
+		failures += _expect(fe.page == FrontEnd.Page.CAR and fe._driver == 0, "BACK on the driver page returns to the car page without changing the driver")
 	failures += _expect(fe._roster_rects.size() == fe._car_ids.size(), "the car page keeps one roster slot per car")
 	if fe._roster_rects.size() == fe._car_ids.size():
 		var last := fe._roster_rects.size() - 1

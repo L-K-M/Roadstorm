@@ -1026,8 +1026,6 @@ static func _rear_grille(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dicti
 		mb.quad(Vector3(-w, y - t, z + 0.006), Vector3(-w, y + t, z + 0.006), Vector3(w, y + t, z + 0.006), Vector3(w, y - t, z + 0.006), slat)
 
 
-## The open cabin of a roadster: a raked windscreen and seats. style "race"
-## adds helmets and roll hoops, "touring" a chrome-framed screen and headrests.
 ## The driver's helmet: the livery in miniature, in the driver's pattern.
 ## `c.helmet` holds base, accent and style when a driver is at the wheel;
 ## without one the helmet is a plain `fallback` colour.
@@ -1046,6 +1044,8 @@ static func _helmet(mb: MeshBuilder, at: Vector3, size: Vector3, c: Dictionary, 
 			mb.box(at + Vector3(0.0, size.y * 0.5, 0.0), Vector3(size.x * 0.3, 0.012, size.z + 0.008), accent)
 
 
+## The open cabin of a roadster: a raked windscreen and seats. style "race"
+## adds helmets and roll hoops, "touring" a chrome-framed screen and headrests.
 static func _cockpit(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) -> void:
 	var rings: Array = m.rings
 	var sections: Array = m.sections

@@ -1,8 +1,8 @@
 class_name FrontEnd
 extends Node
 ## Title screen and menus over a live AI race. Pages: title, main, car
-## select, course select, the Coast Run route and options. Every page works with keyboard and
-## gamepad; ui_cancel goes back one page.
+## select, driver select, course select, the Coast Run route and options.
+## Every page works with keyboard and gamepad; ui_cancel goes back one page.
 
 enum Page { TITLE, MAIN, CAR, DRIVER, COURSE, COAST, OPTIONS }
 
@@ -785,14 +785,14 @@ func _draw_driver_page(c: Control, size: Vector2, u: float) -> void:
 		if i == _driver_focus:
 			UiKit.draw_slant_outline(c, r.grow(5.0 * u), UiKit.SIGNAL, 3.0 * u, 0.0)
 		var name := String(DriverLibrary.get_driver(i).name).to_upper()
-		var ts := int(18 * u)
-		while ts > int(12 * u) and UiKit.text_width(name, ts, UiKit.text_font()) > tile:
+		var ts := int(14 * u)
+		while ts > int(11 * u) and UiKit.text_width(name, ts, UiKit.text_font()) > tile:
 			ts -= 1
 		if UiKit.text_width(name, ts, UiKit.text_font()) > tile:
 			# Too long for a tile at any size: the short form of the name.
 			name = DriverLibrary.short_name(i).to_upper()
-			ts = int(18 * u)
-			while ts > int(12 * u) and UiKit.text_width(name, ts, UiKit.text_font()) > tile:
+			ts = int(14 * u)
+			while ts > int(11 * u) and UiKit.text_width(name, ts, UiKit.text_font()) > tile:
 				ts -= 1
 		UiKit.draw_text(c, Vector2(r.get_center().x, r.end.y + 22.0 * u), UiKit.fit_text(name, ts, tile, UiKit.text_font()), ts,
 			UiKit.SIGNAL if i == _driver_focus else UiKit.INK, 1, UiKit.text_font())
@@ -811,18 +811,18 @@ func _draw_driver_page(c: Control, size: Vector2, u: float) -> void:
 	var focus := DriverLibrary.get_driver(_driver_focus)
 	var fname := String(focus.name).to_upper()
 	var fs := int(40 * u)
-	while fs > int(24 * u) and UiKit.text_width(fname, fs) > 240.0 * u:
+	while fs > int(24 * u) and UiKit.text_width(fname, fs) > 260.0 * u:
 		fs -= 1
 	# A long name takes a second line, and the panel grows to hold it.
-	var lines := UiKit.wrap_text(fname, fs, 240.0 * u)
+	var lines := UiKit.wrap_text(fname, fs, 260.0 * u)
 	if lines.size() > 2:
 		lines = PackedStringArray([lines[0], " ".join(lines.slice(1))])
 	var step := float(fs) * 1.15
 	var drop := float(lines.size() - 1) * step
-	UiKit.draw_slant(c, Rect2(Vector2(50.0 * u, 128.0 * u), Vector2(280.0 * u, 410.0 * u + drop)), DRIVER_PANEL, 0.05)
+	UiKit.draw_slant(c, Rect2(Vector2(50.0 * u, 128.0 * u), Vector2(300.0 * u, 410.0 * u + drop)), DRIVER_PANEL, 0.05)
 	_draw_portrait(c, Rect2(Vector2(70.0 * u, 150.0 * u), Vector2(PORTRAIT, PORTRAIT) * 2.0 * u), _driver_focus)
 	for k in lines.size():
-		UiKit.draw_text(c, Vector2(70.0 * u, 436.0 * u + float(k) * step), UiKit.fit_text(lines[k], fs, 240.0 * u), fs, UiKit.INK)
+		UiKit.draw_text(c, Vector2(70.0 * u, 436.0 * u + float(k) * step), UiKit.fit_text(lines[k], fs, 260.0 * u), fs, UiKit.INK)
 	UiKit.draw_helmet(c, Rect2(Vector2(70.0 * u, 456.0 * u + drop), Vector2(56.0, 56.0) * u), DriverLibrary.helmet(_driver_focus))
 	UiKit.draw_text(c, Vector2(138.0 * u, 494.0 * u + drop), "No. %d" % int(focus.number), int(30 * u), UiKit.INK)
 	if _driver_focus == _driver:
