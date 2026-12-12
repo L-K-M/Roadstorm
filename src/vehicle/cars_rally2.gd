@@ -139,6 +139,34 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "x": 0.40, "y": 0.28, "r": 0.036},
 			],
 		},
+		"plume": {
+			"rings": [
+				[-2.11, 0.65, 0.28, 0.74, 0.44, 0.73, 0.68, 0.65, 0.73, 0.76],
+				[-1.86, 0.74, 0.24, 0.79, 0.48, 0.78, 0.80, 0.71, 0.85, 0.88],
+				[-0.82, 0.75, 0.23, 0.79, 0.50, 0.78, 0.90, 0.72, 0.95, 0.98],
+				[-0.14, 0.75, 0.23, 0.79, 0.50, 0.77, 0.94, 0.63, 1.38, 1.40],
+				[1.00, 0.75, 0.23, 0.79, 0.50, 0.77, 0.96, 0.63, 1.38, 1.40],
+				[1.76, 0.75, 0.25, 0.79, 0.52, 0.78, 0.96, 0.72, 1.00, 1.02],
+				[2.12, 0.70, 0.30, 0.76, 0.54, 0.75, 0.94, 0.69, 0.97, 0.99],
+			],
+			"sections": ["nose", "hood", "windshield", "roof", "fastback", "deck"],
+			"wheels": [[-1.26, 0.72], [1.26, 0.72]],
+			"wheel_r": 0.315, "wheel_w": 0.24, "wheel_style": "star", "wheel_spokes": 5, "wheel_color": Color("e4e8ee"),
+			"stripe_w": 0.14,
+			"door_z": 0.60,
+			"extra": _plume_extra,
+			"parts": [
+				{"t": "arches", "style": "box", "lip": 0.075, "out": 0.025},
+				{"t": "lamps", "style": "rect", "x": 0.71, "w": 0.25, "h": 0.11, "y": 0.67},
+				{"t": "grille", "style": "slats", "w": 0.42, "y0": 0.56, "y1": 0.67, "slats": 2, "slat_color": Color("3a3e46")},
+				{"t": "airdam", "y0": 0.20, "y1": 0.30, "w": 0.72, "d": 0.08},
+				{"t": "airdam", "end": "rear", "y0": 0.23, "y1": 0.31, "w": 0.72, "d": 0.05},
+				{"t": "hood_vents", "z0": -1.54, "z1": -1.06, "x": 0.0, "w": 0.48, "n": 3},
+				{"t": "mirrors", "z": -0.52},
+				{"t": "rear_grille", "w": 0.28, "y0": 0.58, "y1": 0.76},
+				{"t": "exhaust", "x": 0.44, "y": 0.28, "r": 0.048},
+			],
+		},
 	}
 
 
@@ -275,6 +303,76 @@ static func _gorse_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 		)
 
 
+static func _plume_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+	var rings: Array = m.rings
+	var body: Color = c.body
+	var stripe: Color = c.stripe
+	var dark: Color = c.dark
+	# Wide lower bumper intake and corner fog lamps on the rounded 1990s nose.
+	var zf := float(rings[0][0]) - 0.012
+	mb.quad(Vector3(-0.34, 0.34, zf), Vector3(-0.34, 0.47, zf),
+		Vector3(0.34, 0.47, zf), Vector3(0.34, 0.34, zf), dark)
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(side * 0.44, 0.36, zf), Vector3(side * 0.44, 0.45, zf),
+			Vector3(side * 0.62, 0.45, zf), Vector3(side * 0.62, 0.36, zf),
+			c.lamp,
+		)
+	# Upright B and C pillars across the long side glass for a five-door hatchback look.
+	for pz: float in [0.22, 0.86]:
+		var pr := CarModel._ring_at(rings, pz)
+		var b_x := float(pr[5]) + 0.008
+		var t_x := float(pr[7]) + 0.008
+		var b_y := float(pr[6]) + 0.01
+		var t_y := float(pr[8]) - 0.01
+		for side: float in [-1.0, 1.0]:
+			mb.quad(
+				Vector3(side * b_x, b_y, pz - 0.04), Vector3(side * t_x, t_y, pz - 0.04),
+				Vector3(side * t_x, t_y, pz + 0.04), Vector3(side * b_x, b_y, pz + 0.04),
+				dark,
+			)
+	# Signature tall two-tier biplane hatchback wing with end plates reaching down to the body.
+	var wh := 0.71
+	var base_y := 0.95
+	# Lower tier plane lifted clearly above the short tail deck.
+	var ly := 1.13
+	var lz0 := 1.78
+	var lz1 := 2.06
+	mb.hexahedron([
+		Vector3(-wh, ly, lz0), Vector3(wh, ly, lz0), Vector3(wh, ly, lz1), Vector3(-wh, ly, lz1),
+		Vector3(-wh, ly + 0.025, lz0), Vector3(wh, ly + 0.025, lz0),
+		Vector3(wh, ly + 0.06, lz1), Vector3(-wh, ly + 0.06, lz1),
+	], body, body.lightened(0.1), false)
+	# Tall upper tier plane rising to roofline height.
+	var uy := 1.41
+	var uz0 := 1.84
+	var uz1 := 2.16
+	mb.hexahedron([
+		Vector3(-wh, uy, uz0), Vector3(wh, uy, uz0), Vector3(wh, uy, uz1), Vector3(-wh, uy, uz1),
+		Vector3(-wh, uy + 0.025, uz0), Vector3(wh, uy + 0.025, uz0),
+		Vector3(wh, uy + 0.08, uz1), Vector3(-wh, uy + 0.08, uz1),
+	], stripe, stripe.lightened(0.12), false)
+	# Swept full-height end plates anchoring both wing tiers straight into the rear deck.
+	for side: float in [-1.0, 1.0]:
+		var xi := side * (wh - 0.038)
+		var xo := side * (wh + 0.008)
+		var a := minf(xi, xo)
+		var b := maxf(xi, xo)
+		mb.hexahedron([
+			Vector3(a, base_y, 1.66), Vector3(b, base_y, 1.66),
+			Vector3(b, base_y, 2.06), Vector3(a, base_y, 2.06),
+			Vector3(a, uy + 0.05, uz0 - 0.02), Vector3(b, uy + 0.05, uz0 - 0.02),
+			Vector3(b, uy + 0.095, uz1 + 0.02), Vector3(a, uy + 0.095, uz1 + 0.02),
+		], body, body.lightened(0.08), false)
+	# Central vertical strut tying the deck, lower blade, and upper wing together.
+	mb.hexahedron([
+		Vector3(-0.024, base_y, 1.86), Vector3(0.024, base_y, 1.86),
+		Vector3(0.024, base_y, 2.02), Vector3(-0.024, base_y, 2.02),
+		Vector3(-0.024, uy + 0.02, 1.90), Vector3(0.024, uy + 0.02, 1.90),
+		Vector3(0.024, uy + 0.02, 2.06), Vector3(-0.024, uy + 0.02, 2.06),
+	], dark, dark.lightened(0.08), false)
+
+
 static func specs() -> Array:
 	return [
 		{
@@ -335,6 +433,21 @@ static func specs() -> Array:
 				[Color("dfa61c"), Color("262422"), Color("f2eee2"), Color("1a1c22")],
 				[Color("cc4a20"), Color("f2ede0"), Color("1c1e24"), Color("f2ede0")],
 				[Color("dfd8c4"), Color("7e2028"), Color("1c1e24"), Color("f2eee2")],
+			],
+		},
+		{
+			"id": "plume", "name": "Plume", "model": "plume",
+			"blurb": "Big-winged rally hatchback. Heavy boost, four-wheel traction, and a biplane tail built for fast sweeps.",
+			"top_speed": 78.0, "accel": 10.8, "accel_curve": 1.45, "grip": 23.8,
+			"drift_grip": 0.85, "drift_angle": 27.0, "drift_carry": 0.65, "yaw_response": 12.4,
+			"wheelbase": 2.52, "mass": 1270.0, "gears": 5,
+			"stat_speed": 4, "stat_accel": 5, "stat_grip": 4, "stat_drift": 4,
+			"engine_kind": "i4", "engine_pitch": 1.1,
+			"liveries": [
+				[Color("562d66"), Color("f0eee8"), Color("1c1e24"), Color("f0eee8")],
+				[Color("f0eee8"), Color("1f6b58"), Color("1f6b58"), Color("f0eee8")],
+				[Color("aeb8c4"), Color("1c3f8a"), Color("1c1e24"), Color("f0eee8")],
+				[Color("e8b824"), Color("203252"), Color("f0eee8"), Color("1a1c22")],
 			],
 		},
 	]
