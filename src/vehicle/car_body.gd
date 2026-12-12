@@ -37,6 +37,7 @@ class Controls:
 	var throttle := 0.0
 	var brake := 0.0
 	var handbrake := false
+	var hold_stop := false
 	var boost := false
 	var shift_up := false
 	var shift_down := false
@@ -48,6 +49,7 @@ class Controls:
 		throttle = 0.0
 		brake = 0.0
 		handbrake = false
+		hold_stop = false
 		boost = false
 		shift_up = false
 		shift_down = false
@@ -245,6 +247,9 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0, cover: Vec
 		var dh := -(hit.up.x * fwd.x + hit.up.z * fwd.z) / hit.up.y
 		a -= GRAVITY * 0.45 * dh
 	var new_vf := v_f + a * dt
+	# Hold a parked car on a grade without engaging reverse.
+	if grounded and c.hold_stop and speed < 0.8:
+		new_vf = 0.0
 	# Braking and drag never reverse the direction of travel by themselves.
 	if gear > 0 and v_f >= 0.0 and new_vf < 0.0 and throttle <= 0.0:
 		new_vf = 0.0

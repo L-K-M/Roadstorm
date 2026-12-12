@@ -117,8 +117,11 @@ func _coast_down(run: CoastRun, what: String) -> int:
 	run.time_left = 0.001
 	_step(run)
 	var dist := run.distance()
+	var parked_at := Vector3.ZERO
 	for i in 60 * 30:
 		_step(run)
+		if i == 60 * 25:
+			parked_at = run.player.body.pos
 	var b := run.player.body
 	var on_road := absf(b.hit.lat) <= b.hit.half_width and b.hit.s < run.stage.path.length - 1.0
 	var problems: Array[String] = []
@@ -126,6 +129,8 @@ func _coast_down(run: CoastRun, what: String) -> int:
 		problems.push_back("%d finishes" % _finished)
 	if run.stage.level != level + 1:
 		problems.push_back("on level %d, not rolled on from %d" % [run.stage.level, level])
+	if b.pos.distance_to(parked_at) > 0.1:
+		problems.push_back("rolled %.2f m in the last five seconds" % b.pos.distance_to(parked_at))
 	if not on_road or b.speed > 0.5:
 		problems.push_back("stopped at s %.0f of %.0f, lat %.1f (half width %.1f), speed %.1f" % [
 			b.hit.s, run.stage.path.length, b.hit.lat, b.hit.half_width, b.speed])

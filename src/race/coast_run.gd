@@ -437,6 +437,7 @@ func _finish_controls(dt: float) -> CarBody.Controls:
 		var room := maxf(path.length - b.hit.s - 8.0, 0.0)
 		_finish_driver.cruise = minf(_finish_driver.cruise, sqrt(2.0 * 10.0 * room))
 	var c := _finish_driver.think(b, [])
+	c.hold_stop = _finish_driver.cruise == 0.0
 	c.throttle = minf(c.throttle, 0.4)
 	return c
 
