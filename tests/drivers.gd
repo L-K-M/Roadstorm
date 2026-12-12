@@ -1,9 +1,10 @@
 extends Node
 ## The drivers and their liveries: every driver has a unique id and number,
 ## a four-colour livery and a known helmet pattern; there are as many
-## liveries as drivers; every car builds in every driver's colours inside
-## the triangle budget; and a full field is the session's driver plus the
-## other drivers, with no two entrants alike.
+## liveries as drivers; every portrait is square and has mipmaps; every
+## car builds in every driver's colours inside the triangle budget; and a
+## full field is the session's driver plus the other drivers, with no two
+## entrants alike.
 
 
 func run(_args: PackedStringArray) -> int:
@@ -31,6 +32,16 @@ func run(_args: PackedStringArray) -> int:
 		failures += _expect(DriverLibrary.index_of(id) == i and DriverLibrary.livery(i) == livery and DriverLibrary.get_driver(i) == d,
 			"driver %s is found by id at index %d" % [id, i])
 	failures += _expect(DriverLibrary.index_of("no such driver") == 0, "an unknown driver id falls back to the first driver")
+
+	# Portraits, where there are any: square, big enough for the large
+	# view, and imported with mipmaps.
+	for i in n:
+		var tex := DriverLibrary.portrait(i)
+		if tex == null:
+			continue
+		var img := tex.get_image()
+		failures += _expect(img != null and img.get_width() == img.get_height() and img.get_width() >= 240 and img.has_mipmaps(),
+			"the portrait of %s is square, at least 240 pixels and has mipmaps" % DriverLibrary.get_driver(i).id)
 
 	# Every car in every driver's colours, number and helmet.
 	var worst := 0

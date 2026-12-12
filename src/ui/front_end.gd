@@ -642,8 +642,9 @@ func _hover_driver(event: InputEventMouseMotion) -> void:
 func _on_draw() -> void:
 	var c := _draw
 	var size := c.size
-	# Portraits are pixel art in arcade pixels mode and smooth otherwise.
-	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if Game.pixels_on() else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# Portraits keep hard edges in arcade pixels mode and are smooth
+	# otherwise; both sample the mip that matches the drawn size.
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS if Game.pixels_on() else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var u := UiKit.draw_scale(size)
 	match page:
 		Page.TITLE:
@@ -745,7 +746,7 @@ func _draw_driver_card(c: Control, at: Vector2, u: float) -> void:
 ## A driver's portrait, or the helmet on a plain ground for a driver
 ## without one.
 func _draw_portrait(c: Control, r: Rect2, i: int) -> void:
-	var tex := DriverLibrary.portrait(i, Game.pixels_on())
+	var tex := DriverLibrary.portrait(i)
 	if tex != null:
 		c.draw_texture_rect(tex, r, false)
 		return

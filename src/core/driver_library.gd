@@ -10,8 +10,7 @@ extends RefCounted
 ##   helmet  pattern of the helmet, one of HELMET_STYLES
 ##   livery  body, stripe, number disc, digit
 ## Portraits are optional. The menus use assets/drivers/<id>.png when it
-## exists, or <id>_px.png in arcade pixels mode, and a plain helmet
-## otherwise. See docs/drivers.md.
+## exists, and a plain helmet otherwise. See docs/drivers.md.
 
 const PORTRAIT_DIR := "res://assets/drivers/"
 const HELMET_STYLES := ["stripe", "split", "band"]
@@ -93,10 +92,9 @@ static func rival_for(player: int, k: int) -> int:
 	return (player + 1 + k) % n
 
 
-## Portrait of a driver, or null when there is none. `pixel` picks the
-## arcade pixels version.
-static func portrait(i: int, pixel: bool) -> Texture2D:
-	var path := PORTRAIT_DIR + String(get_driver(i).id) + ("_px.png" if pixel else ".png")
+## Portrait of a driver, or null when there is none.
+static func portrait(i: int) -> Texture2D:
+	var path := PORTRAIT_DIR + String(get_driver(i).id) + ".png"
 	if not _portraits.has(path):
 		_portraits[path] = load(path) if ResourceLoader.exists(path) else null
 	return _portraits[path]

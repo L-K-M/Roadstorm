@@ -53,24 +53,21 @@ godot --headless --path . -- --test=drivers
 A portrait is optional. Without one the menus draw the driver's helmet on
 a plain ground.
 
-| File | Used for |
-| --- | --- |
-| `assets/drivers/<id>.png` | The portrait in normal mode. Square; 1024 pixels is enough for the 240-pixel view. |
-| `assets/drivers/<id>_px.png` | The portrait in arcade pixels mode. Square, exactly 120 by 120 pixels, hard pixels, no transparency. |
-
-Both are drawn at 120 design pixels (the tiles and the car page card) and
-at 240 (the large view on the driver page). In normal mode the portrait
-is filtered smoothly; in arcade pixels mode it is sampled without
-filtering, so its pixels stay square.
+The portrait is `assets/drivers/<id>.png`: one square image, 1024 pixels
+is enough for the 240-pixel view, no transparency. It is drawn at 120
+design pixels (the tiles and the car page card) and at 240 (the large
+view on the driver page), in normal mode and in arcade pixels mode
+alike. It is imported with mipmaps, so that the drawn size picks a
+matching mip: smooth in normal mode, hard-edged in arcade pixels mode.
+Set `mipmaps/generate=true` in the image's `.import` file and import
+again. `tests/drivers.gd` checks that every portrait is square, at least
+240 pixels and has mipmaps.
 
 Portraits are illustrations made from photographs of the people they
 show, in a cel-shaded anime style, each wearing their helmet in the
 livery colours. The source photographs are not kept in the repository.
-The arcade pixels version is the same picture reduced to 120 by 120
-pixels with outlines thickened to one pixel and a palette of about a
-dozen colours. A portrait of a
-real person is a likeness of that person: ask them, or their parent or
-guardian, before publishing a build that includes it, and keep the
-photographs out of the repository and out of the game's licence
-statement. The `licenses/` folder covers the code, the original art and
-the audio, not anyone's likeness.
+A portrait of a real person is a likeness of that person: ask them, or
+their parent or guardian, before publishing a build that includes it,
+and keep the photographs out of the repository and out of the game's
+licence statement. The `licenses/` folder covers the code, the original
+art and the audio, not anyone's likeness.
