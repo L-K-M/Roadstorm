@@ -158,6 +158,36 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.48, "y": 0.30, "r": 0.046},
 			],
 		},
+		"goshawk": {
+			"rings": [
+				[-2.30, 0.64, 0.26, 0.70, 0.36, 0.68, 0.44, 0.60, 0.48, 0.51],
+				[-2.02, 0.76, 0.22, 0.80, 0.38, 0.78, 0.50, 0.70, 0.54, 0.57],
+				[-1.25, 0.81, 0.20, 0.84, 0.41, 0.82, 0.58, 0.74, 0.62, 0.65],
+				[-0.78, 0.82, 0.20, 0.85, 0.43, 0.83, 0.66, 0.72, 0.72, 0.75],
+				[-0.12, 0.82, 0.20, 0.85, 0.44, 0.82, 0.74, 0.54, 1.24, 1.28],
+				[0.58, 0.81, 0.21, 0.84, 0.45, 0.81, 0.78, 0.56, 1.23, 1.27],
+				[1.10, 0.80, 0.23, 0.83, 0.46, 0.80, 0.80, 0.66, 0.98, 1.01],
+				[1.55, 0.78, 0.25, 0.81, 0.47, 0.78, 0.80, 0.74, 0.86, 0.89],
+				[1.90, 0.76, 0.28, 0.79, 0.47, 0.76, 0.78, 0.74, 0.82, 0.85],
+				[2.15, 0.74, 0.31, 0.77, 0.46, 0.74, 0.74, 0.72, 0.78, 0.81],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "fastback", "fastback", "deck", "deck"],
+			"wheels": [[-1.25, 0.75], [1.21, 0.76]],
+			"wheel_r": 0.29, "wheel_w": 0.20, "wheel_style": "disc", "wheel_color": Color("d8dce2"),
+			"stripe_w": 0.10,
+			"tail": "bar",
+			"door_z": 0.50,
+			"parts": [
+				{"t": "arches", "lip": 0.035, "out": 0.015},
+				{"t": "lamps", "style": "popup", "x": 0.52, "z": -1.72, "w": 0.22, "l": 0.28, "h": 0.09},
+				{"t": "grille", "style": "slot", "w": 0.52, "y0": 0.25, "y1": 0.34},
+				{"t": "airdam", "y0": 0.17, "y1": 0.24, "w": 0.74, "d": 0.05},
+				{"t": "mirrors", "z": -0.66, "y": 0.80, "x": 0.83, "color": Color("26262b")},
+				{"t": "rear_grille", "w": 0.72, "y0": 0.50, "y1": 0.68},
+				{"t": "wing", "style": "ducktail", "z": 2.12, "l": 0.28, "h": 0.045, "color": "body"},
+				{"t": "exhaust", "style": "center", "y": 0.28, "r": 0.04},
+			],
+		},
 	}
 
 
@@ -282,6 +312,21 @@ static func specs() -> Array:
 				[Color("4a4d52"), Color("c06a3a"), Color("efe6d2"), Color("25262a")],
 				[Color("6d2f3a"), Color("d8c9a8"), Color("efe6d2"), Color("2c2024")],
 				[Color("506b7c"), Color("d9d5c8"), Color("f4f0e5"), Color("263945")],
+			],
+		},
+		{
+			"id": "goshawk", "name": "Goshawk", "model": "goshawk",
+			"blurb": "A flat, shovel-nosed wedge with a narrow cabin and calm high-speed manners.",
+			"top_speed": 72.0, "accel": 9.6, "accel_curve": 1.5, "grip": 21.4,
+			"drift_grip": 0.82, "drift_angle": 27.0, "drift_carry": 0.65, "yaw_response": 11.2,
+			"wheelbase": 2.46, "mass": 1100.0, "gears": 5,
+			"stat_speed": 2, "stat_accel": 3, "stat_grip": 2, "stat_drift": 4,
+			"engine_kind": "flat6", "engine_pitch": 1.2,
+			"liveries": [
+				[Color("b66a45"), Color("2f3338"), Color("efe6d2"), Color("2a2422")],
+				[Color("c6c9c5"), Color("2f6464"), Color("2f6464"), Color("f4f0e5")],
+				[Color("33465e"), Color("d59a52"), Color("efe6d2"), Color("202b3a")],
+				[Color("d9d2ba"), Color("6a7350"), Color("6a7350"), Color("f4f0e5")],
 			],
 		},
 	]
