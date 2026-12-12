@@ -116,6 +116,36 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.38, "y": 0.28},
 			],
 		},
+		"aileron": {
+			"rings": [
+				[-2.34, 0.64, 0.30, 0.70, 0.42, 0.68, 0.54, 0.60, 0.62, 0.64],
+				[-2.10, 0.74, 0.26, 0.80, 0.44, 0.78, 0.60, 0.68, 0.70, 0.72],
+				[-1.40, 0.78, 0.26, 0.84, 0.46, 0.82, 0.70, 0.74, 0.80, 0.82],
+				[-0.70, 0.80, 0.26, 0.86, 0.48, 0.84, 0.78, 0.78, 0.86, 0.88],
+				[0.30, 0.80, 0.26, 0.86, 0.48, 0.84, 0.82, 0.78, 0.92, 0.94],
+				[1.00, 0.80, 0.26, 0.86, 0.48, 0.84, 0.82, 0.76, 0.92, 0.94],
+				[1.58, 0.80, 0.28, 0.86, 0.48, 0.84, 0.80, 0.74, 0.88, 0.90],
+				[2.16, 0.74, 0.30, 0.80, 0.48, 0.78, 0.72, 0.68, 0.80, 0.82],
+				[2.34, 0.68, 0.34, 0.74, 0.48, 0.72, 0.68, 0.64, 0.74, 0.76],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "rear_window", "deck"],
+			"wheels": [[-1.26, 0.76], [1.26, 0.76]],
+			"wheel_r": 0.32, "wheel_w": 0.20, "wheel_style": "steel", "wheel_spokes": 3,
+			"wheel_color": Color("c8ccd2"),
+			"lower": "stripe",
+			"stripe_w": 0.12,
+			"tail": "rect",
+			"parts": [
+				{"t": "arches", "style": "box", "lip": 0.04},
+				{"t": "lamps", "style": "round", "x": 0.58, "y": 0.48, "r": 0.07, "depth": 0.025},
+				{"t": "grille", "style": "slot", "w": 0.20, "y0": 0.34, "y1": 0.44, "z": -0.02},
+				{"t": "bumper", "y": 0.38, "h": 0.06, "d": 0.08, "w": 0.65, "wrap": 0.1, "gap": 0.30},
+				{"t": "airdam", "y0": 0.24, "y1": 0.34, "w": 0.60, "d": 0.08},
+				{"t": "wing", "style": "ducktail", "z": 2.24, "l": 0.22, "h": 0.05, "color": "body"},
+				{"t": "side_stripe", "z0": -1.8, "z1": 1.8, "y0": 0.38, "y1": 0.48, "color": "stripe"},
+				{"t": "exhaust", "style": "dual", "x": 0.38, "y": 0.30},
+			],
+		},
 	}
 
 
@@ -179,6 +209,21 @@ static func specs() -> Array:
 				[Color("5a2a2a"), Color("d2a13a"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("1a1a1a"), Color("e8dfc8"), Color("e8dfc8"), Color("f4f1ea")],
 				[Color("4a4a5a"), Color("f2c230"), Color("f2c230"), Color("1a1a1a")],
+			],
+		},
+		{
+			"id": "aileron", "name": "Aileron", "model": "aileron",
+			"blurb": "Long-bonnet hatch with a turbo kick. Light front end and a willing tail.",
+			"top_speed": 74.0, "accel": 10.0, "accel_curve": 1.55, "grip": 21.8,
+			"drift_grip": 0.82, "drift_angle": 24.0, "drift_carry": 0.6, "yaw_response": 10.8,
+			"wheelbase": 2.52, "mass": 1250.0, "gears": 4,
+			"stat_speed": 3, "stat_accel": 4, "stat_grip": 3, "stat_drift": 3,
+			"engine_kind": "i4", "engine_pitch": 0.95,
+			"liveries": [
+				[Color("4a5a6a"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("6a3a3a"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("3a4a3a"), Color("d2a13a"), Color("d2a13a"), Color("1a1a1a")],
+				[Color("5a5a5a"), Color("f2c230"), Color("f2c230"), Color("1a1a1a")],
 			],
 		},
 	]
