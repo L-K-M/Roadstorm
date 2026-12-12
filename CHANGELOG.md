@@ -25,8 +25,12 @@ All notable changes to this project are documented here. The format follows
   colour schemes each: the four original cars and twenty-one new ones,
   from wedge supercars and rally hatchbacks to roadsters and muscle
   cars. Sedans, vans and trucks serve as traffic.
-- A roster strip on the car page that shows every car and jumps to the
-  one clicked; rivals drive seven different cars, paced to the player's.
+- A roster strip on the car page that shows a window of seventeen cars,
+  pages through the rest and jumps to the one clicked; rivals drive seven
+  different cars, paced to the player's.
+- Twenty-five more cars: American muscle and pony cars, Japanese sports
+  cars, more rally and Group B machines, and more grand tourers and
+  sporting saloons.
 - A contact sheet tool for the cars (`--cars`), and `docs/car-models.md`
   on how a car is defined in code.
 - Flat-shaded procedural roads, terrain, tunnels, bridges and about 40

@@ -34,12 +34,24 @@ func run(_args: PackedStringArray) -> int:
 			"menu artwork keeps the design scale on a screen taller than 16:9 (swatch %.0f px)" % fe._swatch_rects[1].size.y)
 		await _frames(1)
 		failures += _expect(fe._livery == 1, "a click on the second swatch picks that colour")
-	failures += _expect(fe._roster_rects.size() == fe._car_ids.size(), "the car page lays out one roster chip per car")
+	failures += _expect(fe._roster_rects.size() == fe._car_ids.size(), "the car page keeps one roster slot per car")
 	if fe._roster_rects.size() == fe._car_ids.size():
 		var last := fe._roster_rects.size() - 1
+		for step in 8:
+			if fe._roster_hi >= fe._car_ids.size():
+				break
+			_click(_on_screen(fe._draw, fe._roster_next.get_center()))
+			await _frames(1)
+		failures += _expect(fe._roster_hi == fe._car_ids.size() and fe._roster_rects[last].size.x > 0.0, "the roster's > pages on to the end of the roster")
 		_click(_on_screen(fe._draw, fe._roster_rects[last].get_center()))
 		await _frames(1)
 		failures += _expect(fe._car_index == last and fe._livery == 0, "a click on the last roster chip shows that car in its first colour")
+		for step in 8:
+			if fe._roster_lo <= 0:
+				break
+			_click(_on_screen(fe._draw, fe._roster_prev.get_center()))
+			await _frames(1)
+		failures += _expect(fe._roster_lo == 0 and fe._roster_rects[0].size.x > 0.0, "the roster's < pages back to the start of the roster")
 		_click(_on_screen(fe._draw, fe._roster_rects[0].get_center()))
 		await _frames(1)
 		failures += _expect(fe._car_index == 0, "a click on the first roster chip goes back to the first car")
@@ -49,6 +61,8 @@ func run(_args: PackedStringArray) -> int:
 	failures += _expect(fe._manual != manual, "a click on the gearbox line switches the gearbox")
 	failures += await _press(fe, FrontEnd.Page.CAR, ">")
 	failures += _expect(fe._car_index == (car0 + 1) % fe._car_ids.size(), "the > button shows the next car")
+	await _frames(1)
+	failures += _expect(fe._roster_lo <= fe._car_index and fe._car_index < fe._roster_hi, "the roster window follows the selected car")
 	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
 	failures += _expect(fe.page == FrontEnd.Page.COURSE, "CHOOSE CAR opens the course page")
 	failures += _expect(fe._laps_button.visible and fe._rivals_button.visible, "a circuit race shows laps and rivals")
@@ -88,7 +102,8 @@ func run(_args: PackedStringArray) -> int:
 		var off := _off_screen(fe, p, screen)
 		failures += _expect(off.is_empty(), "page %d fits the arcade pixels screen%s" % [p, "" if off.is_empty() else " (off: %s)" % ", ".join(off)])
 		if p == FrontEnd.Page.CAR:
-			var strip := Rect2(fe._roster_rects[0].position, Vector2.ZERO).expand(fe._roster_rects[-1].end)
+			var strip := Rect2(fe._roster_rects[fe._roster_lo].position, Vector2.ZERO).expand(fe._roster_rects[fe._roster_hi - 1].end)
+			strip = strip.expand(fe._roster_prev.position).expand(fe._roster_next.end)
 			strip = fe._draw.get_global_transform_with_canvas() * strip
 			failures += _expect(screen.grow(0.5).encloses(strip), "the roster strip fits the arcade pixels screen (%s)" % strip)
 	Game._apply_pixels(bool(Game.settings.get("retro_pixels", false)))
