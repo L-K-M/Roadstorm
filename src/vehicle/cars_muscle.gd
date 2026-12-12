@@ -87,6 +87,36 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.42, "y": 0.30},
 			],
 		},
+		"blackout": {
+			"rings": [
+				[-2.50, 0.88, 0.28, 0.92, 0.48, 0.91, 0.78, 0.85, 0.82, 0.83],
+				[-2.30, 0.91, 0.26, 0.95, 0.48, 0.94, 0.82, 0.87, 0.86, 0.88],
+				[-1.42, 0.92, 0.25, 0.95, 0.49, 0.94, 0.86, 0.87, 0.90, 0.92],
+				[-0.38, 0.92, 0.25, 0.95, 0.50, 0.94, 0.89, 0.86, 0.93, 0.94],
+				[0.22, 0.92, 0.25, 0.95, 0.50, 0.92, 0.91, 0.72, 1.35, 1.37],
+				[1.12, 0.92, 0.26, 0.95, 0.50, 0.92, 0.91, 0.72, 1.35, 1.37],
+				[1.46, 0.92, 0.27, 0.95, 0.51, 0.94, 0.89, 0.86, 0.94, 0.95],
+				[2.48, 0.89, 0.30, 0.93, 0.50, 0.92, 0.86, 0.85, 0.91, 0.92],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "deck"],
+			"wheels": [[-1.42, 0.83], [1.32, 0.84]],
+			"wheel_r": 0.33, "wheel_w": 0.25, "wheel_style": "disc",
+			"wheel_color": Color("6a6e76"),
+			"stripe_w": 0.0,
+			"tail": "bar",
+			"parts": [
+				{"t": "arches", "style": "box", "lip": 0.045, "out": 0.02},
+				{"t": "lamps", "style": "rect", "x": 0.86, "w": 0.16, "h": 0.12, "y": 0.72},
+				{"t": "lamps", "style": "rect", "x": 0.66, "w": 0.16, "h": 0.12, "y": 0.72},
+				{"t": "grille", "style": "slats", "w": 0.44, "y0": 0.50, "y1": 0.74, "slats": 5, "slat_color": Color("3a3d45")},
+				{"t": "bumper", "y": 0.38, "h": 0.09, "d": 0.08, "w": 0.92, "wrap": 0.12, "color": Color("24262c")},
+				{"t": "bumper", "end": "rear", "y": 0.40, "h": 0.09, "d": 0.08, "w": 0.93, "wrap": 0.12, "color": Color("24262c")},
+				{"t": "hood_scoop", "z": -1.70, "l": 1.10, "w": 0.48, "h": 0.04, "opening": false},
+				{"t": "mirrors", "z": -0.28, "y": 0.94, "x": 0.93},
+				{"t": "wing", "style": "ducktail", "z": 2.46, "l": 0.22, "h": 0.06, "color": "body"},
+				{"t": "exhaust", "style": "dual", "x": 0.56, "y": 0.28},
+			],
+		},
 	}
 
 
@@ -135,6 +165,21 @@ static func specs() -> Array:
 				[Color("d4a438"), Color("4a3222"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("6c99b8"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("b85a3a"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
+			],
+		},
+		{
+			"id": "blackout", "name": "Blackout", "model": "blackout",
+			"blurb": "Boxy turbocharged coupe. Hard off the line and plain as iron.",
+			"top_speed": 80.0, "accel": 10.4, "accel_curve": 1.6, "grip": 21.0,
+			"drift_grip": 0.80, "drift_angle": 24.0, "drift_carry": 0.6, "yaw_response": 10.0,
+			"wheelbase": 2.74, "mass": 1500.0, "gears": 4,
+			"stat_speed": 4, "stat_accel": 4, "stat_grip": 2, "stat_drift": 3,
+			"engine_kind": "v6", "engine_pitch": 0.8,
+			"liveries": [
+				[Color("1b1d22"), Color("3a3d45"), Color("e8dfc8"), Color("1a1a1a")],
+				[Color("2e323a"), Color("1b1d22"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("434852"), Color("1b1d22"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("b8292e"), Color("1b1d22"), Color("f4f1ea"), Color("1a1a1a")],
 			],
 		},
 	]
