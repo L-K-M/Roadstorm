@@ -88,6 +88,34 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "quad", "x": 0.45, "y": 0.30},
 			],
 		},
+		"monolith": {
+			"rings": [
+				[-2.64, 0.60, 0.28, 0.66, 0.40, 0.64, 0.48, 0.56, 0.52, 0.54],
+				[-2.40, 0.72, 0.24, 0.78, 0.42, 0.76, 0.54, 0.66, 0.60, 0.62],
+				[-1.72, 0.78, 0.24, 0.84, 0.46, 0.82, 0.64, 0.72, 0.70, 0.72],
+				[-1.04, 0.80, 0.24, 0.86, 0.48, 0.84, 0.72, 0.76, 0.78, 0.80],
+				[-0.36, 0.80, 0.24, 0.86, 0.48, 0.84, 0.76, 0.76, 0.82, 0.84],
+				[0.32, 0.80, 0.24, 0.86, 0.48, 0.84, 0.78, 0.76, 0.82, 0.84],
+				[1.00, 0.80, 0.24, 0.86, 0.48, 0.84, 0.78, 0.76, 0.82, 0.84],
+				[1.68, 0.80, 0.24, 0.86, 0.48, 0.84, 0.76, 0.76, 0.82, 0.84],
+				[2.36, 0.78, 0.26, 0.84, 0.48, 0.82, 0.72, 0.72, 0.78, 0.80],
+				[2.92, 0.72, 0.30, 0.78, 0.48, 0.76, 0.66, 0.66, 0.72, 0.74],
+			],
+			"sections": ["nose", "hood", "hood", "hood", "windshield", "roof", "roof", "rear_window", "deck"],
+			"wheels": [[-1.46, 0.74], [1.46, 0.74]],
+			"wheel_r": 0.33, "wheel_w": 0.22, "wheel_style": "disc", "wheel_color": Color("c8ccd2"),
+			"stripe_w": 0.10,
+			"tail": "bar",
+			"parts": [
+				{"t": "arches", "style": "box", "lip": 0.04},
+				{"t": "lamps", "style": "popup", "x": 0.58, "z": -2.45, "w": 0.24, "l": 0.28, "h": 0.10},
+				{"t": "grille", "style": "slot", "w": 0.25, "y0": 0.32, "y1": 0.40},
+				{"t": "bumper", "y": 0.36, "h": 0.05, "d": 0.07, "w": 0.65, "wrap": 0.08},
+				{"t": "wing", "style": "ducktail", "z": 2.82, "l": 0.20, "h": 0.05, "color": "body"},
+				{"t": "side_stripe", "z0": -2.3, "z1": 2.3, "y0": 0.36, "y1": 0.46, "color": "stripe"},
+				{"t": "exhaust", "style": "dual", "x": 0.38, "y": 0.28},
+			],
+		},
 	}
 
 
@@ -136,6 +164,21 @@ static func specs() -> Array:
 				[Color("7a3a3a"), Color("e8dfc8"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("1a1a2a"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("5a4a3a"), Color("f2c230"), Color("f2c230"), Color("1a1a1a")],
+			],
+		},
+		{
+			"id": "monolith", "name": "Monolith", "model": "monolith",
+			"blurb": "Extra-long wedge saloon. Stable at speed but ponderous in tight turns.",
+			"top_speed": 80.0, "accel": 8.6, "accel_curve": 1.9, "grip": 21.0,
+			"drift_grip": 0.81, "drift_angle": 22.0, "drift_carry": 0.55, "yaw_response": 8.8,
+			"wheelbase": 2.92, "mass": 1600.0, "gears": 4,
+			"stat_speed": 4, "stat_accel": 2, "stat_grip": 2, "stat_drift": 2,
+			"engine_kind": "v8", "engine_pitch": 0.7,
+			"liveries": [
+				[Color("2a3a4a"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("5a2a2a"), Color("d2a13a"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("1a1a1a"), Color("e8dfc8"), Color("e8dfc8"), Color("f4f1ea")],
+				[Color("4a4a5a"), Color("f2c230"), Color("f2c230"), Color("1a1a1a")],
 			],
 		},
 	]
