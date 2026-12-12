@@ -14,6 +14,9 @@ car is a new entry in one of the catalog scripts.
 | `src/vehicle/cars_japan.gd` | Japanese sports cars |
 | `src/vehicle/cars_rally2.gd` | More rally cars and Group B machines |
 | `src/vehicle/cars_touring2.gd` | More grand tourers and sporting saloons |
+| `src/vehicle/cars_classic.gd` | Sports and racing cars of the 1950s and 1960s |
+| `src/vehicle/cars_saloon.gd` | Roadsters, people's cars and saloons of the 1950s and 1960s |
+| `src/vehicle/cars_jetage.gd` | American cars of the 1950s and 1960s |
 | `src/vehicle/car_library.gd` | Names, handling, liveries (`specs()` in each catalog) |
 
 Each catalog script has `static func models() -> Dictionary` (model name to
@@ -113,6 +116,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 | Type | Parameters | Draws |
 | --- | --- | --- |
 | `arches` | `style` (`round` or `box`), `lip` (0.05), `out` (0.015), `n` (6), `color` | A dark wheel well with a lip over every wheel. `box` is the flat-topped rally flare |
+| `skirt` | `axle` (0 front, 1 rear), `y` (lower edge at the wheel centre), `round`, `z0`, `z1`, `n` (4), `color` | A body-coloured panel over the upper part of one axle's wheels, so they look half covered |
 
 ### Front
 

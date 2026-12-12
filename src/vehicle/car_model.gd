@@ -48,6 +48,9 @@ const CATALOGS := [
 	preload("res://src/vehicle/cars_japan.gd"),
 	preload("res://src/vehicle/cars_rally2.gd"),
 	preload("res://src/vehicle/cars_touring2.gd"),
+	preload("res://src/vehicle/cars_classic.gd"),
+	preload("res://src/vehicle/cars_saloon.gd"),
+	preload("res://src/vehicle/cars_jetage.gd"),
 ]
 
 const MODELS := {
@@ -197,6 +200,9 @@ static func dimensions(model: String) -> Vector2:
 		if p.t == "arches":
 			# The arch lips stand a little proud of the tyres.
 			half = maxf(half, tyre + float(p.get("out", 0.015)))
+		elif p.t == "skirt":
+			# The panel stands a little further out than an arch lip.
+			half = maxf(half, tyre + 0.025)
 		elif p.t == "bumper":
 			var d := float(p.get("d", 0.1)) - 0.03
 			if String(p.get("end", "front")) == "rear":
@@ -417,6 +423,7 @@ static func _build_part(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictio
 		"rear_grille": _rear_grille(mb, m, c, p)
 		"cockpit": _cockpit(mb, m, c, p)
 		"fender_tubes": _fender_tubes(mb, m, c, p)
+		"skirt": _skirt(mb, m, c, p)
 		_:
 			push_error("CarModel: unknown part %s" % p.t)
 
@@ -1067,6 +1074,42 @@ static func _fender_tubes(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dict
 			Vector3(xi + side * 0.03, ya + h, z0), Vector3(xo - side * 0.03, ya + h, z0), Vector3(xo - side * 0.05, yb + h * 0.2, z1), Vector3(xi + side * 0.03, yb + h * 0.2, z1),
 		], c.body, (c.body as Color).lightened(0.08), false)
 		_round_lamp(mb, c, Vector3(side * x, ya + h * 0.5 + 0.01, z0 - 0.03), r, 0.04, _color(c, p.get("rim", c.chrome)))
+
+
+## A body-coloured panel over the upper part of one axle's wheels, so the
+## wheels look half covered (the streamlined saloons of the 1950s). axle: index
+## into the model's wheels (0 front, 1 rear); y: height of the panel's lower
+## edge at the wheel centre; round: how far that edge rises towards its ends;
+## z0, z1: extent along the car; n: segments along it; color.
+static func _skirt(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) -> void:
+	var r := _wheel_r(m)
+	var w := _wheel_w(m)
+	var layout := wheel_layout(m)
+	var axle := clampi(int(p.get("axle", layout.size() - 1)), 0, layout.size() - 1)
+	var wz := float(layout[axle][0])
+	var wx := float(layout[axle][1])
+	var y := float(p.get("y", r))
+	var rise := float(p.get("round", 0.0))
+	var z0 := float(p.get("z0", wz - r - 0.12))
+	var z1 := float(p.get("z1", wz + r + 0.12))
+	var n := maxi(int(p.get("n", 4)), 1)
+	var col := _color(c, p.get("color", c.body))
+	for side: float in [-1.0, 1.0]:
+		var prev_lo := Vector3.ZERO
+		var prev_hi := Vector3.ZERO
+		for k in n + 1:
+			var t := float(k) / float(n)
+			var z := lerpf(z0, z1, t)
+			var ring := _ring_at(m.rings, z)
+			var lo_y := y + rise * (1.0 - sin(PI * t))
+			# The top edge sits on the body side just above the wheel.
+			var top_y := maxf(r * 2.0 + 0.03, y + rise + 0.05)
+			var lo := Vector3(side * maxf(_side_x(ring, lo_y), wx + w * 0.5 + 0.025), lo_y, z)
+			var hi := Vector3(side * _side_x(ring, top_y), top_y, z)
+			if k > 0:
+				mb.quad(prev_lo, lo, hi, prev_hi, col)
+			prev_lo = lo
+			prev_hi = hi
 
 
 # --- Numbers ------------------------------------------------------------------
