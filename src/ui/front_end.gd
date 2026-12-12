@@ -6,6 +6,9 @@ extends Node
 
 enum Page { TITLE, MAIN, CAR, COURSE, COAST, OPTIONS }
 
+## The most roster chips the car page's strip shows at a readable size.
+const ROSTER_WINDOW := 17
+
 var page := Page.TITLE
 var backdrop: RaceWorld
 var _ui: Control
@@ -31,7 +34,12 @@ var _clock_button: Button
 ## Where the car page drew its colour swatches, roster chips and gearbox line,
 ## for clicks.
 var _swatch_rects: Array[Rect2] = []
+## One slot per car; cars outside the strip's window have an empty rect.
 var _roster_rects: Array[Rect2] = []
+var _roster_lo := 0
+var _roster_hi := 0
+var _roster_prev := Rect2()
+var _roster_next := Rect2()
 var _gearbox_rect := Rect2()
 var _sfx: MenuSfx
 var _paths := {}
@@ -247,12 +255,17 @@ func _choose_car() -> void:
 
 func _click_car_page(event: InputEventMouseButton) -> bool:
 	var at := (_draw.make_input_local(event) as InputEventMouseButton).position
+	# The arrows page the roster by a window's worth of cars.
+	var page := _roster_hi - _roster_lo
+	if _roster_next.has_point(at) and _roster_hi < _car_ids.size():
+		_jump_to_car(mini(_roster_lo + page, _car_ids.size() - 1))
+		return true
+	if _roster_prev.has_point(at) and _roster_lo > 0:
+		_jump_to_car(maxi(_roster_lo - page, 0))
+		return true
 	for i in _roster_rects.size():
 		if _roster_rects[i].has_point(at) and i != _car_index:
-			_car_index = i
-			_livery = 0
-			_sfx.play("move")
-			_showroom.show_car(_car_ids[_car_index], _livery)
+			_jump_to_car(i)
 			return true
 	for i in _swatch_rects.size():
 		if _swatch_rects[i].has_point(at):
@@ -449,7 +462,12 @@ func _ensure_showroom() -> void:
 
 
 func _cycle_car(d: int) -> void:
-	_car_index = posmod(_car_index + d, _car_ids.size())
+	_jump_to_car(posmod(_car_index + d, _car_ids.size()))
+
+
+## Shows car `i` in its first colour. The roster strip's window follows.
+func _jump_to_car(i: int) -> void:
+	_car_index = i
 	_livery = 0
 	_sfx.play("move")
 	_showroom.show_car(_car_ids[_car_index], _livery)
@@ -547,26 +565,35 @@ func _draw_car_page(c: Control, size: Vector2, u: float) -> void:
 			UiKit.draw_slant_outline(c, r.grow(4.0 * u), UiKit.SIGNAL, 3.0 * u, 0.3)
 
 
-## One chip per car along the top right, in the first colour scheme of each,
-## so the whole roster shows at once and a click jumps to a car.
+## Chips for the cars along the top right, in the first colour scheme of each,
+## so the roster shows at a glance and a click jumps to a car. With more cars
+## than fit at a readable size the strip shows a window that follows the
+## selected car, with an arrow at each end where more cars are.
 func _draw_roster(c: Control, size: Vector2, u: float) -> void:
 	var n := _car_ids.size()
+	var shown := mini(n, ROSTER_WINDOW)
+	_roster_lo = clampi(_car_index - shown / 2, 0, n - shown)
+	_roster_hi = _roster_lo + shown
+	# An arrow slot at each end once the roster is windowed, so the chips
+	# keep their places as the window moves.
+	var arrow := 20.0 * u if shown < n else 0.0
 	# Between the header and the right margin. On a narrow screen the gaps
 	# close first and the chips shrink to a few pixels, never past the header.
-	var room := size.x - 660.0 * u
+	var room := size.x - 660.0 * u - arrow * 2.0
 	var gap := 0.0
-	if n > 1:
-		gap = minf(5.0 * u, maxf((room - float(n) * 4.0 * u) / float(n - 1), 0.0))
-	var chip_w := clampf((room - gap * float(n - 1)) / float(n), 1.0, 44.0 * u)
-	var total := chip_w * float(n) + gap * float(n - 1)
-	var x := size.x - 60.0 * u - total
+	if shown > 1:
+		gap = minf(5.0 * u, maxf((room - float(shown) * 4.0 * u) / float(shown - 1), 0.0))
+	var chip_w := clampf((room - gap * float(shown - 1)) / float(shown), 1.0, 44.0 * u)
+	var total := chip_w * float(shown) + gap * float(shown - 1)
+	var x := size.x - 60.0 * u - arrow - total
 	var y := 60.0 * u
 	var h := 20.0 * u
-	UiKit.draw_slant(c, Rect2(Vector2(x - 14.0 * u, y - 10.0 * u), Vector2(total + 28.0 * u, h + 20.0 * u)), UiKit.PANEL, 0.08)
-	_roster_rects.clear()
-	for i in n:
-		var r := Rect2(Vector2(x + float(i) * (chip_w + gap), y), Vector2(chip_w, h))
-		_roster_rects.push_back(r.grow(2.0 * u))
+	UiKit.draw_slant(c, Rect2(Vector2(x - arrow - 14.0 * u, y - 10.0 * u), Vector2(total + arrow * 2.0 + 28.0 * u, h + 20.0 * u)), UiKit.PANEL, 0.08)
+	_roster_rects.resize(n)
+	_roster_rects.fill(Rect2())
+	for i in range(_roster_lo, _roster_hi):
+		var r := Rect2(Vector2(x + float(i - _roster_lo) * (chip_w + gap), y), Vector2(chip_w, h))
+		_roster_rects[i] = r.grow(2.0 * u)
 		if i == _car_index:
 			r = Rect2(r.position - Vector2(0.0, 6.0 * u), r.size + Vector2(0.0, 12.0 * u))
 		var liv: Array = CarLibrary.get_spec(_car_ids[i]).liveries[0]
@@ -574,6 +601,14 @@ func _draw_roster(c: Control, size: Vector2, u: float) -> void:
 		UiKit.draw_slant(c, Rect2(r.position + Vector2(0.0, r.size.y * 0.62), Vector2(r.size.x, r.size.y * 0.38)), liv[1], 0.3)
 		if i == _car_index:
 			UiKit.draw_slant_outline(c, r.grow(3.0 * u), UiKit.SIGNAL, 3.0 * u, 0.3)
+	_roster_prev = Rect2()
+	_roster_next = Rect2()
+	if arrow > 0.0:
+		_roster_prev = Rect2(Vector2(x - arrow, y - 6.0 * u), Vector2(arrow, h + 12.0 * u))
+		_roster_next = Rect2(Vector2(x + total, y - 6.0 * u), Vector2(arrow, h + 12.0 * u))
+		var size_px := int(20 * u)
+		UiKit.draw_text(c, Vector2(x - arrow * 0.5, y + h - 3.0 * u), "<", size_px, UiKit.SIGNAL if _roster_lo > 0 else UiKit.DIM, 1)
+		UiKit.draw_text(c, Vector2(x + total + arrow * 0.5, y + h - 3.0 * u), ">", size_px, UiKit.SIGNAL if _roster_hi < n else UiKit.DIM, 1)
 
 
 func _draw_course_preview(c: Control, size: Vector2, u: float) -> void:
