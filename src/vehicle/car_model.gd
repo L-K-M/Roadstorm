@@ -169,7 +169,8 @@ static func model_def(model: String) -> Dictionary:
 	return all_models().get(model, MODELS["wedge"])
 
 
-## [length, width] in metres, including bumpers, arches and wheels.
+## [length, width] in metres of the body, bumpers, arches and wheels. Mirrors
+## and exhaust tips are left out, as they are from the collision box.
 static func dimensions(model: String) -> Vector2:
 	var m := model_def(model)
 	var z0 := INF
@@ -184,11 +185,14 @@ static func dimensions(model: String) -> Vector2:
 		z1 = maxf(z1, float(cg[1]))
 		half = maxf(half, float(cg[2]))
 	var w := _wheel_w(m)
+	var tyre := 0.0
 	for wh: Array in wheel_layout(m):
-		half = maxf(half, float(wh[1]) + w * 0.5)
+		tyre = maxf(tyre, float(wh[1]) + w * 0.5)
+	half = maxf(half, tyre)
 	for p: Dictionary in m.get("parts", []):
 		if p.t == "arches":
-			half = maxf(half, half + float(p.get("out", 0.015)))
+			# The arch lips stand a little proud of the tyres.
+			half = maxf(half, tyre + float(p.get("out", 0.015)))
 		elif p.t == "bumper":
 			var d := float(p.get("d", 0.1)) - 0.03
 			if String(p.get("end", "front")) == "rear":
@@ -948,8 +952,8 @@ static func _louvers(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionar
 				Vector3(0.0, float(rb[9]) + lift, zb), Vector3(side * xb, _top_y(rb, xb) + lift, zb), col)
 
 
-## Exhaust tips under the tail. style: "dual" (x), "quad" (x), "center" or
-## "side"; y, r.
+## Exhaust tips under the tail. style: "dual" (x), "quad" (x), "center" (a
+## pair either side of the centre line) or "side" (at the tail's corners); y, r.
 static func _exhaust(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) -> void:
 	var tail: Array = m.rings[m.rings.size() - 1]
 	var z := float(tail[0])
@@ -1269,7 +1273,8 @@ static func build_lamps(model: String) -> MeshBuilder:
 		_:
 			for side: float in [-1.0, 1.0]:
 				var x0: float = side * (w - 0.1)
-				var x1: float = side * (w - 0.55)
+				# A narrow tail gets shorter lamps, so each stays on its own side.
+				var x1: float = side * maxf(w - 0.55, w * 0.35)
 				mb.quad(Vector3(x0, y0, z), Vector3(x0, y1, z), Vector3(x1, y1, z), Vector3(x1, y0, z), c)
 	return mb
 

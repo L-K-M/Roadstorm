@@ -34,7 +34,9 @@ middle of the car, so a 4.4 m car runs from about z = -2.2 to z = 2.2.
 Wheels touch y = 0. Heights and widths are in metres.
 
 The collision box and the shadow follow the model: `CarLibrary` takes the
-length and width from `CarModel.dimensions()` unless a spec sets them.
+length and width from `CarModel.dimensions()` unless a spec sets them. That
+covers the body, bumpers, arches and wheels; mirrors and exhaust tips are
+left out.
 
 ## The body: rings
 
@@ -139,7 +141,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 | `wing` | `style` `gt`, `hoop`, `box`, `ducktail`, `whale`, `roof`; `z`, `y`, `half`, `chord`, `plate`, `l`, `h`, `color` | Spoilers and wings |
 | `louvers` | `z0`, `z1`, `n`, `inset`, `lift`, `color` | Shingled slats over the rear window or engine cover |
 | `roof_scoop` | `z`, `l`, `w`, `h`, `opening`, `color` | A wedge on the roof |
-| `exhaust` | `style` `dual`, `quad`, `center`, `side` (at the tail's corners); `x`, `y`, `r` | Exhaust tips under the tail |
+| `exhaust` | `style` `dual`, `quad`, `center` (a pair either side of the centre line), `side` (at the tail's corners); `x`, `y`, `r` | Exhaust tips under the tail |
 | `rear_grille` | `w`, `y0`, `y1`, `n`, `color`, `slat_color`, `z` | The panel across the tail |
 | `cockpit` | `style` `race` or `touring`; `screen`, `rake`, `seat_z`, `frame`, `seat` | Windscreen and seats of an open car |
 

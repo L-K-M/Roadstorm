@@ -14,7 +14,7 @@ const CIVILIAN := [
 ]
 
 static var _cache := {}
-static var _by_id: Dictionary
+static var _by_id := {}
 static var _car_ids := PackedStringArray()
 
 

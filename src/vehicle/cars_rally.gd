@@ -27,7 +27,7 @@ static func models() -> Dictionary:
 				{"t": "lamps", "style": "quad", "x": 0.62, "r": 0.085, "y": 0.7},
 				{"t": "grille", "style": "slats", "w": 0.4, "y0": 0.56, "y1": 0.82, "slats": 4},
 				{"t": "bumper", "y": 0.44, "h": 0.12, "d": 0.1, "color": CLADDING},
-				{"t": "airdam", "y0": 0.24, "y1": 0.38, "w": 0.8},
+				{"t": "airdam", "y0": 0.24, "y1": 0.4, "w": 0.8},
 				{"t": "mirrors", "z": -0.45, "color": CLADDING},
 				{"t": "wing", "style": "box", "z": 2.02, "y": 1.22, "half": 0.74, "chord": 0.26, "plate": 0.16},
 				{"t": "exhaust", "x": 0.42},

@@ -551,9 +551,13 @@ func _draw_car_page(c: Control, size: Vector2, u: float) -> void:
 ## so the whole roster shows at once and a click jumps to a car.
 func _draw_roster(c: Control, size: Vector2, u: float) -> void:
 	var n := _car_ids.size()
-	var gap := 5.0 * u
-	var room := size.x - 660.0 * u - gap * float(n - 1)
-	var chip_w := minf(44.0 * u, room / float(n))
+	# Between the header and the right margin. On a narrow screen the gaps
+	# close first and the chips shrink to a few pixels, never past the header.
+	var room := size.x - 660.0 * u
+	var gap := 0.0
+	if n > 1:
+		gap = minf(5.0 * u, maxf((room - float(n) * 4.0 * u) / float(n - 1), 0.0))
+	var chip_w := clampf((room - gap * float(n - 1)) / float(n), 1.0, 44.0 * u)
 	var total := chip_w * float(n) + gap * float(n - 1)
 	var x := size.x - 60.0 * u - total
 	var y := 60.0 * u
