@@ -8,7 +8,7 @@ const SILVER := Color("e8e8e8")
 
 static func models() -> Dictionary:
 	return {
-		"stiletto": {
+		"estoc": {
 			"rings": [
 				[-1.95, 0.60, 0.30, 0.80, 0.44, 0.76, 0.70, 0.70, 0.80, 0.82],
 				[-1.50, 0.72, 0.26, 0.86, 0.50, 0.82, 0.76, 0.74, 0.86, 0.88],
@@ -38,7 +38,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "x": 0.44, "y": 0.30, "r": 0.045},
 			],
 		},
-		"bento": {
+		"lunchbox": {
 			"rings": [
 				[-1.83, 0.68, 0.28, 0.73, 0.44, 0.72, 0.76, 0.67, 0.80, 0.82],
 				[-1.68, 0.70, 0.25, 0.75, 0.46, 0.73, 0.81, 0.68, 0.85, 0.87],
@@ -167,7 +167,7 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "x": 0.44, "y": 0.28, "r": 0.048},
 			],
 		},
-		"ibex": {
+		"marmot": {
 			"rings": [
 				[-1.92, 0.50, 0.26, 0.58, 0.34, 0.56, 0.45, 0.49, 0.49, 0.50],
 				[-1.66, 0.61, 0.22, 0.66, 0.35, 0.64, 0.56, 0.56, 0.60, 0.61],
@@ -460,7 +460,7 @@ static func _ibex_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 static func specs() -> Array:
 	return [
 		{
-			"id": "stiletto", "name": "Stiletto", "model": "stiletto",
+			"id": "estoc", "name": "Estoc", "model": "estoc",
 			"blurb": "Mid-engine Group B coupe. A sharp low nose and a cabin pushed forward, with a louvred engine cover behind the seats.",
 			"top_speed": 76.0, "accel": 10.8, "accel_curve": 1.4, "grip": 23.6,
 			"drift_grip": 0.84, "drift_angle": 28.0, "yaw_response": 13.0,
@@ -475,7 +475,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "bento", "name": "Bento", "model": "bento",
+			"id": "lunchbox", "name": "Lunchbox", "model": "lunchbox",
 			"blurb": "Short, tall mid-engine hatch. Wide rear arches and a cab pushed forward for hairpin snap.",
 			"top_speed": 73.0, "accel": 10.4, "accel_curve": 1.4, "grip": 23.2,
 			"drift_grip": 0.85, "drift_angle": 30.0, "drift_carry": 0.75, "yaw_response": 13.4,
@@ -535,7 +535,7 @@ static func specs() -> Array:
 			],
 		},
 		{
-			"id": "ibex", "name": "Ibex", "model": "ibex",
+			"id": "marmot", "name": "Marmot", "model": "marmot",
 			"blurb": "Featherweight rear-engine rally coupe. Tiny, low, and razor-sharp on mountain hairpins.",
 			"top_speed": 70.0, "accel": 10.2, "accel_curve": 1.35, "grip": 22.8,
 			"drift_grip": 0.85, "drift_angle": 31.0, "drift_carry": 0.75, "yaw_response": 13.5,
