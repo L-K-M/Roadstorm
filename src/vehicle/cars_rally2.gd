@@ -167,6 +167,40 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "x": 0.44, "y": 0.28, "r": 0.048},
 			],
 		},
+		"ibex": {
+			"rings": [
+				[-1.92, 0.50, 0.26, 0.58, 0.34, 0.56, 0.45, 0.49, 0.49, 0.50],
+				[-1.66, 0.61, 0.22, 0.66, 0.35, 0.64, 0.56, 0.56, 0.60, 0.61],
+				[-1.04, 0.63, 0.20, 0.67, 0.36, 0.65, 0.64, 0.58, 0.68, 0.70],
+				[-0.80, 0.63, 0.20, 0.67, 0.36, 0.65, 0.68, 0.57, 0.72, 0.74],
+				[-0.24, 0.63, 0.20, 0.67, 0.36, 0.64, 0.70, 0.46, 1.02, 1.05],
+				[0.38, 0.63, 0.20, 0.67, 0.37, 0.64, 0.72, 0.46, 1.02, 1.05],
+				[1.02, 0.64, 0.22, 0.68, 0.38, 0.65, 0.72, 0.54, 0.85, 0.87],
+				[1.70, 0.60, 0.25, 0.64, 0.40, 0.62, 0.67, 0.52, 0.72, 0.74],
+				[1.93, 0.52, 0.29, 0.57, 0.41, 0.55, 0.62, 0.47, 0.66, 0.68],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "engine", "deck"],
+			"wheels": [[-1.04, 0.63], [1.06, 0.64]],
+			"wheel_r": 0.275, "wheel_w": 0.18, "wheel_style": "slot", "wheel_spokes": 8, "wheel_color": Color("d8dce2"),
+			"stripe_w": 0.0,
+			"lower": DARK,
+			"bare": true,
+			"tail": "rect",
+			"door_z": 0.64,
+			"extra": _ibex_extra,
+			"parts": [
+				{"t": "arches", "style": "round", "lip": 0.038, "out": 0.015, "n": 6},
+				{"t": "fender_tubes", "x": 0.42, "w": 0.19, "z0": -1.90, "z1": -0.84, "h": 0.095, "r": 0.064},
+				{"t": "grille", "style": "slot", "w": 0.34, "y0": 0.29, "y1": 0.38},
+				{"t": "bumper", "end": "front", "y": 0.35, "h": 0.045, "d": 0.07, "w": 0.58, "wrap": 0.10, "gap": 0.22},
+				{"t": "bumper", "end": "rear", "y": 0.37, "h": 0.045, "d": 0.06, "w": 0.56, "wrap": 0.08},
+				{"t": "side_intake", "z0": 0.36, "z1": 0.66, "y0": 0.44, "y1": 0.63, "taper": 0.2},
+				{"t": "louvers", "z0": 1.04, "z1": 1.68, "n": 6, "inset": 0.07, "lift": 0.022, "color": Color("363a42")},
+				{"t": "wing", "style": "ducktail", "z": 1.92, "l": 0.22, "h": 0.065, "color": "body"},
+				{"t": "rear_grille", "w": 0.48, "y0": 0.43, "y1": 0.57, "n": 2, "slat_color": Color("343840")},
+				{"t": "exhaust", "x": 0.28, "y": 0.26, "r": 0.032},
+			],
+		},
 	}
 
 
@@ -373,6 +407,56 @@ static func _plume_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
 	], dark, dark.lightened(0.08), false)
 
 
+static func _ibex_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+	var rings: Array = m.rings
+	var body: Color = c.body
+	var chrome: Color = c.chrome
+	# Raised central bonnet crease running smoothly along the short sloping nose.
+	var zs := [-1.90, -1.66, -1.04, -0.81]
+	var crease_w := 0.08
+	var crease_h := 0.028
+	for i in zs.size() - 1:
+		var za: float = zs[i]
+		var zb: float = zs[i + 1]
+		var ra := CarModel._ring_at(rings, za)
+		var rb := CarModel._ring_at(rings, zb)
+		var ha := 0.002 if i == 0 else crease_h
+		var hb := 0.002 if i == zs.size() - 2 else crease_h
+		for side: float in [-1.0, 1.0]:
+			var sx := side * crease_w
+			var col := body.lightened(0.07) if side > 0.0 else body.darkened(0.05)
+			mb.quad(
+				Vector3(0.0, float(ra[9]) + ha, za),
+				Vector3(sx, CarModel._top_y(ra, sx) + 0.002, za),
+				Vector3(sx, CarModel._top_y(rb, sx) + 0.002, zb),
+				Vector3(0.0, float(rb[9]) + hb, zb),
+				col,
+			)
+	# Pair of inner round driving lamps nestled on the tapered nose between the fender pods.
+	var zf := float(rings[0][0]) - 0.025
+	for side: float in [-1.0, 1.0]:
+		CarModel._round_lamp(mb, c, Vector3(side * 0.20, 0.445, zf), 0.052, 0.03, chrome)
+	# Compact chrome period bullet mirrors scaled to the narrow coupe.
+	var rm := CarModel._ring_at(rings, -0.52)
+	var my := float(rm[6]) + 0.035
+	var mx := CarModel._side_x(rm, my - 0.05) + 0.065
+	for side: float in [-1.0, 1.0]:
+		mb.box(Vector3(side * mx, my, -0.52), Vector3(0.10, 0.06, 0.06), chrome, chrome.lightened(0.15), false)
+	# Dark recessed engine-bay tray beneath the sloping rear louvers.
+	var rla := CarModel._ring_at(rings, 1.02)
+	var rlb := CarModel._ring_at(rings, 1.69)
+	var xla := float(rla[7]) - 0.06
+	var xlb := float(rlb[7]) - 0.06
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(side * xla, CarModel._top_y(rla, xla) + 0.004, 1.02),
+			Vector3(0.0, float(rla[9]) + 0.004, 1.02),
+			Vector3(0.0, float(rlb[9]) + 0.004, 1.69),
+			Vector3(side * xlb, CarModel._top_y(rlb, xlb) + 0.004, 1.69),
+			Color("141518"),
+		)
+
+
 static func specs() -> Array:
 	return [
 		{
@@ -448,6 +532,21 @@ static func specs() -> Array:
 				[Color("f0eee8"), Color("1f6b58"), Color("1f6b58"), Color("f0eee8")],
 				[Color("aeb8c4"), Color("1c3f8a"), Color("1c1e24"), Color("f0eee8")],
 				[Color("e8b824"), Color("203252"), Color("f0eee8"), Color("1a1c22")],
+			],
+		},
+		{
+			"id": "ibex", "name": "Ibex", "model": "ibex",
+			"blurb": "Featherweight rear-engine rally coupe. Tiny, low, and razor-sharp on mountain hairpins.",
+			"top_speed": 70.0, "accel": 10.2, "accel_curve": 1.35, "grip": 22.8,
+			"drift_grip": 0.85, "drift_angle": 31.0, "drift_carry": 0.75, "yaw_response": 13.5,
+			"wheelbase": 2.10, "mass": 700.0, "gears": 4,
+			"stat_speed": 2, "stat_accel": 4, "stat_grip": 3, "stat_drift": 5,
+			"engine_kind": "i4", "engine_pitch": 1.1,
+			"liveries": [
+				[Color("3898c4"), Color("f2eee2"), Color("f2eee2"), Color("1a1c22")],
+				[Color("e05828"), Color("f2eee2"), Color("f2eee2"), Color("1a1c22")],
+				[Color("c8c4b6"), Color("b82628"), Color("1c1e24"), Color("f2eee2")],
+				[Color("568a38"), Color("f2eee2"), Color("f2eee2"), Color("1a1c22")],
 			],
 		},
 	]
