@@ -179,8 +179,9 @@ static func model_def(model: String) -> Dictionary:
 	return all_models().get(model, MODELS["wedge"])
 
 
-## [length, width] in metres of the body, bumpers, arches and wheels. Mirrors
-## and exhaust tips are left out, as they are from the collision box.
+## [length, width] in metres of the body, bumpers, arches, wheels and any
+## `overhang`. Mirrors and exhaust tips are left out, as they are from the
+## collision box.
 static func dimensions(model: String) -> Vector2:
 	var m := model_def(model)
 	var z0 := INF
@@ -194,6 +195,8 @@ static func dimensions(model: String) -> Vector2:
 		var cg: Array = m.cargo
 		z1 = maxf(z1, float(cg[1]))
 		half = maxf(half, float(cg[2]))
+	# Details an extra draws beyond the tail (an engine, a propeller).
+	z1 += float(m.get("overhang", 0.0))
 	var w := _wheel_w(m)
 	var tyre := 0.0
 	for wh: Array in wheel_layout(m):

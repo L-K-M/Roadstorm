@@ -103,6 +103,7 @@ fenders; above it makes a crowned bonnet or roof.
 | `bare` | None of the default lamps, grille, tail panel or exhausts |
 | `extra` | `Callable(mb, model, colours)` drawing details the parts do not cover |
 | `cargo` | `[z0, z1, half width, y0, y1]` of a truck body |
+| `overhang` | How far an `extra` draws beyond the tail (an engine, a propeller); it lengthens the collision box |
 
 A model that has no `lamps`, `grille`, `rear_grille` or `exhaust` part gets
 a plain one of each: two rectangular lamps and a grille slot on the nose, a
