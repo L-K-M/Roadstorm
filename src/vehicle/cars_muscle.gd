@@ -117,7 +117,49 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "dual", "x": 0.56, "y": 0.28},
 			],
 		},
+		"thresher": {
+			"rings": [
+				[-2.26, 0.62, 0.23, 0.68, 0.36, 0.66, 0.48, 0.58, 0.50, 0.51],
+				[-1.92, 0.82, 0.21, 0.88, 0.40, 0.86, 0.60, 0.76, 0.64, 0.65],
+				[-1.24, 0.87, 0.20, 0.91, 0.44, 0.89, 0.70, 0.78, 0.76, 0.78],
+				[-0.35, 0.87, 0.20, 0.91, 0.46, 0.88, 0.77, 0.78, 0.82, 0.84],
+				[0.38, 0.87, 0.20, 0.91, 0.47, 0.86, 0.80, 0.62, 1.16, 1.18],
+				[0.88, 0.87, 0.21, 0.91, 0.48, 0.86, 0.80, 0.62, 1.15, 1.17],
+				[1.92, 0.86, 0.24, 0.90, 0.49, 0.87, 0.79, 0.74, 0.86, 0.88],
+				[2.20, 0.80, 0.28, 0.86, 0.49, 0.84, 0.78, 0.75, 0.84, 0.85],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "rear_window", "deck"],
+			"wheels": [[-1.24, 0.80], [1.20, 0.82]],
+			"wheel_r": 0.32, "wheel_w": 0.26, "wheel_style": "turbine", "wheel_spokes": 10,
+			"wheel_color": Color("d4d8de"),
+			"stripe_w": 0.0,
+			"number": "hood",
+			"tail": "quad",
+			"extra": _thresher_extra,
+			"parts": [
+				{"t": "arches", "lip": 0.04, "out": 0.015},
+				{"t": "lamps", "style": "popup", "x": 0.54, "z": -1.82, "w": 0.26, "l": 0.28, "h": 0.10},
+				{"t": "grille", "style": "slot", "w": 0.38, "y0": 0.26, "y1": 0.36},
+				{"t": "airdam", "y0": 0.15, "y1": 0.24, "w": 0.62, "d": 0.08},
+				{"t": "strakes", "z0": -0.84, "z1": -0.46, "y0": 0.34, "y1": 0.56, "n": 3, "d": 0.03},
+				{"t": "mirrors", "z": -0.24, "y": 0.82, "x": 0.88},
+				{"t": "wing", "style": "ducktail", "z": 2.18, "l": 0.26, "h": 0.07, "color": "body"},
+				{"t": "exhaust", "style": "quad", "x": 0.38, "y": 0.26, "r": 0.04},
+			],
+		},
 	}
+
+
+static func _thresher_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+	var z0 := 0.62
+	var z1 := 0.86
+	var ra := CarModel._ring_at(m.rings, z0)
+	var rb := CarModel._ring_at(m.rings, z1)
+	for side: float in [-1.0, 1.0]:
+		var xa := side * float(ra[7])
+		var xb := side * float(rb[7])
+		mb.quad(Vector3(0.0, float(ra[9]) + 0.012, z0), Vector3(xa, float(ra[8]) + 0.012, z0),
+			Vector3(xb, float(rb[8]) + 0.012, z1), Vector3(0.0, float(rb[9]) + 0.012, z1), c.dark)
 
 
 static func specs() -> Array:
@@ -180,6 +222,21 @@ static func specs() -> Array:
 				[Color("2e323a"), Color("1b1d22"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("434852"), Color("1b1d22"), Color("f4f1ea"), Color("1a1a1a")],
 				[Color("b8292e"), Color("1b1d22"), Color("f4f1ea"), Color("1a1a1a")],
+			],
+		},
+		{
+			"id": "thresher", "name": "Thresher", "model": "thresher",
+			"blurb": "Low wedge fastback. Flat through quick bends with long-legged pace.",
+			"top_speed": 83.0, "accel": 9.6, "accel_curve": 1.85, "grip": 21.8,
+			"drift_grip": 0.81, "drift_angle": 25.0, "drift_carry": 0.6, "yaw_response": 11.0,
+			"wheelbase": 2.44, "mass": 1450.0, "gears": 4,
+			"stat_speed": 5, "stat_accel": 3, "stat_grip": 3, "stat_drift": 3,
+			"engine_kind": "v8", "engine_pitch": 0.9,
+			"liveries": [
+				[Color("9cb2c4"), Color("22252a"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("e8e3d6"), Color("a82e30"), Color("a82e30"), Color("f4f1ea")],
+				[Color("20595c"), Color("c8ccd2"), Color("f4f1ea"), Color("1a1a1a")],
+				[Color("9e2629"), Color("22252a"), Color("f4f1ea"), Color("1a1a1a")],
 			],
 		},
 	]
