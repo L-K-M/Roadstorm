@@ -16,23 +16,25 @@ extends RefCounted
 const PORTRAIT_DIR := "res://assets/drivers/"
 const HELMET_STYLES := ["stripe", "split", "band"]
 
-## Stand-ins until the real drivers arrive.
 const DRIVERS: Array[Dictionary] = [
-	{"id": "standin_1", "name": "Driver One", "number": 1, "helmet": "stripe",
+	{"id": "lukas", "name": "Lukas", "number": 1, "helmet": "stripe",
+		"livery": [Color("1f7a3d"), Color("f4f1ea"), Color("f8d020"), Color("16161e")]},
+	# Stand-ins until the other drivers arrive.
+	{"id": "standin_1", "name": "Driver One", "number": 11, "helmet": "stripe",
 		"livery": [Color("d8262c"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
-	{"id": "standin_2", "name": "Driver Two", "number": 2, "helmet": "split",
+	{"id": "standin_2", "name": "Driver Two", "number": 12, "helmet": "split",
 		"livery": [Color("2456c8"), Color("f8d020"), Color("f8d020"), Color("16161e")]},
-	{"id": "standin_3", "name": "Driver Three", "number": 3, "helmet": "band",
-		"livery": [Color("1f8a4c"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
-	{"id": "standin_4", "name": "Driver Four", "number": 4, "helmet": "stripe",
+	{"id": "standin_3", "name": "Driver Three", "number": 13, "helmet": "band",
+		"livery": [Color("7a3fb0"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
+	{"id": "standin_4", "name": "Driver Four", "number": 14, "helmet": "stripe",
 		"livery": [Color("f8d020"), Color("16161e"), Color("16161e"), Color("f4f1ea")]},
-	{"id": "standin_5", "name": "Driver Five", "number": 5, "helmet": "split",
+	{"id": "standin_5", "name": "Driver Five", "number": 15, "helmet": "split",
 		"livery": [Color("f4f1ea"), Color("d8262c"), Color("d8262c"), Color("f4f1ea")]},
-	{"id": "standin_6", "name": "Driver Six", "number": 6, "helmet": "band",
+	{"id": "standin_6", "name": "Driver Six", "number": 16, "helmet": "band",
 		"livery": [Color("16161e"), Color("f07a1c"), Color("f07a1c"), Color("16161e")]},
-	{"id": "standin_7", "name": "Driver Seven", "number": 7, "helmet": "stripe",
+	{"id": "standin_7", "name": "Driver Seven", "number": 17, "helmet": "stripe",
 		"livery": [Color("f07a1c"), Color("1c2a5c"), Color("f4f1ea"), Color("1c2a5c")]},
-	{"id": "standin_8", "name": "Driver Eight", "number": 8, "helmet": "split",
+	{"id": "standin_8", "name": "Driver Eight", "number": 18, "helmet": "split",
 		"livery": [Color("1a9aa8"), Color("f4f1ea"), Color("f8d020"), Color("16161e")]},
 ]
 
