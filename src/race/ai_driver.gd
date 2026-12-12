@@ -142,7 +142,7 @@ func _update_avoidance(car: CarBody, others: Array, dt: float) -> void:
 	var near: Array[CarBody] = []
 	var gaps: Array[float] = []
 	for o: CarBody in others:
-		if o == car:
+		if o == car or (o.modifiers != null and o.modifiers.phase) or (car.modifiers != null and car.modifiers.phase):
 			continue
 		var gap := path.delta_s(car.hit.s, o.hit.s)
 		var closing := car.forward_speed - o.forward_speed

@@ -24,6 +24,7 @@ var _lens := ShaderMaterial.new()
 var _overlay := ColorRect.new()
 var _streaks := Control.new()
 var _burn := 0.0
+var _warp := 0.0
 var _field: Precipitation
 var _gusts: Precipitation
 var _effect := CircuitWeather.Effect.NONE
@@ -108,6 +109,10 @@ func _emit(at: Vector3, v: Vector3, size: Vector3, color: Color, life: float, gr
 	bit.color = color
 	bit.life = life
 	bit.gravity = gravity
+
+
+func spark(at: Vector3, v: Vector3, size: Vector3, color: Color, life: float, gravity: float) -> void:
+	_emit(at, v, size, MeshBuilder.emissive(color), life, gravity)
 
 
 func burst(at: Vector3, velocity: Vector3) -> void:
@@ -219,11 +224,21 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	var b := world.player.body
 	_speed = clampf((b.speed - 52.0) / 36.0, 0.0, 1.0)
-	_burn = move_toward(_burn, 1.0 if b.boosting else 0.0, delta * 5.0)
-	_exhaust.visible = _burn > 0.05 or b.exit_drive > 0.0
+	var power := world.kart != null and b.modifiers.thrust >= 17
+	_burn = move_toward(_burn, 1.0 if b.boosting or power else 0.0, delta * 5.0)
+	_exhaust.visible = (_burn > 0.05 or b.exit_drive > 0.0) and not power
 	_exhaust.scale.z = maxf(0.3, _burn) * (1.0 + 0.18 * sin(world.race_time * 41.0))
 	_update_weather(delta)
-	_overlay.visible = _burn > 0.0
+	var shift := 0.0
+	if world.kart != null:
+		var slot := world.player.items
+		if slot.active == KartItems.Kind.SPACE_FOLD:
+			shift = 1.0 if slot.age < 0.5 else 0.0
+		elif slot.active == KartItems.Kind.TIME_WARP or slot.hit == KartItems.Kind.TIME_WARP:
+			shift = 0.48
+	_warp = move_toward(_warp, shift, delta * 5)
+	_overlay.visible = _burn > 0.0 or _warp > 0.0
+	_lens.set_shader_parameter("warp", _warp)
 	_lens.set_shader_parameter("burn", _burn)
 	_streaks.queue_redraw()
 	var n := 0
@@ -263,7 +278,9 @@ func _update_weather(delta: float) -> void:
 		_gusts.update_field(world, seconds)
 	if _field != null:
 		_field.update_field(world, seconds)
-	_glass.advance(delta, Vector3.ZERO if b.hit.flags & RoadPath.Flag.TUNNEL else air, b.speed, world.camera.view)
+	var downpour := world.kart != null and world.player.items.hit == KartItems.Kind.STORM_CALLER
+	var lens_air := Vector3.RIGHT if downpour else air
+	_glass.advance(delta, Vector3.ZERO if b.hit.flags & RoadPath.Flag.TUNNEL else lens_air, b.speed, world.camera.view)
 	var mat := WorldLook.world_material()
 	var sky := world._sky_mat
 	mat.set_shader_parameter("weather_air", air)

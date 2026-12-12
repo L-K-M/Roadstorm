@@ -37,6 +37,12 @@ uniform sampler2D tracks : filter_nearest, repeat_enable;
 // Rear axle position in xz, then a backwards vector scaled by lamp strength.
 uniform vec4 tail_lamps[8];
 uniform int lamp_count;
+uniform int rain_count;
+uniform float circuit_length;
+uniform vec2 rain_zones[8];
+uniform int power_count;
+uniform vec3 power_pos[8];
+uniform vec3 power_light[8];
 varying vec3 world_pos;
 varying vec3 v_light_front;
 varying vec3 v_light_back;
@@ -139,6 +145,32 @@ void fragment() {
 			float slope = abs((mat3(INV_VIEW_MATRIX) * NORMAL).y);
 			lit = mix(lit, vec3(0.75, 0.84, 0.95), smoothstep(0.45, 0.96, slope) * cover.y * 0.90);
 			lit *= 1.0 - cover.x * 0.22;
+		}
+	}
+	// The same road coordinate as tyre tracks. Sheltered faces have no
+	// road UVs, and the two ends of the start straight share a shower.
+	if (rain_count > 0 && UV.y > 0.5) {
+		float wet = 0.0;
+		for (int i = 0; i < rain_count; i++) {
+			float gap = abs(UV.y - 1.0 - rain_zones[i].x);
+			gap = min(gap, circuit_length - gap);
+			wet = max(wet, (1.0 - smoothstep(32.0, 40.0, gap)) * rain_zones[i].y);
+		}
+		float ripple = sin(floor(UV.y * 6.0) * 7.2 + UV.x * 8.0 + seconds * 6.0);
+		lit = mix(lit, lit * 0.54 + vec3(0.06, 0.12, 0.23) * (0.7 + ripple * 0.3), wet);
+	}
+	// Local pool of light on the road with a longer reflection on wet tarmac.
+	if (power_count > 0 && UV.y > 0.5 && dist < 76.0) {
+		for (int i = 0; i < power_count; i++) {
+			vec3 p = world_pos - power_pos[i];
+			float d = dot(p, p);
+			float pool = 1.0 - smoothstep(1.5, 14.0, d);
+			vec2 eye = CAMERA_POSITION_WORLD.xz - power_pos[i].xz;
+			eye /= max(length(eye), 0.01);
+			float along = clamp(dot(eye, p.xz), 0.0, 5.5);
+			float strip = length(p.xz - eye * along);
+			float reflection = (1.0 - smoothstep(0.25, 1.4, strip)) * cover.x;
+			lit += power_light[i] * (pool * 0.35 + reflection * 0.3);
 		}
 	}
 	float near_m = mix(fog_near, 18.0, storm);

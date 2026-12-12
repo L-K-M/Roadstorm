@@ -122,6 +122,37 @@ func _ready() -> void:
 	_drift_cue.bus = "SFX"
 	_beeper.bus = "SFX"
 	world.lap_completed.connect(_on_lap)
+	if world.kart != null:
+		_setup_items()
+
+
+func _setup_items() -> void:
+	# Distinct contours for collection, activation and a rival's effect.
+	# Use separate voices so a pickup cannot cut off the drift cue.
+	var gem := AudioStreamPlayer.new()
+	var use := AudioStreamPlayer.new()
+	var hit := AudioStreamPlayer.new()
+	for voice in [gem, use, hit]:
+		voice.bus = "SFX"
+		voice.volume_db = -5.0
+		add_child(voice)
+	gem.stream = Synth.sequence([Synth.tone(659, 659, 0.07, "tri"), Synth.tone(988, 988, 0.08, "tri"),
+		Synth.tone(1319, 1319, 0.18, "sine", 0.4, 0.003, 0.14)])
+	hit.stream = Synth.sequence([Synth.tone(530, 230, 0.16, "saw", 0.32), Synth.tone(280, 80, 0.21, "tri")])
+	var surge := Synth.sequence([Synth.tone(130, 720, 0.17, "saw", 0.28), Synth.tone(720, 1260, 0.21, "tri")])
+	var warp := Synth.sequence([Synth.tone(1480, 130, 0.29, "tri"), Synth.tone(130, 82, 0.32, "sine")])
+	var chime := Synth.sequence([Synth.tone(659, 659, 0.07, "sine"), Synth.tone(830, 830, 0.07, "sine"),
+		Synth.tone(988, 988, 0.08, "tri"), Synth.tone(1319, 1319, 0.32, "tri", 0.38, 0.005, 0.26)])
+	world.kart.pickup.connect(func(kind: KartItems.Kind) -> void:
+		gem.pitch_scale = 1.33 if kind == world.kart.special else 1.0
+		gem.play())
+	world.kart.fired.connect(func(kind: KartItems.Kind) -> void:
+		if kind in [KartItems.Kind.TIME_WARP, KartItems.Kind.SPACE_FOLD, KartItems.Kind.GHOST_DRIVE]:
+			use.stream = warp
+		else:
+			use.stream = chime if kind == world.kart.special or kind == KartItems.Kind.SHIELD else surge
+		use.play())
+	world.kart.affected.connect(func(_kind: KartItems.Kind) -> void: hit.play())
 
 
 func _setup_engine(p: AudioStreamPlayer, id: String) -> void:
@@ -184,6 +215,8 @@ func _process(delta: float) -> void:
 	_hit_cooldown = maxf(_hit_cooldown - delta, 0.0)
 	var b := world.player.body
 	var firing := b.rpm / 60.0 * _cyl * 0.5
+	if world.kart != null:
+		firing *= world.player.items.rate
 	var r := b.rpm_ratio()
 	var thr := b.throttle
 	if world.phase == RaceWorld.Phase.INTRO:
@@ -233,7 +266,8 @@ func _update_weather(b: CarBody, spd: float) -> void:
 	var spd_w := clampf(spd / 70.0, 0.0, 1.0)
 	var exposed := b.grounded and not (b.hit.flags & (RoadPath.Flag.TUNNEL | RoadPath.Flag.DIRT | RoadPath.Flag.FORD))
 	var tyre_w := clampf((spd - 4.0) / 30.0, 0.0, 1.0) if exposed else 0.0
-	_weather_loop(_rain, w.air.x, w.cover.x, muffled, spd_w, tyre_w, -19.0, 1.0)
+	var downpour := world.kart != null and world.player.items.hit == KartItems.Kind.STORM_CALLER
+	_weather_loop(_rain, 1.0 if downpour else w.air.x, w.cover.x, muffled, spd_w, tyre_w, -19.0, 1.0)
 	_weather_loop(_snow, w.air.y, w.cover.y, muffled, spd_w, tyre_w, -21.0, 0.85)
 	_weather_loop(_sand, w.air.z, w.cover.z, muffled, spd_w, tyre_w, -20.0, 1.1)
 

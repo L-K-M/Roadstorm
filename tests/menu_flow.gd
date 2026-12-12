@@ -9,6 +9,7 @@ extends Node
 func run(_args: PackedStringArray) -> int:
 	# Start from the normal screen whatever the saved settings say.
 	Game._apply_pixels(false)
+	Game.settings.karting = false
 	var fe := FrontEnd.new()
 	add_child(fe)
 	await _frames(3)
@@ -68,6 +69,10 @@ func run(_args: PackedStringArray) -> int:
 	failures += _expect(fe._laps_button.visible and fe._rivals_button.visible, "a circuit race shows laps and rivals")
 	failures += _expect(fe._course_buttons[0].pressed.is_connected(fe._start_race), "a course button starts the race")
 
+	failures += _expect(fe._rules_button.visible and not fe._karting, "new drivers start with Pure Racing")
+	failures += await _press(fe, FrontEnd.Page.COURSE, "RULES   PURE RACING")
+	failures += _expect(fe._karting and fe._rules_button.text == "RULES   KARTING", "switch to Karting")
+	failures += _expect(fe.backdrop.kart == null, "no items in attract mode")
 	var cup := fe._cup_index
 	for key in [KEY_RIGHT, KEY_LEFT]:
 		for down in [true, false]:
@@ -105,6 +110,10 @@ func run(_args: PackedStringArray) -> int:
 	failures += _expect(fe._mode == "cup" and fe.page == FrontEnd.Page.COURSE, "choose a cup after a car")
 	failures += _expect(not fe._pager.visible and not fe._laps_button.visible and fe._rivals_button.visible,
 		"cups use fixed laps and adjustable difficulty")
+	failures += _expect(fe._karting and fe._rules_button.visible, "same rules for cups")
+	failures += await _press(fe, FrontEnd.Page.COURSE, "RULES   KARTING")
+	failures += _expect(not fe._karting, "switch cup back to Pure Racing")
+	failures += await _press(fe, FrontEnd.Page.COURSE, "RULES   PURE RACING")
 	for i in 4:
 		var label := String(TrackLibrary.CUPS[i].name).to_upper() + " CUP"
 		var option := _button(fe, fe.page, label)
@@ -117,6 +126,7 @@ func run(_args: PackedStringArray) -> int:
 	failures += await _press(fe, FrontEnd.Page.CAR, "CHOOSE CAR")
 	failures += _expect(fe.page == FrontEnd.Page.COURSE and fe._mode == "time_trial", "TIME TRIAL and CHOOSE CAR open the course page")
 	failures += _expect(not fe._laps_button.visible and not fe._rivals_button.visible, "a time trial hides laps and rivals")
+	failures += _expect(not fe._rules_button.visible, "time trial hides Karting even after a Karting cup")
 
 	# A 16:9 screen whatever the shape of the (headless) window.
 	var root := get_tree().root

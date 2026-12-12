@@ -14,6 +14,8 @@ static func register() -> void:
 	_action("brake", [KEY_DOWN, KEY_S], [JOY_BUTTON_X], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], TRIGGER_DEADZONE)
 	_action("steer_left", [KEY_LEFT, KEY_A], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]], STICK_DEADZONE)
 	_action("steer_right", [KEY_RIGHT, KEY_D], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]], STICK_DEADZONE)
+	_action("use_item", [KEY_R, KEY_X], [JOY_BUTTON_RIGHT_STICK], [], 0.5)
+	_action("item_auto", [], [JOY_BUTTON_LEFT_SHOULDER], [], 0.5)
 	_action("boost", [KEY_F, KEY_Z], [JOY_BUTTON_A], [], 0.5)
 	_action("handbrake", [KEY_SPACE], [JOY_BUTTON_B], [], 0.5)
 	_action("gear_up", [KEY_E, KEY_SHIFT], [JOY_BUTTON_RIGHT_SHOULDER], [], 0.5)

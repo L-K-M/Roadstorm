@@ -34,6 +34,7 @@ class Entrant:
 	var wrong_way := 0.0
 	var number := 1
 	var draft := 0.0
+	var items: KartRace.Slot
 
 signal phase_changed(phase: int)
 signal lap_completed(entrant: Entrant, lap_time: float, best: bool)
@@ -41,6 +42,7 @@ signal player_finished(place: int)
 
 var session: Dictionary
 var cup: CupRun
+var kart: KartRace
 var standings: Array[Dictionary] = []
 var track_def: Dictionary
 var theme: Dictionary
@@ -103,6 +105,8 @@ func _ready() -> void:
 	line = RacingLine.new()
 	line.build(path, 2.4, 19.0, 12.5, 90.0)
 	_spawn_field()
+	if not attract and session.get("karting", false) and session.get("mode", "circuit") in ["cup", "circuit"]:
+		kart = KartRace.new(self)
 	camera = ChaseCamera.new()
 	camera.view = int(Game.settings.get("camera", 0))
 	add_child(camera)
@@ -121,6 +125,8 @@ func _ready() -> void:
 	effects = RaceEffects.new()
 	effects.world = self
 	add_child(effects)
+	if kart != null:
+		add_child(KartEffects.new(self))
 	hud = RaceHud.new()
 	hud.world = self
 	add_child(hud)
@@ -285,20 +291,27 @@ func _drive_tick(dt: float) -> void:
 		bodies.push_back(e.body)
 	_update_drafts(dt)
 	_update_catch_up()
+	if kart != null:
+		var use := Input.is_action_just_pressed("use_item") or (not player.body.manual and Input.is_action_just_pressed("item_auto"))
+		kart.step(self, dt, use and phase == Phase.RACING)
 	for e in entrants:
 		var c: CarBody.Controls
+		var step_dt := dt * e.items.rate if kart != null else dt
 		if e.finished and e.is_player and not autopilot:
 			c = e.ai.think(e.body, bodies, dt) if e.ai != null else _coast_controls()
 		elif e.ai != null:
-			c = e.ai.think(e.body, bodies, dt)
+			c = e.ai.think(e.body, bodies, step_dt)
+			if kart != null and e.body.boost > 0.0 and not e.finished:
+				c.boost = e.items.active == KartItems.Kind.SOLAR_FLARE or (c.throttle > 0.8 and absf(c.steer) < 0.3)
 		else:
 			InputSetup.read_controls(_controls)
 			c = _controls
 			if _bog > 0.0:
 				_bog -= dt
 				c.throttle *= 0.45
-		e.body.step(dt, c, path, e.draft, weather.cover)
-		_break_panels(e.body)
+		e.body.step(step_dt, c, path, e.draft, weather.cover)
+		if kart == null or not e.body.modifiers.phase:
+			_break_panels(e.body)
 		if e.is_player and e.body.impact > 4.0 and not attract:
 			camera.add_shake(clampf(e.body.impact / 20.0, 0.1, 0.8))
 	# Car-to-car contacts.
@@ -408,7 +421,7 @@ func _on_line_crossed(e: Entrant) -> void:
 		e.last_lap = t
 		lap_completed.emit(e, t, best)
 		if e.is_player and not autopilot:
-			Game.submit_time("lap2|%s|%s" % [track_def.id, e.body.spec.id], t)
+			Game.submit_time(Game.record_key(track_def.id, e.body.spec.id, kart != null), t)
 	e.lap_start = race_time
 	if e.lap >= laps:
 		e.finished = true
@@ -450,7 +463,8 @@ func _process(delta: float) -> void:
 	elif phase == Phase.INTRO:
 		_intro_camera(delta)
 	else:
-		camera.update_camera(player.node.global_transform, player.body.speed, delta, player.body.slip, player.body.boosting)
+		var boost := player.body.boosting or (kart != null and player.body.modifiers.thrust >= 17)
+		camera.update_camera(player.node.global_transform, player.body.speed, delta, player.body.slip, boost)
 
 
 func _intro_camera(delta: float) -> void:

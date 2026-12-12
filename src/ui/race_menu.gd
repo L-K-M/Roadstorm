@@ -49,7 +49,10 @@ func _build_pause() -> void:
 		box.add_child(b)
 	var notes := Label.new()
 	notes.text = "CORNER EXIT\n\nTurn and tap Space / B to drift.\nSteer into the bend to tighten your line.\nAt UNWIND, centre the steering\nand accelerate out."
-	notes.position = Vector2(630.0, 245.0)
+	if world.kart != null:
+		notes.text += "\n\nKARTING     R / RS" + ("" if world.player.body.manual else " / LB")
+		notes.text += "\nBlue crystals give a random item.\nGold gives " + KartItems.title(world.kart.special) + "."
+	notes.position = Vector2(605, 156 if world.kart != null else 245)
 	notes.add_theme_font_size_override("font_size", 26)
 	notes.add_theme_constant_override("outline_size", 5)
 	_pause.add_child(notes)
@@ -88,7 +91,7 @@ func _on_player_finished(_place: int) -> void:
 	if world is CoastRun:
 		_new_record = (world as CoastRun).new_record
 	elif not world.autopilot:
-		_new_record = Game.submit_time("race|%s|%s|%d" % [world.track_def.id, p.body.spec.id, world.laps], p.finish_time)
+		_new_record = Game.submit_time(Game.record_key(world.track_def.id, p.body.spec.id, world.kart != null, world.laps), p.finish_time)
 	await get_tree().create_timer(3.2, false).timeout
 	_show_results()
 
@@ -156,6 +159,8 @@ func _draw_board() -> void:
 	var cx := size.x * 0.5
 	var top := 70.0 * u
 	var head := "%d%s PLACE" % [p.place, UiKit.ordinal(p.place)]
+	if world.kart != null:
+		UiKit.draw_text(c, Vector2(cx, top - 24 * u), "KARTING", int(23 * u), KartMesh.CYAN, 1)
 	UiKit.draw_text(c, Vector2(cx, top + 40.0 * u), head, int(64 * u), UiKit.SIGNAL if p.place <= 3 else UiKit.INK, 1)
 	var sub := "TIME " + UiKit.format_time(p.finish_time) + "    BEST LAP " + UiKit.format_time(p.best_lap)
 	UiKit.draw_text(c, Vector2(cx, top + 76.0 * u), sub, int(24 * u), UiKit.INK, 1)

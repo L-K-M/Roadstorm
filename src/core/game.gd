@@ -27,6 +27,7 @@ var settings := {
 	"car": "tempest",
 	"livery": 0,
 	"track": "palm_bay",
+	"karting": false,
 	"difficulty": 1,
 }
 
@@ -126,6 +127,12 @@ func _set_bus_volume(bus_name: String, v: float) -> void:
 
 
 # --- Records -------------------------------------------------------------------
+
+func record_key(track: String, car: String, karting: bool, laps := 0) -> String:
+	# Preserve every existing pure lap and race key.
+	var key := "race|%s|%s|%d" % [track, car, laps] if laps > 0 else "lap2|%s|%s" % [track, car]
+	return "kart|" + key if karting else key
+
 
 func best_time(key: String) -> float:
 	return float(_records.get_value("best", key, 0.0))
