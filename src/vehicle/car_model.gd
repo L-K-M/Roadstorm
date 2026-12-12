@@ -943,12 +943,14 @@ static func _wing(mb: MeshBuilder, m: Dictionary, c: Dictionary, p: Dictionary) 
 			var y := float(p.get("y", _top_y(ring, half)))
 			mb.box(Vector3(0.0, y + 0.03, z), Vector3(half * 2.0, 0.06, float(p.get("chord", 0.4))), col, col.lightened(0.1))
 		_:
-			_wing_gt(mb, z, float(p.get("y", 1.1)), half, col, body, float(p.get("post", 0.22)))
+			_wing_gt(mb, z, float(p.get("y", 1.1)), half, col, body, float(p.get("post", 0.22)), float(p.get("strut_x", half * 0.6)))
 
 
-static func _wing_gt(mb: MeshBuilder, z: float, y: float, half: float, col: Color, body: Color, post: float = 0.22) -> void:
-	mb.box(Vector3(-half * 0.6, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
-	mb.box(Vector3(half * 0.6, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
+static func _wing_gt(mb: MeshBuilder, z: float, y: float, half: float, col: Color, body: Color, post: float = 0.22, strut_x: float = -1.0) -> void:
+	# strut_x: half the spacing of the struts, for a wing wider than the body under it.
+	var sx := half * 0.6 if strut_x < 0.0 else strut_x
+	mb.box(Vector3(-sx, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
+	mb.box(Vector3(sx, y + 0.01 - post * 0.5, z), Vector3(0.06, post, 0.12), body.darkened(0.2))
 	_plane(mb, z + 0.01, y, half, 0.46, col)
 	mb.box(Vector3(-half, y + 0.03, z + 0.02), Vector3(0.04, 0.22, 0.5), body)
 	mb.box(Vector3(half, y + 0.03, z + 0.02), Vector3(0.04, 0.22, 0.5), body)

@@ -107,7 +107,7 @@ static func models() -> Dictionary:
 				{"t": "lamps", "style": "popup", "x": 0.52, "z": -1.92, "w": 0.24, "l": 0.26, "h": 0.09},
 				{"t": "grille", "style": "slot", "w": 0.30, "y0": 0.28, "y1": 0.34},
 				{"t": "louvers", "z0": 1.36, "z1": 1.94, "n": 5, "inset": 0.10},
-				{"t": "wing", "style": "gt", "z": 2.05, "y": 1.30, "half": 0.84, "post": 0.50, "color": "body"},
+				{"t": "wing", "style": "gt", "z": 2.05, "y": 1.30, "half": 0.84, "post": 0.56, "color": "body"},
 				{"t": "rear_grille", "w": 0.70, "y0": 0.44, "y1": 0.66, "n": 4},
 				{"t": "mirrors", "z": -0.45, "y": 0.84, "x": 0.93},
 				{"t": "exhaust", "style": "center", "y": 0.34},
@@ -166,7 +166,7 @@ static func specs() -> Array:
 	return [
 		{
 			"id": "pontoon", "name": "Pontoon", "model": "pontoon",
-			"blurb": "Fifties V12 sports racer with pontoon fenders. Long-nosed, loud and gloriously slidey.",
+			"blurb": "Fifties sports racer with pontoon fenders. Long-nosed, loud and gloriously slidey.",
 			"top_speed": 79.0, "accel": 10.8, "accel_curve": 1.75, "grip": 23.0,
 			"drift_grip": 0.81, "drift_angle": 27.0, "yaw_response": 11.8,
 			"wheelbase": 2.35, "mass": 800.0, "gears": 4,
@@ -181,7 +181,7 @@ static func specs() -> Array:
 		},
 		{
 			"id": "haunch", "name": "Haunch", "model": "haunch",
-			"blurb": "Sixties V12 prototype. Low droop, high haunches and a flat-out stride.",
+			"blurb": "Sixties prototype. Low droop, high haunches and a flat-out stride.",
 			"top_speed": 84.0, "accel": 11.4, "accel_curve": 1.7, "grip": 23.6,
 			"drift_grip": 0.82, "drift_angle": 25.0, "yaw_response": 12.4,
 			"wheelbase": 2.40, "mass": 790.0, "gears": 5,

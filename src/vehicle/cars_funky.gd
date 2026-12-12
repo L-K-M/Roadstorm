@@ -24,7 +24,7 @@ static func models() -> Dictionary:
 			"stripe_w": 0.0,
 			"number": "hood",
 			"tail": "round",
-			"overhang": 0.45,
+			"overhang": 0.50,
 			"extra": _weevil_extra,
 			"parts": [
 				{"t": "arches", "lip": 0.04, "out": 0.015},
@@ -79,7 +79,7 @@ static func models() -> Dictionary:
 			"lower": Color("e8e4d8"),
 			"number": "none",
 			"tail": "round",
-			"overhang": 0.2,
+			"overhang": 0.25,
 			"extra": _mudskipper_extra,
 			"parts": [
 				{"t": "arches", "lip": 0.035, "out": 0.01},

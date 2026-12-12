@@ -88,7 +88,7 @@ fenders; above it makes a crowned bonnet or roof.
 | Key | Meaning |
 | --- | --- |
 | `rings`, `sections` | As above |
-| `wheels` | `[[z, half track], ...]` per axle. A wheel is never placed further in than just proud of the body side |
+| `wheels` | `[[z, half track], ...]` per axle. A wheel is never placed further in than just proud of the body side. A model may leave a wheel out and draw it in an `extra`, as the three-wheeler does with its rear wheel |
 | `wheel_r`, `wheel_w` | Radius and width (defaults 0.34 and 0.27) |
 | `wheel_style` | `steel`, `star`, `slot`, `turbine`, `wire`, `disc` or `steelie` |
 | `wheel_color` | Colour of the wheel face (default silver) |
@@ -121,7 +121,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 | --- | --- | --- |
 | `arches` | `style` (`round` or `box`), `lip` (0.05), `out` (0.015), `n` (6), `color` | A dark wheel well with a lip over every wheel. `box` is the flat-topped rally flare |
 | `skirt` | `axle` (0 front, 1 rear), `y` (lower edge at the wheel centre), `round`, `top` (upper edge, above the arch), `z0`, `z1`, `n` (4), `color` | A body-coloured panel over the upper part of one axle's wheels, so they look half covered. It stands just proud of the tyres and returns to the body along its top edge; skirt the rear axle, since steered front wheels poke through |
-| `arms` | `axles` (all by default), `y` (lower arm), `up` (upper arm above it), `spread`, `color` | Wishbones from the body to the hubs of wheels that stand clear of it |
+| `arms` | `axles` (all by default), `y` (lower arm), `up` (upper arm above it), `spread`, `color` | Wishbones from the body to the hubs of wheels that stand clear of it. They are body geometry, so a steered wheel can touch them at full lock |
 
 ### Front
 
@@ -151,7 +151,7 @@ followed, so a stripe on the body side follows the sill and shoulder lines.
 
 | Type | Parameters | Draws |
 | --- | --- | --- |
-| `wing` | `style` `gt`, `hoop`, `box`, `ducktail`, `whale`, `roof`; `z`, `y`, `half`, `chord`, `plate`, `l`, `h`, `color`, `post` (height of the `gt` struts), `lip` (the whale tail's rubber) | Spoilers and wings |
+| `wing` | `style` `gt`, `hoop`, `box`, `ducktail`, `whale`, `roof`; `z`, `y`, `half`, `chord`, `plate`, `l`, `h`, `color`, `post` (height of the `gt` struts), `strut_x` (half the spacing of the `gt` struts, 0.6 x `half` by default), `lip` (the whale tail's rubber) | Spoilers and wings |
 | `louvers` | `z0`, `z1`, `n`, `inset`, `lift`, `color` | Shingled slats over the rear window or engine cover |
 | `roof_scoop` | `z`, `l`, `w`, `h`, `opening`, `color` | A wedge on the roof |
 | `exhaust` | `style` `dual`, `quad`, `center` (a pair either side of the centre line), `side` (at the tail's corners); `x`, `y`, `r` | Exhaust tips under the tail |
