@@ -94,6 +94,38 @@ static func models() -> Dictionary:
 				{"t": "exhaust", "style": "center", "y": 0.28, "r": 0.04},
 			],
 		},
+		"shuriken": {
+			"rings": [
+				[-2.20, 0.72, 0.24, 0.78, 0.34, 0.76, 0.44, 0.68, 0.47, 0.50],
+				[-1.90, 0.82, 0.20, 0.86, 0.36, 0.84, 0.52, 0.76, 0.56, 0.59],
+				[-1.30, 0.86, 0.18, 0.89, 0.40, 0.87, 0.60, 0.78, 0.66, 0.69],
+				[-0.78, 0.87, 0.18, 0.90, 0.42, 0.88, 0.66, 0.76, 0.74, 0.77],
+				[-0.10, 0.87, 0.18, 0.90, 0.43, 0.87, 0.70, 0.62, 1.06, 1.10],
+				[0.55, 0.86, 0.19, 0.89, 0.44, 0.86, 0.72, 0.64, 1.04, 1.08],
+				[1.05, 0.85, 0.21, 0.88, 0.45, 0.85, 0.74, 0.74, 0.90, 0.93],
+				[1.70, 0.84, 0.23, 0.87, 0.46, 0.84, 0.74, 0.80, 0.84, 0.87],
+				[2.20, 0.81, 0.27, 0.84, 0.47, 0.82, 0.72, 0.78, 0.78, 0.81],
+			],
+			"sections": ["nose", "hood", "hood", "windshield", "roof", "fastback", "deck", "deck"],
+			"wheels": [[-1.30, 0.80], [1.23, 0.82]],
+			"wheel_r": 0.30, "wheel_w": 0.23, "wheel_style": "star", "wheel_spokes": 5, "wheel_color": Color("d8dce2"),
+			"stripe_w": 0.10,
+			"lower": Color("24242a"),
+			"door_z": 0.30,
+			"extra": _shuriken_extra,
+			"parts": [
+				{"t": "arches", "lip": 0.035, "out": 0.015},
+				{"t": "lamps", "style": "rect", "x": 0.72, "w": 0.26, "h": 0.10, "y": 0.58},
+				{"t": "grille", "style": "slot", "w": 0.60, "y0": 0.28, "y1": 0.38},
+				{"t": "airdam", "y0": 0.18, "y1": 0.26, "w": 0.82, "d": 0.07},
+				{"t": "naca", "x": 0.0, "z": -1.55, "w": 0.42, "l": 0.55},
+				{"t": "side_intake", "z0": 0.62, "z1": 1.02, "y0": 0.42, "y1": 0.68, "taper": 0.2},
+				{"t": "mirrors", "z": -0.66, "y": 0.76, "x": 0.89, "color": Color("24242a")},
+				{"t": "rear_grille", "w": 0.80, "y0": 0.50, "y1": 0.72, "n": 5, "slat_color": Color("3a3a42")},
+				{"t": "wing", "style": "hoop", "z": 1.95, "y": 0.90, "half": 0.84, "chord": 0.30, "color": "body"},
+				{"t": "exhaust", "style": "center", "y": 0.30, "r": 0.045},
+			],
+		},
 	}
 
 
@@ -124,6 +156,23 @@ static func _whimbrel_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> vo
 				Vector3(side * (ib - 0.025), CarModel._top_y(rb, ib - 0.025) + 0.016, zb),
 				c.dark
 			)
+
+
+static func _shuriken_extra(mb: MeshBuilder, m: Dictionary, c: Dictionary) -> void:
+	var rings: Array = m.rings
+	var z0 := -0.08
+	var z1 := 0.52
+	var ra := CarModel._ring_at(rings, z0)
+	var rb := CarModel._ring_at(rings, z1)
+	var half := 0.56
+	for side: float in [-1.0, 1.0]:
+		mb.quad(
+			Vector3(0.0, float(ra[9]) + 0.014, z0),
+			Vector3(side * half, CarModel._top_y(ra, half) + 0.014, z0),
+			Vector3(side * half, CarModel._top_y(rb, half) + 0.014, z1),
+			Vector3(0.0, float(rb[9]) + 0.014, z1),
+			c.dark
+		)
 
 
 static func specs() -> Array:
@@ -171,6 +220,21 @@ static func specs() -> Array:
 				[Color("2f5fa3"), Color("e28a3c"), Color("f1ead8"), Color("1e304d")],
 				[Color("e5e1d5"), Color("3b3f46"), Color("3b3f46"), Color("f4f0e5")],
 				[Color("d98e72"), Color("285b5b"), Color("f1ead8"), Color("4a2f2a")],
+			],
+		},
+		{
+			"id": "shuriken", "name": "Shuriken", "model": "shuriken",
+			"blurb": "Low, wide and engine-amidships. The big wing keeps it planted at speed.",
+			"top_speed": 82.0, "accel": 10.0, "accel_curve": 1.6, "grip": 24.0,
+			"drift_grip": 0.85, "drift_angle": 24.0, "drift_carry": 0.6, "yaw_response": 12.0,
+			"wheelbase": 2.53, "mass": 1350.0, "gears": 5,
+			"stat_speed": 4, "stat_accel": 4, "stat_grip": 5, "stat_drift": 3,
+			"engine_kind": "v6", "engine_pitch": 1.15,
+			"liveries": [
+				[Color("c8ccd2"), Color("2f4f78"), Color("efe8d6"), Color("20242a")],
+				[Color("26282c"), Color("b86a3c"), Color("d8c69c"), Color("f0e8d8")],
+				[Color("9f2f2f"), Color("d8d4c8"), Color("f0e8d8"), Color("2a2020")],
+				[Color("e3dfd0"), Color("3e6657"), Color("3e6657"), Color("f4f0e5")],
 			],
 		},
 	]
