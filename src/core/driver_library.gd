@@ -18,9 +18,9 @@ const HELMET_STYLES := ["stripe", "split", "band"]
 const DRIVERS: Array[Dictionary] = [
 	{"id": "lukas", "name": "Lukas", "number": 1, "helmet": "stripe",
 		"livery": [Color("1f7a3d"), Color("f4f1ea"), Color("f8d020"), Color("16161e")]},
+	{"id": "xiaomin", "name": "Xiaomin", "number": 2, "helmet": "stripe",
+		"livery": [Color("d6336c"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
 	# Stand-ins until the other drivers arrive.
-	{"id": "standin_1", "name": "Driver One", "number": 11, "helmet": "stripe",
-		"livery": [Color("d8262c"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
 	{"id": "standin_2", "name": "Driver Two", "number": 12, "helmet": "split",
 		"livery": [Color("2456c8"), Color("f8d020"), Color("f8d020"), Color("16161e")]},
 	{"id": "standin_3", "name": "Driver Three", "number": 13, "helmet": "band",
