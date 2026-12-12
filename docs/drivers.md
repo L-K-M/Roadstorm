@@ -64,8 +64,11 @@ is filtered smoothly; in arcade pixels mode it is sampled without
 filtering, so its pixels stay square.
 
 Portraits are illustrations made from photographs of the people they
-show, in a manga style, each wearing their helmet in the livery colours.
-The source photographs are not kept in the repository. A portrait of a
+show, in a cel-shaded anime style, each wearing their helmet in the
+livery colours. The source photographs are not kept in the repository.
+The arcade pixels version is the same picture reduced to 120 by 120
+pixels with outlines thickened to one pixel and a palette of about a
+dozen colours. A portrait of a
 real person is a likeness of that person: ask them, or their parent or
 guardian, before publishing a build that includes it, and keep the
 photographs out of the repository and out of the game's licence
