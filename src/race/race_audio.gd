@@ -1,8 +1,8 @@
 class_name RaceAudio
 extends Node
 ## Race sound: the player's engine (idle, load and coast loops crossfaded and
-## pitched by rpm), positional engines for rivals, tyres, wind, impacts,
-## countdown beeps and the course music.
+## pitched by rpm), positional engines for rivals, tyres, wind, precipitation,
+## impacts, countdown beeps and the course music.
 
 const ENGINE_DIR := "res://assets/audio/engines/"
 const FAMILY := {"v6": "exotic_smooth", "i4": "rally_raspy", "v8": "muscle_low", "flat6": "light_high_rev"}
@@ -26,6 +26,9 @@ var _cyl := 6.0
 var _tyres := AudioStreamPlayer.new()
 var _wind := AudioStreamPlayer.new()
 var _rumble := AudioStreamPlayer.new()
+var _rain := AudioStreamPlayer.new()
+var _snow := AudioStreamPlayer.new()
+var _sand := AudioStreamPlayer.new()
 var _hits: Array[AudioStreamPlayer] = []
 var _next_hit := 0
 var _beeper := AudioStreamPlayer.new()
@@ -47,6 +50,11 @@ func _ready() -> void:
 		_shared["wind"] = Synth.noise_loop(2.0, 1800.0, 120.0, 11)
 		_shared["rumble"] = Synth.noise_loop(1.5, 260.0, 30.0, 12)
 		_shared["scrape"] = Synth.noise_loop(1.0, 5200.0, 900.0, 13)
+		# Rain is a bright pattering hiss, snow a low muffled wash and sand a
+		# gritty mid-band hiss with slow gusts.
+		_shared["rain"] = Synth.noise_loop(2.0, 5600.0, 700.0, 21)
+		_shared["snow"] = Synth.noise_loop(2.5, 700.0, 60.0, 22)
+		_shared["sand"] = Synth.noise_loop(2.5, 2400.0, 480.0, 23, 2)
 		_shared[CourseShow.Event.HELICOPTER] = Synth.noise_loop(1.0, 510.0, 43.0, 14, 19)
 		_shared[CourseShow.Event.AIRLINER] = Synth.noise_loop(2.0, 1120.0, 50.0, 15)
 		_shared[CourseShow.Event.TRAIN] = Synth.noise_loop(1.0, 680.0, 65.0, 16, 7)
@@ -58,7 +66,7 @@ func _ready() -> void:
 		_shared["lap"] = Synth.sequence([Synth.tone(988.0, 988.0, 0.08, "square", 0.25), Synth.tone(1319.0, 1319.0, 0.18, "square", 0.25)])
 	# Every player joins the tree, even the ones attract mode never uses,
 	# so none outlives the race.
-	for p in [_music, _idle, _load, _coast, _tyres, _wind, _rumble, _scrape, _beeper, _drift_cue]:
+	for p in [_music, _idle, _load, _coast, _tyres, _wind, _rumble, _scrape, _rain, _snow, _sand, _beeper, _drift_cue]:
 		add_child(p)
 	_pass_sound.bus = "SFX"
 	_pass_sound.unit_size = 35.0
@@ -87,14 +95,17 @@ func _ready() -> void:
 	_f_idle = _fundamental(fam, "idle")
 	_f_load = _fundamental(fam, "load")
 	_f_coast = _fundamental(fam, "coast")
-	for p in [_tyres, _wind, _rumble, _scrape]:
+	for p in [_tyres, _wind, _rumble, _scrape, _rain, _snow, _sand]:
 		p.bus = "SFX"
 		p.volume_db = -80.0
 	_tyres.stream = _shared["squeal"]
 	_wind.stream = _shared["wind"]
 	_rumble.stream = _shared["rumble"]
 	_scrape.stream = _shared["scrape"]
-	for p in [_tyres, _wind, _rumble, _scrape]:
+	_rain.stream = _shared["rain"]
+	_snow.stream = _shared["snow"]
+	_sand.stream = _shared["sand"]
+	for p in [_tyres, _wind, _rumble, _scrape, _rain, _snow, _sand]:
 		p.play()
 	for i in 3:
 		var h := AudioStreamPlayer.new()
@@ -199,6 +210,7 @@ func _process(delta: float) -> void:
 	var off := b.surface >= CarBody.Surface.SHOULDER and spd > 3.0 and b.grounded
 	_set_level(_rumble, (clampf(spd / 30.0, 0.0, 1.0) if off else 0.0), -2.0)
 	_set_level(_scrape, b.scraping * clampf(spd / 25.0, 0.0, 1.0), -8.0)
+	_update_weather(b, spd)
 	if b.impact > 3.0 and _hit_cooldown <= 0.0:
 		_play_hit("crash" if b.impact > 9.0 else "bump", clampf(b.impact / 20.0, 0.2, 1.0))
 		_hit_cooldown = 0.18
@@ -206,6 +218,25 @@ func _process(delta: float) -> void:
 		_play_hit("bump", b.landing)
 	_countdown_beeps()
 	_time_warning()
+
+
+## Tunnel roofs muffle the wind and keep the pavement dry.
+func _update_weather(b: CarBody, spd: float) -> void:
+	var w := world.weather
+	var muffled := 0.15 if b.hit.flags & RoadPath.Flag.TUNNEL else 1.0
+	var spd_w := clampf(spd / 70.0, 0.0, 1.0)
+	var exposed := b.grounded and not (b.hit.flags & (RoadPath.Flag.TUNNEL | RoadPath.Flag.DIRT | RoadPath.Flag.FORD))
+	var tyre_w := clampf((spd - 4.0) / 30.0, 0.0, 1.0) if exposed else 0.0
+	_weather_loop(_rain, w.air.x, w.cover.x, muffled, spd_w, tyre_w, -19.0, 1.0)
+	_weather_loop(_snow, w.air.y, w.cover.y, muffled, spd_w, tyre_w, -21.0, 0.85)
+	_weather_loop(_sand, w.air.z, w.cover.z, muffled, spd_w, tyre_w, -20.0, 1.1)
+
+
+func _weather_loop(p: AudioStreamPlayer, air: float, cover: float, muffled: float, spd_w: float, tyre_w: float, base_db: float, pitch0: float) -> void:
+	var ambience := air * muffled * (0.45 + 0.55 * spd_w)
+	var spray := cover * tyre_w * 0.8
+	_set_level(p, clampf(ambience + spray, 0.0, 1.0), base_db)
+	p.pitch_scale = pitch0 + spd_w * 0.3
 
 
 func _update_rivals() -> void:

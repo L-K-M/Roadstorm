@@ -28,6 +28,9 @@ uniform vec3 cloud_color : source_color = vec3(1.0, 1.0, 1.0);
 uniform float cloud_amount = 0.5;
 // Stars and an emissive skyline glow for night palettes.
 uniform float star_amount = 0.0;
+uniform float storm;
+uniform vec3 mist;
+uniform float seconds;
 
 float hash11(float p) {
 	p = fract(p * 0.1031 + seed * 0.317);
@@ -118,6 +121,17 @@ void sky() {
 
 	if (d.y < 0.0) {
 		col = mix(horizon_color, below_color, smoothstep(0.0, -0.2, d.y));
+	}
+	if (storm > 0.0) {
+		// Layered banks blow across the skyline. Keep the far ridge as
+		// a faint silhouette and swallow the sun and stars in the squall.
+		float elevation = max(d.y, 0.0);
+		float low = sin(d.x * 6.0 + seconds * 0.33) + sin(d.z * 11.0 - seconds * 0.18);
+		float high = sin(d.x * 14.0 + d.z * 7.0 + seconds * 0.39);
+		float tuft = sin(d.x * 26.0 + d.z * 19.0 + seconds * 0.57 + elevation * 24.0);
+		float bank = floor(9.0 * (elevation + 0.043 * low + 0.033 * high + 0.018 * tuft));
+		float shade = clamp(1.0 - 0.07 * bank, 0.46, 1.0);
+		col = mix(col, mist * shade, storm * (0.80 + 0.15 * smoothstep(0.04, 0.21, elevation)));
 	}
 	COLOR = col;
 }

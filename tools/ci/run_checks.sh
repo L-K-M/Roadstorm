@@ -52,6 +52,7 @@ step import --import
 step compile_all -- --test=compile_all
 step handling -- --test=handling
 step afterburn -- --test=afterburn
+step weather -- --test=weather
 step input_drive -- --test=input_drive
 step stage_joins -- --test=stage_joins
 step race_rules -- --test=race_rules

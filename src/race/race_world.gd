@@ -48,7 +48,9 @@ var entrants: Array[Entrant] = []
 var player: Entrant
 var camera: ChaseCamera
 var hud: RaceHud
+var weather := RaceWeather.new()
 var effects: RaceEffects
+var _sky_mat: ShaderMaterial
 var _show: CourseShow
 var audio: RaceAudio
 var phase := Phase.INTRO
@@ -90,6 +92,7 @@ func _ready() -> void:
 	_show = course.get_node("Show")
 	var we := WorldEnvironment.new()
 	we.environment = WorldLook.make_environment(theme)
+	_sky_mat = we.environment.sky.sky_material as ShaderMaterial
 	add_child(we)
 	line = RacingLine.new()
 	line.build(path, 2.4, 19.0, 12.5, 90.0)
@@ -225,6 +228,8 @@ func step_simulation() -> void:
 		Phase.RACING, Phase.FINISHED:
 			race_time += dt
 			ticks += 1
+			if not attract:
+				weather.advance(path.course, race_time, dt)
 			_drive_tick(dt)
 	for e in entrants:
 		e.node.capture()
@@ -286,7 +291,7 @@ func _drive_tick(dt: float) -> void:
 			if _bog > 0.0:
 				_bog -= dt
 				c.throttle *= 0.45
-		e.body.step(dt, c, path, e.draft)
+		e.body.step(dt, c, path, e.draft, weather.cover)
 		_break_panels(e.body)
 		if e.is_player and e.body.impact > 4.0 and not attract:
 			camera.add_shake(clampf(e.body.impact / 20.0, 0.1, 0.8))

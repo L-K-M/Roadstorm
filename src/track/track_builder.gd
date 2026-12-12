@@ -662,7 +662,12 @@ func _emit_road(mb: MeshBuilder, r: int) -> void:
 		var p10 := path.point_at(s1, la1)
 		var p11 := path.point_at(s1, lb1)
 		# Seen from above, travelling toward -z: left-near, left-far, right-far, right-near.
-		mb.quad_raw(p00, p10, p11, p01, cols[b])
+		if flags & (RoadPath.Flag.TUNNEL | RoadPath.Flag.FORD | RoadPath.Flag.DIRT):
+			mb.quad_raw(p00, p10, p11, p01, cols[b])
+		else:
+			mb.surface_quad(p00, p10, p11, p01, cols[b],
+				Vector2(la / path.half_width[i0], s0 + 1.0), Vector2(la1 / path.half_width[i1], s1 + 1.0),
+				Vector2(lb1 / path.half_width[i1], s1 + 1.0), Vector2(lb / path.half_width[i0], s0 + 1.0))
 
 
 # A spring pad flush with the deck. Its arrows point to the takeoff line.
@@ -713,9 +718,9 @@ func _emit_side(mb: MeshBuilder, r: int, side: int) -> void:
 			var c0 := _terrain_point(s1, pb[k])
 			var c1 := _terrain_point(s1, pb[k + 1])
 			if side < 0:
-				mb.quad_raw(a1, c1, c0, a0, col)
+				mb.surface_quad(a1, c1, c0, a0, col, Vector2.UP, Vector2.UP, Vector2.UP, Vector2.UP)
 			else:
-				mb.quad_raw(a0, c0, c1, a1, col)
+				mb.surface_quad(a0, c0, c1, a1, col, Vector2.UP, Vector2.UP, Vector2.UP, Vector2.UP)
 	if not _is_tunnel(r):
 		_emit_barrier(mb, r, side, s0, s1, bridge)
 

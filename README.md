@@ -58,7 +58,13 @@ Take the yellow arrows at speed to launch, or stay on the other side to
 keep steering through the landing zone. Look for orange boards on the
 inside of a bend. Smash through them to cut the corner on dirt. The
 panels stay down for the rest of the race. Dirt loosens the tyres and
-shallow water slows the car. Rain, snow and blowing sand affect visibility.
+shallow water slows the car.
+
+Storms roll in during a drive. Watch for tail lights reflected in puddles,
+powder on Alpine Ring and sand blowing across Red Rock. Wet or covered
+tarmac widens your turns, especially near the edge of the road. Ease off
+before a bend. Tunnels stay dry, and the road outside can stay slippery
+after the sky clears. Snow and rain on the lens clear on their own.
 
 Drift under power, get airborne, ride a rival’s slipstream, break boards
 or make a clean close pass in Coast Run to fill the yellow gauge below
@@ -106,6 +112,7 @@ The suites live in `tests/` and run through the game's entry point
 - `compile_all` loads every script.
 - `handling` measures acceleration, steering, turning circle and drifts.
 - `afterburn` checks the 19 layouts, jump and bypass lines, breakable boards, dirt cuts and boost.
+- `weather` checks storm timing, grip, tunnel shelter, tyre tracks and the lens.
 - `input_drive` drives the player car through the input actions.
 - `stage_joins` lays out every Coast Run stage and checks that each road
   continues its parent's surface at the fork without a step, and that the

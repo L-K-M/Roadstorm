@@ -149,7 +149,7 @@ func gear_top(g: int) -> float:
 	return spec.top_speed * 1.04 * pow(float(g) / n, 0.78)
 
 
-func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
+func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0, cover: Vector3 = Vector3.ZERO) -> void:
 	impact = 0.0
 	vehicle_contact = false
 	landing = 0.0
@@ -192,6 +192,8 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0) -> void:
 		grip_mul = 0.72
 		drag_extra = 0.035 * speed + 1.5
 
+	if grounded and surface <= Surface.KERB:
+		grip_mul *= RaceWeather.grip(cover, hit)
 	if grounded and hit.flags & RoadPath.Flag.FORD:
 		drag_extra += speed * 0.09
 		grip_mul *= 0.94

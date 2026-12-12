@@ -85,6 +85,9 @@ static func apply_lighting(mat: ShaderMaterial, theme: Dictionary) -> void:
 
 static func apply(theme: Dictionary) -> void:
 	apply_lighting(world_material(), theme)
+	# The material outlives a race and is also used by the galleries.
+	world_material().set_shader_parameter("weather_air", Vector3.ZERO)
+	world_material().set_shader_parameter("cover", Vector3.ZERO)
 
 
 static func make_environment(theme: Dictionary) -> Environment:
