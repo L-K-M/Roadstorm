@@ -30,6 +30,8 @@ var _mode := "circuit"
 var _course_buttons: Array = []
 var _option_rows: Array = []
 var _coast_start: Button
+var _karting := false
+var _rules_button: Button
 var _laps_button: Button
 var _rivals_button: Button
 var _course_back: Button
@@ -54,6 +56,7 @@ func _ready() -> void:
 	_livery = int(Game.settings.livery)
 	_manual = bool(Game.settings.manual)
 	_difficulty = int(Game.settings.difficulty)
+	_karting = Game.settings.karting
 	_course_index = maxi(TrackLibrary.ids().find(String(Game.settings.track)), 0)
 	var attract_track := TrackLibrary.ids()[_course_index]
 	for i in TrackLibrary.CUPS.size():
@@ -169,11 +172,13 @@ func _show(p: int) -> void:
 			_pager.visible = _mode != "cup"
 			_refresh_courses()
 			_rivals_button.visible = not trial
+			_rules_button.visible = not trial
 			var rows: Array = _course_buttons.duplicate()
 			if _laps_button.visible:
 				rows.append(_laps_button)
 			if not trial:
 				rows.append(_rivals_button)
+				rows.push_front(_rules_button)
 			rows.push_back(_course_back)
 			UiKit.chain_focus(rows)
 			_refresh_labels()
@@ -303,10 +308,16 @@ func _build_course() -> void:
 	var pg := _page()
 	_pages[Page.COURSE] = pg
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 9)
+	box.add_theme_constant_override("separation", 5)
 	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	box.position = Vector2(80, -222)
+	box.position = Vector2(80, -234)
 	pg.add_child(box)
+	_rules_button = UiKit.button("", 450.0)
+	_rules_button.pressed.connect(func() -> void:
+		_karting = not _karting
+		_sfx.play("move")
+		_refresh_labels())
+	box.add_child(_rules_button)
 	_pager = HBoxContainer.new()
 	box.add_child(_pager)
 	for direction: int in [-1, 1]:
@@ -366,6 +377,7 @@ func _refresh_courses() -> void:
 ## difficulty, so both labels follow it.
 func _refresh_labels() -> void:
 	var level: String = ["EASY", "NORMAL", "HARD"][_difficulty]
+	_rules_button.text = "RULES   KARTING" if _karting else "RULES   PURE RACING"
 	_laps_button.text = "LAPS  %d" % _laps
 	_rivals_button.text = "RIVALS  " + level
 	_clock_button.text = "CLOCK  " + level
@@ -384,13 +396,15 @@ func _start_race() -> void:
 	Game.settings.livery = _livery
 	Game.settings.manual = _manual
 	Game.settings.track = track
+	if _mode != "time_trial":
+		Game.settings.karting = _karting
 	Game.settings.difficulty = _difficulty
 	Game.save_settings()
 	var trial := _mode == "time_trial"
 	Game.session = {
 		"mode": _mode, "track": track, "car": _car_ids[_car_index], "livery": _livery,
 		"manual": _manual, "laps": _laps if _mode == "circuit" else 3, "difficulty": _difficulty,
-		"opponents": 0 if trial else 7,
+		"opponents": 0 if trial else 7, "karting": _karting and not trial,
 	}
 	if _mode == "cup":
 		Game.session.cup = CupRun.new(_cup_index)
@@ -545,6 +559,9 @@ func _on_draw() -> void:
 		Page.CAR:
 			_draw_car_page(c, size, u)
 		Page.COURSE:
+			if _rules_button.has_focus():
+				var info := "Collect and use items" if _karting else "Race without items"
+				UiKit.draw_text(c, Vector2(size.x * 0.72, 86 * u), info, int(26 * u), UiKit.INK, 1, UiKit.text_font())
 			if _mode == "cup":
 				_draw_header(c, u, "SELECT CUP")
 				_draw_itinerary(c, size, u)
@@ -678,6 +695,8 @@ func _draw_itinerary(c: Control, size: Vector2, u: float) -> void:
 		UiKit.draw_text(c, Vector2(x + 148 * u, y + 42 * u), id.capitalize().to_upper(), int(31 * u), UiKit.INK)
 		var distance := _distance(preview.length)
 		UiKit.draw_text(c, Vector2(x + 148 * u, y + 73 * u), distance + "    " + _conditions(id), int(20 * u), UiKit.SIGNAL)
+		if _karting:
+			UiKit.draw_text(c, Vector2(x + 148 * u, y + 99 * u), KartItems.title(KartItems.SPECIAL[id]), int(20 * u), Color("70edff"))
 
 
 func _distance(length_m: float) -> String:
@@ -716,7 +735,12 @@ func _draw_course_preview(c: Control, size: Vector2, u: float) -> void:
 	UiKit.draw_text(c, Vector2(box.position.x, info_y), id.capitalize().to_upper(), int(40 * u), UiKit.INK)
 	var meta := _distance(preview.length) + "    " + _conditions(id)
 	UiKit.draw_text(c, Vector2(box.position.x, info_y + 30.0 * u), meta, int(20 * u), UiKit.SIGNAL)
-	var best := Game.best_time("lap2|%s|%s" % [id, _car_ids[_car_index]])
+	var items := _karting and _mode != "time_trial"
+	if items:
+		var kind: KartItems.Kind = KartItems.SPECIAL[id]
+		UiKit.draw_text(c, Vector2(box.position.x, info_y + 92 * u), KartItems.title(kind), int(26 * u), Color("70edff"))
+		UiKit.draw_text(c, Vector2(box.position.x, info_y + 120 * u), KartItems.hint(kind), int(22 * u), UiKit.INK, 0, UiKit.text_font())
+	var best := Game.best_time(Game.record_key(id, _car_ids[_car_index], items))
 	if best > 0.0:
 		UiKit.draw_text(c, Vector2(box.position.x, info_y + 58.0 * u), "BEST LAP " + UiKit.format_time(best), int(20 * u), UiKit.INK)
 

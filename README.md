@@ -37,6 +37,12 @@ each end to page through it, and holding left or right runs through the
 cars. Rivals drive seven different cars, chosen from those closest to your
 car's top speed.
 
+**Pure Racing** is the default in Cup Race and Circuit Race. After choosing
+a car, use **Rules** above the course list to switch to **Karting**.
+Collect blue bolts for ten common powers and gold stars for sixteen
+course specials. Your choice carries over between races. Each ruleset
+has separate records. See the [item guide](docs/karting.md).
+
 ## Controls
 
 | Action | Keyboard | Gamepad |
@@ -47,6 +53,7 @@ car's top speed.
 | Handbrake (drift) | Space | B |
 | Boost while accelerating | F or Z | A |
 | Shift up / down (manual) | E, Shift / Q, Ctrl | RB / LB |
+| Use item in Karting | R or X | Right stick click, or LB with automatic gears |
 | Change view | C | Y |
 | Pause | Esc, P | Start |
 
@@ -101,6 +108,7 @@ godot --path .                       # title screen
 godot --path . -- --coast            # straight into a Coast Run
 godot --path . -- --cars --out=DIR   # contact sheets of every car, one PNG each
 godot --path . -- --race=red_rock    # straight into a circuit race
+godot --path . -- --race=apogee --karting
 godot --path . -- --pixels           # try the arcade pixels option
 ```
 
@@ -121,6 +129,7 @@ The suites live in `tests/` and run through the game's entry point
 - `handling` measures acceleration, steering, turning circle and drifts.
 - `afterburn` checks all 31 layouts, jump and bypass lines, breakable boards, dirt cuts and boost.
 - `cups` checks the routes, weather, landmarks, lap encounters and scoring.
+- `karting` checks item actions, track specials, pickups, protection, portals and record keys.
 - `weather` checks storm timing, grip, tunnel shelter, tyre tracks and the lens.
 - `input_drive` drives the player car through the input actions.
 - `stage_joins` lays out every Coast Run stage and checks that each road
@@ -136,8 +145,8 @@ The suites live in `tests/` and run through the game's entry point
   middle of a fork.
 - `fork_ground` drives through forks and checks that nothing from the
   stage behind or the road not taken lies over the chosen road.
-- `race_sim [track] [laps]` races eight AI cars and fails if one does not
-  finish.
+- `race_sim [track] [laps] [car] [--karting]` races eight AI cars and checks
+  that everyone finishes and uses an item when enabled.
 - `coast_sim [routes]` drives Coast Run routes (for example `LLLL,RRRR`) on
   autopilot and fails if a route misses its goal or a car leaves the road outside a planned jump.
 
@@ -152,6 +161,7 @@ verifying its digest, and builds the Linux and Windows packages.
 | `src/vehicle` | Car physics (`car_body.gd`), car specs, mesh models |
 | `src/track` | Road paths, circuits, Coast Run stages, themes, scenery |
 | `src/render` | Flat-shading material, sky, mesh builder |
+| `src/kart` | Karting pickups, powers, road effects and models |
 | `src/race` | Race and Coast Run controllers, AI, traffic, cameras, audio |
 | `src/ui` | Menus, HUD, maps, results |
 | `src/dev` | Course preview, prop gallery and performance log tools |

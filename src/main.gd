@@ -3,7 +3,7 @@ extends Node
 ## modes are selected with user arguments after `--`:
 ##   --preview=<track_id> [--debug-view=s,size]   fly-through stills (use with --write-movie)
 ##   --test=<name> [args...]                        run res://tests/<name>.gd and exit with its result
-##   --race=<track>[,<car>] [--autopilot]           start a race directly (screenshots, playtests)
+##   --race=<track>[,<car>] [--autopilot] [--karting]  start a race directly (screenshots, playtests)
 ##   --coast[=<car>] [--autopilot] [--route=LRLR]   start a Coast Run directly
 ##   --gallery                                      every scenery prop on a grid
 ##   --cars[=id,id] [--livery=N] [--out=DIR]        contact sheets of the cars, one PNG each
@@ -40,6 +40,7 @@ func _ready() -> void:
 		if a.begins_with("--race="):
 			var parts := a.get_slice("=", 1).split(",")
 			Game.session.track = parts[0]
+			Game.session.karting = args.has("--karting")
 			if parts.size() > 1:
 				Game.session.car = parts[1]
 			var w := RaceWorld.new()

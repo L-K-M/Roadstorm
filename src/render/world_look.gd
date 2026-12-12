@@ -88,6 +88,8 @@ static func apply(theme: Dictionary) -> void:
 	# The material outlives a race and is also used by the galleries.
 	world_material().set_shader_parameter("weather_air", Vector3.ZERO)
 	world_material().set_shader_parameter("cover", Vector3.ZERO)
+	world_material().set_shader_parameter("power_count", 0)
+	world_material().set_shader_parameter("rain_count", 0)
 	world_material().set_shader_parameter("deposit", Vector3(0.94, 0.62, 0.30))
 
 

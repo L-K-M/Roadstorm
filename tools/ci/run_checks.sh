@@ -53,6 +53,7 @@ step compile_all -- --test=compile_all
 step handling -- --test=handling
 step afterburn -- --test=afterburn
 step cups -- --test=cups
+step karting -- --test=karting
 step weather -- --test=weather
 step input_drive -- --test=input_drive
 step stage_joins -- --test=stage_joins
@@ -62,6 +63,7 @@ step coast_edges -- --test=coast_edges
 step fork_ground -- --test=fork_ground
 if [ "$quick" -eq 1 ]; then
   step race_palm_bay -- --test=race_sim palm_bay 1
+  step kart_apogee -- --test=race_sim apogee 1 --karting
   step coast_run -- --test=coast_sim LRRL
 else
   for track in palm_bay red_rock alpine_ring neon_city \
@@ -69,6 +71,7 @@ else
       solar_salt moon_reef frostfjord cinder_gate \
       ares_port cirrus sporelight apogee; do
     step "race_$track" -- --test=race_sim "$track" 2
+    step "kart_$track" -- --test=race_sim "$track" 1 --karting
   done
   step coast_run -- --test=coast_sim LLLL,RRRR,LRRL
 fi

@@ -88,6 +88,8 @@ func _on_draw() -> void:
 		if world.entrants.size() > 1:
 			_draw_position(c, size, u, p)
 		_draw_laps(c, size, u, p)
+		if world.kart != null and not p.finished:
+			ItemDisplay.draw(c, world, size, u)
 	_draw_speed(c, size, u, p)
 	_draw_countdown(c, size, u)
 	_draw_messages(c, size, u, p)
@@ -101,6 +103,9 @@ func _draw_intro(c: Control, size: Vector2, u: float) -> void:
 	var sub := "%d LAPS   %s" % [world.laps, String(world.theme.name).to_upper()]
 	if world.cup != null:
 		sub = "%s    RACE %d/4    %d LAPS" % [world.cup.title(), world.cup.stage + 1, world.laps]
+	if world.kart != null:
+		var item := "GOLD    " + KartItems.title(world.kart.special)
+		UiKit.draw_text(c, Vector2(44 * u, y + 64 * u), item, int(26 * u), KartMesh.GOLD)
 	if world is CoastRun:
 		sub = "%d STAGES   %s" % [StageGenerator.LEVELS, String(world.theme.name).to_upper()]
 	UiKit.draw_text(c, Vector2(44.0 * u, y + 20.0 * u), sub, int(20 * u), UiKit.SIGNAL)

@@ -55,6 +55,26 @@ class Controls:
 		shift_down = false
 
 
+## Per-tick forces supplied by an optional race ruleset. The base car
+## and the car's resource (shared with its opponents) stay unchanged.
+class Modifiers:
+	var thrust := 0.0
+	var grip := 1.0
+	var gravity := 1.0
+	var all_terrain := false
+	var glide := false
+	var phase := false
+
+	func reset() -> void:
+		thrust = 0.0
+		grip = 1.0
+		gravity = 1.0
+		all_terrain = false
+		glide = false
+		phase = false
+
+
+var modifiers: Modifiers
 var spec: CarSpec
 var manual := false
 
@@ -151,6 +171,35 @@ func gear_top(g: int) -> float:
 	return spec.top_speed * 1.04 * pow(float(g) / n, 0.78)
 
 
+func jump(lift: float) -> void:
+	_vy = _surface_vy() + lift
+	grounded = false
+	jumping = true
+	drifting = false
+	air_time = 0.0
+
+
+## Change the road frame without resetting the drivetrain or the boost tank.
+## RaceWorld still sees the old last_s, including when a fold crosses the line.
+func fold_to(path: RoadPath, s: float, lat: float) -> void:
+	pos = path.point_at(s, lat)
+	road_index = path.project(pos, path.sample_index_at(s), hit)
+	var dir := hit.fwd
+	heading = atan2(dir.x, -dir.z)
+	up = hit.up
+	vel = forward() * speed
+	forward_speed = speed
+	pos.y = hit.height
+	grounded = true
+	jumping = false
+	drifting = false
+	slip = 0.0
+	lateral_speed = 0.0
+	yaw_rate = 0.0
+	air_time = 0.0
+	_vy = _surface_vy()
+
+
 func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0, cover: Vector3 = Vector3.ZERO) -> void:
 	impact = 0.0
 	vehicle_contact = false
@@ -200,6 +249,13 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0, cover: Vec
 		drag_extra += speed * 0.09
 		grip_mul *= 0.94
 
+	var glide := modifiers != null and modifiers.glide
+	if modifiers != null:
+		if modifiers.all_terrain:
+			drag_extra = 0.0
+			grip_mul = 1.0
+		grip_mul *= modifiers.grip
+
 	_update_gearbox(dt, c, v_f)
 	if not c.boost:
 		_depleted = false
@@ -215,6 +271,8 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0, cover: Vec
 		# straight. The overspeed bleeds off progressively after pulling out.
 		if draft > 0.0 and c.brake == 0.0 and (not manual or speed < gear_top(gear)):
 			a += throttle * 5.5 * draft
+		if modifiers != null and brake < 0.1 and not c.handbrake:
+			a += modifiers.thrust * throttle * (1.0 - smoothstep(spec.top_speed + 14.0, spec.top_speed + 32.0, speed))
 		if boosting:
 			var burn := minf(dt, boost * BOOST_SECONDS)
 			boost = maxf(0.0, boost - burn / BOOST_SECONDS)
@@ -287,7 +345,7 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0, cover: Vec
 		# Gripping: the nose leads the velocity by a few degrees at the
 		# limit; this keeps that slip angle bounded instead of building up.
 		yaw_target -= nose * GRIP_STABILITY
-	if not grounded:
+	if not grounded and not glide:
 		yaw_target = yaw_rate
 	yaw_rate = lerpf(yaw_rate, yaw_target, 1.0 - exp(-response * dt))
 	# World velocity before the car rotates: the body turns, the velocity
@@ -303,7 +361,7 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0, cover: Vec
 		hv = travel * maxf(speed + (a - scrub) * dt, 0.0)
 	v_f = hv.dot(fwd)
 	v_l = hv.dot(rgt)
-	if grounded and not drifting:
+	if (grounded or glide) and not drifting:
 		var lat_grip := a_lat
 		if c.handbrake:
 			lat_grip *= 0.6
@@ -338,8 +396,12 @@ func step(dt: float, c: Controls, path: RoadPath, draft: float = 0.0, cover: Vec
 			var slope_vy := _surface_vy()
 			_vy = clampf((ground - old_y) / dt, slope_vy - GROUND_VY_MARGIN, slope_vy + GROUND_VY_MARGIN)
 	if not grounded:
-		_vy -= GRAVITY * dt
+		_vy -= GRAVITY * dt * (modifiers.gravity if glide else 1.0)
 		pos.y = old_y + _vy * dt
+		# Leave room for the car and follow camera under tunnel roofs.
+		if glide and pos.y > ground + 3.8:
+			pos.y = ground + 3.8
+			_vy = minf(_vy, _surface_vy())
 		air_time += dt
 		if pos.y <= ground:
 			jumping = false
@@ -583,6 +645,8 @@ func rpm_ratio() -> float:
 ## short hatchbacks both collide where they look solid. Returns the closing
 ## speed of the impact (0 without contact).
 func collide(other: CarBody) -> float:
+	if (modifiers != null and modifiers.phase) or (other.modifiers != null and other.modifiers.phase):
+		return 0.0
 	var d := other.pos - pos
 	var reach := (spec.length + other.spec.length) * 0.5 + 0.5
 	if jumping or other.jumping:

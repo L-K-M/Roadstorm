@@ -13,14 +13,19 @@ func run(args: PackedStringArray) -> int:
 	var laps := int(rest[1]) if rest.size() > 1 else 2
 	var car: String = rest[2] if rest.size() > 2 else "tempest"
 	Game.session = {"mode": "circuit", "track": track, "car": car, "livery": 0, "manual": false,
-		"laps": laps, "difficulty": 1, "opponents": 7}
+		"laps": laps, "difficulty": 1, "opponents": 7, "karting": args.has("--karting")}
 	var world := RaceWorld.new()
 	world.autopilot = true
 	world.set_physics_process(false)
 	world.set_process(false)
 	add_child(world)
 	var hits := {}
-	var max_ticks := 60 * 60 * 2 * laps
+	# One-lap sprints include the countdown and standing start in their
+	# only lap. Sporelight can take two minutes from the back of the grid.
+	var max_ticks := 60 * (120 * laps + (15 if laps == 1 else 0))
+	if world.kart != null:
+		world.kart._rng.seed = hash(track)
+		seed(hash(track))
 	var t0 := Time.get_ticks_msec()
 	for i in max_ticks:
 		world.step_simulation()
@@ -44,5 +49,9 @@ func run(args: PackedStringArray) -> int:
 			UiKit.format_time(e.finish_time), UiKit.format_time(e.best_lap), hits.get(e.name, 0)])
 		if not e.finished:
 			failures += 1
+		if world.kart != null:
+			print("  collected %d, used %d" % [e.items.collected, e.items.used])
+			if e.items.used == 0:
+				failures += 1
 	world.queue_free()
 	return failures
