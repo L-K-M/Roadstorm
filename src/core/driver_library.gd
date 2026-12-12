@@ -21,8 +21,8 @@ const DRIVERS: Array[Dictionary] = [
 	{"id": "xiaomin", "name": "Xiaomin", "number": 2, "helmet": "stripe",
 		"livery": [Color("d6336c"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
 	# Stand-ins until the other drivers arrive.
-	{"id": "standin_2", "name": "Driver Two", "number": 12, "helmet": "split",
-		"livery": [Color("2456c8"), Color("f8d020"), Color("f8d020"), Color("16161e")]},
+	{"id": "tom", "name": "Tom", "number": 3, "helmet": "stripe",
+		"livery": [Color("1f3f9a"), Color("d5d9e0"), Color("f4f1ea"), Color("1f3f9a")]},
 	{"id": "standin_3", "name": "Driver Three", "number": 13, "helmet": "band",
 		"livery": [Color("7a3fb0"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
 	{"id": "standin_4", "name": "Driver Four", "number": 14, "helmet": "stripe",
