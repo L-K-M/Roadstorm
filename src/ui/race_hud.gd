@@ -99,6 +99,8 @@ func _draw_intro(c: Control, size: Vector2, u: float) -> void:
 	UiKit.draw_slant(c, Rect2(Vector2(-20.0, y - 64.0 * u), Vector2(size.x * 0.55, 92.0 * u)), UiKit.PANEL)
 	UiKit.draw_text(c, Vector2(40.0 * u, y - 10.0 * u), String(def.name).to_upper(), int(52 * u), UiKit.INK)
 	var sub := "%d LAPS   %s" % [world.laps, String(world.theme.name).to_upper()]
+	if world.cup != null:
+		sub = "%s    RACE %d/4    %d LAPS" % [world.cup.title(), world.cup.stage + 1, world.laps]
 	if world is CoastRun:
 		sub = "%d STAGES   %s" % [StageGenerator.LEVELS, String(world.theme.name).to_upper()]
 	UiKit.draw_text(c, Vector2(44.0 * u, y + 20.0 * u), sub, int(20 * u), UiKit.SIGNAL)

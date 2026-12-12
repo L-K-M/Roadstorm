@@ -10,10 +10,16 @@ var cover := Vector3.ZERO
 
 static func climate(course: String) -> Vector3:
 	match course:
-		"Summit Snow", "Alpine Pass", "Alpine Ring":
+		"Summit Snow", "Alpine Pass", "Alpine Ring", "Frostfjord":
 			return Vector3.UP
-		"Red Rock", "Red Canyon", "Desert Moon", "Mesa Run":
+		"Red Rock", "Red Canyon", "Desert Moon", "Mesa Run", "Ares Port":
 			return Vector3.BACK
+		"Lantern Vale", "Solar Salt", "Cinder Gate", "Sporelight", "Apogee":
+			return Vector3.BACK * 0.69
+		"Moon Reef":
+			return Vector3.RIGHT * 0.58
+		"Sakura Pass":
+			return Vector3.RIGHT * 0.46
 		_:
 			return Vector3.RIGHT
 

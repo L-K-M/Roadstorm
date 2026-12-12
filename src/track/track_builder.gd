@@ -542,6 +542,12 @@ func _profile_for(r: int, side: int) -> Array:
 	if far > 0.0 and avail < far:
 		f = clampf(avail / far, 0.02, 1.0)
 	var edge_y := path.point_at(s, float(side) * wall).y
+	var site := float(CircuitScenery.SITES.get(path.course, 0.0))
+	var opening := 0.0
+	if signf(site) == side:
+		# Lower the foreground bank along the sightline to a monument.
+		var approach := path.delta_s(s, absf(site))
+		opening = smoothstep(-96, -34, approach) * (1.0 - smoothstep(125, 210, approach))
 	var ta := tunnel_amt[r]
 	# Open roads (Coast Run stages) flatten out toward both ends, so a stage
 	# and the branches after its fork meet level instead of at a cut face.
@@ -571,6 +577,12 @@ func _profile_for(r: int, side: int) -> Array:
 		if amp > 0.0:
 			y += _noise(float(k * 13 + (7 if side > 0 else 0)), s, 46.0 + float(k) * 22.0) * amp
 		var key: String = pt[4]
+		if theme.has("circuit") and k >= 2:
+			# The same noise amplitude on a compressed hillside would put
+			# a full ridge between the kerb and the first row of trees.
+			y = lerpf(edge_y, y, smoothstep(0.0, 42.0, d) * (0.48 + 0.52 * f))
+		if opening > 0 and k > 0:
+			y = lerpf(y, edge_y + minf(d * 0.024, 2.0), opening * (1.0 - smoothstep(85, 150, d)))
 		if ta > 0.0:
 			# Hills over and around tunnels.
 			var hill: float = edge_y + lerpf(TUNNEL_HEIGHT + 2.6, 26.0, clampf(d / 60.0, 0.0, 1.0)) if k <= 3 else y
@@ -639,10 +651,11 @@ func _emit_road(mb: MeshBuilder, r: int) -> void:
 			if b in [4, 8]:
 				cols[b] = Color("98623f")
 	elif flags & RoadPath.Flag.FORD:
+		var liquid: Color = theme.get("cascade", Color("37b3cd"))
 		for b in cols.size():
-			cols[b] = Color("37b3cd") if band else Color("32a7c3")
+			cols[b] = liquid if band else liquid.darkened(0.08)
 			if b in [2, 10] or (r + b * 7) % 11 == 0:
-				cols[b] = Color("a0eff1")
+				cols[b] = liquid.lightened(0.56)
 	elif flags & RoadPath.Flag.CUT:
 		var edge := 0 if path.cut_side < 0 else 12
 		cols[edge] = Color("f2b759") if band else Color("df9c44")
@@ -908,6 +921,8 @@ func _bridge_tower(mb: MeshBuilder, s: float, dam: bool) -> void:
 	var span := path.wall_r[path.sample_index_at(s)] + 1.6
 	var h := 14.0 if dam else 34.0
 	var paint := Color("9897a5") if dam else Color("e4462b")
+	if theme.has("circuit"):
+		paint = theme.bridge.rail
 	var light := MeshBuilder.emissive(Color("ffce36") if dam else Color("fff5d9"))
 	mb.xform = path.flat_frame_at(s)
 	mb.box(Vector3(0, h - 3, 0), Vector3(span * 2, 2.4, 2), paint)
@@ -966,8 +981,8 @@ func _place_scenery() -> void:
 		prng.seed = seed * 1000 + rule_i * 77
 		var spacing: float = rule.spacing
 		var sides: Array = [-1, 1] if int(rule.side) == 0 else [int(rule.side)]
-		var s := prng.randf() * spacing
-		var limit := path.length - 1.0
+		var s := path.length * float(rule.get("start", 0.0)) + prng.randf() * spacing
+		var limit := path.length * float(rule.get("end", 1.0)) - 1.0
 		while s < limit:
 			for side in sides:
 				if prng.randf() > float(rule.chance):
@@ -979,6 +994,15 @@ func _place_scenery() -> void:
 func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerator) -> void:
 	s = path.wrap_s(s)
 	var i := path.sample_index_at(s)
+	if CircuitScenery.SITES.has(path.course):
+		var site := float(CircuitScenery.SITES[path.course])
+		var distance := path.delta_s(absf(site), s)
+		if side == signf(site) and distance > -146.0 and distance < 62.0:
+			return
+		# Leave a gap between the trees and towers for low crossings.
+		for cue: Array in CircuitEvents.PROGRAM[path.course]:
+			if absf(absf(cue[1]) - s) < 28.0:
+				return
 	if path.course == "Neon City" and absf(s - CourseShow.TOWER_S) < 44.0:
 		return
 	if side > 0 and absf(s - path.ford_s) < 36.0:
@@ -994,7 +1018,8 @@ func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerat
 	var lat_range: Array = rule.lat
 	var lat := wall + prng.randf_range(float(lat_range[0]), float(lat_range[1]))
 	var ext := ext_l[r] if side < 0 else ext_r[r]
-	var floating: bool = rule.kind == "sailboat"
+	var island: bool = rule.kind == "cirrus_a"
+	var floating: bool = rule.kind == "sailboat" or island
 	if not floating and lat > ext - 3.0:
 		return
 	var p := path.point_at(s, float(side) * lat)
@@ -1007,7 +1032,9 @@ func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerat
 		var y_in := terrain_height(r, float(side) * maxf(lat - reach, wall))
 		var y_out := terrain_height(r, float(side) * minf(lat + reach, ext))
 		y = minf(y, minf(y_in, y_out))
-	if floating:
+	if island:
+		y = path.pos[i].y + prng.randf_range(-4.0, 38.0)
+	elif floating:
 		if theme.sea == null or y > sea_level - 1.0:
 			return
 		y = sea_level
@@ -1026,7 +1053,7 @@ func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerat
 	var to_road := -rh * float(side)
 	var z_axis := to_road
 	var kind: String = rule.kind
-	if kind == "billboard" or kind == "neon":
+	if kind == "billboard" or kind == "neon" or _destination_prop(kind):
 		z_axis = (to_road + -fw * 0.9).normalized()
 	elif kind in ["fence", "streetlight"]:
 		z_axis = to_road
@@ -1041,8 +1068,12 @@ func _try_place(rule: Dictionary, s: float, side: int, prng: RandomNumberGenerat
 	_place_prop(mb, kind, prng, Transform3D(basis, p))
 
 
+func _destination_prop(kind: String) -> bool:
+	return theme.has("circuit") and kind.begins_with(theme.circuit + "_")
+
+
 func _place_prop(chunk: MeshBuilder, kind: String, prng: RandomNumberGenerator, xf: Transform3D) -> void:
-	if kind not in LARGE_PROPS:
+	if kind not in LARGE_PROPS and not _destination_prop(kind):
 		chunk.xform = xf
 		_emit_prop(chunk, kind, prng)
 		chunk.xform = Transform3D.IDENTITY
@@ -1061,6 +1092,9 @@ func _place_prop(chunk: MeshBuilder, kind: String, prng: RandomNumberGenerator, 
 
 
 func _emit_prop(mb: MeshBuilder, kind: String, prng: RandomNumberGenerator) -> void:
+	if _destination_prop(kind):
+		CircuitScenery.populate(mb, theme.circuit, kind, prng)
+		return
 	match kind:
 		"palm":
 			Props.palm(mb, prng)
@@ -1171,6 +1205,13 @@ func _place_chevrons() -> void:
 func _place_landmarks() -> void:
 	var lrng := RandomNumberGenerator.new()
 	lrng.seed = seed * 31 + 5
+	if CircuitScenery.SITES.has(path.course):
+		var site := absf(CircuitScenery.SITES[path.course])
+		var piece := chunks[path.sample_index_at(site) / RING_STRIDE / CHUNK_RINGS]
+		var id := path.course.to_lower().replace(" ", "_")
+		piece.xform = CircuitScenery.monument(self)
+		CircuitScenery.populate(piece, id, id + "_monument", lrng)
+		piece.xform = Transform3D.IDENTITY
 	for lm: Dictionary in landmarks:
 		var s: float = path.wrap_s(float(lm.get("at", 0.0)))
 		var i := path.sample_index_at(s)

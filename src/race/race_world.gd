@@ -40,6 +40,8 @@ signal lap_completed(entrant: Entrant, lap_time: float, best: bool)
 signal player_finished(place: int)
 
 var session: Dictionary
+var cup: CupRun
+var standings: Array[Dictionary] = []
 var track_def: Dictionary
 var theme: Dictionary
 var path: RoadPath
@@ -78,6 +80,7 @@ var _attract_cam: AttractCamera
 
 func _ready() -> void:
 	session = Game.session.duplicate()
+	cup = session.get("cup")
 	if attract:
 		autopilot = true
 		session.laps = 99
@@ -85,6 +88,9 @@ func _ready() -> void:
 	track_def = TrackLibrary.get_track(session.track)
 	theme = Themes.get_theme(track_def.theme)
 	path = TrackLibrary.make_path(track_def)
+	if track_def.id == "alpine_ring":
+		# Keep the ice halo in sight over the summits on the home straight.
+		theme.light.sun_dir = Vector3(-0.22, 0.34, -0.86)
 	WorldLook.apply(theme)
 	var builder := TrackBuilder.new()
 	var course := builder.build(path, theme, {"seed": hash(track_def.id) % 1000, "landmarks": track_def.get("landmarks", [])})
@@ -309,6 +315,8 @@ func _drive_tick(dt: float) -> void:
 	for e in entrants:
 		_update_progress(e)
 	_update_places()
+	if cup != null and player.finished and standings.is_empty():
+		standings = cup.classify(entrants)
 
 
 func _break_panels(body: CarBody) -> void:

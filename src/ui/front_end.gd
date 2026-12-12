@@ -20,6 +20,9 @@ var _car_ids: PackedStringArray
 var _car_index := 0
 var _livery := 0
 var _course_index := 0
+var _cup_index := 0
+var _pager: HBoxContainer
+var _cup_label: Label
 var _laps := 3
 var _difficulty := 1
 var _manual := false
@@ -42,7 +45,7 @@ var _roster_prev := Rect2()
 var _roster_next := Rect2()
 var _gearbox_rect := Rect2()
 var _sfx: MenuSfx
-var _paths := {}
+var _maps := {}
 
 
 func _ready() -> void:
@@ -53,6 +56,12 @@ func _ready() -> void:
 	_difficulty = int(Game.settings.difficulty)
 	_course_index = maxi(TrackLibrary.ids().find(String(Game.settings.track)), 0)
 	var attract_track := TrackLibrary.ids()[_course_index]
+	for i in TrackLibrary.CUPS.size():
+		var tracks: Array = TrackLibrary.CUPS[i].tracks
+		if attract_track in tracks:
+			_cup_index = i
+			_course_index = tracks.find(attract_track)
+			break
 	Game.session = {"mode": "circuit", "track": attract_track, "car": _car_ids[_car_index], "livery": 0,
 		"manual": false, "laps": 99, "difficulty": 2, "opponents": 7}
 	backdrop = RaceWorld.new()
@@ -98,6 +107,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_go_back()
 		get_viewport().set_input_as_handled()
 		return
+	if page == Page.COURSE and _mode != "cup":
+		if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+			_page_cup(-1 if event.is_action_pressed("ui_left") else 1)
+			get_viewport().set_input_as_handled()
+			return
 	if page == Page.CAR:
 		# Echo counts here: holding the key or stick runs through the roster.
 		if event.is_action_pressed("ui_left", true):
@@ -151,15 +165,19 @@ func _show(p: int) -> void:
 		Page.COURSE:
 			# A time trial is always three laps alone.
 			var trial := _mode == "time_trial"
-			_laps_button.visible = not trial
+			_laps_button.visible = _mode == "circuit"
+			_pager.visible = _mode != "cup"
+			_refresh_courses()
 			_rivals_button.visible = not trial
 			var rows: Array = _course_buttons.duplicate()
+			if _laps_button.visible:
+				rows.append(_laps_button)
 			if not trial:
-				rows.append_array([_laps_button, _rivals_button])
+				rows.append(_rivals_button)
 			rows.push_back(_course_back)
 			UiKit.chain_focus(rows)
 			_refresh_labels()
-			(_course_buttons[_course_index] as Button).grab_focus()
+			(_course_buttons[_cup_index if _mode == "cup" else _course_index] as Button).grab_focus()
 		Page.COAST:
 			_refresh_labels()
 			_coast_start.grab_focus()
@@ -183,10 +201,11 @@ func _build_main() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	box.position = Vector2(80, -60)
+	box.position = Vector2(80, -94)
 	pg.add_child(box)
 	var items := [
 		["COAST RUN", func() -> void: _choose_mode("coast")],
+		["CUP RACE", func() -> void: _choose_mode("cup")],
 		["CIRCUIT RACE", func() -> void: _choose_mode("circuit")],
 		["TIME TRIAL", func() -> void: _choose_mode("time_trial")],
 		["OPTIONS", func() -> void: _show(Page.OPTIONS)],
@@ -284,18 +303,32 @@ func _build_course() -> void:
 	var pg := _page()
 	_pages[Page.COURSE] = pg
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 9)
 	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	box.position = Vector2(80, -160)
+	box.position = Vector2(80, -222)
 	pg.add_child(box)
-	_course_buttons.clear()
-	var ids := TrackLibrary.ids()
-	for i in ids.size():
-		var def := TrackLibrary.get_track(ids[i])
-		var b := UiKit.button(String(def.name).to_upper(), 420.0)
+	_pager = HBoxContainer.new()
+	box.add_child(_pager)
+	for direction: int in [-1, 1]:
+		var arrow := UiKit.button("<" if direction < 0 else ">", 72)
+		arrow.focus_mode = Control.FOCUS_NONE
+		arrow.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		arrow.pressed.connect(_page_cup.bind(direction))
+		_pager.add_child(arrow)
+		if direction < 0:
+			_cup_label = Label.new()
+			_cup_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_cup_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_cup_label.add_theme_font_size_override("font_size", 23)
+			_pager.add_child(_cup_label)
+	for i in TrackLibrary.CUPS.size():
+		var b := UiKit.button("", 450.0)
 		var idx := i
 		b.focus_entered.connect(func() -> void:
-			_course_index = idx
+			if _mode == "cup":
+				_cup_index = idx
+			else:
+				_course_index = idx
 			_sfx.play("move"))
 		b.pressed.connect(_start_race)
 		box.add_child(b)
@@ -315,6 +348,20 @@ func _build_course() -> void:
 	box.add_child(_course_back)
 
 
+func _page_cup(direction: int) -> void:
+	_cup_index = posmod(_cup_index + direction, TrackLibrary.CUPS.size())
+	_refresh_courses()
+	_sfx.play("move")
+
+
+func _refresh_courses() -> void:
+	var cup: Dictionary = TrackLibrary.CUPS[_cup_index]
+	_cup_label.text = String(cup.name).to_upper() + " CUP"
+	for i in _course_buttons.size():
+		var label := String(TrackLibrary.CUPS[i].name) + " Cup" if _mode == "cup" else String(cup.tracks[i]).capitalize()
+		_course_buttons[i].text = label.to_upper()
+
+
 ## The course page's RIVALS and the Coast Run page's CLOCK set the same
 ## difficulty, so both labels follow it.
 func _refresh_labels() -> void:
@@ -332,7 +379,7 @@ func _cycle_difficulty() -> void:
 
 func _start_race() -> void:
 	_sfx.play("start")
-	var track := TrackLibrary.ids()[_course_index]
+	var track: String = TrackLibrary.CUPS[_cup_index].tracks[0 if _mode == "cup" else _course_index]
 	Game.settings.car = _car_ids[_car_index]
 	Game.settings.livery = _livery
 	Game.settings.manual = _manual
@@ -342,9 +389,11 @@ func _start_race() -> void:
 	var trial := _mode == "time_trial"
 	Game.session = {
 		"mode": _mode, "track": track, "car": _car_ids[_car_index], "livery": _livery,
-		"manual": _manual, "laps": 3 if trial else _laps, "difficulty": _difficulty,
+		"manual": _manual, "laps": _laps if _mode == "circuit" else 3, "difficulty": _difficulty,
 		"opponents": 0 if trial else 7,
 	}
+	if _mode == "cup":
+		Game.session.cup = CupRun.new(_cup_index)
 	Game.goto("race")
 
 
@@ -496,8 +545,12 @@ func _on_draw() -> void:
 		Page.CAR:
 			_draw_car_page(c, size, u)
 		Page.COURSE:
-			_draw_header(c, u, "SELECT COURSE")
-			_draw_course_preview(c, size, u)
+			if _mode == "cup":
+				_draw_header(c, u, "SELECT CUP")
+				_draw_itinerary(c, size, u)
+			else:
+				_draw_header(c, u, "SELECT COURSE")
+				_draw_course_preview(c, size, u)
 		Page.COAST:
 			_draw_header(c, u, "COAST RUN")
 			_draw_coast_map(c, size, u)
@@ -611,38 +664,69 @@ func _draw_roster(c: Control, size: Vector2, u: float) -> void:
 		UiKit.draw_text(c, Vector2(x + total + arrow * 0.5, y + h - 3.0 * u), ">", size_px, UiKit.SIGNAL if _roster_hi < n else UiKit.DIM, 1)
 
 
+func _draw_itinerary(c: Control, size: Vector2, u: float) -> void:
+	var cup: Dictionary = TrackLibrary.CUPS[_cup_index]
+	var x := size.x * 0.51
+	var top := size.y * 0.5 - 240 * u
+	UiKit.draw_slant(c, Rect2(x - 36 * u, top - 18 * u, 572 * u, 508 * u), UiKit.PANEL, 0.045)
+	UiKit.draw_text(c, Vector2(x + 16 * u, top + 22 * u), "4 RACES     3 LAPS EACH", int(26 * u), UiKit.SIGNAL)
+	for i: int in cup.tracks.size():
+		var id: String = cup.tracks[i]
+		var y := top + (42 + 108 * i) * u
+		var preview := _preview(id)
+		_draw_route(c, preview.points, Rect2(x, y, 116 * u, 97 * u), u * 0.58)
+		UiKit.draw_text(c, Vector2(x + 148 * u, y + 42 * u), id.capitalize().to_upper(), int(31 * u), UiKit.INK)
+		var distance := _distance(preview.length)
+		UiKit.draw_text(c, Vector2(x + 148 * u, y + 73 * u), distance + "    " + _conditions(id), int(20 * u), UiKit.SIGNAL)
+
+
+func _distance(length_m: float) -> String:
+	return "%.1f MI" % (length_m / 1609.344) if Game.settings.units == "mph" else "%.1f KM" % (length_m / 1000)
+
+
+func _conditions(id: String) -> String:
+	return String(CircuitWeather.FORECAST[id][1]).to_upper()
+
+
+# Store a unit-sized outline for drawing at either map scale. Discard the
+# full simulation path once the menu has sampled it.
+func _preview(id: String) -> Dictionary:
+	if not _maps.has(id):
+		var path := TrackLibrary.make_path(TrackLibrary.get_track(id))
+		var pts := PackedVector2Array()
+		var bounds := Rect2(Vector2(path.pos[0].x, path.pos[0].z), Vector2.ZERO)
+		for i in range(0, path.count, 6):
+			var v := Vector2(path.pos[i].x, path.pos[i].z)
+			pts.push_back(v)
+			bounds = bounds.expand(v)
+		pts.push_back(pts[0])
+		var scale := 1.0 / maxf(bounds.size.x, bounds.size.y)
+		var normalise := Transform2D(0, -bounds.get_center()).scaled(Vector2.ONE * scale)
+		_maps[id] = {"points": normalise * pts, "length": path.length}
+	return _maps[id]
+
+
 func _draw_course_preview(c: Control, size: Vector2, u: float) -> void:
-	var id := TrackLibrary.ids()[_course_index]
-	var def := TrackLibrary.get_track(id)
-	if not _paths.has(id):
-		_paths[id] = TrackLibrary.make_path(def)
-	var path: RoadPath = _paths[id]
+	var id: String = TrackLibrary.CUPS[_cup_index].tracks[_course_index]
+	var preview := _preview(id)
 	var box := Rect2(Vector2(size.x * 0.56, size.y * 0.2), Vector2(size.x * 0.38, size.y * 0.5))
 	UiKit.draw_slant(c, box, UiKit.PANEL, 0.08)
-	var mn := Vector2(INF, INF)
-	var mx := Vector2(-INF, -INF)
-	for v in path.pos:
-		mn = mn.min(Vector2(v.x, v.z))
-		mx = mx.max(Vector2(v.x, v.z))
-	var ext := maxf(mx.x - mn.x, mx.y - mn.y)
-	var sc := (minf(box.size.x, box.size.y) - 60.0 * u) / ext
-	var off := box.get_center() - (mn + mx) * 0.5 * sc
-	var pts := PackedVector2Array()
-	var i := 0
-	while i < path.count:
-		pts.push_back(Vector2(path.pos[i].x, path.pos[i].z) * sc + off)
-		i += 4
-	pts.push_back(pts[0])
-	c.draw_polyline(pts, Color(0, 0, 0, 0.6), 12.0 * u, true)
-	c.draw_polyline(pts, UiKit.INK, 5.0 * u, true)
-	c.draw_circle(pts[0], 8.0 * u, UiKit.KERB)
+	_draw_route(c, preview.points, box.grow(-24 * u), u)
 	var info_y := box.end.y + 40.0 * u
-	UiKit.draw_text(c, Vector2(box.position.x, info_y), String(def.name).to_upper(), int(40 * u), UiKit.INK)
-	var meta := "%.1f KM   %s" % [path.length / 1000.0, String(Themes.get_theme(def.theme).name).to_upper()]
+	UiKit.draw_text(c, Vector2(box.position.x, info_y), id.capitalize().to_upper(), int(40 * u), UiKit.INK)
+	var meta := _distance(preview.length) + "    " + _conditions(id)
 	UiKit.draw_text(c, Vector2(box.position.x, info_y + 30.0 * u), meta, int(20 * u), UiKit.SIGNAL)
 	var best := Game.best_time("lap2|%s|%s" % [id, _car_ids[_car_index]])
 	if best > 0.0:
 		UiKit.draw_text(c, Vector2(box.position.x, info_y + 58.0 * u), "BEST LAP " + UiKit.format_time(best), int(20 * u), UiKit.INK)
+
+
+func _draw_route(c: Control, outline: PackedVector2Array, box: Rect2, u: float) -> void:
+	var scale := minf(box.size.x, box.size.y) - 12.0 * u
+	var pts := Transform2D(0, Vector2.ONE * scale, 0, box.get_center()) * outline
+	c.draw_polyline(pts, Color(0, 0, 0, 0.6), 12.0 * u, true)
+	c.draw_polyline(pts, UiKit.INK, 5.0 * u, true)
+	c.draw_circle(pts[0], 8.0 * u, UiKit.KERB)
 
 
 ## The Coast Run pyramid with every stage named: five levels read left to

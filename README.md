@@ -17,8 +17,12 @@ behind the car, generous drifting and a clock that is always running out.
   Checkpoints add time. Get fully past a moving car with a clean, close
   pass to earn one extra second. Fork signs on the HUD show both routes’
   distances and bend counts.
-- **Circuit Race**: 1, 3 or 5 laps against seven rivals on Palm Bay,
-  Red Rock, Alpine Ring or Neon City. At speed, line up behind a rival
+- **Cup Race** takes you through four races of three laps each with the
+  same seven rivals. Pick Grand Tour, Wayfarer, Mirage or Beyond.
+  The [cup guide](docs/cups.md) covers scoring, driving lines and all
+  sixteen forecasts.
+- **Circuit Race** lets you choose 1, 3 or 5 laps on any of the sixteen
+  courses. Use left and right to change cups. At speed, line up behind a rival
   to build speed in their slipstream, then pull out to pass. Rivals
   benefit from the same effect.
 - **Time Trial**: three laps alone, with best laps saved per course and car.
@@ -72,7 +76,9 @@ the rev counter. Hold boost on the throttle to spend as much as you like.
 A full tank lasts four seconds. Release the button after emptying it to
 arm the next burn. The short drift exit boost still works on its own.
 
-Watch the skies on each lap. On Alpine Ring and Neon City, a helicopter
+Look out for a different encounter on each of the first three laps of
+every circuit. Sakura Pass has carp windsocks, paper cranes and a maglev
+crossing above the city. On Alpine Ring and Neon City, a helicopter
 crosses on the first lap, an express train races the jump on the second
 and the helicopter returns over dirt on the third. One-lap races include
 both passes. A jet overtakes you along Palm Bay's beach and another
@@ -80,7 +86,7 @@ comes straight at you over Red Rock's dam. Five-lap races add two more
 passes. In Coast Run, look out for jets on the final straight at
 Sunset Bay and Harbor Lights.
 
-The four rebuilt circuits and the new Coast Run routes have separate
+The circuits and Coast Run routes have separate
 record keys. Earlier times stay in the save file.
 
 ## Running from source
@@ -111,7 +117,8 @@ The suites live in `tests/` and run through the game's entry point
 
 - `compile_all` loads every script.
 - `handling` measures acceleration, steering, turning circle and drifts.
-- `afterburn` checks the 19 layouts, jump and bypass lines, breakable boards, dirt cuts and boost.
+- `afterburn` checks all 31 layouts, jump and bypass lines, breakable boards, dirt cuts and boost.
+- `cups` checks the routes, weather, landmarks, lap encounters and scoring.
 - `weather` checks storm timing, grip, tunnel shelter, tyre tracks and the lens.
 - `input_drive` drives the player car through the input actions.
 - `stage_joins` lays out every Coast Run stage and checks that each road
@@ -120,7 +127,7 @@ The suites live in `tests/` and run through the game's entry point
 - `race_rules` checks that backing over the line never counts a lap, that
   overlapping cars always separate, and that an AI car passes only where
   there is room, without weaving.
-- `menu_flow` clicks through the title, car, course and Coast Run pages and
+- `menu_flow` clicks through the title, car, cup, course and Coast Run pages and
   back again, and checks that every page fits the screen in arcade pixels.
 - `coast_edges` runs the clock out on the tick of a fork or the goal and
   before a fork, and drives the player and traffic at the divider in the

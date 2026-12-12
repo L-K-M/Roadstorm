@@ -120,9 +120,21 @@ func _show_results() -> void:
 	box.add_child(menu)
 	retry.focus_neighbor_right = retry.get_path_to(menu)
 	menu.focus_neighbor_left = menu.get_path_to(retry)
-	retry.pressed.connect(func() -> void: world.restart())
+	if world.cup != null:
+		world.hud.hide()
+		retry.text = "NEXT RACE" if not world.cup.track(1).is_empty() else "REPLAY CUP"
+		retry.pressed.connect(_next_race)
+	else:
+		retry.pressed.connect(func() -> void: world.restart())
 	menu.pressed.connect(func() -> void: world.quit_to_menu())
 	retry.grab_focus()
+
+
+func _next_race() -> void:
+	var next := world.cup.advance(world.standings)
+	Game.session.cup = next
+	Game.session.track = next.track()
+	Game.start_race()
 
 
 func _process(_delta: float) -> void:
@@ -136,6 +148,9 @@ func _draw_board() -> void:
 	var u := UiKit.draw_scale(size)
 	if world is CoastRun:
 		_draw_coast_board(c, size, u, world as CoastRun)
+		return
+	if world.cup != null:
+		_draw_standings(c, size, u)
 		return
 	var p := world.player
 	var cx := size.x * 0.5
@@ -172,6 +187,38 @@ func _draw_board() -> void:
 			t = "RUNNING"
 		UiKit.draw_text(c, Vector2(x0 + w - 20.0 * u, base), t, int(22 * u), col, 2, null, 0 if e.is_player else -1)
 		y += row_h
+
+
+func _draw_standings(c: Control, size: Vector2, u: float) -> void:
+	var cup := world.cup
+	var next := cup.track(1)
+	var x := size.x * 0.5
+	var rank := 0
+	for i in world.standings.size():
+		if world.standings[i].player:
+			rank = i + 1
+	var heading := "%s    %d%s" % [cup.title(), rank, UiKit.ordinal(rank)]
+	if next.is_empty() and rank == 1:
+		heading = cup.title() + " WINNER"
+	UiKit.draw_text(c, Vector2(x, 86 * u), heading, int(52 * u), UiKit.SIGNAL, 1)
+	var line := "RACE %d/4    %s    %s" % [cup.stage + 1, String(world.track_def.name).to_upper(),
+		UiKit.format_time(world.player.finish_time)]
+	UiKit.draw_text(c, Vector2(x, 126 * u), line, int(25 * u), UiKit.INK, 1)
+	var columns := [-332, -252, 72, 190, 320]
+	var labels := ["CUP", "DRIVER", "RACE", "PTS", "TOTAL"]
+	for j in columns.size():
+		UiKit.draw_text(c, Vector2(x + columns[j] * u, 179 * u), labels[j], int(21 * u), UiKit.INK, 2 if j > 1 else 0)
+	for i in world.standings.size():
+		var row := world.standings[i]
+		var y := (193 + 42 * i) * u
+		var r := Rect2(x - 358 * u, y, 716 * u, 38 * u)
+		UiKit.draw_slant(c, r, UiKit.SIGNAL if row.player else UiKit.PANEL)
+		var values := [str(i + 1), row.name, str(row.place), "+" + str(row.earned), str(row.total)]
+		for j in columns.size():
+			UiKit.draw_text(c, Vector2(x + columns[j] * u, y + 28 * u), values[j], int(26 * u),
+				UiKit.ASPHALT if row.player else UiKit.INK, 2 if j > 1 else 0, null, 0 if row.player else -1)
+	var footer := "FINAL STANDINGS" if next.is_empty() else "NEXT   " + next.capitalize().to_upper()
+	UiKit.draw_text(c, Vector2(x, 571 * u), footer, int(28 * u), UiKit.INK, 1)
 
 
 ## Coast Run results: goal or time up, the total, and each stage driven

@@ -52,6 +52,7 @@ step import --import
 step compile_all -- --test=compile_all
 step handling -- --test=handling
 step afterburn -- --test=afterburn
+step cups -- --test=cups
 step weather -- --test=weather
 step input_drive -- --test=input_drive
 step stage_joins -- --test=stage_joins
@@ -63,7 +64,10 @@ if [ "$quick" -eq 1 ]; then
   step race_palm_bay -- --test=race_sim palm_bay 1
   step coast_run -- --test=coast_sim LRRL
 else
-  for track in palm_bay red_rock alpine_ring neon_city; do
+  for track in palm_bay red_rock alpine_ring neon_city \
+      sakura_pass tidekeep lantern_vale redwood_rush \
+      solar_salt moon_reef frostfjord cinder_gate \
+      ares_port cirrus sporelight apogee; do
     step "race_$track" -- --test=race_sim "$track" 2
   done
   step coast_run -- --test=coast_sim LLLL,RRRR,LRRL

@@ -11,6 +11,12 @@ const MUSIC := {
 	"coast": "race_theme_candidate", "sunset": "race_theme_candidate", "canyon": "canyon_voltage_candidate",
 	"alpine": "alpine_theme_candidate", "metro": "metro_sunset_candidate", "night": "metro_sunset_candidate",
 	"farmland": "emerald_rally_candidate", "autumn": "stormpeak_finale_candidate",
+	"sakura_pass": "alpine_theme_candidate", "tidekeep": "race_theme_candidate",
+	"lantern_vale": "canyon_voltage_candidate", "redwood_rush": "emerald_rally_candidate",
+	"solar_salt": "race_theme_candidate", "moon_reef": "metro_sunset_candidate",
+	"frostfjord": "alpine_theme_candidate", "cinder_gate": "stormpeak_finale_candidate",
+	"ares_port": "canyon_voltage_candidate", "cirrus": "alpine_theme_candidate",
+	"sporelight": "metro_sunset_candidate", "apogee": "stormpeak_finale_candidate",
 }
 
 static var _shared := {}

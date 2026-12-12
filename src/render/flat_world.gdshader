@@ -15,6 +15,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque, fog_disabled;
 
+uniform vec3 deposit = vec3(0.94, 0.62, 0.30);
 uniform vec3 sun_direction = vec3(0.35, 0.82, 0.45);
 uniform vec3 sun_color = vec3(1.0, 0.95, 0.86);
 uniform float sun_strength = 0.78;
@@ -94,7 +95,7 @@ vec3 pavement(vec3 lit, vec2 road, float dist, float paint) {
 	}
 	float marking = smoothstep(0.56, 0.81, paint);
 	lit = mix(lit, vec3(0.81, 0.89, 0.97), cover.y * bank * (1.0 - 0.65 * marking));
-	lit = mix(lit, vec3(0.94, 0.62, 0.30), cover.z * bank * (0.43 + 0.43 * edge) * (1.0 - marking));
+	lit = mix(lit, deposit, cover.z * bank * (0.43 + 0.43 * edge) * (1.0 - marking));
 	if (cover.x > 0.001) {
 		float puddle = smoothstep(0.38, 0.51, bank);
 		float grazing = smoothstep(4.0, 32.0, dist);

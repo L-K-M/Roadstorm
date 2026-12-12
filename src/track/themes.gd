@@ -29,12 +29,21 @@ static func get_theme(id: String) -> Dictionary:
 			return _farmland()
 		"autumn":
 			return _autumn()
+	if CircuitThemes.PALETTES.has(id):
+		var t := _base()
+		var hill := 64.0 if id in ["sakura_pass", "lantern_vale", "redwood_rush", "sporelight"] else 18.0
+		var bands := ["shoulder", "grass", "grass2", "hill", "far"]
+		t.left = _hills_profile(hill, bands)
+		t.right = _hills_profile(hill * 0.75, bands)
+		if id == "solar_salt" or id == "apogee":
+			t.right = _flat_profile(["shoulder", "grass", "hill", "far"])
+		return CircuitThemes.apply(t, id)
 	push_error("Themes: unknown theme %s" % id)
 	return _coast()
 
 
 static func ids() -> PackedStringArray:
-	return PackedStringArray(["coast", "sunset", "canyon", "alpine", "metro", "night", "farmland", "autumn"])
+	return PackedStringArray(["coast", "sunset", "canyon", "alpine", "metro", "night", "farmland", "autumn"]) + PackedStringArray(CircuitThemes.PALETTES.keys())
 
 
 static func _base() -> Dictionary:

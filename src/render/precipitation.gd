@@ -7,10 +7,12 @@ const FIELD := preload("res://src/render/precipitation.gdshader")
 const COUNT := 5800
 const RADIUS := 34.0
 var _material := ShaderMaterial.new()
+var _effect: CircuitWeather.Effect
 
 
-func _init() -> void:
-	name = "Precipitation"
+func _init(effect := CircuitWeather.Effect.NONE) -> void:
+	_effect = effect
+	name = "Precipitation" if effect == CircuitWeather.Effect.NONE else "Gusts"
 	var mb := MeshBuilder.new()
 	mb.quad(Vector3(-1, -1, 0), Vector3(-1, 1, 0), Vector3(1, 1, 0), Vector3(1, -1, 0), Color.WHITE)
 	var batch := MultiMesh.new()
@@ -29,12 +31,16 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_material.shader = FIELD
 	_material.set_shader_parameter("radius", RADIUS)
+	_material.set_shader_parameter("effect", effect)
 	material_override = _material
 
 
 func update_field(world: RaceWorld, seconds: float) -> void:
 	var air := world.weather.air
 	var strength := air.x + air.y + air.z
+	if _effect != CircuitWeather.Effect.NONE:
+		strength = CircuitWeather.density(_effect, world.player.body.hit.s / world.path.length, strength)
+		air = Vector3.UP * strength
 	visible = strength > 0.005
 	if not visible:
 		return
