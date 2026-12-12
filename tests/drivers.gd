@@ -22,7 +22,7 @@ func run(_args: PackedStringArray) -> int:
 		var number := int(d.get("number", 0))
 		failures += _expect(number >= 1 and number <= 99 and not numbers.has(number), "driver %s has a unique race number (%d)" % [id, number])
 		numbers[number] = true
-		failures += _expect(String(d.get("name", "")) != "", "driver %s has a name" % id)
+		failures += _expect(String(d.get("name", "")) != "" and DriverLibrary.short_name(i) != "", "driver %s has a name" % id)
 		var livery: Array = d.get("livery", [])
 		var colours := livery.size() == 4
 		for c in livery:

@@ -6,6 +6,8 @@ extends RefCounted
 ## To add a driver, append an entry to DRIVERS:
 ##   id      file stem of the portrait, and the key saved in the settings
 ##   name    shown in the menus and as the rival's name on the track
+##   short   optional shorter name for the tiles and the race results, where
+##           a long name does not fit
 ##   number  race number painted on the car, 1 to 99, no two drivers alike
 ##   helmet  pattern of the helmet, one of HELMET_STYLES
 ##   livery  body, stripe, number disc, digit
@@ -23,12 +25,12 @@ const DRIVERS: Array[Dictionary] = [
 	# Stand-ins until the other drivers arrive.
 	{"id": "tom", "name": "Tom", "number": 3, "helmet": "stripe",
 		"livery": [Color("1f3f9a"), Color("d5d9e0"), Color("f4f1ea"), Color("1f3f9a")]},
-	{"id": "standin_3", "name": "Driver Three", "number": 13, "helmet": "band",
-		"livery": [Color("7a3fb0"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
-	{"id": "standin_4", "name": "Driver Four", "number": 14, "helmet": "stripe",
+	{"id": "bonny", "name": "Bonny", "number": 4, "helmet": "stripe",
+		"livery": [Color("ff7eb8"), Color("f4f1ea"), Color("f4f1ea"), Color("16161e")]},
+	{"id": "happy", "name": "Happy", "number": 5, "helmet": "stripe",
 		"livery": [Color("f8d020"), Color("16161e"), Color("16161e"), Color("f4f1ea")]},
-	{"id": "standin_5", "name": "Driver Five", "number": 15, "helmet": "split",
-		"livery": [Color("f4f1ea"), Color("d8262c"), Color("d8262c"), Color("f4f1ea")]},
+	{"id": "money", "name": "Miss Money Money", "short": "Money", "number": 6, "helmet": "stripe",
+		"livery": [Color("6a35c9"), Color("f8d020"), Color("f8d020"), Color("16161e")]},
 	{"id": "standin_6", "name": "Driver Six", "number": 16, "helmet": "band",
 		"livery": [Color("16161e"), Color("f07a1c"), Color("f07a1c"), Color("16161e")]},
 	{"id": "standin_7", "name": "Driver Seven", "number": 17, "helmet": "stripe",
@@ -61,6 +63,13 @@ static func index_of(id: String) -> int:
 
 static func get_driver(i: int) -> Dictionary:
 	return DRIVERS[clampi(i, 0, DRIVERS.size() - 1)]
+
+
+## The driver's name for narrow places: the `short` field when the entry
+## has one, the full name otherwise.
+static func short_name(i: int) -> String:
+	var d := get_driver(i)
+	return String(d.get("short", d.name))
 
 
 ## The four livery colours of a driver: body, stripe, number disc, digit.

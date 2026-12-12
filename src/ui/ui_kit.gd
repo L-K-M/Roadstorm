@@ -89,6 +89,24 @@ static func draw_text(ci: CanvasItem, pos: Vector2, text: String, size: int, col
 	return w
 
 
+## `text` split into lines that each fit `width` at `size`, breaking at
+## spaces. A word wider than the width stays on a line of its own.
+static func wrap_text(text: String, size: int, width: float, font: Font = null) -> PackedStringArray:
+	var f := font if font != null else display_font()
+	var lines := PackedStringArray()
+	var line := ""
+	for word: String in text.split(" ", false):
+		var trial := word if line.is_empty() else line + " " + word
+		if not line.is_empty() and f.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+			lines.push_back(line)
+			line = word
+		else:
+			line = trial
+	if not line.is_empty():
+		lines.push_back(line)
+	return lines
+
+
 static func text_width(text: String, size: int, font: Font = null) -> float:
 	var f := font if font != null else display_font()
 	return f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x

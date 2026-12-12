@@ -35,7 +35,8 @@ Append an entry to `DRIVERS` in `src/core/driver_library.gd`:
 | Field | Meaning |
 | --- | --- |
 | `id` | Key saved in the settings, and the file stem of the portrait. Lower case, no spaces. |
-| `name` | Shown in the menus. A long name is shrunk, then shortened with a full stop, to fit its tile. |
+| `name` | Shown in the menus and as the rival's name in the race results. |
+| `short` | Optional. A shorter name for the tiles and the race results, where a long `name` does not fit. |
 | `number` | Race number on the car, 1 to 99. No two drivers share one. |
 | `helmet` | `stripe` (over the crown), `split` (two halves) or `band` (around the shell). |
 | `livery` | Body, stripe, number disc, digit. Keep the digit readable on the disc, and the disc different from the body. |

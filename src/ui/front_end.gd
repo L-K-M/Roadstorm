@@ -735,7 +735,7 @@ func _draw_driver_card(c: Control, at: Vector2, u: float) -> void:
 	UiKit.draw_text(c, Vector2(tx, at.y + 26.0 * u), "DRIVER", int(20 * u), UiKit.DIM)
 	var name := String(d.name).to_upper()
 	var fs := int(40 * u)
-	while fs > int(24 * u) and UiKit.text_width(name, fs) > room:
+	while fs > int(18 * u) and UiKit.text_width(name, fs) > room:
 		fs -= 1
 	UiKit.draw_text(c, Vector2(tx, at.y + 72.0 * u), UiKit.fit_text(name, fs, room), fs, UiKit.INK)
 	UiKit.draw_helmet(c, Rect2(Vector2(tx, at.y + 82.0 * u), Vector2(40.0, 40.0) * u), DriverLibrary.helmet(_driver))
@@ -788,6 +788,12 @@ func _draw_driver_page(c: Control, size: Vector2, u: float) -> void:
 		var ts := int(18 * u)
 		while ts > int(12 * u) and UiKit.text_width(name, ts, UiKit.text_font()) > tile:
 			ts -= 1
+		if UiKit.text_width(name, ts, UiKit.text_font()) > tile:
+			# Too long for a tile at any size: the short form of the name.
+			name = DriverLibrary.short_name(i).to_upper()
+			ts = int(18 * u)
+			while ts > int(12 * u) and UiKit.text_width(name, ts, UiKit.text_font()) > tile:
+				ts -= 1
 		UiKit.draw_text(c, Vector2(r.get_center().x, r.end.y + 22.0 * u), UiKit.fit_text(name, ts, tile, UiKit.text_font()), ts,
 			UiKit.SIGNAL if i == _driver_focus else UiKit.INK, 1, UiKit.text_font())
 		if i == _driver:
@@ -803,17 +809,24 @@ func _draw_driver_page(c: Control, size: Vector2, u: float) -> void:
 		UiKit.draw_text(c, Vector2(_driver_next.get_center().x, mid + 8.0 * u), ">", int(24 * u), UiKit.SIGNAL if _driver_hi < cols else UiKit.DIM, 1)
 	# The highlighted driver, large.
 	var focus := DriverLibrary.get_driver(_driver_focus)
-	UiKit.draw_slant(c, Rect2(Vector2(50.0 * u, 128.0 * u), Vector2(280.0, 410.0) * u), DRIVER_PANEL, 0.05)
-	_draw_portrait(c, Rect2(Vector2(70.0 * u, 150.0 * u), Vector2(PORTRAIT, PORTRAIT) * 2.0 * u), _driver_focus)
 	var fname := String(focus.name).to_upper()
 	var fs := int(40 * u)
 	while fs > int(24 * u) and UiKit.text_width(fname, fs) > 240.0 * u:
 		fs -= 1
-	UiKit.draw_text(c, Vector2(70.0 * u, 436.0 * u), UiKit.fit_text(fname, fs, 240.0 * u), fs, UiKit.INK)
-	UiKit.draw_helmet(c, Rect2(Vector2(70.0 * u, 456.0 * u), Vector2(56.0, 56.0) * u), DriverLibrary.helmet(_driver_focus))
-	UiKit.draw_text(c, Vector2(138.0 * u, 494.0 * u), "No. %d" % int(focus.number), int(30 * u), UiKit.INK)
+	# A long name takes a second line, and the panel grows to hold it.
+	var lines := UiKit.wrap_text(fname, fs, 240.0 * u)
+	if lines.size() > 2:
+		lines = PackedStringArray([lines[0], " ".join(lines.slice(1))])
+	var step := float(fs) * 1.15
+	var drop := float(lines.size() - 1) * step
+	UiKit.draw_slant(c, Rect2(Vector2(50.0 * u, 128.0 * u), Vector2(280.0 * u, 410.0 * u + drop)), DRIVER_PANEL, 0.05)
+	_draw_portrait(c, Rect2(Vector2(70.0 * u, 150.0 * u), Vector2(PORTRAIT, PORTRAIT) * 2.0 * u), _driver_focus)
+	for k in lines.size():
+		UiKit.draw_text(c, Vector2(70.0 * u, 436.0 * u + float(k) * step), UiKit.fit_text(lines[k], fs, 240.0 * u), fs, UiKit.INK)
+	UiKit.draw_helmet(c, Rect2(Vector2(70.0 * u, 456.0 * u + drop), Vector2(56.0, 56.0) * u), DriverLibrary.helmet(_driver_focus))
+	UiKit.draw_text(c, Vector2(138.0 * u, 494.0 * u + drop), "No. %d" % int(focus.number), int(30 * u), UiKit.INK)
 	if _driver_focus == _driver:
-		UiKit.draw_text(c, Vector2(70.0 * u, 528.0 * u), "AT THE WHEEL", int(18 * u), UiKit.SIGNAL)
+		UiKit.draw_text(c, Vector2(70.0 * u, 528.0 * u + drop), "AT THE WHEEL", int(18 * u), UiKit.SIGNAL)
 	var hint := "ARROWS DRIVER    ENTER CHOOSE    ESC BACK"
 	if not Input.get_connected_joypads().is_empty():
 		hint = "D-PAD DRIVER    A CHOOSE    B BACK"
